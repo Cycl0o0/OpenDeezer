@@ -7,17 +7,17 @@
 class Opendeezer < Formula
   desc "Native terminal client for browsing and streaming a Deezer library"
   homepage "https://github.com/Cycl0o0/OpenDeezer"
-  version "3.1.4"
+  version "3.2.0"
   license "AGPL-3.0-only"
 
   on_macos do
     on_arm do
       url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v#{version}/opendeezer-tui-darwin-arm64"
-      sha256 "3a6ac99c330f92dbf575996fb2a252795f5758a49352f5e278e7093a1f24f7ac"
+      sha256 "ade406cf60dd3e371ea506399c74ba0a7b5caeadcf2b5ea4c7816e356e0db1df"
     end
     on_intel do
       url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v#{version}/opendeezer-tui-darwin-amd64"
-      sha256 "749227757523f62d9efcd32c6abd2b8fe69d2c3909bc9ef194f7d41d12a32dea"
+      sha256 "ae581d1a2052e760ea27be2206cf6766b283effda5f71043a7f200d299ca248b"
     end
   end
 
@@ -26,11 +26,11 @@ class Opendeezer < Formula
 
     on_arm do
       url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v#{version}/opendeezer-tui-linux-arm64"
-      sha256 "7ce9629fa7ed000f76a3563fd2aa0e6a53afdcaba5450937996b9a61e7eea227"
+      sha256 "f2803598758e6e647d21445193f52eb2e1a022f63e7f31ae9ae12a44fa7ee656"
     end
     on_intel do
       url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v#{version}/opendeezer-tui-linux-amd64"
-      sha256 "4701e62b75af845c82b071ced6fffe521cd32e3f3e211e33837e696e46bf89d0"
+      sha256 "41c6c777f027e1d25bf9066c056c8d25544d5a78e2b484ef28ade1c3e2912295"
     end
   end
 
