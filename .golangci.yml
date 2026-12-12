@@ -46,3 +46,9 @@ linters:
       - path: corelib/deezercore.go
         linters:
           - errcheck
+      # Names cgo generates for C.malloc & co. (_cgo_cmalloc, __cgofn__cgo_…)
+      # are reported against the calling Go file since Go 1.26; they aren't
+      # ours to rename.
+      - linters:
+          - staticcheck
+        text: "ST1003: should not use underscores in Go names; (var|func) _+cgo"
