@@ -26,6 +26,32 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   app aborting with "Failed to fully launch dbus-proxy".
 - GNOME: no more "Theme parser error: Unknown name of pseudo-class" warning at
   startup on GTK 4.14 and older.
+- **Old favourites that Deezer re-released play again.** When Deezer no longer
+  serves a track's original copy ("Track token has no sufficient rights on
+  requested media", code 2002) but names a replacement for it, playback and
+  downloads now use that replacement, like the web player. Your library is not
+  touched: the liked song, playlist entry and listening history keep the
+  original track.
+- **An unavailable track no longer stops the queue.** When playback reaches a
+  track Deezer can't play at all (pulled from the catalogue, no replacement, no
+  preview), the queue moves on to the next track instead of stopping. This
+  applies to the terminal client, the desktop apps and Android. Network and
+  login errors still stop playback, since every following track would fail too.
+- **Android: downloads work again, and you can find them.** The engine wrote
+  downloads straight to shared storage, which Android blocks for apps, and a
+  folder picked in Settings was saved in a form it couldn't open, so every
+  download failed. Tracks now go to Music/OpenDeezer, or to the folder you
+  picked, and the message after a download says where the file is. Settings
+  shows the folder by name and can switch back to the default.
+- **The download folder setting is more forgiving.** `~` and paths relative to
+  your home folder (`Music/Deezer`) now work, a value that isn't a folder path is
+  refused instead of saved, and a failed download names the folder it couldn't
+  write to.
+
+### Added
+- **Terminal client: liked tracks show a ❤.** Track lists, the queue, the
+  now-playing view and the player bar mark the tracks in Liked Songs, and the
+  heart follows `f` as you like or unlike.
 
 ## [3.1.4]
 
