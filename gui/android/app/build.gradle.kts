@@ -41,8 +41,8 @@ android {
         applicationId = "fr.cyclooo.opendeezer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 26
-        versionName = "3.1.4"
+        versionCode = 27
+        versionName = "3.2.0"
         buildConfigField("boolean", "ENABLE_UPSTREAM_UPDATES", upstreamUpdatesEnabled.toString())
     }
 

@@ -6,6 +6,26 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.2.0]
+
+### Added
+- **Deezer Family profiles.** On a Family plan, the playback engine can log in as
+  any member of the plan instead of always the owner's profile, so each member
+  gets their own liked songs, playlists and Flow. On Windows, the Account entry
+  opens a "Who's listening?" picker with each member's avatar. The choice is
+  remembered across launches, and if that profile can no longer be entered the
+  app falls back to the default profile instead of failing to log in. Thanks to
+  PierreEbele for this contribution.
+- **Terminal client: liked tracks show a ❤.** Track lists, the queue, the
+  now-playing view and the player bar mark the tracks in Liked Songs, and the
+  heart follows `f` as you like or unlike.
+
+### Changed
+- **Built with Go 1.26.12, with updated dependencies.** Go 1.25 is out of
+  support, and the move picks up the standard library's security fixes
+  (`crypto/x509`, `net/http`, …) along with the latest `golang.org/x/crypto`,
+  `net` and `sys`. Building from source now needs Go 1.26 or newer.
+
 ### Fixed
 - **GNOME: the window fits narrow and portrait screens.** The main window used
   to need about 1240 px of width. As it narrows, the now-playing bar now stacks
@@ -47,11 +67,6 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   your home folder (`Music/Deezer`) now work, a value that isn't a folder path is
   refused instead of saved, and a failed download names the folder it couldn't
   write to.
-
-### Added
-- **Terminal client: liked tracks show a ❤.** Track lists, the queue, the
-  now-playing view and the player bar mark the tracks in Liked Songs, and the
-  heart follows `f` as you like or unlike.
 
 ## [3.1.4]
 
