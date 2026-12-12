@@ -112,6 +112,7 @@ type Model struct {
 	episodeMode   bool           // current queue is podcast episodes (plain streams)
 	sleepStep     int            // sleep-timer cycle position (see cycleSleepTimer)
 	downloading   bool           // a track download (D key) is in flight
+	skippedInRow  int            // unavailable tracks stepped over since the last one that played
 
 	// library write-ops state (like toggle, add-to-playlist, playlist CRUD)
 	likedIDs     map[string]bool // liked-track ids: seeded at login, refreshed by Liked Songs, toggled optimistically
@@ -676,6 +677,12 @@ type streamReadyMsg struct {
 	track deezer.Track
 }
 type errMsg struct{ err error }
+
+// streamFailedMsg reports that a queue track's stream couldn't be resolved.
+type streamFailedMsg struct {
+	track deezer.Track
+	err   error
+}
 type statusMsg struct{ text string }
 type preloadMsg struct {
 	plan    *deezer.StreamPlan
@@ -998,7 +1005,7 @@ func (m *Model) streamCmd(t deezer.Track) tea.Cmd {
 	return func() tea.Msg {
 		plan, err := m.client.PrepareStream(t.ID)
 		if err != nil {
-			return errMsg{fmt.Errorf("resolve %q: %w", t.Name, err)}
+			return streamFailedMsg{track: t, err: fmt.Errorf("resolve %q: %w", t.Name, err)}
 		}
 		return streamReadyMsg{plan: plan, track: t}
 	}

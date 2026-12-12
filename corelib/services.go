@@ -12,6 +12,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"runtime"
@@ -915,44 +916,84 @@ func nextPlaySeq() uint64 { return playSeq.Add(1) }
 // claimed, i.e. an in-flight auto-advance resolve should drop its result. (B3)
 func playSuperseded(seq uint64) bool { return playSeq.Load() != seq }
 
-// enginePlayResolved resolves a stream for t and starts it on the player,
-// recording it as the current track. Blocking (network round-trip); callers must
-// be off the realtime audio path.
-func enginePlayResolved(c *deezer.Client, p *audio.Player, t deezer.Track) bool {
+// errPlaySuperseded reports that a newer play claimed playSeq while a guarded
+// engine play was resolving, so its result was dropped. (B3)
+var errPlaySuperseded = errors.New("superseded by a newer play")
+
+// engineStart resolves a stream for t and starts it on the player, recording it
+// as the current track. With guard set it is the ASYNC auto-advance variant: it
+// resolves the stream (a network round-trip) and then, just before starting
+// playback, drops the result if a newer play (a user DZPlay / DZPlayEpisode, or
+// a later auto-advance) bumped playSeq past seq, the value captured at launch.
+// Without the guard a slow auto-advance resolve could clobber the track the
+// user started while it was resolving. (B3) Blocking (network round-trip);
+// callers must be off the realtime audio path.
+func engineStart(c *deezer.Client, p *audio.Player, t deezer.Track, seq uint64, guard bool) error {
 	plan, err := preparePlan(c, t.ID)
+	if guard && playSuperseded(seq) {
+		return errPlaySuperseded // superseded by a newer play while we were resolving
+	}
 	if err != nil {
-		return false
+		return err
 	}
 	noteTrackTransition(p) // record the outgoing listen before the swap
-	if p.Play(plan, t.DurationMS) != nil {
-		return false
+	if err := p.Play(plan, t.DurationMS); err != nil {
+		return err
 	}
 	clearPreloadedTrack() // p.Play discarded any pending preload; drop its stash too
 	setCurrentTrack(t)
-	return true
+	return nil
 }
 
-// enginePlayResolvedGuarded is enginePlayResolved for the ASYNC auto-advance
-// path: it resolves the stream (a network round-trip) and then, just before
-// starting playback, drops the result if a newer play (a user DZPlay /
-// DZPlayEpisode, or a later auto-advance) bumped playSeq past the value captured
-// at launch. Without the guard a slow auto-advance resolve could clobber the
-// track the user started while it was resolving. (B3)
+// enginePlayResolved is the unguarded engineStart, for synchronous plays.
+func enginePlayResolved(c *deezer.Client, p *audio.Player, t deezer.Track) bool {
+	return engineStart(c, p, t, 0, false) == nil
+}
+
+// enginePlayResolvedGuarded is the guarded engineStart, for the async
+// auto-advance path. (B3)
 func enginePlayResolvedGuarded(c *deezer.Client, p *audio.Player, t deezer.Track, seq uint64) bool {
-	plan, err := preparePlan(c, t.ID)
-	if err != nil {
-		return false
+	return engineStart(c, p, t, seq, true) == nil
+}
+
+// maxUnavailableSkips caps how many unplayable tracks in a row one queue move
+// steps over, so a queue where nothing plays (or a repeat-all loop of them)
+// can't spin through the network forever.
+const maxUnavailableSkips = 20
+
+// enginePlaySkipping starts t, the track the engine queue's cursor just moved
+// to, through play. When Deezer can't serve t at all (deezer.IsUnavailable:
+// pulled from the catalogue, no playable replacement, no preview) it moves the
+// cursor on and tries the following track, like the web player does, instead
+// of leaving the queue stopped on it. Any other failure (network, login, a
+// newer play superseding this one) stops there: the next track would fail the
+// same way, or the user already moved on. Each row is tried at most once per
+// call. Reports whether a track started.
+func enginePlaySkipping(t deezer.Track, play func(deezer.Track) error) bool {
+	for skips := 0; ; skips++ {
+		err := play(t)
+		if err == nil {
+			return true
+		}
+		if !deezer.IsUnavailable(err) {
+			return false
+		}
+		odlog.Info("skipping unavailable track %s: %v", t.ID, err)
+		queueMu.Lock()
+		cur, ok := engineQ.Current()
+		// Only step from the row that failed: a queue edit or jump while the
+		// stream was resolving owns the cursor now.
+		moved := ok && cur.ID == t.ID && skips < maxUnavailableSkips &&
+			skips+1 < engineQ.Len() && engineQ.Next()
+		next, _ := engineQ.Current()
+		queueMu.Unlock()
+		if !moved {
+			notifyControlState()
+			return false
+		}
+		notifyControlState() // controllers + GUIs follow the cursor past the dead row
+		t = next
 	}
-	if playSuperseded(seq) {
-		return false // superseded by a newer play while we were resolving
-	}
-	noteTrackTransition(p) // record the outgoing listen before the swap
-	if p.Play(plan, t.DurationMS) != nil {
-		return false
-	}
-	clearPreloadedTrack() // p.Play discarded any pending preload; drop its stash too
-	setCurrentTrack(t)
-	return true
 }
 
 // engineLoadAndPlay replaces the engine queue with ts (cursor at start) and
@@ -1043,7 +1084,11 @@ func engineAdvanceOnFinish() bool {
 		if c == nil || p == nil {
 			return
 		}
-		enginePlayResolvedGuarded(c, p, next, seq)
+		// A track Deezer no longer serves must not stop the queue (#72):
+		// step over it to the next playable one.
+		enginePlaySkipping(next, func(t deezer.Track) error {
+			return engineStart(c, p, t, seq, true)
+		})
 	}()
 	return true
 }
@@ -1107,7 +1152,10 @@ func engineNext() {
 		return
 	}
 	if c, p := curClient(), curPlayer(); c != nil && p != nil {
-		enginePlayResolved(c, p, t)
+		// "Next" means the next playable track: step over rows Deezer can't serve.
+		enginePlaySkipping(t, func(t deezer.Track) error {
+			return engineStart(c, p, t, 0, false)
+		})
 	}
 }
 

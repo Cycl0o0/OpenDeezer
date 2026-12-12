@@ -127,6 +127,12 @@ object Engine {
     suspend fun play(trackId: String, durationMs: Long): Boolean =
         io { runCatching { Odmobile.play(trackId, durationMs) }.getOrDefault(false) }
 
+    // After a failed [play]: true when Deezer can't serve that track at all
+    // (pulled from the catalogue, no playable replacement, no preview), so the
+    // queue should skip it; false for network/login failures.
+    suspend fun lastPlayUnavailable(): Boolean =
+        io { runCatching { Odmobile.lastPlayUnavailable() }.getOrDefault(false) }
+
     suspend fun playEpisode(id: String, durationMs: Long = 0L): Boolean =
         io { runCatching { Odmobile.playEpisodeMS(id, durationMs) }.getOrDefault(false) }
 

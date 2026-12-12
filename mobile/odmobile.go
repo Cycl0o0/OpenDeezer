@@ -767,8 +767,20 @@ func DeletePlaylist(id string) bool {
 
 // ---- playback ----
 
+// lastPlayUnavailable records whether the most recent local Play failed
+// because Deezer can't serve that track at all (see LastPlayUnavailable).
+var lastPlayUnavailable atomic.Bool
+
+// LastPlayUnavailable reports whether the most recent Play failed because the
+// track itself can't be played for this account (pulled from the catalogue, no
+// playable replacement, no preview), as opposed to a network or login problem.
+// The app skips such a track to the next one in its queue, like the web player;
+// other failures stop playback since the next track would fail the same way.
+func LastPlayUnavailable() bool { return lastPlayUnavailable.Load() }
+
 // Play resolves + plays a track. When routed to a Connect device, it plays there.
 func Play(trackID string, durationMS int64) bool {
+	lastPlayUnavailable.Store(false)
 	if rc := routedRemote(); rc != nil {
 		st, err := rc.PlayTrack(trackID)
 		if err != nil {
@@ -784,6 +796,7 @@ func Play(trackID string, durationMS int64) bool {
 	plan, err := preparePlan(c, trackID)
 	if err != nil {
 		odlog.Warn("resolve %s: %v", trackID, err)
+		lastPlayUnavailable.Store(deezer.IsUnavailable(err))
 		return false
 	}
 	noteTrackTransition(p) // record the outgoing listen before the swap

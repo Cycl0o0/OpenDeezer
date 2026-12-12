@@ -107,6 +107,9 @@ class PlayerController(private val scope: CoroutineScope) {
     // auto-advance on a finish of the *previous* track (it would double-advance).
     private var startGen: Int = 0
     private var startInFlight: Boolean = false
+    // Tracks Deezer can't serve at all that the queue stepped over since the
+    // last one that played (bounded by MAX_UNAVAILABLE_SKIPS).
+    private var skippedInRow: Int = 0
     // Gapless: id of the queue track armed engine-side via Engine.preload, or
     // null when nothing is armed. When the armed track matches the deterministic
     // next entry at a track boundary, poll() advances the queue pointer without
@@ -466,18 +469,39 @@ class PlayerController(private val scope: CoroutineScope) {
         // armPreload() re-arms (or clears) from scratch after the start lands.
         preloadedId = null
         scope.launch {
-            if (t.isEpisode) Engine.playEpisode(t.id, t.durationMs) else Engine.play(t.id, t.durationMs)
+            val started = if (t.isEpisode) Engine.playEpisode(t.id, t.durationMs) else Engine.play(t.id, t.durationMs)
             if (gen == startGen) {
                 // Baseline after the new track actually replaced the old one, so a
                 // natural finish during the async start can't trigger an advance.
                 lastFinished = Engine.finishedCount()
                 startInFlight = false
+                if (started) {
+                    skippedInRow = 0
+                } else if (!t.isEpisode && Engine.lastPlayUnavailable() && skipUnavailable()) {
+                    return@launch // the next track's start took over
+                }
                 // Gapless: arm the deterministic next track once this one is live.
                 armPreload()
             }
             pushImmediate()
         }
         pushImmediate()
+    }
+
+    // A track Deezer can't serve at all (pulled from the catalogue, no
+    // playable replacement, no preview) moves the queue on to the next track,
+    // like the web player, instead of stopping playback on it. Each queue entry
+    // is tried at most once in a row. Returns whether a new start was issued.
+    private fun skipUnavailable(): Boolean {
+        skippedInRow++
+        val target = manualNextIndex()
+        if (target == null || skippedInRow > MAX_UNAVAILABLE_SKIPS || skippedInRow >= queue.size) {
+            skippedInRow = 0
+            return false
+        }
+        index = target
+        startCurrent()
+        return true
     }
 
     // ---- gapless preload ----
@@ -725,5 +749,8 @@ class PlayerController(private val scope: CoroutineScope) {
 
     companion object {
         private const val POLL_MS = 500L
+        // Cap on unplayable tracks skipped in a row, so a queue where nothing
+        // plays can't spin through the network.
+        private const val MAX_UNAVAILABLE_SKIPS = 20
     }
 }

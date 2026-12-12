@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -1341,5 +1342,73 @@ func TestFetchCiphertextToCache(t *testing.T) {
 	}
 	if string(got) != string(want) {
 		t.Fatalf("cached body = %q, want %q", got, want)
+	}
+}
+
+// TestEnginePlaySkippingStepsOverUnavailable proves #72: an auto-advance that
+// lands on a track Deezer can't serve moves on to the next playable one instead
+// of leaving the queue stopped there, while a network failure stops at once.
+func TestEnginePlaySkippingStepsOverUnavailable(t *testing.T) {
+	t.Cleanup(resetEngineQueue)
+	ts, err := queueTracksFromJSON(`[{"id":"a"},{"id":"dead1"},{"id":"dead2"},{"id":"d"},{"id":"dead3"}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unavailable := fmt.Errorf("%w: gone", deezer.ErrUnavailable)
+	var tried []string
+	play := func(t deezer.Track) error {
+		tried = append(tried, t.ID)
+		if strings.HasPrefix(t.ID, "dead") {
+			return unavailable
+		}
+		if t.ID == "offline" {
+			return deezer.ErrNoNetwork
+		}
+		return nil
+	}
+
+	engineQueueSet(ts)
+	engineQueueSetIndex(1)
+	if !enginePlaySkipping(ts[1], play) {
+		t.Fatal("enginePlaySkipping gave up although track d is playable")
+	}
+	if got := strings.Join(tried, ","); got != "dead1,dead2,d" {
+		t.Fatalf("tried %s, want dead1,dead2,d", got)
+	}
+	if got := engineQueueIndex(); got != 3 {
+		t.Fatalf("cursor = %d, want 3 (track d)", got)
+	}
+
+	// The last row is unavailable and repeat is off: stop on it, no wrap.
+	tried = nil
+	engineQueueSetIndex(4)
+	if enginePlaySkipping(ts[4], play) {
+		t.Fatal("enginePlaySkipping reported a start past the end of the queue")
+	}
+	if got := strings.Join(tried, ","); got != "dead3" {
+		t.Fatalf("tried %s, want only dead3", got)
+	}
+
+	// Repeat-all over a queue where nothing plays: each row is tried once.
+	tried = nil
+	dead, _ := queueTracksFromJSON(`[{"id":"dead1"},{"id":"dead2"},{"id":"dead3"}]`)
+	engineQueueSet(dead)
+	engineSetRepeat("all")
+	if enginePlaySkipping(dead[0], play) {
+		t.Fatal("enginePlaySkipping reported a start in a queue where nothing plays")
+	}
+	if len(tried) != 3 {
+		t.Fatalf("tried %v, want each of the 3 rows once", tried)
+	}
+
+	// A network failure is not the track's fault: no skip.
+	tried = nil
+	off, _ := queueTracksFromJSON(`[{"id":"offline"},{"id":"d"}]`)
+	engineQueueSet(off)
+	if enginePlaySkipping(off[0], play) {
+		t.Fatal("enginePlaySkipping reported a start on a network failure")
+	}
+	if got := strings.Join(tried, ","); got != "offline" || engineQueueIndex() != 0 {
+		t.Fatalf("network failure: tried %s, cursor %d; want offline only, cursor 0", got, engineQueueIndex())
 	}
 }

@@ -159,6 +159,8 @@
  "Top tracks": "Top tracks",
  "Top tracks (last 30 days)": "Top tracks (last 30 days)",
  "Track": "أغنية",
+ "Unavailable on Deezer: %s": "غير متاح على Deezer: %s",
+ "Unavailable, skipped: %s": "غير متاح، تم التخطي: %s",
  "Unliked: %s": "Unliked: %s",
  "Unliking…": "Unliking…",
  "Update check failed (network?)": "فشل البحث عن التحديثات (الشبكة؟)",
