@@ -159,6 +159,8 @@
  "Top tracks": "Titres populaires",
  "Top tracks (last 30 days)": "Top titres (30 derniers jours)",
  "Track": "Titre",
+ "Unavailable on Deezer: %s": "Indisponible sur Deezer : %s",
+ "Unavailable, skipped: %s": "Indisponible, ignoré : %s",
  "Unliked: %s": "Retiré des favoris : %s",
  "Unliking…": "Retrait des favoris…",
  "Update check failed (network?)": "Échec de la recherche de mises à jour (réseau ?)",

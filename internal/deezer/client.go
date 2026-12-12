@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
 	"github.com/Cycl0o0/OpenDeezer/v3/internal/mediacache"
 )
 
@@ -44,6 +46,31 @@ var ErrNoNetwork = errors.New("no internet connection")
 // error from resolve (after retries) is returned as-is so callers see the real
 // failure instead of a silent clip downgrade.
 var ErrNoFullMedia = errors.New("no full-length media available for this account")
+
+// ErrUnavailable is returned (wrapped) by PrepareStream when the track itself
+// can't be played for this account: Deezer serves no full stream for it, the
+// replacement it names (if any) can't be played either, and there is no
+// preview. Unlike a network, login or server failure, it says nothing about the
+// next track, so a queue skips past it the way the web player does. Test with
+// IsUnavailable.
+var ErrUnavailable = errors.New("track unavailable")
+
+// IsUnavailable reports whether err (or anything it wraps) is ErrUnavailable.
+func IsUnavailable(err error) bool { return errors.Is(err, ErrUnavailable) }
+
+// gwAPIError is a gw-light answer whose "error" envelope is populated: Deezer
+// was reached and refused the call (e.g. a song id it no longer knows).
+type gwAPIError struct {
+	method string
+	detail string // the raw error envelope, e.g. {"DATA_ERROR":"..."}
+}
+
+func (e *gwAPIError) Error() string { return fmt.Sprintf("deezer gw %s: %s", e.method, e.detail) }
+
+// ErrProfileUnavailable is returned by Login when the selected Family profile
+// could not be entered. The session is still logged in (as the account's default
+// profile) and the selection is cleared, so callers may treat it as a warning.
+var ErrProfileUnavailable = errors.New("family profile unavailable")
 
 // classifyNet wraps err with ErrNoNetwork when it is a transport/reachability
 // failure (so errors.Is(err, ErrNoNetwork) holds), and returns err unchanged
@@ -152,6 +179,9 @@ type Client struct {
 	http            *http.Client
 	restURLOverride string // override for testing REST API base URL
 
+	// loginMu serializes whole Login calls (a Family switch is several requests).
+	loginMu sync.Mutex
+
 	// mu guards every session/identity field below: they are (re)written by
 	// Login, which can now run concurrently with reads from the control-API HTTP
 	// goroutine (browse) and Bubble Tea command goroutines. All writes happen in
@@ -165,6 +195,7 @@ type Client struct {
 	offerName    string // e.g. "Deezer Premium", "Deezer Free"
 	canHiFi      bool   // account entitled to lossless
 	canHQ        bool   // account entitled to MP3_320
+	profileID    string // Family profile to switch to after login ("" = default)
 
 	// Free-tier ads / listen logging (see ads.go). adMu guards the cadence state.
 	adMu        sync.Mutex
@@ -266,6 +297,74 @@ func (c *Client) cookie() string {
 	c.mu.RLock()
 	sid := c.sid
 	c.mu.RUnlock()
+	return c.sessionCookie(sid)
+}
+
+// session is one getUserData result, staged before it is published to the
+// Client so a multi-step login never exposes an intermediate identity.
+type session struct {
+	sid, apiToken, userID, licenseToken, userName, offerName string
+	canHQ, canHiFi                                           bool
+}
+
+// Login authenticates and fetches api_token + license_token + sid + user id.
+// When a Family profile is selected (SetProfileID), the fresh session is then
+// switched to it with user.loginMulti, exactly like deezer.com's profile picker,
+// and the user data re-fetched on that same sid. Re-logins (e.g. gw's stale-token
+// retry) therefore keep the chosen profile instead of falling back to the
+// account's default one.
+//
+// Every step works on staged values; only the final session is committed, in
+// one locked block, so concurrent readers never see the default profile's
+// identity in the middle of a switch. loginMu serializes whole logins.
+func (c *Client) Login() error {
+	c.loginMu.Lock()
+	defer c.loginMu.Unlock()
+
+	s, err := c.fetchSession("arl="+c.arl, "")
+	if err != nil {
+		return err
+	}
+	want := c.ProfileID()
+	if want == "" || want == s.userID {
+		c.commitSession(s)
+		return nil
+	}
+	body, err := c.gwRawWith(s.apiToken, c.sessionCookie(s.sid), "user.loginMulti", fmt.Sprintf(`{"account_id":%s}`, want))
+	if err != nil {
+		return err
+	}
+	if gwErr := gwError(body); gwErr != "" {
+		return c.profileUnavailable(s, want, "deezer gw user.loginMulti: "+gwErr)
+	}
+	// Same sid, now bound to the chosen profile: reload its identity + tokens.
+	s2, err := c.fetchSession(c.sessionCookie(s.sid), s.sid)
+	if err != nil {
+		return err
+	}
+	if s2.userID != want {
+		return c.profileUnavailable(s2, want, "session still on user "+s2.userID)
+	}
+	c.commitSession(s2)
+	return nil
+}
+
+// profileUnavailable handles a profile that can't be entered from this ARL
+// (another account, member removed from the plan…): the default-profile
+// session is still valid, so keep it rather than locking the user out, and
+// forget the selection.
+func (c *Client) profileUnavailable(s session, want, why string) error {
+	c.commitSession(s)
+	c.mu.Lock()
+	if c.profileID == want {
+		c.profileID = ""
+	}
+	c.mu.Unlock()
+	return fmt.Errorf("%w: %s", ErrProfileUnavailable, why)
+}
+
+// sessionCookie is the Cookie header for an ARL session bound to sid.
+func (c *Client) sessionCookie(sid string) string {
 	ck := "arl=" + c.arl // arl is immutable after New
 	if sid != "" {
 		ck += "; sid=" + sid
@@ -273,25 +372,42 @@ func (c *Client) cookie() string {
 	return ck
 }
 
-// Login authenticates and fetches api_token + license_token + sid + user id.
-func (c *Client) Login() error {
+// commitSession publishes a staged session. All fields are written atomically so
+// concurrent readers never observe a half-updated session.
+func (c *Client) commitSession(s session) {
+	c.mu.Lock()
+	c.sid = s.sid
+	c.apiToken = s.apiToken
+	c.userID = s.userID
+	c.licenseToken = s.licenseToken
+	c.userName = s.userName
+	c.canHQ = s.canHQ
+	c.canHiFi = s.canHiFi
+	c.offerName = s.offerName
+	c.mu.Unlock()
+}
+
+// fetchSession runs deezer.getUserData with the given Cookie header and returns
+// the session it describes, without publishing it. prevSid is kept when Deezer
+// doesn't resend a sid (it may not when the request already carried one).
+func (c *Client) fetchSession(cookie, prevSid string) (session, error) {
 	u := gwURL + "?method=deezer.getUserData&input=3&api_version=1.0&api_token="
 	req, err := http.NewRequest(http.MethodPost, u, strings.NewReader("{}"))
 	if err != nil {
-		return err
+		return session{}, err
 	}
-	req.Header.Set("Cookie", "arl="+c.arl)
+	req.Header.Set("Cookie", cookie)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", userAgent)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return classifyNet(err)
+		return session{}, classifyNet(err)
 	}
 	defer resp.Body.Close()
 
 	// Pull sid from Set-Cookie.
-	var sid string
+	sid := prevSid
 	for _, ck := range resp.Cookies() {
 		if strings.EqualFold(ck.Name, "sid") {
 			sid = ck.Value
@@ -300,7 +416,7 @@ func (c *Client) Login() error {
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return err
+		return session{}, err
 	}
 	var parsed struct {
 		Results struct {
@@ -323,13 +439,13 @@ func (c *Client) Login() error {
 		} `json:"results"`
 	}
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		return fmt.Errorf("parse getUserData: %w", err)
+		return session{}, fmt.Errorf("parse getUserData: %w", err)
 	}
 	// A populated error envelope with empty results is a gateway/quota failure,
 	// not an auth one — don't misreport it as an expired ARL (unless it actually
 	// asks for auth).
 	if gwErr := gwError(body); gwErr != "" && !strings.Contains(gwErr, "AUTH") {
-		return fmt.Errorf("deezer gw deezer.getUserData: %s", gwErr)
+		return session{}, fmt.Errorf("deezer gw deezer.getUserData: %s", gwErr)
 	}
 	apiToken := parsed.Results.CheckForm
 	userID := parsed.Results.User.UserID.String()
@@ -337,7 +453,7 @@ func (c *Client) Login() error {
 	if apiToken == "" || userID == "" || userID == "0" {
 		// A blank checkForm / user 0 is exactly what Deezer returns for an
 		// anonymous (= expired/invalid ARL) session.
-		return ErrARLExpired
+		return session{}, ErrARLExpired
 	}
 	userName := parsed.Results.User.BlogName
 	if userName == "" {
@@ -361,19 +477,16 @@ func (c *Client) Login() error {
 		}
 	}
 
-	// Commit all session fields atomically so concurrent readers never observe a
-	// half-updated session (and concurrent re-logins don't tear each other's writes).
-	c.mu.Lock()
-	c.sid = sid
-	c.apiToken = apiToken
-	c.userID = userID
-	c.licenseToken = licenseToken
-	c.userName = userName
-	c.canHQ = canHQ
-	c.canHiFi = canHiFi
-	c.offerName = offerName
-	c.mu.Unlock()
-	return nil
+	return session{
+		sid:          sid,
+		apiToken:     apiToken,
+		userID:       userID,
+		licenseToken: licenseToken,
+		userName:     userName,
+		canHQ:        canHQ,
+		canHiFi:      canHiFi,
+		offerName:    offerName,
+	}, nil
 }
 
 // Account returns the logged-in user's plan + entitlement summary.
@@ -395,7 +508,12 @@ func (c *Client) Account() Account {
 
 // gwRaw performs one gw-light call and returns the raw response body.
 func (c *Client) gwRaw(method, jsonBody string) ([]byte, error) {
-	apiToken := c.apiTok()
+	return c.gwRawWith(c.apiTok(), c.cookie(), method, jsonBody)
+}
+
+// gwRawWith is gwRaw on an explicit session (Login uses it on a staged,
+// not-yet-published session).
+func (c *Client) gwRawWith(apiToken, cookie, method, jsonBody string) ([]byte, error) {
 	if apiToken == "" {
 		return nil, fmt.Errorf("not logged in")
 	}
@@ -404,7 +522,7 @@ func (c *Client) gwRaw(method, jsonBody string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Cookie", c.cookie())
+	req.Header.Set("Cookie", cookie)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := c.http.Do(req)
@@ -449,7 +567,7 @@ func (c *Client) gw(method, jsonBody string) ([]byte, error) {
 	gwErr := gwError(body)
 	if gwErr != "" && strings.Contains(gwErr, "TOKEN") {
 		// Stale token: re-login once and retry.
-		if err := c.Login(); err != nil {
+		if err := c.Login(); err != nil && !errors.Is(err, ErrProfileUnavailable) {
 			return nil, fmt.Errorf("re-login: %w", err)
 		}
 		body, err = c.gwRaw(method, jsonBody)
@@ -459,7 +577,7 @@ func (c *Client) gw(method, jsonBody string) ([]byte, error) {
 		gwErr = gwError(body)
 	}
 	if gwErr != "" {
-		return nil, fmt.Errorf("deezer gw %s: %s", method, gwErr)
+		return nil, &gwAPIError{method: method, detail: gwErr}
 	}
 	return body, nil
 }
@@ -958,30 +1076,63 @@ func (c *Client) Playlists() ([]Playlist, error) {
 	return out, nil
 }
 
-// trackToken fetches the per-track token needed for media URL resolution, plus
-// the track's ReplayGain (dB) so playback can be loudness-normalized. GAIN is
-// already present in the song.getData payload, so this costs no extra request.
-func (c *Client) trackToken(trackID string) (token string, gainDB float64, err error) {
+// songMedia is the playback part of a gw song.getData answer.
+type songMedia struct {
+	token  string  // TRACK_TOKEN, needed for media URL resolution
+	gainDB float64 // ReplayGain in dB, so playback can be loudness-normalized
+	// fallbackID is FALLBACK.SNG_ID: the track Deezer substitutes when it no
+	// longer serves this id (typically an old copy of a re-released song that
+	// is still in someone's favourites or playlists). "" when there is none.
+	fallbackID string
+}
+
+// songData fetches the per-track token, ReplayGain and replacement id in one
+// song.getData call.
+func (c *Client) songData(trackID string) (songMedia, error) {
 	b, err := c.gw("song.getData", fmt.Sprintf(`{"sng_id":%s}`, jsonEsc(trackID)))
 	if err != nil {
-		return "", 0, err
+		return songMedia{}, err
 	}
 	var r struct {
 		Results struct {
-			TrackToken string      `json:"TRACK_TOKEN"`
-			Gain       json.Number `json:"GAIN"`
+			TrackToken string          `json:"TRACK_TOKEN"`
+			Gain       json.Number     `json:"GAIN"`
+			Fallback   json.RawMessage `json:"FALLBACK"`
 		} `json:"results"`
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
-		return "", 0, err
+		return songMedia{}, err
 	}
 	g, _ := strconv.ParseFloat(r.Results.Gain.String(), 64)
-	return r.Results.TrackToken, g, nil
+	sm := songMedia{token: r.Results.TrackToken, gainDB: g}
+	// FALLBACK is an object when present; gw may also send [] or omit it, so a
+	// shape it can't decode just means "no replacement".
+	var fb struct {
+		SngID json.Number `json:"SNG_ID"`
+	}
+	if len(r.Results.Fallback) > 0 && json.Unmarshal(r.Results.Fallback, &fb) == nil {
+		if id := fb.SngID.String(); id != trackID && TrackIDOf(id) == id {
+			sm.fallbackID = id
+		}
+	}
+	return sm, nil
 }
+
+// maxReplacementHops bounds how many FALLBACK replacements PrepareStream
+// follows from the requested track. Deezer's chains are a single hop in
+// practice; the bound plus a seen-set keep a malformed chain or a cycle from
+// looping.
+const maxReplacementHops = 3
 
 // StreamPlan is the resolved CDN URL + track id for decryption.
 type StreamPlan struct {
-	CDNURL    string
+	CDNURL string
+	// TrackID is the id of the track whose media this plan serves: the stripe
+	// decryption key and the stream-cache key derive from it. It is the
+	// requested id, except when Deezer no longer serves that id and names a
+	// replacement (song.getData FALLBACK), which PrepareStream plays instead.
+	// Library identity (likes, history, now-playing) stays with the requested
+	// track; only the media comes from the replacement.
 	TrackID   string
 	Format    string
 	GainDB    float64 // track ReplayGain in dB (0 if unknown)
@@ -1159,45 +1310,91 @@ func (c *Client) trackPreview(trackID string) (string, error) {
 }
 
 // PrepareStream resolves a track id to a playable stream. It first tries the
-// full, entitled track (encrypted CDN URL). When full-track resolution is
-// refused with an entitlement rejection (ErrNoFullMedia) it falls back to
-// Deezer's public 30-second preview (plain MP3, .Preview==true) so free
-// accounts can still play. Transient errors (5xx, transport, rate limits) from
-// resolveMediaURL are retried inside the resolver and, if still failing,
-// returned as-is — a premium user never gets a 30 s clip during a CDN hiccup.
+// full, entitled track (encrypted CDN URL). When Deezer refuses the full track
+// (ErrNoFullMedia) or has no token for it, and song.getData names a
+// replacement (FALLBACK), the replacement's full track is tried next: the plan
+// then carries the replacement's id (decryption) and ReplayGain, while callers
+// keep the requested track as the library identity. When nothing full-length
+// is left it falls back to Deezer's public 30-second preview (plain MP3,
+// .Preview==true) so free accounts can still play. Transient errors (5xx,
+// transport, rate limits) from resolveMediaURL are retried inside the resolver
+// and, if still failing, returned as-is — a premium user never gets a 30 s
+// clip during a CDN hiccup. A track with no source at all fails with an error
+// wrapping ErrUnavailable.
 func (c *Client) PrepareStream(trackID string) (*StreamPlan, error) {
 	if !c.LoggedIn() {
 		return nil, fmt.Errorf("not logged in")
 	}
-	tok, gain, err := c.trackToken(trackID)
-	if err == nil && tok != "" {
-		u, format, mErr := c.resolveMediaURL(tok)
-		if mErr == nil {
-			// Refresh re-resolves a fresh signed URL for the same track when the
-			// CDN token expires mid-download; PrepareStream already retries the
-			// media call (re-login on rejection), so re-invoking it is the
-			// natural re-resolution path.
-			return &StreamPlan{
-				CDNURL: u, TrackID: trackID, Format: format, GainDB: gain, Encrypted: true,
-				Refresh: func() (*StreamPlan, error) { return c.PrepareStream(trackID) },
-			}, nil
+	var (
+		err   error   // the requested track's failure, reported if nothing plays
+		gain  float64 // the requested track's ReplayGain, for a preview plan
+		chain = []string{trackID}
+	)
+	for id := trackID; ; {
+		sm, sErr := c.songData(id)
+		if id == trackID {
+			gain = sm.gainDB
 		}
-		if !errors.Is(mErr, ErrNoFullMedia) {
-			// Transient (post-retry) or other non-entitlement error: surface it
-			// instead of falling back to a preview clip.
-			return nil, mErr
+		if sErr == nil && sm.token != "" {
+			u, format, mErr := c.resolveMediaURL(sm.token)
+			if mErr == nil {
+				// Refresh re-resolves a fresh signed URL when the CDN token
+				// expires mid-download. It re-runs the whole resolution from the
+				// requested id (PrepareStream already retries the media call and
+				// re-logs in on rejection); the player and downloader only accept
+				// the refreshed plan if it still serves this same media id.
+				return &StreamPlan{
+					CDNURL: u, TrackID: id, Format: format, GainDB: sm.gainDB, Encrypted: true,
+					Refresh: func() (*StreamPlan, error) { return c.PrepareStream(trackID) },
+				}, nil
+			}
+			if !errors.Is(mErr, ErrNoFullMedia) {
+				// Transient (post-retry) or other non-entitlement error: surface it
+				// instead of falling back to a replacement or a preview clip.
+				return nil, mErr
+			}
+			sErr = mErr // entitlement rejection: try the replacement, then a preview
 		}
-		err = mErr // entitlement rejection: allow preview fallback below
+		if err == nil {
+			err = sErr
+		}
+		next := sm.fallbackID
+		if sErr != nil && !errors.Is(sErr, ErrNoFullMedia) {
+			next = "" // the lookup itself failed: there is no replacement to follow
+		}
+		if next == "" || len(chain) > maxReplacementHops || slices.Contains(chain, next) {
+			break
+		}
+		odlog.Debug("track %s: no full media for %s, trying Deezer's replacement %s", trackID, id, next)
+		chain = append(chain, next)
+		id = next
 	}
-	// Fallback: the public 30-second preview (unencrypted). Encrypted == false
-	// so the player and downloader stream it straight through, no Blowfish.
-	if prev, pErr := c.trackPreview(trackID); pErr == nil && prev != "" {
-		return &StreamPlan{CDNURL: prev, TrackID: trackID, Format: "MP3_128", GainDB: gain, Encrypted: false, Preview: true}, nil
+	// Fallback: the public 30-second preview (unencrypted) of the requested
+	// track, else of a replacement. Encrypted == false so the player and
+	// downloader stream it straight through, no Blowfish.
+	for _, id := range chain {
+		if prev, pErr := c.trackPreview(id); pErr == nil && prev != "" {
+			return &StreamPlan{CDNURL: prev, TrackID: id, Format: "MP3_128", GainDB: gain, Encrypted: false, Preview: true}, nil
+		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, unavailableErr(err)
 	}
-	return nil, fmt.Errorf("no media source (track unavailable for this account)")
+	return nil, fmt.Errorf("%w: no media source for this account", ErrUnavailable)
+}
+
+// unavailableErr wraps err in ErrUnavailable when it is about the track itself
+// (no full-length media, or a DATA_ERROR: Deezer doesn't know the song) rather
+// than the network, the login, a quota or a server hiccup that would fail any
+// track. Only those known track-level answers qualify: a queue skips
+// ErrUnavailable tracks, so an unrecognised gw error must stop it instead.
+func unavailableErr(err error) error {
+	var apiErr *gwAPIError
+	if errors.Is(err, ErrNoFullMedia) ||
+		(errors.As(err, &apiErr) && strings.Contains(apiErr.detail, "DATA_ERROR")) {
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return err
 }
 
 // PrepareStreamCached returns a playable *StreamPlan sourced from cached

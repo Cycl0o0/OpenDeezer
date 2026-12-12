@@ -223,6 +223,7 @@
     <string name="settings_downloads">डाउनलोड</string>
     <string name="download_folder_title">डाउनलोड फ़ोल्डर</string>
     <string name="download_folder_default">डिफ़ॉल्ट फ़ोल्डर</string>
+    <string name="download_folder_reset">डिफ़ॉल्ट फ़ोल्डर का उपयोग करें</string>
     <string name="download_requires_premium">सशुल्क Deezer योजना आवश्यक है</string>
     <string name="download_started">%1$s डाउनलोड हो रहा है…</string>
     <string name="download_saved">%1$s में सहेजा गया</string>

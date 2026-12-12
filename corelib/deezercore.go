@@ -160,8 +160,9 @@ func DZInit(arl *C.char) C.int {
 		player = p
 		// Opt-in on-disk raw-stream cache (media.json: mediaCacheMB > 0), attached
 		// once here — before any playback, as SetStreamCache requires. Best-effort:
-		// a cache failure only logs; playback simply runs uncached.
-		if mb := config.LoadMedia().MediaCacheMB; mb > 0 {
+		// a cache failure only logs; playback simply runs uncached. EnsureMedia
+		// writes a default media.json on first launch so the setting is visible.
+		if mb := config.EnsureMedia().MediaCacheMB; mb > 0 {
 			if dir, err := config.Dir(); err == nil {
 				if mc, err := mediacache.New(filepath.Join(dir, "mediacache"), int64(mb)<<20); err == nil {
 					player.SetStreamCache(mc)
@@ -184,7 +185,18 @@ func DZInit(arl *C.char) C.int {
 	// Login is a network round-trip (up to 30s): do it WITHOUT holding mu, so it
 	// can't block every other engine call meanwhile.
 	c := deezer.New(C.GoString(arl))
-	if err := c.Login(); err != nil {
+	// Re-enter the Family profile chosen last time (no-op for "" / non-Family).
+	if err := c.SetProfileID(config.LoadProfileID()); err != nil {
+		odlog.Warn("profile: %v", err)
+	}
+	err := c.Login()
+	if errors.Is(err, deezer.ErrProfileUnavailable) {
+		// Logged in as the default profile; forget the stale selection.
+		odlog.Warn("login: %v", err)
+		_ = config.SaveProfileID("")
+		err = nil
+	}
+	if err != nil {
 		atomic.StoreInt32(&lastLoginKind, loginKind(err))
 		odlog.Warn("login failed: %v", err)
 		return 0
@@ -617,8 +629,15 @@ func DZVolume() C.double {
 	if routedRemote() != nil {
 		return C.double(remoteSnapshot().Volume)
 	}
-	var v float64 = 1
-	withPlayer(func(p *audio.Player) { v = p.Volume() })
+	v, ok := 1.0, false
+	withPlayer(func(p *audio.Player) { v, ok = p.Volume(), true })
+	if !ok {
+		// No player until DZInit creates one: report the persisted level it will
+		// start at, so a volume slider built before login shows the real value.
+		if saved, has := config.LoadVolume(); has {
+			v = saved
+		}
+	}
 	return C.double(v)
 }
 
@@ -695,14 +714,14 @@ func DZDownloadAlbum(id *C.char) *C.char {
 		return jsonStr(nil, errNotReady)
 	}
 	dir := config.LoadDownloadDir()
-	var failed int
+	var failed atomic.Int32 // Progress runs on the batch's worker goroutines
 	opts := deezer.DownloadOptions{Progress: func(p deezer.DownloadProgress) {
 		if p.Err != nil {
-			failed++
+			failed.Add(1)
 		}
 	}}
 	saved, err := c.SaveAlbum(context.Background(), C.GoString(id), dir, opts)
-	return jsonStr(batchSummary(saved, failed, dir, err), nil)
+	return jsonStr(batchSummary(saved, int(failed.Load()), dir, err), nil)
 }
 
 // DZDownloadPlaylist downloads every track of playlistID to the shared download
@@ -715,14 +734,14 @@ func DZDownloadPlaylist(id *C.char) *C.char {
 		return jsonStr(nil, errNotReady)
 	}
 	dir := config.LoadDownloadDir()
-	var failed int
+	var failed atomic.Int32 // Progress runs on the batch's worker goroutines
 	opts := deezer.DownloadOptions{Progress: func(p deezer.DownloadProgress) {
 		if p.Err != nil {
-			failed++
+			failed.Add(1)
 		}
 	}}
 	saved, err := c.SavePlaylist(context.Background(), C.GoString(id), dir, opts)
-	return jsonStr(batchSummary(saved, failed, dir, err), nil)
+	return jsonStr(batchSummary(saved, int(failed.Load()), dir, err), nil)
 }
 
 // DZDownloadDir returns the current download folder (env/config/default). The
@@ -814,6 +833,58 @@ func DZAccountJSON() *C.char {
 		return jsonStr(nil, errNotReady)
 	}
 	return jsonStr(c.Account(), nil)
+}
+
+// DZProfilesJSON lists the Deezer Family profiles this session can switch to:
+// [{userId, name, picture, pictureUrl, isKid, isAdmin, current}]. A non-Family
+// account returns [].
+//
+//export DZProfilesJSON
+func DZProfilesJSON() *C.char {
+	c := curClient()
+	if c == nil {
+		return jsonStr(nil, errNotReady)
+	}
+	ps, err := c.Profiles()
+	if err != nil {
+		return jsonStr(nil, err)
+	}
+	type wire struct {
+		deezer.Profile
+		PictureURL string `json:"pictureUrl"`
+	}
+	out := make([]wire, len(ps))
+	for i, p := range ps {
+		out[i] = wire{p, p.PictureURL(120)}
+	}
+	return jsonStr(out, nil)
+}
+
+// DZSwitchProfile switches the session to a Family profile (its userId) and
+// persists the choice so the next launch re-enters it. Returns 0 if the switch
+// failed (the previous profile is kept), 1 on success, 2 if the switch succeeded
+// but the choice couldn't be saved (the next launch reopens the old profile).
+// On 1 or 2 the caller should reload every library view (likes, playlists, Flow).
+//
+//export DZSwitchProfile
+func DZSwitchProfile(userID *C.char) C.int {
+	c := curClient()
+	if c == nil {
+		return 0
+	}
+	id := C.GoString(userID)
+	if err := c.SwitchProfile(id); err != nil {
+		odlog.Warn("switch profile: %v", err)
+		return 0
+	}
+	odlog.Info("switched profile: %s", c.Account().Name)
+	// The library now belongs to another user: don't keep serving the old one.
+	refreshControlServer(c)
+	if err := config.SaveProfileID(id); err != nil {
+		odlog.Warn("save profile: %v", err)
+		return 2
+	}
+	return 1
 }
 
 // DZChartsJSON returns the global top tracks/albums/artists/playlists.

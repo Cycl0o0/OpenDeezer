@@ -329,6 +329,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.playing = true
 		m.status = ""
+		m.skippedInRow = 0
 		// Resume: seek to the saved position once the stream is live.
 		if m.pendingSeek > 0 {
 			m.player.SeekMS(m.pendingSeek)
@@ -424,6 +425,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// A user selection is already loading/playing — don't advance over it.
 			return m, m.waitFinish()
 		}
+
+	case streamFailedMsg:
+		return m, m.onStreamFailed(msg)
 
 	case errMsg:
 		m.loading = false
@@ -1680,6 +1684,36 @@ func (m *Model) queueMove(i, j int) tea.Cmd {
 	m.queueSel = j
 	m.publishControl()
 	return m.invalidatePreload()
+}
+
+// maxUnavailableSkips caps how many unplayable tracks in a row the queue steps
+// over, so a queue where nothing plays can't spin through the network forever.
+const maxUnavailableSkips = 20
+
+// onStreamFailed handles a queue track whose stream couldn't be resolved. When
+// Deezer can't serve that track at all (pulled from the catalogue, no playable
+// replacement, no preview) the queue moves on to the next track, like the web
+// player, instead of stopping there. Other failures (network, login) stop
+// playback with the error, since the next track would fail the same way.
+func (m *Model) onStreamFailed(msg streamFailedMsg) tea.Cmd {
+	m.loading = false
+	// Drop a stale failure: the user has since picked another track.
+	if t, ok := m.q.Current(); !ok || t.ID != msg.track.ID {
+		return nil
+	}
+	if !deezer.IsUnavailable(msg.err) {
+		_, cmd := m.Update(errMsg{msg.err})
+		return cmd
+	}
+	m.skippedInRow++
+	if m.skippedInRow <= maxUnavailableSkips && m.skippedInRow < m.q.Len() && m.q.Next() {
+		cmd := m.playCurrent()
+		m.status = i18n.Tf("Unavailable, skipped: %s", msg.track.Name)
+		return cmd
+	}
+	m.skippedInRow = 0
+	m.status = i18n.Tf("Unavailable on Deezer: %s", msg.track.Name)
+	return nil
 }
 
 func (m *Model) next() tea.Cmd {

@@ -1,0 +1,3 @@
+Old favourites Deezer re-released play again, unavailable tracks are skipped
+instead of stopping the queue, and downloads are saved to Music/OpenDeezer or
+the folder you pick. Built with Go 1.26.

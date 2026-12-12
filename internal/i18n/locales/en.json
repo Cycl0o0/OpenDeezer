@@ -159,6 +159,8 @@
  "Top tracks": "Top tracks",
  "Top tracks (last 30 days)": "Top tracks (last 30 days)",
  "Track": "Track",
+ "Unavailable on Deezer: %s": "Unavailable on Deezer: %s",
+ "Unavailable, skipped: %s": "Unavailable, skipped: %s",
  "Unliked: %s": "Unliked: %s",
  "Unliking…": "Unliking…",
  "Update check failed (network?)": "Update check failed (network?)",

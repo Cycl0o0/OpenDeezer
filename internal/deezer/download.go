@@ -335,15 +335,16 @@ func pumpDownloadBody(body io.Reader, buf []byte, plain *[]byte, dec *StripeDecr
 }
 
 // refreshPlanURL re-resolves via plan.Refresh (if present) on 403/410, but
-// only accepts a plan describing the identical stream (same Format/Encrypted/Preview).
-// A changed plan would corrupt the decryptor state or the output file.
+// only accepts a plan describing the identical stream (same media TrackID,
+// Format, Encrypted, Preview). A changed plan would corrupt the decryptor state
+// or the output file.
 func refreshPlanURL(plan *StreamPlan, count *int) string {
 	if plan.Refresh == nil || *count >= maxRefreshAttempts {
 		return ""
 	}
 	*count++
 	np, err := plan.Refresh()
-	if err != nil || np == nil || np.CDNURL == "" ||
+	if err != nil || np == nil || np.CDNURL == "" || np.TrackID != plan.TrackID ||
 		np.Format != plan.Format || np.Encrypted != plan.Encrypted || np.Preview != plan.Preview {
 		return ""
 	}
@@ -449,7 +450,7 @@ func (c *Client) saveTrack(ctx context.Context, t Track, dir string, plan *Strea
 	name := trackFileName(t, ext)
 	if dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return "", err
+			return "", folderErr(dir, err)
 		}
 	}
 	path := filepath.Join(dir, name)
@@ -473,7 +474,7 @@ func (c *Client) saveTrack(ctx context.Context, t Track, dir string, plan *Strea
 		f, err = os.CreateTemp(targetDir, pattern)
 	}
 	if err != nil {
-		return "", err
+		return "", folderErr(targetDir, err)
 	}
 	tmp := f.Name()
 	written, cl, derr := downloadToWriter(ctx, plan, f)
@@ -623,10 +624,16 @@ func (c *Client) SavePlaylist(ctx context.Context, playlistID, dir string, opts 
 	return c.saveBatch(ctx, tracks, dir, opts)
 }
 
+// folderErr explains a failure to create or write the download folder, naming
+// the folder so the user can see where downloads were going and change it.
+func folderErr(dir string, err error) error {
+	return fmt.Errorf("can't write to the download folder %s: %w", dir, err)
+}
+
 func (c *Client) saveBatch(ctx context.Context, tracks []Track, dir string, opts DownloadOptions) ([]string, error) {
 	if dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, err
+			return nil, folderErr(dir, err)
 		}
 	}
 

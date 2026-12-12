@@ -5,9 +5,13 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -304,17 +308,78 @@ func LoadMedia() Media {
 }
 
 // SaveMedia persists the media settings to media.json in the config dir,
-// clamping a negative cache size to 0 (disabled) first.
+// clamping a negative cache size to 0 (disabled) first. The JSON is indented so
+// the file stays easy to edit by hand.
 func SaveMedia(m Media) error {
 	if m.MediaCacheMB < 0 {
 		m.MediaCacheMB = 0
 	}
-	b, err := json.Marshal(m)
+	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
-	return writeFile("media.json", string(b))
+	return writeFile("media.json", string(b)+"\n")
 }
+
+// EnsureMedia is LoadMedia for startup: when no media.json exists yet it first
+// writes one holding the defaults, so the stream-cache setting can be found and
+// edited from the first launch instead of having to be created by hand. An
+// existing file — even one that doesn't parse — is never overwritten, and a
+// failed write is ignored (the defaults still apply).
+func EnsureMedia() Media {
+	if !configFileExists("media.json") {
+		_ = SaveMedia(Media{})
+	}
+	return LoadMedia()
+}
+
+// configFileExists reports whether name is present in either place readFile
+// looks (the platform config dir, then ~/.config/opendeezer), so a default is
+// never written over — or in front of — a file the user already has. A path
+// that can't be checked counts as present.
+func configFileExists(name string) bool {
+	var paths []string
+	if dir, err := Dir(); err == nil {
+		paths = append(paths, filepath.Join(dir, name))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		paths = append(paths, filepath.Join(home, ".config", "opendeezer", name))
+	}
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil || !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+	}
+	return false
+}
+
+// LoadVolume returns the persisted playback volume (0..1) from volume.txt in
+// the config dir. ok is false when none is saved or the value can't be read, and
+// the caller keeps its default (full volume). Like EQ, the audio engine loads
+// and saves it itself, so every client shares one level.
+func LoadVolume() (v float64, ok bool) {
+	s := readFile("volume.txt")
+	if s == "" {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	return clampVolume(v), true
+}
+
+// SaveVolume persists the playback volume, clamped to 0..1 and rounded to
+// 0.001 so the file holds a plain value like 0.35.
+func SaveVolume(v float64) error {
+	if math.IsNaN(v) {
+		return errors.New("config: volume is NaN")
+	}
+	v = math.Round(clampVolume(v)*1000) / 1000
+	return writeFile("volume.txt", strconv.FormatFloat(v, 'f', -1, 64))
+}
+
+func clampVolume(v float64) float64 { return math.Max(0, math.Min(1, v)) }
 
 // LoadDiscordAppID returns the Discord application id for Rich Presence, from
 // $OPENDEEZER_DISCORD_APP_ID or ~/.config/opendeezer/discord-app-id.txt. Empty
@@ -370,21 +435,81 @@ func DefaultDownloadDir() string {
 // LoadDownloadDir returns the folder downloaded tracks are saved to, from
 // $OPENDEEZER_DOWNLOAD_DIR, then ~/.config/opendeezer/download-dir.txt, then
 // [DefaultDownloadDir]. Shared by the TUI and every GUI so a folder chosen in
-// one client applies everywhere.
+// one client applies everywhere. A value that can't name a local folder (a
+// content:// URI an older Android build stored, for one) is ignored in favour
+// of the next source, so downloads never fail on a stale setting.
 func LoadDownloadDir() string {
 	if v := strings.TrimSpace(os.Getenv("OPENDEEZER_DOWNLOAD_DIR")); v != "" {
-		return v
+		// A relative path in the environment means the shell's working dir.
+		if p, ok := localDir(v, ""); ok {
+			return p
+		}
 	}
 	if v := readFile("download-dir.txt"); v != "" {
-		return v
+		if p, ok := localDir(v, homeDir()); ok {
+			return p
+		}
 	}
 	return DefaultDownloadDir()
 }
 
 // SaveDownloadDir persists the download folder. "" clears it (back to the
-// default).
+// default). "~" expands to the home folder and a relative path is taken from
+// the home folder (so "Music/Deezer" means ~/Music/Deezer, not a folder next
+// to wherever the app was started). A URI such as Android's content:// is
+// rejected with ErrNotLocalDir, leaving the current setting untouched.
 func SaveDownloadDir(path string) error {
-	return writeFile("download-dir.txt", strings.TrimSpace(path))
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return writeFile("download-dir.txt", "")
+	}
+	p, ok := localDir(path, homeDir())
+	if !ok {
+		return ErrNotLocalDir
+	}
+	return writeFile("download-dir.txt", p)
+}
+
+// ErrNotLocalDir is returned by SaveDownloadDir for a value that can't name a
+// folder on this machine, such as a URI.
+var ErrNotLocalDir = errors.New("the download folder must be a folder path on this device")
+
+// localDir turns a folder typed by the user into an absolute local path: "~"
+// and "~/..." expand to the home folder, and a relative path is resolved
+// against base (or the working directory when base is ""). It reports false for
+// anything that can't name a local folder: a URI (content://, file://, ...) or
+// a "~" with no known home folder.
+func localDir(p, base string) (string, bool) {
+	p = strings.TrimSpace(p)
+	if p == "" || strings.Contains(p, "://") {
+		return "", false
+	}
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		home := homeDir()
+		if home == "" {
+			return "", false
+		}
+		p = filepath.Join(home, p[1:])
+	}
+	if !filepath.IsAbs(p) {
+		if base != "" {
+			p = filepath.Join(base, p)
+		} else if abs, err := filepath.Abs(p); err == nil {
+			p = abs
+		} else {
+			return "", false
+		}
+	}
+	return filepath.Clean(p), true
+}
+
+// homeDir is the user's home folder, or "" when it is unknown.
+func homeDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
 }
 
 // LoadAdsDisabled reports whether the user has opted out of Deezer Free's
@@ -398,6 +523,18 @@ func LoadAdsDisabled() bool {
 		v = readFile("ads-disabled.txt")
 	}
 	return v == "1" || strings.EqualFold(v, "on") || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
+}
+
+// LoadProfileID returns the Deezer Family profile (USER_ID) to switch to after
+// login, from ~/.config/opendeezer/profile.txt. Empty means "the account's
+// default profile". Shared across every client.
+func LoadProfileID() string {
+	return readFile("profile.txt")
+}
+
+// SaveProfileID persists the selected Family profile. "" clears it.
+func SaveProfileID(id string) error {
+	return writeFile("profile.txt", strings.TrimSpace(id))
 }
 
 // SaveAdsDisabled persists the free-tier ads opt-out.

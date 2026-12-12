@@ -1,6 +1,10 @@
 package ui
 
 import (
+	"io"
+
+	"github.com/charmbracelet/bubbles/list"
+
 	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v3/internal/i18n"
 )
@@ -78,6 +82,28 @@ func (r row) FilterValue() string {
 // sectionRow renders a non-activatable header separating artist-page sections.
 func sectionRow(title string) row {
 	return row{kind: rowSection, title: "── " + title + " ──"}
+}
+
+// likedMark is appended to the title of a track that is in Liked Songs.
+const likedMark = " ❤"
+
+// likedDelegate draws list rows with the default delegate, appending
+// likedMark to the rows of liked tracks. The liked set changes after rows are
+// built (the 'f' toggle, the background seed at login, a rolled-back toggle),
+// so the mark is applied at draw time rather than baked into row titles. It
+// goes after the title so the filter's match highlighting, which indexes the
+// title's runes, stays aligned.
+type likedDelegate struct {
+	list.DefaultDelegate
+	liked func(id string) bool
+}
+
+func (d likedDelegate) Render(w io.Writer, m list.Model, index int, item list.Item) {
+	if r, ok := item.(row); ok && r.kind == rowTrack && d.liked != nil && d.liked(r.track.ID) {
+		r.title += likedMark
+		item = r
+	}
+	d.DefaultDelegate.Render(w, m, index, item)
 }
 
 func trackRow(t deezer.Track) row {

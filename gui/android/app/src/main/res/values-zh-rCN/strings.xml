@@ -219,6 +219,7 @@
     <string name="settings_downloads">下载</string>
     <string name="download_folder_title">下载文件夹</string>
     <string name="download_folder_default">默认文件夹</string>
+    <string name="download_folder_reset">使用默认文件夹</string>
     <string name="download_requires_premium">需要付费的 Deezer 套餐</string>
     <string name="download_started">正在下载 %1$s…</string>
     <string name="download_saved">已保存到 %1$s</string>

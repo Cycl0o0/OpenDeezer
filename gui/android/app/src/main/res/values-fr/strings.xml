@@ -227,6 +227,7 @@
     <string name="settings_downloads">Téléchargements</string>
     <string name="download_folder_title">Dossier de téléchargement</string>
     <string name="download_folder_default">Dossier par défaut</string>
+    <string name="download_folder_reset">Utiliser le dossier par défaut</string>
     <string name="download_requires_premium">Nécessite un abonnement Deezer payant</string>
     <string name="download_started">Téléchargement de %1$s…</string>
     <string name="download_saved">Enregistré dans %1$s</string>

@@ -159,6 +159,8 @@
  "Top tracks": "Top tracks",
  "Top tracks (last 30 days)": "Top tracks (last 30 days)",
  "Track": "歌曲",
+ "Unavailable on Deezer: %s": "在 Deezer 上不可用：%s",
+ "Unavailable, skipped: %s": "不可用，已跳过：%s",
  "Unliked: %s": "Unliked: %s",
  "Unliking…": "Unliking…",
  "Update check failed (network?)": "检查更新失败（网络问题？）",

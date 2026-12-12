@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 data class PlayerState(
     val current: Track? = null,
@@ -82,7 +83,10 @@ sealed interface DownloadEvent {
  * playback state into a [StateFlow]. It watches `finishedCount` to auto-advance,
  * exactly like the C-archive desktop frontends.
  */
-class PlayerController(private val scope: CoroutineScope) {
+class PlayerController(
+    private val scope: CoroutineScope,
+    private val downloads: DownloadStore,
+) {
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
@@ -107,6 +111,9 @@ class PlayerController(private val scope: CoroutineScope) {
     // auto-advance on a finish of the *previous* track (it would double-advance).
     private var startGen: Int = 0
     private var startInFlight: Boolean = false
+    // Tracks Deezer can't serve at all that the queue stepped over since the
+    // last one that played (bounded by MAX_UNAVAILABLE_SKIPS).
+    private var skippedInRow: Int = 0
     // Gapless: id of the queue track armed engine-side via Engine.preload, or
     // null when nothing is armed. When the armed track matches the deterministic
     // next entry at a track boundary, poll() advances the queue pointer without
@@ -199,17 +206,21 @@ class PlayerController(private val scope: CoroutineScope) {
         if (track.isEpisode) return
         scope.launch {
             _downloadEvents.emit(DownloadEvent.Started(track.name))
-            _downloadEvents.emit(parseDownload(Engine.download(track.id, ""), track.name))
+            // The engine saves into private staging; DownloadStore then moves the
+            // file to the user's folder (scoped storage keeps the engine out).
+            val staging = withContext(Dispatchers.IO) { downloads.stagingDir().absolutePath }
+            val json = Engine.download(track.id, staging)
+            _downloadEvents.emit(withContext(Dispatchers.IO) { finishDownload(json, track.name) })
         }
     }
 
-    private fun parseDownload(json: String, trackName: String): DownloadEvent =
+    private fun finishDownload(json: String, trackName: String): DownloadEvent =
         runCatching {
             val o = JSONObject(json)
             val err = o.optString("error")
             if (err.isNotBlank()) DownloadEvent.Failed(trackName, err)
-            else DownloadEvent.Saved(trackName, o.optString("path"))
-        }.getOrDefault(DownloadEvent.Failed(trackName, ""))
+            else DownloadEvent.Saved(trackName, downloads.publish(File(o.getString("path"))))
+        }.getOrElse { DownloadEvent.Failed(trackName, it.message.orEmpty()) }
 
     /**
      * Populates the offline media cache for [track] (raw ciphertext + plan meta)
@@ -241,24 +252,37 @@ class PlayerController(private val scope: CoroutineScope) {
             }
         }.getOrDefault(DownloadEvent.OfflineFailed(trackName, needsCache = false, error = ""))
 
-    /** Downloads a whole album to the shared folder; reports a batch summary. */
-    fun downloadAlbum(id: String, name: String) = downloadBatch(name) { Engine.downloadAlbum(id) }
+    /** Downloads a whole album to the download folder; reports a batch summary. */
+    fun downloadAlbum(id: String, name: String) = downloadBatch(name) { dir -> Engine.downloadAlbum(id, dir) }
 
-    /** Downloads a whole playlist to the shared folder; reports a batch summary. */
-    fun downloadPlaylist(id: String, name: String) = downloadBatch(name) { Engine.downloadPlaylist(id) }
+    /** Downloads a whole playlist to the download folder; reports a batch summary. */
+    fun downloadPlaylist(id: String, name: String) = downloadBatch(name) { dir -> Engine.downloadPlaylist(id, dir) }
 
-    private fun downloadBatch(name: String, call: suspend () -> String) {
+    private fun downloadBatch(name: String, call: suspend (String) -> String) {
         scope.launch {
             _downloadEvents.emit(DownloadEvent.Started(name))
-            _downloadEvents.emit(parseBatch(call(), name))
+            val staging = withContext(Dispatchers.IO) { downloads.stagingDir().absolutePath }
+            val json = call(staging)
+            _downloadEvents.emit(withContext(Dispatchers.IO) { finishBatch(json, name) })
         }
     }
 
-    private fun parseBatch(json: String, name: String): DownloadEvent =
+    // Publishes every track the engine saved to staging, counting a track that
+    // can't be moved to the download folder as failed.
+    private fun finishBatch(json: String, name: String): DownloadEvent =
         runCatching {
             val o = JSONObject(json)
-            DownloadEvent.BatchDone(name, o.optInt("saved"), o.optInt("failed"), o.optString("error"))
-        }.getOrDefault(DownloadEvent.Failed(name, ""))
+            val paths = o.optJSONArray("paths") ?: JSONArray()
+            var saved = 0
+            var failed = o.optInt("failed")
+            var error = o.optString("error")
+            for (i in 0 until paths.length()) {
+                runCatching { downloads.publish(File(paths.getString(i))) }
+                    .onSuccess { saved++ }
+                    .onFailure { failed++; error = it.message.orEmpty() }
+            }
+            DownloadEvent.BatchDone(name, saved, failed, error)
+        }.getOrElse { DownloadEvent.Failed(name, it.message.orEmpty()) }
 
     // ---- radio ("song radio" / "artist radio") ----
     // Seed a mix and play it through the normal queue path (mirrors Flow).
@@ -466,18 +490,42 @@ class PlayerController(private val scope: CoroutineScope) {
         // armPreload() re-arms (or clears) from scratch after the start lands.
         preloadedId = null
         scope.launch {
-            if (t.isEpisode) Engine.playEpisode(t.id, t.durationMs) else Engine.play(t.id, t.durationMs)
+            val result = if (t.isEpisode) {
+                if (Engine.playEpisode(t.id, t.durationMs)) Engine.PlayResult.STARTED else Engine.PlayResult.FAILED
+            } else {
+                Engine.play(t.id, t.durationMs)
+            }
             if (gen == startGen) {
                 // Baseline after the new track actually replaced the old one, so a
                 // natural finish during the async start can't trigger an advance.
                 lastFinished = Engine.finishedCount()
                 startInFlight = false
+                if (result == Engine.PlayResult.UNAVAILABLE && skipUnavailable()) {
+                    return@launch // the next track's start took over
+                }
+                if (result != Engine.PlayResult.UNAVAILABLE) skippedInRow = 0
                 // Gapless: arm the deterministic next track once this one is live.
                 armPreload()
             }
             pushImmediate()
         }
         pushImmediate()
+    }
+
+    // A track Deezer can't serve at all (pulled from the catalogue, no
+    // playable replacement, no preview) moves the queue on to the next track,
+    // like the web player, instead of stopping playback on it. Each queue entry
+    // is tried at most once in a row. Returns whether a new start was issued.
+    private fun skipUnavailable(): Boolean {
+        skippedInRow++
+        val target = manualNextIndex()
+        if (target == null || skippedInRow > MAX_UNAVAILABLE_SKIPS || skippedInRow >= queue.size) {
+            skippedInRow = 0
+            return false
+        }
+        index = target
+        startCurrent()
+        return true
     }
 
     // ---- gapless preload ----
@@ -725,5 +773,8 @@ class PlayerController(private val scope: CoroutineScope) {
 
     companion object {
         private const val POLL_MS = 500L
+        // Cap on unplayable tracks skipped in a row, so a queue where nothing
+        // plays can't spin through the network.
+        private const val MAX_UNAVAILABLE_SKIPS = 20
     }
 }

@@ -56,7 +56,8 @@ infrastructure.
   section. The upstream reproducible workflow therefore builds at F-Droid's
   canonical `/home/vagrant/build/fr.cyclooo.opendeezer` path. Keep that path and
   the source commit identical when comparing the four binaries.
-- The tagged release currently requires Go 1.25.12. The recipe builds it from
+- v3.1.4 requires Go 1.25.12; from v3.2.0 the build needs Go 1.26.12, so new
+  `Builds` entries use the `go@go1.26.12` srclib. The recipe builds Go from
   F-Droid's `go` srclib, using Debian's Go only as a bootstrap compiler. This is
   slower than a conventional Android build and has not yet been exercised on an
   official F-Droid worker.

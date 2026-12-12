@@ -198,6 +198,46 @@ func TestDownloadRefreshRejectsChangedPlan(t *testing.T) {
 	}
 }
 
+// TestDownloadRefreshRejectsChangedMediaID: the stripe key derives from the
+// media id, so a refresh that resolved a different track (a FALLBACK
+// replacement that changed between resolutions) must not be spliced either.
+func TestDownloadRefreshRejectsChangedMediaID(t *testing.T) {
+	body := make([]byte, 120000)
+	for i := range body {
+		body[i] = byte(i % 255)
+	}
+	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		_, _ = w.Write(body)
+	}))
+	defer good.Close()
+	expired := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "expired", http.StatusForbidden)
+	}))
+	defer expired.Close()
+
+	var refreshed int32
+	plan := &deezer.StreamPlan{CDNURL: expired.URL, TrackID: "2629694222", Format: "MP3_320", Encrypted: false}
+	plan.Refresh = func() (*deezer.StreamPlan, error) {
+		atomic.AddInt32(&refreshed, 1)
+		return &deezer.StreamPlan{CDNURL: good.URL, TrackID: "510168732", Format: "MP3_320", Encrypted: false}, nil
+	}
+
+	s := newSource(plan, 10000)
+	s.download()
+	got := drainStreamBuffer(s.sb)
+
+	if atomic.LoadInt32(&refreshed) == 0 {
+		t.Fatal("Refresh was never called on 403")
+	}
+	if len(got) != 0 {
+		t.Fatalf("a refresh for another media id must not be resumed into, but %d bytes were spliced", len(got))
+	}
+	if s.lastErr() == "" {
+		t.Fatal("download should surface an error when the refreshed plan serves another media id")
+	}
+}
+
 // tornRawResponse hijacks the connection and writes a raw response whose body
 // is shorter than the advertised Content-Length, then slams the connection so
 // the client sees a torn mid-body read (io.ErrUnexpectedEOF).

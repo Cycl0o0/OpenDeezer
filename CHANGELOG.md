@@ -4,6 +4,70 @@ All notable changes to OpenDeezer are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project aims to
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [3.2.0]
+
+### Added
+- **Deezer Family profiles.** On a Family plan, the playback engine can log in as
+  any member of the plan instead of always the owner's profile, so each member
+  gets their own liked songs, playlists and Flow. On Windows, the Account entry
+  opens a "Who's listening?" picker with each member's avatar. The choice is
+  remembered across launches, and if that profile can no longer be entered the
+  app falls back to the default profile instead of failing to log in. Thanks to
+  PierreEbele for this contribution.
+- **Terminal client: liked tracks show a ❤.** Track lists, the queue, the
+  now-playing view and the player bar mark the tracks in Liked Songs, and the
+  heart follows `f` as you like or unlike.
+
+### Changed
+- **Built with Go 1.26.12, with updated dependencies.** Go 1.25 is out of
+  support, and the move picks up the standard library's security fixes
+  (`crypto/x509`, `net/http`, …) along with the latest `golang.org/x/crypto`,
+  `net` and `sys`. Building from source now needs Go 1.26 or newer.
+
+### Fixed
+- **GNOME: the window fits narrow and portrait screens.** The main window used
+  to need about 1240 px of width. As it narrows, the now-playing bar now stacks
+  into rows and the sidebar folds into its own page (reached with the back
+  button), so the window can shrink to 360 × 294 — portrait monitors, tiled
+  halves and small screens included.
+- **The volume level is remembered.** The playback engine saves the volume and
+  restores it on the next launch instead of starting every session at full
+  volume. Like the equalizer, the level is shared by the OpenDeezer apps on the
+  same machine.
+- **`media.json` is created on first launch.** The engine writes it with the
+  defaults (stream cache off), so the cache size can be edited by hand without
+  creating the file first. The GNOME app also sets it from Settings → Audio →
+  Stream cache (MB).
+- **GNOME: "Log in with Deezer" no longer crashes on Ubuntu 24.04** and other
+  systems that restrict unprivileged user namespaces. When WebKit's bubblewrap
+  sandbox can't start there, the login page now opens without it instead of the
+  app aborting with "Failed to fully launch dbus-proxy".
+- GNOME: no more "Theme parser error: Unknown name of pseudo-class" warning at
+  startup on GTK 4.14 and older.
+- **Old favourites that Deezer re-released play again.** When Deezer no longer
+  serves a track's original copy ("Track token has no sufficient rights on
+  requested media", code 2002) but names a replacement for it, playback and
+  downloads now use that replacement, like the web player. Your library is not
+  touched: the liked song, playlist entry and listening history keep the
+  original track.
+- **An unavailable track no longer stops the queue.** When playback reaches a
+  track Deezer can't play at all (pulled from the catalogue, no replacement, no
+  preview), the queue moves on to the next track instead of stopping. This
+  applies to the terminal client, the desktop apps and Android. Network and
+  login errors still stop playback, since every following track would fail too.
+- **Android: downloads work again, and you can find them.** The engine wrote
+  downloads straight to shared storage, which Android blocks for apps, and a
+  folder picked in Settings was saved in a form it couldn't open, so every
+  download failed. Tracks now go to Music/OpenDeezer, or to the folder you
+  picked, and the message after a download says where the file is. Settings
+  shows the folder by name and can switch back to the default.
+- **The download folder setting is more forgiving.** `~` and paths relative to
+  your home folder (`Music/Deezer`) now work, a value that isn't a folder path is
+  refused instead of saved, and a failed download names the folder it couldn't
+  write to.
+
 ## [3.1.4]
 
 ### Added

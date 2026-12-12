@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25.12"
+          go-version: "1.26.12"
       - name: Install ALSA (linux)
         if: matrix.goos == 'linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
@@ -114,7 +114,7 @@ jobs:
           xcode-version: "26.0"
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25.12"
+          go-version: "1.26.12"
       - name: Build universal app bundle (arm64 + x86_64)
         run: cd gui/macos && make app
 
@@ -199,7 +199,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25.12"
+          go-version: "1.26.12"
       - name: Install deps
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libjson-glib-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libasound2-dev meson ninja-build gettext
       - name: Build
@@ -227,7 +227,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25.12"
+          go-version: "1.26.12"
       - name: Install deps
         run: sudo apt-get update && sudo apt-get install -y qt6-base-dev qt6-webengine-dev qt6-l10n-tools qt6-tools-dev cmake libasound2-dev
       - name: Build
@@ -255,7 +255,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25.12"
+          go-version: "1.26.12"
       - name: Install deps
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libjson-glib-dev libwebkitgtk-6.0-dev libsoup-3.0-dev qt6-base-dev qt6-webengine-dev qt6-l10n-tools qt6-tools-dev libasound2-dev meson ninja-build cmake gettext
       - name: Build unified bundle
@@ -283,7 +283,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25.12"
+          go-version: "1.26.12"
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "8.0.x"
@@ -355,7 +355,7 @@ jobs:
           echo "ANDROID_BASE_VERSION_CODE=$BASE_VERSION_CODE" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25.12"
+          go-version: "1.26.12"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -542,7 +542,7 @@ jobs:
           echo "== installed iOS SDKs =="; xcodebuild -showsdks 2>/dev/null | grep -i iphoneos || true
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25.12"
+          go-version: "1.26.12"
       - name: Build Odmobile.xcframework (gomobile bind ios)
         run: |
           scripts/build-mobile-tools.sh "$RUNNER_TEMP/opendeezer-mobile-tools"

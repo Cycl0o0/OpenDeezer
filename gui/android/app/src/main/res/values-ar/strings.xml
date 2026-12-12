@@ -239,6 +239,7 @@
     <string name="settings_downloads">التنزيلات</string>
     <string name="download_folder_title">مجلد التنزيل</string>
     <string name="download_folder_default">المجلد الافتراضي</string>
+    <string name="download_folder_reset">استخدام المجلد الافتراضي</string>
     <string name="download_requires_premium">يتطلب خطة Deezer مدفوعة</string>
     <string name="download_started">جارٍ تنزيل %1$s…</string>
     <string name="download_saved">تم الحفظ في %1$s</string>

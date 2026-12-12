@@ -251,6 +251,10 @@ type Player struct {
 	eqSaveMu    sync.Mutex
 	eqSaveTimer *time.Timer
 
+	// Debounced volume persistence (see saveVolumeSoon).
+	volSaveMu    sync.Mutex
+	volSaveTimer *time.Timer
+
 	stopMgr chan struct{}
 	mgrOnce sync.Once
 }
@@ -405,7 +409,7 @@ func NewPlayer() (*Player, error) {
 	p.gainFac.Store(math.Float64bits(1))
 	p.sleepGain.Store(math.Float64bits(1))
 	p.gapless.Store(true)
-	p.setVolume(1.0)
+	p.loadVolume()
 	p.loadEQ()
 	p.out.setLostHandler(p.onDeviceLost)
 	if err := p.out.start(p.readPCM); err != nil {
@@ -545,10 +549,18 @@ func (p *Player) setVolume(v float64) {
 }
 func (p *Player) Volume() float64 { return math.Float64frombits(p.volume.Load()) }
 
-// SetVolume sets the absolute volume (clamped to 0..1).
-func (p *Player) SetVolume(v float64) { p.setVolume(v) }
+// SetVolume sets the absolute volume (clamped to 0..1). The level persists
+// (debounced, see volume.go), so the next player starts at it.
+func (p *Player) SetVolume(v float64) {
+	p.setVolume(v)
+	p.saveVolumeSoon()
+}
+
+// AddVolume nudges the volume by delta (clamped to 0..1), persists it like
+// SetVolume and returns the new level.
 func (p *Player) AddVolume(delta float64) float64 {
 	p.setVolume(p.Volume() + delta)
+	p.saveVolumeSoon()
 	return p.Volume()
 }
 
@@ -933,6 +945,7 @@ func (p *Player) Close() {
 	if pending {
 		p.saveEQNow()
 	}
+	p.flushVolumeSave() // same for the volume
 	if p.out != nil {
 		p.out.close()
 	}
@@ -1291,9 +1304,10 @@ func (s *source) pump(body io.Reader, buf []byte, out *[]byte, dec *deezer.Strip
 // has expired (403/410). Returns "" when refresh is unavailable or exhausted,
 // or when the refreshed plan is not the same stream: the caller resumes the
 // download at the already-consumed ciphertext offset with the SAME decryptor,
-// which is only valid if the refreshed plan has the identical format /
-// encryption / preview identity. A plan that changed (quality switched at
-// runtime, preview fallback) would splice mismatched bytes — corrupt audio,
+// which is only valid if the refreshed plan has the identical media id /
+// format / encryption / preview identity. A plan that changed (quality
+// switched at runtime, preview fallback, a different replacement track — the
+// decryption key derives from the media id) would splice mismatched bytes — corrupt audio,
 // 416s, and a poisoned StreamCache entry — so it is rejected and download()
 // falls through to its clean error path.
 func (s *source) refreshURL(count *int) string {
@@ -1302,7 +1316,7 @@ func (s *source) refreshURL(count *int) string {
 	}
 	*count++
 	np, err := s.plan.Refresh()
-	if err != nil || np == nil || np.CDNURL == "" ||
+	if err != nil || np == nil || np.CDNURL == "" || np.TrackID != s.plan.TrackID ||
 		np.Format != s.plan.Format || np.Encrypted != s.plan.Encrypted || np.Preview != s.plan.Preview {
 		return ""
 	}

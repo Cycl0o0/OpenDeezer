@@ -227,6 +227,7 @@
     <string name="settings_downloads">Descargas</string>
     <string name="download_folder_title">Carpeta de descargas</string>
     <string name="download_folder_default">Carpeta predeterminada</string>
+    <string name="download_folder_reset">Usar la carpeta predeterminada</string>
     <string name="download_requires_premium">Requiere un plan de pago de Deezer</string>
     <string name="download_started">Descargando %1$s…</string>
     <string name="download_saved">Guardado en %1$s</string>

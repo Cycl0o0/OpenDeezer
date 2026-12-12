@@ -159,6 +159,8 @@
  "Top tracks": "Top tracks",
  "Top tracks (last 30 days)": "Top tracks (last 30 days)",
  "Track": "ट्रैक",
+ "Unavailable on Deezer: %s": "Deezer पर उपलब्ध नहीं: %s",
+ "Unavailable, skipped: %s": "उपलब्ध नहीं, छोड़ा गया: %s",
  "Unliked: %s": "Unliked: %s",
  "Unliking…": "Unliking…",
  "Update check failed (network?)": "अपडेट जाँच विफल (नेटवर्क?)",

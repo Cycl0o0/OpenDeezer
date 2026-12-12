@@ -231,6 +231,7 @@
     <string name="settings_downloads">Загрузки</string>
     <string name="download_folder_title">Папка загрузок</string>
     <string name="download_folder_default">Папка по умолчанию</string>
+    <string name="download_folder_reset">Использовать папку по умолчанию</string>
     <string name="download_requires_premium">Требуется платная подписка Deezer</string>
     <string name="download_started">Загрузка %1$s…</string>
     <string name="download_saved">Сохранено в %1$s</string>
