@@ -23,9 +23,9 @@ Repo: https://github.com/Cycl0o0/OpenDeezer.git
 Binaries: https://github.com/Cycl0o0/OpenDeezer/releases/download/v%v/OpenDeezer-android-fdroid-%v-%c.apk
 
 Builds:
-  - versionName: 3.1.4
-    versionCode: 261
-    commit: 19b49585516d1ec2efc04a6d94ee40ddf92368dd
+  - versionName: 3.2.0
+    versionCode: 271
+    commit: 385fe0b9e88bb619edba14474d08d6a97c195e1b
     subdir: gui/android/app
     sudo:
       - apt-get update
@@ -34,7 +34,7 @@ Builds:
     gradle:
       - mobile
     srclibs:
-      - go@go1.25.12
+      - go@go1.26.12
     rm:
       - gui/macos/Clib/libdeezercore-amd64.a
       - gui/macos/Clib/libdeezercore-arm64.a
@@ -57,9 +57,9 @@ Builds:
       - upstreamUpdates=false
       - fdroidAbi=armeabi-v7a
 
-  - versionName: 3.1.4
-    versionCode: 262
-    commit: 19b49585516d1ec2efc04a6d94ee40ddf92368dd
+  - versionName: 3.2.0
+    versionCode: 272
+    commit: 385fe0b9e88bb619edba14474d08d6a97c195e1b
     subdir: gui/android/app
     sudo:
       - apt-get update
@@ -68,7 +68,7 @@ Builds:
     gradle:
       - mobile
     srclibs:
-      - go@go1.25.12
+      - go@go1.26.12
     rm:
       - gui/macos/Clib/libdeezercore-amd64.a
       - gui/macos/Clib/libdeezercore-arm64.a
@@ -91,9 +91,9 @@ Builds:
       - upstreamUpdates=false
       - fdroidAbi=arm64-v8a
 
-  - versionName: 3.1.4
-    versionCode: 263
-    commit: 19b49585516d1ec2efc04a6d94ee40ddf92368dd
+  - versionName: 3.2.0
+    versionCode: 273
+    commit: 385fe0b9e88bb619edba14474d08d6a97c195e1b
     subdir: gui/android/app
     sudo:
       - apt-get update
@@ -102,7 +102,7 @@ Builds:
     gradle:
       - mobile
     srclibs:
-      - go@go1.25.12
+      - go@go1.26.12
     rm:
       - gui/macos/Clib/libdeezercore-amd64.a
       - gui/macos/Clib/libdeezercore-arm64.a
@@ -125,9 +125,9 @@ Builds:
       - upstreamUpdates=false
       - fdroidAbi=x86
 
-  - versionName: 3.1.4
-    versionCode: 264
-    commit: 19b49585516d1ec2efc04a6d94ee40ddf92368dd
+  - versionName: 3.2.0
+    versionCode: 274
+    commit: 385fe0b9e88bb619edba14474d08d6a97c195e1b
     subdir: gui/android/app
     sudo:
       - apt-get update
@@ -136,7 +136,7 @@ Builds:
     gradle:
       - mobile
     srclibs:
-      - go@go1.25.12
+      - go@go1.26.12
     rm:
       - gui/macos/Clib/libdeezercore-amd64.a
       - gui/macos/Clib/libdeezercore-arm64.a
@@ -168,5 +168,5 @@ VercodeOperation:
   - 10 * %c + 2
   - 10 * %c + 3
   - 10 * %c + 4
-CurrentVersion: 3.1.4
-CurrentVersionCode: 264
+CurrentVersion: 3.2.0
+CurrentVersionCode: 274
