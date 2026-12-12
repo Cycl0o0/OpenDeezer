@@ -104,6 +104,13 @@ if [[ -f "$FDROID" ]]; then
     exit 1
   fi
   FDROID_VERSION_CODE_MAX=$((VERSION_CODE * 10 + 4))
+  # F-Droid builds offline from its go srclib, so the srclib must be the exact
+  # toolchain go.mod asks for.
+  GO_VERSION="$(sed -n 's/^go \([0-9][0-9.]*\)$/\1/p' "$ROOT/go.mod" | head -1)"
+  if [[ ! "$GO_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "could not read the Go version from go.mod" >&2
+    exit 1
+  fi
   FDROID_CURRENT_VERSION="$(sed -n 's/^CurrentVersion: //p' "$FDROID" | head -1)"
   FDROID_CURRENT_CODE="$(sed -n 's/^CurrentVersionCode: \([0-9][0-9]*\)$/\1/p' "$FDROID" | head -1)"
   if [[ ! "$FDROID_CURRENT_CODE" =~ ^[0-9]+$ ]]; then
@@ -206,7 +213,12 @@ if [[ -f "$FDROID" ]]; then
   FDROID_TMP="$(mktemp "${TMPDIR:-/tmp}/opendeezer-fdroid.XXXXXX")"
   # Preserve the metadata file mode when the validated replacement is installed.
   cp -p "$FDROID" "$FDROID_TMP"
-  awk -v version="$VERSION" -v base="$VERSION_CODE" -v commit="$FDROID_COMMIT" '
+  awk -v version="$VERSION" -v base="$VERSION_CODE" -v commit="$FDROID_COMMIT" -v goversion="$GO_VERSION" '
+    /^      - go@go[0-9.]+$/ {
+      gos++
+      print "      - go@go" goversion
+      next
+    }
     /^  - versionName: / {
       names++
       print "  - versionName: " version
@@ -235,12 +247,13 @@ if [[ -f "$FDROID" ]]; then
     }
     { print }
     END {
-      if (names != 4 || codes != 4 || commits != 4 ||
+      if (names != 4 || codes != 4 || commits != 4 || gos != 4 ||
           current_versions != 1 || current_codes != 1) exit 3
     }
   ' "$FDROID" > "$FDROID_TMP"
   [[ "$(grep -Fc "  - versionName: $VERSION" "$FDROID_TMP")" -eq 4 ]]
   [[ "$(grep -Fc "    commit: $FDROID_COMMIT" "$FDROID_TMP")" -eq 4 ]]
+  [[ "$(grep -Fxc "      - go@go$GO_VERSION" "$FDROID_TMP")" -eq 4 ]]
   for offset in 1 2 3 4; do
     grep -Fq "    versionCode: $((VERSION_CODE * 10 + offset))" "$FDROID_TMP"
   done
