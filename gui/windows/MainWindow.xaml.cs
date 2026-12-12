@@ -1151,8 +1151,6 @@ public sealed partial class MainWindow : Window
         Content = page; // wholesale replace, same takeover as the block screen
     }
 
-    // Login chooser: "Log in with Deezer" opens the embedded webview, "Enter ARL"
-    // is the manual fallback. Cancel leaves the app idle (relaunch to retry).
     // Account entry: on a Deezer Family plan, offer the members' profiles first
     // ("Who's listening?", like deezer.com's picker); otherwise -- or via "Use
     // another account…" -- fall through to the existing login chooser.
@@ -1217,6 +1215,8 @@ public sealed partial class MainWindow : Window
         if (res == 2) await ShowMessage(Loc.S("Dialog_ProfileNotSavedTitle"), Loc.S("Dialog_ProfileNotSavedBody"));
     }
 
+    // Login chooser: "Log in with Deezer" opens the embedded webview, "Enter ARL"
+    // is the manual fallback. Cancel leaves the app idle (relaunch to retry).
     private async void ShowLoginChoice()
     {
         _nowTitle.Text = Loc.S("Status_NotSignedIn");
