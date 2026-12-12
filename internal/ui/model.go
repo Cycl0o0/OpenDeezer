@@ -756,6 +756,17 @@ func (m *Model) likedIDsCmd() tea.Cmd {
 	}
 }
 
+// isLiked reports whether track id is in the cached liked set.
+func (m *Model) isLiked(id string) bool { return id != "" && m.likedIDs[id] }
+
+// likedSuffix is likedMark for a liked track, else "".
+func (m *Model) likedSuffix(id string) string {
+	if m.isLiked(id) {
+		return likedMark
+	}
+	return ""
+}
+
 // likedSet builds the liked-ids cache from a favorites track list.
 func likedSet(ts []deezer.Track) map[string]bool {
 	ids := make(map[string]bool, len(ts))

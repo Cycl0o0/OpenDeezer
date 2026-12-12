@@ -45,7 +45,7 @@ func (m *Model) applyTheme(i int) {
 	d := list.NewDefaultDelegate()
 	d.Styles.SelectedTitle = d.Styles.SelectedTitle.Foreground(p.accent).BorderForeground(p.accent)
 	d.Styles.SelectedDesc = d.Styles.SelectedDesc.Foreground(p.dim).BorderForeground(p.accent)
-	m.list.SetDelegate(d)
+	m.list.SetDelegate(likedDelegate{DefaultDelegate: d, liked: m.isLiked})
 }
 
 // applyThemeByName applies a saved theme name (no-op fallback to default).

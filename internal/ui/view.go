@@ -161,7 +161,7 @@ func (m *Model) nowPlayingView(rows int) string {
 	var meta []string
 	if t, ok := m.q.Current(); ok {
 		meta = []string{
-			accent.Render(t.Name),
+			accent.Render(t.Name + m.likedSuffix(t.ID)),
 			t.ArtistLine(),
 			dim.Render(t.AlbumName),
 			"",
@@ -223,7 +223,7 @@ func (m *Model) footer() string {
 			icon = "…"
 		}
 		now = fmt.Sprintf("%s %s %s",
-			icon, accent.Render(t.Name), dim.Render("· "+t.ArtistLine()))
+			icon, accent.Render(t.Name+m.likedSuffix(t.ID)), dim.Render("· "+t.ArtistLine()))
 		if f := deezer.FormatLabel(m.player.Format()); f != "" {
 			now += dim.Render("  [" + f + "]")
 		}
@@ -352,7 +352,7 @@ func (m *Model) queueView(bodyRows int) string {
 	for i := start; i < len(ts) && i < start+visible; i++ {
 		t := ts[i]
 		marker := "  "
-		line := fmt.Sprintf("%2d. %s — %s", i+1, t.Name, t.ArtistLine())
+		line := fmt.Sprintf("%2d. %s%s — %s", i+1, t.Name, m.likedSuffix(t.ID), t.ArtistLine())
 		switch i {
 		case cur:
 			marker = accent.Render("▶ ")
