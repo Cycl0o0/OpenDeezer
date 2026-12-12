@@ -1,6 +1,7 @@
 package deezer
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -58,9 +59,11 @@ func (f *fakeFamily) client(t *testing.T) *Client {
 			if f.ignore {
 				return jsonResponse([]byte(`{"error":[],"results":true}`)), nil
 			}
-			var id string
-			fmt.Sscanf(string(body), `{"account_id":%s`, &id)
-			id = strings.TrimSuffix(id, "}")
+			var in struct {
+				AccountID json.Number `json:"account_id"`
+			}
+			_ = json.Unmarshal(body, &in)
+			id := in.AccountID.String()
 			if !f.members[id] || sid == "" {
 				return jsonResponse([]byte(`{"error":{"PERMISSION":"denied"},"results":{}}`)), nil
 			}
