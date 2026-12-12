@@ -184,6 +184,7 @@
     <string name="settings_downloads">Downloads</string>
     <string name="download_folder_title">Download folder</string>
     <string name="download_folder_default">Default folder</string>
+    <string name="download_folder_reset">Use the default folder</string>
     <string name="download_requires_premium">Requires a paid Deezer plan</string>
     <string name="download_started">Downloading %1$s…</string>
     <string name="download_saved">Saved to %1$s</string>

@@ -203,20 +203,13 @@ object Engine {
     suspend fun download(id: String, dir: String): String =
         io { runCatching { Odmobile.downloadTrack(id, dir) }.getOrDefault("""{"error":"failed"}""") }
 
-    // Album/playlist batch download to the shared folder; returns the engine's
-    // batch summary {"saved":N,"failed":N,"dir":"...","error":""}. Premium-only,
-    // blocking — kept on Dispatchers.IO like [download].
-    suspend fun downloadAlbum(id: String): String =
-        io { runCatching { Odmobile.downloadAlbum(id) }.getOrDefault("""{"error":"failed"}""") }
-    suspend fun downloadPlaylist(id: String): String =
-        io { runCatching { Odmobile.downloadPlaylist(id) }.getOrDefault("""{"error":"failed"}""") }
-
-    // The shared default download folder (empty when the engine has none yet).
-    suspend fun downloadDir(): String = io { runCatching { Odmobile.downloadDir() }.getOrDefault("") }
-
-    // Persists a new shared default download folder; false when the engine can't use it.
-    suspend fun setDownloadDir(p: String): Boolean =
-        io { runCatching { Odmobile.setDownloadDir(p) }.getOrDefault(false) }
+    // Album/playlist batch download into [dir]; returns the engine's batch
+    // summary {"saved":N,"failed":N,"dir":"...","paths":[...],"error":""}.
+    // Premium-only, blocking — kept on Dispatchers.IO like [download].
+    suspend fun downloadAlbum(id: String, dir: String): String =
+        io { runCatching { Odmobile.downloadAlbumTo(id, dir) }.getOrDefault("""{"error":"failed"}""") }
+    suspend fun downloadPlaylist(id: String, dir: String): String =
+        io { runCatching { Odmobile.downloadPlaylistTo(id, dir) }.getOrDefault("""{"error":"failed"}""") }
 
     // Whether the currently-playing stream is a 30s preview rather than the full track.
     fun isPreview(): Boolean = runCatching { Odmobile.isPreview() }.getOrDefault(false)

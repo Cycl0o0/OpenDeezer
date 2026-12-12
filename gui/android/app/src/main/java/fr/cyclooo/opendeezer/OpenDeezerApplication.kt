@@ -1,6 +1,7 @@
 package fr.cyclooo.opendeezer
 
 import android.app.Application
+import fr.cyclooo.opendeezer.player.DownloadStore
 import fr.cyclooo.opendeezer.player.PlayerController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,7 @@ class OpenDeezerApplication : Application() {
     // StateFlows and only hops to Dispatchers.IO for engine calls.
     private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    val player: PlayerController by lazy { PlayerController(appScope) }
+    val player: PlayerController by lazy { PlayerController(appScope, DownloadStore(this)) }
 
     override fun onCreate() {
         super.onCreate()

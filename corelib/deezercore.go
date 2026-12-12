@@ -703,14 +703,14 @@ func DZDownloadAlbum(id *C.char) *C.char {
 		return jsonStr(nil, errNotReady)
 	}
 	dir := config.LoadDownloadDir()
-	var failed int
+	var failed atomic.Int32 // Progress runs on the batch's worker goroutines
 	opts := deezer.DownloadOptions{Progress: func(p deezer.DownloadProgress) {
 		if p.Err != nil {
-			failed++
+			failed.Add(1)
 		}
 	}}
 	saved, err := c.SaveAlbum(context.Background(), C.GoString(id), dir, opts)
-	return jsonStr(batchSummary(saved, failed, dir, err), nil)
+	return jsonStr(batchSummary(saved, int(failed.Load()), dir, err), nil)
 }
 
 // DZDownloadPlaylist downloads every track of playlistID to the shared download
@@ -723,14 +723,14 @@ func DZDownloadPlaylist(id *C.char) *C.char {
 		return jsonStr(nil, errNotReady)
 	}
 	dir := config.LoadDownloadDir()
-	var failed int
+	var failed atomic.Int32 // Progress runs on the batch's worker goroutines
 	opts := deezer.DownloadOptions{Progress: func(p deezer.DownloadProgress) {
 		if p.Err != nil {
-			failed++
+			failed.Add(1)
 		}
 	}}
 	saved, err := c.SavePlaylist(context.Background(), C.GoString(id), dir, opts)
-	return jsonStr(batchSummary(saved, failed, dir, err), nil)
+	return jsonStr(batchSummary(saved, int(failed.Load()), dir, err), nil)
 }
 
 // DZDownloadDir returns the current download folder (env/config/default). The

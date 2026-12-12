@@ -450,7 +450,7 @@ func (c *Client) saveTrack(ctx context.Context, t Track, dir string, plan *Strea
 	name := trackFileName(t, ext)
 	if dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return "", err
+			return "", folderErr(dir, err)
 		}
 	}
 	path := filepath.Join(dir, name)
@@ -474,7 +474,7 @@ func (c *Client) saveTrack(ctx context.Context, t Track, dir string, plan *Strea
 		f, err = os.CreateTemp(targetDir, pattern)
 	}
 	if err != nil {
-		return "", err
+		return "", folderErr(targetDir, err)
 	}
 	tmp := f.Name()
 	written, cl, derr := downloadToWriter(ctx, plan, f)
@@ -624,10 +624,16 @@ func (c *Client) SavePlaylist(ctx context.Context, playlistID, dir string, opts 
 	return c.saveBatch(ctx, tracks, dir, opts)
 }
 
+// folderErr explains a failure to create or write the download folder, naming
+// the folder so the user can see where downloads were going and change it.
+func folderErr(dir string, err error) error {
+	return fmt.Errorf("can't write to the download folder %s: %w", dir, err)
+}
+
 func (c *Client) saveBatch(ctx context.Context, tracks []Track, dir string, opts DownloadOptions) ([]string, error) {
 	if dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, err
+			return nil, folderErr(dir, err)
 		}
 	}
 

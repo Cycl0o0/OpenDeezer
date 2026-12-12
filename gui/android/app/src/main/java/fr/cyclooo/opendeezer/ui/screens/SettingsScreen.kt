@@ -1,8 +1,8 @@
 package fr.cyclooo.opendeezer.ui.screens
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
+import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +68,7 @@ import fr.cyclooo.opendeezer.engine.ConnectHostInfo
 import fr.cyclooo.opendeezer.engine.Engine
 import fr.cyclooo.opendeezer.engine.UpdateInfo
 import fr.cyclooo.opendeezer.engine.WebRemoteInfo
+import fr.cyclooo.opendeezer.player.DownloadStore
 import fr.cyclooo.opendeezer.ui.theme.LocalMaterialYou
 import fr.cyclooo.opendeezer.ui.theme.materialYouSupported
 import kotlin.math.roundToInt
@@ -116,33 +118,28 @@ fun SettingsScreen(account: Account?, onBack: () -> Unit, onEqualizer: () -> Uni
         if (account?.premium == false) adsDisabled = Engine.adsDisabled()
     }
 
-    // Download folder: seed from the persisted choice, else the engine's default.
+    // Download folder: the folder picked with the system picker (a SAF tree
+    // Uri), or "" for the default (Music/OpenDeezer). Downloads are written by
+    // the engine to private staging and then moved there by DownloadStore, so the
+    // engine's own folder setting is not involved.
     var downloadFolder by remember { mutableStateOf(prefs.downloadFolder.orEmpty()) }
-    LaunchedEffect(Unit) {
-        if (downloadFolder.isBlank()) downloadFolder = Engine.downloadDir()
-    }
+    val defaultFolder = remember(context) { DownloadStore(context).defaultLabel() }
     // Storage Access Framework tree picker: the correct way to reach user-visible
-    // storage under scoped storage. We persist the grant and hand the Uri to the
-    // engine (best-effort — see setDownloadDir).
+    // storage under scoped storage. The grant is persisted so downloads can keep
+    // writing there after a relaunch.
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
         if (uri != null) {
-            runCatching {
+            val granted = runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
-            }
-            val target = uri.toString()
-            prefs.downloadFolder = target
-            downloadFolder = target
-            scope.launch {
-                // The engine expects a filesystem path, so it may reject a SAF tree
-                // Uri and keep its own default — reflect whatever it settles on.
-                if (!Engine.setDownloadDir(target)) {
-                    downloadFolder = Engine.downloadDir().ifBlank { target }
-                }
+            }.isSuccess
+            if (granted) {
+                prefs.downloadFolder = uri.toString()
+                downloadFolder = uri.toString()
             }
         }
     }
@@ -311,7 +308,28 @@ fun SettingsScreen(account: Account?, onBack: () -> Unit, onEqualizer: () -> Uni
             Text(stringResource(R.string.settings_downloads), style = MaterialTheme.typography.titleMedium)
             SettingAction(
                 title = stringResource(R.string.download_folder_title),
-                subtitle = downloadFolder.ifBlank { stringResource(R.string.download_folder_default) },
+                subtitle = if (downloadFolder.isBlank()) {
+                    stringResource(R.string.download_folder_default) + " · " + defaultFolder
+                } else {
+                    DownloadStore.folderLabel(downloadFolder)
+                },
+                trailing = if (downloadFolder.isBlank()) null else {
+                    {
+                        IconButton(onClick = {
+                            // Back to the default folder; release the old grant.
+                            runCatching {
+                                context.contentResolver.releasePersistableUriPermission(
+                                    Uri.parse(downloadFolder),
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                                )
+                            }
+                            prefs.downloadFolder = null
+                            downloadFolder = ""
+                        }) {
+                            Icon(Icons.Filled.RestartAlt, contentDescription = stringResource(R.string.download_folder_reset))
+                        }
+                    }
+                },
                 onClick = { folderPicker.launch(null) },
             )
 

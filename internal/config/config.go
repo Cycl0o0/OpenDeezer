@@ -435,21 +435,81 @@ func DefaultDownloadDir() string {
 // LoadDownloadDir returns the folder downloaded tracks are saved to, from
 // $OPENDEEZER_DOWNLOAD_DIR, then ~/.config/opendeezer/download-dir.txt, then
 // [DefaultDownloadDir]. Shared by the TUI and every GUI so a folder chosen in
-// one client applies everywhere.
+// one client applies everywhere. A value that can't name a local folder (a
+// content:// URI an older Android build stored, for one) is ignored in favour
+// of the next source, so downloads never fail on a stale setting.
 func LoadDownloadDir() string {
 	if v := strings.TrimSpace(os.Getenv("OPENDEEZER_DOWNLOAD_DIR")); v != "" {
-		return v
+		// A relative path in the environment means the shell's working dir.
+		if p, ok := localDir(v, ""); ok {
+			return p
+		}
 	}
 	if v := readFile("download-dir.txt"); v != "" {
-		return v
+		if p, ok := localDir(v, homeDir()); ok {
+			return p
+		}
 	}
 	return DefaultDownloadDir()
 }
 
 // SaveDownloadDir persists the download folder. "" clears it (back to the
-// default).
+// default). "~" expands to the home folder and a relative path is taken from
+// the home folder (so "Music/Deezer" means ~/Music/Deezer, not a folder next
+// to wherever the app was started). A URI such as Android's content:// is
+// rejected with ErrNotLocalDir, leaving the current setting untouched.
 func SaveDownloadDir(path string) error {
-	return writeFile("download-dir.txt", strings.TrimSpace(path))
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return writeFile("download-dir.txt", "")
+	}
+	p, ok := localDir(path, homeDir())
+	if !ok {
+		return ErrNotLocalDir
+	}
+	return writeFile("download-dir.txt", p)
+}
+
+// ErrNotLocalDir is returned by SaveDownloadDir for a value that can't name a
+// folder on this machine, such as a URI.
+var ErrNotLocalDir = errors.New("the download folder must be a folder path on this device")
+
+// localDir turns a folder typed by the user into an absolute local path: "~"
+// and "~/..." expand to the home folder, and a relative path is resolved
+// against base (or the working directory when base is ""). It reports false for
+// anything that can't name a local folder: a URI (content://, file://, ...) or
+// a "~" with no known home folder.
+func localDir(p, base string) (string, bool) {
+	p = strings.TrimSpace(p)
+	if p == "" || strings.Contains(p, "://") {
+		return "", false
+	}
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		home := homeDir()
+		if home == "" {
+			return "", false
+		}
+		p = filepath.Join(home, p[1:])
+	}
+	if !filepath.IsAbs(p) {
+		if base != "" {
+			p = filepath.Join(base, p)
+		} else if abs, err := filepath.Abs(p); err == nil {
+			p = abs
+		} else {
+			return "", false
+		}
+	}
+	return filepath.Clean(p), true
+}
+
+// homeDir is the user's home folder, or "" when it is unknown.
+func homeDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
 }
 
 // LoadAdsDisabled reports whether the user has opted out of Deezer Free's

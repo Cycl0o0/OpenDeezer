@@ -847,48 +847,61 @@ func batchSummary(saved []string, failed int, dir string, err error) map[string]
 	if err != nil {
 		msg = err.Error()
 	}
-	return map[string]any{"saved": len(saved), "failed": failed, "dir": dir, "error": msg}
+	if saved == nil {
+		saved = []string{} // "paths":[] rather than null
+	}
+	return map[string]any{"saved": len(saved), "failed": failed, "dir": dir, "paths": saved, "error": msg}
 }
 
 // DownloadAlbum downloads every track of albumID to the shared download folder
 // (DownloadDir) and returns the batch summary
-// {"saved":N,"failed":N,"dir":"...","error":""}. Blocking and premium-only, the
-// same gate + folder DownloadTrack uses — call it off the UI thread. On a
-// partial download "failed" counts the per-track failures and "error" carries
-// the batch message; a free account yields saved:0,failed:0 with the premium
-// error.
-func DownloadAlbum(id string) string {
-	c := curClient()
-	if c == nil {
-		return jstr(nil, fmt.Errorf("not logged in"))
-	}
-	dir := config.LoadDownloadDir()
-	var failed int
-	opts := deezer.DownloadOptions{Progress: func(p deezer.DownloadProgress) {
-		if p.Err != nil {
-			failed++
-		}
-	}}
-	saved, err := c.SaveAlbum(context.Background(), id, dir, opts)
-	return jstr(batchSummary(saved, failed, dir, err), nil)
+// {"saved":N,"failed":N,"dir":"...","paths":[...],"error":""}. Blocking and
+// premium-only, the same gate + folder DownloadTrack uses — call it off the UI
+// thread. On a partial download "failed" counts the per-track failures and
+// "error" carries the batch message; a free account yields saved:0,failed:0
+// with the premium error.
+func DownloadAlbum(id string) string { return DownloadAlbumTo(id, "") }
+
+// DownloadAlbumTo is DownloadAlbum into dir ("" = the shared download folder).
+// The Android app passes a private staging folder and then publishes each of
+// the returned "paths" to shared storage itself (MediaStore or the folder the
+// user picked), since scoped storage doesn't let the engine write there.
+func DownloadAlbumTo(id, dir string) string {
+	return downloadBatch(dir, func(c *deezer.Client, dir string, opts deezer.DownloadOptions) ([]string, error) {
+		return c.SaveAlbum(context.Background(), id, dir, opts)
+	})
 }
 
 // DownloadPlaylist downloads every track of playlistID to the shared download
 // folder and returns the same batch summary as DownloadAlbum.
-func DownloadPlaylist(id string) string {
+func DownloadPlaylist(id string) string { return DownloadPlaylistTo(id, "") }
+
+// DownloadPlaylistTo is DownloadPlaylist into dir ("" = the shared download
+// folder); see DownloadAlbumTo.
+func DownloadPlaylistTo(id, dir string) string {
+	return downloadBatch(dir, func(c *deezer.Client, dir string, opts deezer.DownloadOptions) ([]string, error) {
+		return c.SavePlaylist(context.Background(), id, dir, opts)
+	})
+}
+
+// downloadBatch runs one album/playlist download into dir ("" = the shared
+// folder) and renders its batch summary.
+func downloadBatch(dir string, save func(*deezer.Client, string, deezer.DownloadOptions) ([]string, error)) string {
 	c := curClient()
 	if c == nil {
 		return jstr(nil, fmt.Errorf("not logged in"))
 	}
-	dir := config.LoadDownloadDir()
-	var failed int
+	if dir == "" {
+		dir = config.LoadDownloadDir()
+	}
+	var failed atomic.Int32 // Progress may run on the batch's worker goroutines
 	opts := deezer.DownloadOptions{Progress: func(p deezer.DownloadProgress) {
 		if p.Err != nil {
-			failed++
+			failed.Add(1)
 		}
 	}}
-	saved, err := c.SavePlaylist(context.Background(), id, dir, opts)
-	return jstr(batchSummary(saved, failed, dir, err), nil)
+	saved, err := save(c, dir, opts)
+	return jstr(batchSummary(saved, int(failed.Load()), dir, err), nil)
 }
 
 // DownloadDir returns the current download folder (env/config/default).

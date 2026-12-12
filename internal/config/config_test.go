@@ -249,3 +249,71 @@ func TestLoadDiscordAppIDEnv(t *testing.T) {
 		t.Fatal("env app id not read")
 	}
 }
+
+// TestDownloadDirNormalization covers the download folder setting: "~" and
+// relative paths resolve from the home folder, a URI (what the Android folder
+// picker hands back) is refused without touching the saved value, and a stale
+// URI already on disk falls back to the default instead of breaking downloads.
+func TestDownloadDirNormalization(t *testing.T) {
+	home := useTempConfigDir(t)
+	t.Setenv("OPENDEEZER_DOWNLOAD_DIR", "")
+
+	if got, want := LoadDownloadDir(), DefaultDownloadDir(); got != want {
+		t.Fatalf("LoadDownloadDir with nothing saved = %q, want the default %q", got, want)
+	}
+	for _, c := range []struct{ save, want string }{
+		{"~", home},
+		{"~/Music/Deezer", filepath.Join(home, "Music", "Deezer")},
+		{"Music/Deezer", filepath.Join(home, "Music", "Deezer")},
+		{filepath.Join(home, "abs", "..", "abs"), filepath.Join(home, "abs")},
+	} {
+		if err := SaveDownloadDir(c.save); err != nil {
+			t.Fatalf("SaveDownloadDir(%q): %v", c.save, err)
+		}
+		if got := LoadDownloadDir(); got != c.want {
+			t.Fatalf("SaveDownloadDir(%q) then LoadDownloadDir = %q, want %q", c.save, got, c.want)
+		}
+	}
+
+	kept := LoadDownloadDir()
+	for _, uri := range []string{
+		"content://com.android.externalstorage.documents/tree/primary%3AMusic",
+		"file:///home/me/Music",
+	} {
+		if err := SaveDownloadDir(uri); !errors.Is(err, ErrNotLocalDir) {
+			t.Fatalf("SaveDownloadDir(%q) = %v, want ErrNotLocalDir", uri, err)
+		}
+		if got := LoadDownloadDir(); got != kept {
+			t.Fatalf("a refused URI changed the folder to %q, want %q kept", got, kept)
+		}
+	}
+
+	// An older build stored a content:// URI verbatim: ignore it.
+	dir, err := Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "download-dir.txt"), []byte("content://x/tree/primary%3AMusic\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := LoadDownloadDir(), DefaultDownloadDir(); got != want {
+		t.Fatalf("LoadDownloadDir with a stale URI saved = %q, want the default %q", got, want)
+	}
+
+	if err := SaveDownloadDir(""); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := LoadDownloadDir(), DefaultDownloadDir(); got != want {
+		t.Fatalf("after reset LoadDownloadDir = %q, want the default %q", got, want)
+	}
+
+	// The environment wins, and a relative value there means the working dir.
+	t.Setenv("OPENDEEZER_DOWNLOAD_DIR", "out")
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := LoadDownloadDir(), filepath.Join(wd, "out"); got != want {
+		t.Fatalf("LoadDownloadDir with OPENDEEZER_DOWNLOAD_DIR=out = %q, want %q", got, want)
+	}
+}
