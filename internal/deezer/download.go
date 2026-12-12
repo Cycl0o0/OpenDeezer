@@ -335,15 +335,16 @@ func pumpDownloadBody(body io.Reader, buf []byte, plain *[]byte, dec *StripeDecr
 }
 
 // refreshPlanURL re-resolves via plan.Refresh (if present) on 403/410, but
-// only accepts a plan describing the identical stream (same Format/Encrypted/Preview).
-// A changed plan would corrupt the decryptor state or the output file.
+// only accepts a plan describing the identical stream (same media TrackID,
+// Format, Encrypted, Preview). A changed plan would corrupt the decryptor state
+// or the output file.
 func refreshPlanURL(plan *StreamPlan, count *int) string {
 	if plan.Refresh == nil || *count >= maxRefreshAttempts {
 		return ""
 	}
 	*count++
 	np, err := plan.Refresh()
-	if err != nil || np == nil || np.CDNURL == "" ||
+	if err != nil || np == nil || np.CDNURL == "" || np.TrackID != plan.TrackID ||
 		np.Format != plan.Format || np.Encrypted != plan.Encrypted || np.Preview != plan.Preview {
 		return ""
 	}

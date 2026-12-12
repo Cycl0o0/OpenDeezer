@@ -1304,9 +1304,10 @@ func (s *source) pump(body io.Reader, buf []byte, out *[]byte, dec *deezer.Strip
 // has expired (403/410). Returns "" when refresh is unavailable or exhausted,
 // or when the refreshed plan is not the same stream: the caller resumes the
 // download at the already-consumed ciphertext offset with the SAME decryptor,
-// which is only valid if the refreshed plan has the identical format /
-// encryption / preview identity. A plan that changed (quality switched at
-// runtime, preview fallback) would splice mismatched bytes — corrupt audio,
+// which is only valid if the refreshed plan has the identical media id /
+// format / encryption / preview identity. A plan that changed (quality
+// switched at runtime, preview fallback, a different replacement track — the
+// decryption key derives from the media id) would splice mismatched bytes — corrupt audio,
 // 416s, and a poisoned StreamCache entry — so it is rejected and download()
 // falls through to its clean error path.
 func (s *source) refreshURL(count *int) string {
@@ -1315,7 +1316,7 @@ func (s *source) refreshURL(count *int) string {
 	}
 	*count++
 	np, err := s.plan.Refresh()
-	if err != nil || np == nil || np.CDNURL == "" ||
+	if err != nil || np == nil || np.CDNURL == "" || np.TrackID != s.plan.TrackID ||
 		np.Format != s.plan.Format || np.Encrypted != s.plan.Encrypted || np.Preview != s.plan.Preview {
 		return ""
 	}

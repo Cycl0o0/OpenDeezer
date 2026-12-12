@@ -1281,14 +1281,18 @@ func TestStoreAndPersistPendingMeta(t *testing.T) {
 	// Preview and cache-sourced (CDNURL=="") plans must NOT be stashed.
 	storePendingMeta("prev1", &deezer.StreamPlan{CDNURL: "http://cdn/p", TrackID: "prev1", Format: "MP3_128", Encrypted: false, Preview: true})
 	storePendingMeta("cch1", &deezer.StreamPlan{CDNURL: "", TrackID: "cch1", Format: "FLAC", Encrypted: true})
+	// Deezer served a replacement (FALLBACK): its media is keyed by its own id,
+	// so meta under the requested id would decrypt with the wrong key.
+	storePendingMeta("old1", &deezer.StreamPlan{CDNURL: "http://cdn/r", TrackID: "new1", Format: "MP3_320", Encrypted: true})
 
 	pendingMetaMu.Lock()
 	_, hasFull := pendingMeta["full1"]
 	_, hasPrev := pendingMeta["prev1"]
 	_, hasCch := pendingMeta["cch1"]
+	_, hasOld := pendingMeta["old1"]
 	pendingMetaMu.Unlock()
-	if !hasFull || hasPrev || hasCch {
-		t.Fatalf("pending stash = full:%v preview:%v cached:%v, want full only", hasFull, hasPrev, hasCch)
+	if !hasFull || hasPrev || hasCch || hasOld {
+		t.Fatalf("pending stash = full:%v preview:%v cached:%v replaced:%v, want full only", hasFull, hasPrev, hasCch, hasOld)
 	}
 
 	persistFinishedMeta("full1")

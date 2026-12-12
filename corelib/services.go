@@ -223,6 +223,14 @@ func storePendingMeta(id string, plan *deezer.StreamPlan) {
 	if plan == nil || id == "" || plan.CDNURL == "" || !plan.Encrypted || plan.Preview {
 		return
 	}
+	// Deezer served a replacement track (FALLBACK): its media, decryption key
+	// and cache entry belong to plan.TrackID, not id. Meta under id would make
+	// PrepareStreamCached hand back a cache-only plan that decrypts with the
+	// wrong key, so such tracks keep resolving over the network (the body is
+	// still served from the cache under the replacement's key).
+	if plan.TrackID != id {
+		return
+	}
 	pendingMetaMu.Lock()
 	pendingMeta[id] = mediacache.StreamMeta{
 		Format:    plan.Format,

@@ -249,7 +249,11 @@ var (
 // noteTrackFinished (on natural end, after the tee has committed the body) can
 // PutMeta for future PrepareStreamCached hits.
 func storePendingMeta(id string, plan *deezer.StreamPlan) {
-	if id == "" || plan == nil {
+	// Only full encrypted tracks are cached at rest (previews and plain
+	// streams never are), and a replacement track Deezer served in place of id
+	// (FALLBACK) is cached under its own id: meta under id would make
+	// PrepareStreamCached decrypt it with the wrong key.
+	if id == "" || plan == nil || plan.CDNURL == "" || !plan.Encrypted || plan.Preview || plan.TrackID != id {
 		return
 	}
 	m := mediacache.StreamMeta{
