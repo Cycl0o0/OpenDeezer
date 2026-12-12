@@ -15,7 +15,7 @@ packaging/snap/build.sh
 
 The build uses a pinned Canonical Snapcraft 8/core24 OCI image and writes the
 result to `packaging/snap/dist/`. Docker (with its daemon running) and `curl`
-must be available. The recipe downloads a checksum-pinned Go 1.25.12 toolchain
+must be available. The recipe downloads a checksum-pinned Go 1.26.12 toolchain
 for `amd64` or `arm64` and removes it from the final snap. This local OCI build
 produces an `amd64` snap; use native Snapcraft or Launchpad remote builds for
 `arm64`. Application source is archived from the `v<version>` tag named in

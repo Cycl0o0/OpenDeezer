@@ -154,7 +154,7 @@ access to your account.
 - A Deezer account. **Free works** — full-library streaming at 128 kbps,
   ad-supported (same as Deezer's web player). A **paid plan** unlocks higher
   quality (Premium for MP3 320, HiFi for FLAC) and **downloads**.
-- Building from source: **Go 1.25+**, a C compiler, and a working audio device.
+- Building from source: **Go 1.26+**, a C compiler, and a working audio device.
   The audio backend is [malgo](https://github.com/gen2brain/malgo) (miniaudio),
   so **cgo is required on every platform** (Linux/macOS/Windows).
 - **Linux**: ALSA dev headers (`libasound2-dev`); plus the toolkit dev packages
@@ -383,7 +383,7 @@ Clone the repo and build whichever client you want. They all use the same Go
 engine (`corelib`) underneath; each `build.sh` / `build.ps1` compiles the engine
 first, then the native app.
 
-**Terminal (any OS)** — Go 1.25+ and a C compiler (the malgo audio backend needs
+**Terminal (any OS)** — Go 1.26+ and a C compiler (the malgo audio backend needs
 cgo on every platform; Linux also needs `libasound2-dev`, Windows needs
 MinGW-w64):
 ```sh
