@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import fr.cyclooo.opendeezer.data.Prefs
 import java.io.File
 import java.io.IOException
@@ -62,8 +63,16 @@ class DownloadStore(context: Context) {
             runCatching { DocumentsContract.deleteDocument(resolver, doc) }
             throw e
         }
-        return folderLabel(tree.toString()) + "/" + file.name
+        return folderLabel(tree.toString()) + "/" + displayName(doc, file.name)
     }
+
+    // The name the provider actually gave the file: it may append " (1)" when
+    // one with the same name already exists.
+    private fun displayName(uri: Uri, fallback: String): String = runCatching {
+        app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback
 
     private fun toDefaultFolder(file: File): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -85,7 +94,7 @@ class DownloadStore(context: Context) {
                 runCatching { resolver.delete(item, null, null) }
                 throw e
             }
-            return "${Environment.DIRECTORY_MUSIC}/$FOLDER/${file.name}"
+            return "${Environment.DIRECTORY_MUSIC}/$FOLDER/${displayName(item, file.name)}"
         }
         val dir = legacyDir()
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("can't create ${dir.path}")
