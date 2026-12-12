@@ -965,6 +965,9 @@ const maxUnavailableSkips = 20
 // call. Reports whether a track started.
 func enginePlaySkipping(t deezer.Track, play func(deezer.Track) error) bool {
 	for skips := 0; ; skips++ {
+		queueMu.Lock()
+		row := engineQ.Index() // the row t was started from
+		queueMu.Unlock()
 		err := play(t)
 		if err == nil {
 			return true
@@ -976,8 +979,9 @@ func enginePlaySkipping(t deezer.Track, play func(deezer.Track) error) bool {
 		queueMu.Lock()
 		cur, ok := engineQ.Current()
 		// Only step from the row that failed: a queue edit or jump while the
-		// stream was resolving owns the cursor now.
-		moved := ok && cur.ID == t.ID && skips < maxUnavailableSkips &&
+		// stream was resolving owns the cursor now. The index tells two copies
+		// of the same track apart.
+		moved := ok && cur.ID == t.ID && engineQ.Index() == row && skips < maxUnavailableSkips &&
 			skips+1 < engineQ.Len() && engineQ.Next()
 		next, _ := engineQ.Current()
 		queueMu.Unlock()

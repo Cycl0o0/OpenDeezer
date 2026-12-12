@@ -282,7 +282,7 @@ class PlayerController(
                     .onFailure { failed++; error = it.message.orEmpty() }
             }
             DownloadEvent.BatchDone(name, saved, failed, error)
-        }.getOrDefault(DownloadEvent.Failed(name, ""))
+        }.getOrElse { DownloadEvent.Failed(name, it.message.orEmpty()) }
 
     // ---- radio ("song radio" / "artist radio") ----
     // Seed a mix and play it through the normal queue path (mirrors Flow).
@@ -490,17 +490,20 @@ class PlayerController(
         // armPreload() re-arms (or clears) from scratch after the start lands.
         preloadedId = null
         scope.launch {
-            val started = if (t.isEpisode) Engine.playEpisode(t.id, t.durationMs) else Engine.play(t.id, t.durationMs)
+            val result = if (t.isEpisode) {
+                if (Engine.playEpisode(t.id, t.durationMs)) Engine.PlayResult.STARTED else Engine.PlayResult.FAILED
+            } else {
+                Engine.play(t.id, t.durationMs)
+            }
             if (gen == startGen) {
                 // Baseline after the new track actually replaced the old one, so a
                 // natural finish during the async start can't trigger an advance.
                 lastFinished = Engine.finishedCount()
                 startInFlight = false
-                if (started) {
-                    skippedInRow = 0
-                } else if (!t.isEpisode && Engine.lastPlayUnavailable() && skipUnavailable()) {
+                if (result == Engine.PlayResult.UNAVAILABLE && skipUnavailable()) {
                     return@launch // the next track's start took over
                 }
+                if (result != Engine.PlayResult.UNAVAILABLE) skippedInRow = 0
                 // Gapless: arm the deterministic next track once this one is live.
                 armPreload()
             }

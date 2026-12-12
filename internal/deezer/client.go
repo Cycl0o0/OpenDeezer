@@ -1384,12 +1384,14 @@ func (c *Client) PrepareStream(trackID string) (*StreamPlan, error) {
 }
 
 // unavailableErr wraps err in ErrUnavailable when it is about the track itself
-// (no full-length media, or Deezer refused to look the song up) rather than
-// the network, the login, or a server hiccup that would fail any track.
+// (no full-length media, or a DATA_ERROR: Deezer doesn't know the song) rather
+// than the network, the login, a quota or a server hiccup that would fail any
+// track. Only those known track-level answers qualify: a queue skips
+// ErrUnavailable tracks, so an unrecognised gw error must stop it instead.
 func unavailableErr(err error) error {
 	var apiErr *gwAPIError
 	if errors.Is(err, ErrNoFullMedia) ||
-		(errors.As(err, &apiErr) && !strings.Contains(apiErr.detail, "TOKEN")) {
+		(errors.As(err, &apiErr) && strings.Contains(apiErr.detail, "DATA_ERROR")) {
 		return fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	return err
