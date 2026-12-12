@@ -1,8 +1,8 @@
 package fr.cyclooo.opendeezer.ui.screens
 
 import android.content.Intent
-import android.net.Uri
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -138,6 +138,17 @@ fun SettingsScreen(account: Account?, onBack: () -> Unit, onEqualizer: () -> Uni
                 )
             }.isSuccess
             if (granted) {
+                // Android caps how many folder grants an app may keep: release
+                // the previous folder's grant when switching to another one.
+                val previous = prefs.downloadFolder
+                if (previous != null && previous != uri.toString()) {
+                    runCatching {
+                        context.contentResolver.releasePersistableUriPermission(
+                            Uri.parse(previous),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                        )
+                    }
+                }
                 prefs.downloadFolder = uri.toString()
                 downloadFolder = uri.toString()
             }
