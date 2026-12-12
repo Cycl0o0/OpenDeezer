@@ -34,7 +34,7 @@ Builds:
     gradle:
       - mobile
     srclibs:
-      - go@go1.25.12
+      - go@go1.26.12
     rm:
       - gui/macos/Clib/libdeezercore-amd64.a
       - gui/macos/Clib/libdeezercore-arm64.a
@@ -68,7 +68,7 @@ Builds:
     gradle:
       - mobile
     srclibs:
-      - go@go1.25.12
+      - go@go1.26.12
     rm:
       - gui/macos/Clib/libdeezercore-amd64.a
       - gui/macos/Clib/libdeezercore-arm64.a
@@ -102,7 +102,7 @@ Builds:
     gradle:
       - mobile
     srclibs:
-      - go@go1.25.12
+      - go@go1.26.12
     rm:
       - gui/macos/Clib/libdeezercore-amd64.a
       - gui/macos/Clib/libdeezercore-arm64.a
@@ -136,7 +136,7 @@ Builds:
     gradle:
       - mobile
     srclibs:
-      - go@go1.25.12
+      - go@go1.26.12
     rm:
       - gui/macos/Clib/libdeezercore-amd64.a
       - gui/macos/Clib/libdeezercore-arm64.a
