@@ -201,8 +201,11 @@ func TestPrepareStreamUnavailableClassification(t *testing.T) {
 		t.Errorf("network down: err = %v, want ErrNoNetwork", err)
 	}
 
-	// A token problem that survives re-login is a session problem, not the track's.
-	if got := unavailableErr(&gwAPIError{method: "song.getData", detail: `{"VALID_TOKEN_REQUIRED":"x"}`}); IsUnavailable(got) {
-		t.Errorf("token error classified as unavailable: %v", got)
+	// Only known track-level gw answers count: a token, quota or maintenance
+	// error would fail every track, so the queue must stop on it, not skip.
+	for _, detail := range []string{`{"VALID_TOKEN_REQUIRED":"x"}`, `{"QUOTA_ERROR":"x"}`, `{"GATEWAY_ERROR":"x"}`} {
+		if got := unavailableErr(&gwAPIError{method: "song.getData", detail: detail}); IsUnavailable(got) {
+			t.Errorf("gw error %s classified as unavailable: %v", detail, got)
+		}
 	}
 }

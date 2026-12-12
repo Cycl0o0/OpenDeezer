@@ -124,14 +124,19 @@ object Engine {
 
     // ---- playback ----
 
-    suspend fun play(trackId: String, durationMs: Long): Boolean =
-        io { runCatching { Odmobile.play(trackId, durationMs) }.getOrDefault(false) }
+    enum class PlayResult { STARTED, FAILED, UNAVAILABLE }
 
-    // After a failed [play]: true when Deezer can't serve that track at all
-    // (pulled from the catalogue, no playable replacement, no preview), so the
-    // queue should skip it; false for network/login failures.
-    suspend fun lastPlayUnavailable(): Boolean =
-        io { runCatching { Odmobile.lastPlayUnavailable() }.getOrDefault(false) }
+    // Starts a track. UNAVAILABLE means Deezer can't serve it at all (pulled
+    // from the catalogue, no playable replacement, no preview), so the queue
+    // should skip it; FAILED covers network, login and audio problems.
+    suspend fun play(trackId: String, durationMs: Long): PlayResult =
+        io {
+            when (runCatching { Odmobile.playTrack(trackId, durationMs) }.getOrDefault(Odmobile.PlayFailed)) {
+                Odmobile.PlayStarted -> PlayResult.STARTED
+                Odmobile.PlayUnavailable -> PlayResult.UNAVAILABLE
+                else -> PlayResult.FAILED
+            }
+        }
 
     suspend fun playEpisode(id: String, durationMs: Long = 0L): Boolean =
         io { runCatching { Odmobile.playEpisodeMS(id, durationMs) }.getOrDefault(false) }

@@ -767,41 +767,47 @@ func DeletePlaylist(id string) bool {
 
 // ---- playback ----
 
-// lastPlayUnavailable records whether the most recent local Play failed
-// because Deezer can't serve that track at all (see LastPlayUnavailable).
-var lastPlayUnavailable atomic.Bool
-
-// LastPlayUnavailable reports whether the most recent Play failed because the
-// track itself can't be played for this account (pulled from the catalogue, no
-// playable replacement, no preview), as opposed to a network or login problem.
-// The app skips such a track to the next one in its queue, like the web player;
-// other failures stop playback since the next track would fail the same way.
-func LastPlayUnavailable() bool { return lastPlayUnavailable.Load() }
+// PlayTrack results.
+const (
+	PlayFailed      = 0 // network, login, audio device or remote failure
+	PlayStarted     = 1
+	PlayUnavailable = 2 // Deezer can't serve this track at all
+)
 
 // Play resolves + plays a track. When routed to a Connect device, it plays there.
 func Play(trackID string, durationMS int64) bool {
-	lastPlayUnavailable.Store(false)
+	return PlayTrack(trackID, durationMS) == PlayStarted
+}
+
+// PlayTrack is Play reporting why a start failed: PlayUnavailable when the
+// track itself can't be played for this account (pulled from the catalogue, no
+// playable replacement, no preview). The app skips such a track to the next
+// one in its queue, like the web player; on PlayFailed it stops, since the next
+// track would fail the same way.
+func PlayTrack(trackID string, durationMS int64) int {
 	if rc := routedRemote(); rc != nil {
 		st, err := rc.PlayTrack(trackID)
 		if err != nil {
-			return false
+			return PlayFailed
 		}
 		setRemoteState(st)
-		return true
+		return PlayStarted
 	}
 	c, p := curClient(), curPlayer()
 	if c == nil || p == nil {
-		return false
+		return PlayFailed
 	}
 	plan, err := preparePlan(c, trackID)
 	if err != nil {
 		odlog.Warn("resolve %s: %v", trackID, err)
-		lastPlayUnavailable.Store(deezer.IsUnavailable(err))
-		return false
+		if deezer.IsUnavailable(err) {
+			return PlayUnavailable
+		}
+		return PlayFailed
 	}
 	noteTrackTransition(p) // record the outgoing listen before the swap
 	if err := p.Play(plan, durationMS); err != nil {
-		return false
+		return PlayFailed
 	}
 	clearPreloadedTrack() // p.Play discarded any pending preload; drop its stash too
 	gen := setCurrentTrack(deezer.Track{ID: trackID, DurationMS: durationMS})
@@ -809,7 +815,7 @@ func Play(trackID string, durationMS int64) bool {
 	// Report the play (log.listen) like the web player — free-tier ad accounting +
 	// artist play-counts depend on it. Best-effort, off the hot path.
 	go func() { _ = c.NowPlaying(trackID) }()
-	return true
+	return PlayStarted
 }
 
 func fetchTrackMeta(c *deezer.Client, id string, gen uint64) {
