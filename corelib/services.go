@@ -950,12 +950,6 @@ func enginePlayResolved(c *deezer.Client, p *audio.Player, t deezer.Track) bool 
 	return engineStart(c, p, t, 0, false) == nil
 }
 
-// enginePlayResolvedGuarded is the guarded engineStart, for the async
-// auto-advance path. (B3)
-func enginePlayResolvedGuarded(c *deezer.Client, p *audio.Player, t deezer.Track, seq uint64) bool {
-	return engineStart(c, p, t, seq, true) == nil
-}
-
 // maxUnavailableSkips caps how many unplayable tracks in a row one queue move
 // steps over, so a queue where nothing plays (or a repeat-all loop of them)
 // can't spin through the network forever.
