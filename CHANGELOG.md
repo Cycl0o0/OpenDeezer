@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.2.1]
+
 ### Fixed
 - **Android: the login page no longer contacts ad and tracking services.**
   Deezer's login page, shown in the app to sign in, loads Google advertising

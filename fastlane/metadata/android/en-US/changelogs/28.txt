@@ -1,0 +1,2 @@
+The in-app Deezer login page no longer contacts advertising, analytics or
+survey services: the app blocks them and refuses third-party cookies there.
