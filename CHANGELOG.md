@@ -6,6 +6,17 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **Android: the login page no longer contacts ad and tracking services.**
+  Deezer's login page, shown in the app to sign in, loads Google advertising
+  and analytics, the Meta pixel and an A/B-testing service as soon as it opens,
+  then an analytics pipeline and a survey widget once its cookies are accepted.
+  The app now blocks those hosts and no longer accepts third-party cookies there;
+  signing in only needs Deezer's own cookie. Email and password, Google and
+  Apple sign-in work as before. "Continue with Facebook" is no longer available
+  on that page, since it depends on the same Facebook script as the tracking
+  pixel; accounts linked to Facebook can still sign in with "Paste ARL manually".
+
 ## [3.2.0]
 
 ### Added
