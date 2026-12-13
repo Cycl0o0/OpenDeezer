@@ -141,7 +141,9 @@ LINUX_AMD64="$(checksum opendeezer-tui-linux-amd64)"
 WINDOWS_AMD64="$(checksum opendeezer-tui-windows-amd64.exe)"
 
 FORMULA="$ROOT/packaging/homebrew/opendeezer.rb"
-sed -i.bak "s/^  version \"[^\"]*\"/  version \"$VERSION\"/" "$FORMULA"
+# Homebrew reads the version from the release URLs (a separate `version`
+# stanza is rejected by brew audit as redundant).
+sed -i.bak "s#/releases/download/v[^/]*/opendeezer-tui-#/releases/download/v$VERSION/opendeezer-tui-#" "$FORMULA"
 sed -i.bak "/opendeezer-tui-darwin-arm64\"/{n;s/sha256 \"[^\"]*\"/sha256 \"$DARWIN_ARM64\"/;}" "$FORMULA"
 sed -i.bak "/opendeezer-tui-darwin-amd64\"/{n;s/sha256 \"[^\"]*\"/sha256 \"$DARWIN_AMD64\"/;}" "$FORMULA"
 sed -i.bak "/opendeezer-tui-linux-arm64\"/{n;s/sha256 \"[^\"]*\"/sha256 \"$LINUX_ARM64\"/;}" "$FORMULA"
@@ -173,7 +175,8 @@ sed -i.bak "s/^\([[:space:]]*sha256sums = \).*/\1$SOURCE_SHA/" "$SRCINFO"
 rm -f "$SRCINFO.bak"
 
 # Fail before opening a release PR if a provider file was not updated as expected.
-grep -Fq "version \"$VERSION\"" "$FORMULA"
+[[ "$(grep -Fc "/releases/download/v$VERSION/opendeezer-tui-" "$FORMULA")" -eq 4 ]]
+! grep -Eq '^[[:space:]]*version "' "$FORMULA"
 for sha in "$DARWIN_ARM64" "$DARWIN_AMD64" "$LINUX_ARM64" "$LINUX_AMD64"; do
   grep -Fq "sha256 \"$sha\"" "$FORMULA"
 done
