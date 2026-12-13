@@ -1,0 +1,10 @@
+---
+// A countersunk panel screw: machined head, one slot. Decorative.
+interface Props { class?: string; angle?: number }
+const { class: className = 'screw', angle = 32 } = Astro.props;
+---
+<svg class={className} viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+  <circle cx="7" cy="7" r="6.4" fill="oklch(0.78 0.004 255)" stroke="oklch(0.5 0.006 255)" stroke-width="0.8" />
+  <circle cx="7" cy="7" r="4.6" fill="none" stroke="oklch(1 0 0 / 0.45)" stroke-width="0.6" />
+  <rect x="1.6" y="6.25" width="10.8" height="1.5" rx="0.4" fill="oklch(0.32 0.006 255)" transform={`rotate(${angle} 7 7)`} />
+</svg>

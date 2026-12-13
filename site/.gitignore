@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+# impeccable working files (the brief, PRODUCT.md, DESIGN.md and design.json are tracked)
+.impeccable/review/
+.impeccable/direction-payload.json
+.impeccable/brief-index.md
+.impeccable/answer.txt
+.impeccable/hook.cache.json

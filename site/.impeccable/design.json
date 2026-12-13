@@ -1,0 +1,520 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T08:27:49+00:00",
+  "title": "Design System: OpenDeezer",
+  "extensions": {
+    "colorMeta": {
+      "lamp": {
+        "role": "primary",
+        "displayName": "Indicator Violet",
+        "canonical": "#a238ff",
+        "tonalRamp": [
+          "oklch(0.15 0.087 304)",
+          "oklch(0.27 0.139 304)",
+          "oklch(0.39 0.191 304)",
+          "oklch(0.51 0.243 304)",
+          "oklch(0.63 0.225 304)",
+          "oklch(0.75 0.173 304)",
+          "oklch(0.86 0.126 304)",
+          "oklch(0.95 0.087 304)"
+        ]
+      },
+      "lamp-off": {
+        "role": "primary",
+        "displayName": "Dark Lamp",
+        "canonical": "oklch(0.42 0.012 300)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 300)",
+          "oklch(0.27 0.007 300)",
+          "oklch(0.39 0.01 300)",
+          "oklch(0.51 0.013 300)",
+          "oklch(0.63 0.012 300)",
+          "oklch(0.75 0.009 300)",
+          "oklch(0.86 0.007 300)",
+          "oklch(0.95 0.005 300)"
+        ]
+      },
+      "alu-hi": {
+        "role": "neutral",
+        "displayName": "Faceplate Aluminium",
+        "canonical": "oklch(0.885 0.003 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.006 255)",
+          "oklch(0.51 0.007 255)",
+          "oklch(0.63 0.007 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ]
+      },
+      "alu": {
+        "role": "neutral",
+        "displayName": "Brushed Aluminium",
+        "canonical": "oklch(0.815 0.004 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.006 255)",
+          "oklch(0.51 0.007 255)",
+          "oklch(0.63 0.007 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ]
+      },
+      "alu-lo": {
+        "role": "neutral",
+        "displayName": "Shadowed Aluminium",
+        "canonical": "oklch(0.735 0.005 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.006 255)",
+          "oklch(0.51 0.007 255)",
+          "oklch(0.63 0.007 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ]
+      },
+      "alu-edge": {
+        "role": "neutral",
+        "displayName": "Machined Edge",
+        "canonical": "oklch(0.6 0.006 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.006 255)",
+          "oklch(0.51 0.007 255)",
+          "oklch(0.63 0.007 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Engraving Black",
+        "canonical": "oklch(0.2 0.006 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.006 255)",
+          "oklch(0.51 0.007 255)",
+          "oklch(0.63 0.007 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Worn Engraving",
+        "canonical": "oklch(0.355 0.007 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.006 255)",
+          "oklch(0.51 0.007 255)",
+          "oklch(0.63 0.007 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Anodised Black",
+        "canonical": "oklch(0.205 0.005 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.006 255)",
+          "oklch(0.51 0.007 255)",
+          "oklch(0.63 0.007 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ]
+      },
+      "panel-2": {
+        "role": "neutral",
+        "displayName": "Anodised Black, Raised",
+        "canonical": "oklch(0.255 0.006 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.006 255)",
+          "oklch(0.51 0.007 255)",
+          "oklch(0.63 0.007 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ]
+      },
+      "panel-ink": {
+        "role": "neutral",
+        "displayName": "Panel Legend",
+        "canonical": "oklch(0.9 0.006 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.006 255)",
+          "oklch(0.51 0.007 255)",
+          "oklch(0.63 0.007 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ]
+      },
+      "panel-ink-2": {
+        "role": "neutral",
+        "displayName": "Panel Legend, Dim",
+        "canonical": "oklch(0.72 0.008 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.006 255)",
+          "oklch(0.51 0.007 255)",
+          "oklch(0.63 0.007 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ]
+      },
+      "glass": {
+        "role": "neutral",
+        "displayName": "Smoked Glass",
+        "canonical": "oklch(0.145 0.012 290)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 290)",
+          "oklch(0.27 0.007 290)",
+          "oklch(0.39 0.01 290)",
+          "oklch(0.51 0.013 290)",
+          "oklch(0.63 0.012 290)",
+          "oklch(0.75 0.009 290)",
+          "oklch(0.86 0.007 290)",
+          "oklch(0.95 0.005 290)"
+        ]
+      },
+      "readout": {
+        "role": "neutral",
+        "displayName": "Phosphor",
+        "canonical": "oklch(0.91 0.035 300)",
+        "tonalRamp": [
+          "oklch(0.15 0.013 300)",
+          "oklch(0.27 0.021 300)",
+          "oklch(0.39 0.029 300)",
+          "oklch(0.51 0.037 300)",
+          "oklch(0.63 0.035 300)",
+          "oklch(0.75 0.027 300)",
+          "oklch(0.86 0.019 300)",
+          "oklch(0.95 0.013 300)"
+        ]
+      },
+      "readout-2": {
+        "role": "neutral",
+        "displayName": "Phosphor, Dim",
+        "canonical": "oklch(0.7 0.035 300)",
+        "tonalRamp": [
+          "oklch(0.15 0.013 300)",
+          "oklch(0.27 0.021 300)",
+          "oklch(0.39 0.029 300)",
+          "oklch(0.51 0.037 300)",
+          "oklch(0.63 0.035 300)",
+          "oklch(0.75 0.027 300)",
+          "oklch(0.86 0.019 300)",
+          "oklch(0.95 0.013 300)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Developers page title only; sentence case with the engraving highlight."
+      },
+      "readout": {
+        "displayName": "Dot-matrix Readout",
+        "purpose": "Device name in the display window; status values at 1.45rem."
+      },
+      "legend": {
+        "displayName": "Engraved Legend",
+        "purpose": "Imperative section headings; smaller legends reuse the cut."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sub-items: package managers, output routes, doc sub-headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text, 56ch beside a legend, 68ch for long reading."
+      },
+      "label": {
+        "displayName": "Spec Label",
+        "purpose": "Table column heads and spec dt labels, uppercase."
+      },
+      "model-line": {
+        "displayName": "Model Line",
+        "purpose": "Maker and model facts beside the wordmark and in the footer."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Commands, filenames, architecture runs, API tokens only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "bevel",
+        "value": "inset 0 1px 0 oklch(1 0 0 / 0.55), inset 0 -1px 0 oklch(0 0 0 / 0.22)",
+        "purpose": "Lit top and shaded bottom edge of an aluminium cap."
+      },
+      {
+        "name": "seat",
+        "value": "0 1px 1px oklch(0 0 0 / 0.18), 0 10px 24px -14px oklch(0 0 0 / 0.55)",
+        "purpose": "A key seated in the panel."
+      },
+      {
+        "name": "well",
+        "value": "inset 0 2px 6px oklch(0 0 0 / 0.65), inset 0 0 0 1px oklch(0 0 0 / 0.9)",
+        "purpose": "Inset plates and display windows."
+      },
+      {
+        "name": "pressed",
+        "value": "inset 0 1px 2px oklch(0 0 0 / 0.3)",
+        "purpose": "A key or switch held down (with translateY(1px)); selected mobile input key."
+      },
+      {
+        "name": "engraving-highlight",
+        "value": "0 1px 0 oklch(1 0 0 / 0.5)",
+        "purpose": "text-shadow under every engraved legend on metal."
+      },
+      {
+        "name": "faceplate-lip",
+        "value": "inset 0 -1px 0 oklch(1 0 0 / 0.6), 0 14px 30px -22px oklch(0 0 0 / 0.6)",
+        "purpose": "Faceplate lower edge over the page ground."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Key travel and the no-script knob transition."
+      },
+      {
+        "name": "key-travel",
+        "value": "90ms",
+        "purpose": "Key and switch press: 1px down with the pressed shadow."
+      },
+      {
+        "name": "detent-step",
+        "value": "85ms per detent, cubic-bezier(0.3, 1.6, 0.5, 1)",
+        "purpose": "Web Animations knob turn: clicks through each position between two inputs with a small settle; an interrupted turn restarts from the detent reached; readout and lamp snap at once."
+      },
+      {
+        "name": "end-stop",
+        "value": "cubic-bezier(0.2, 0.8, 0.3, 1)",
+        "purpose": "The detent step into input 1 or input 8: lands hard, no settle past the stop."
+      },
+      {
+        "name": "load-turn",
+        "value": "after document.fonts.ready, capped at 300ms",
+        "purpose": "The one authored motion: the knob turns once from input 1 to the detected device; past the cap, or on a visitor's own choice, it sits on the position."
+      },
+      {
+        "name": "knob-fallback",
+        "value": "520ms ease-out",
+        "purpose": "CSS-only knob rotation when the detent script is absent."
+      },
+      {
+        "name": "scroll-cue",
+        "value": "measured on run, fonts ready, load, resize",
+        "purpose": "Engraved caption under a code window appears only while it overflows."
+      },
+      {
+        "name": "copy-confirm",
+        "value": "1600ms",
+        "purpose": "How long a copy key reads Copied."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "transition: none; animation: none",
+        "purpose": "All CSS motion off; the script skips the knob turn."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "560px",
+        "purpose": "Signal path to one column; command copy key to its own row, command type 0.76rem."
+      },
+      {
+        "name": "doc-table-stack",
+        "value": "640px",
+        "purpose": "Developers tables restack into two-column rows."
+      },
+      {
+        "name": "stack",
+        "value": "760px"
+      },
+      {
+        "name": "selector-keys",
+        "value": "820px"
+      },
+      {
+        "name": "rail-off",
+        "value": "900px"
+      },
+      {
+        "name": "path-2col",
+        "value": "960px"
+      }
+    ],
+    "textures": [
+      {
+        "name": "brushed",
+        "value": "src/assets/brushed.svg, 640px 320px tile",
+        "purpose": "Generated hairline brushing over the aluminium ground and faceplate."
+      }
+    ],
+    "fontPreloads": [
+      {
+        "name": "archivo-latin-wdth",
+        "purpose": "Legends and body at first paint."
+      },
+      {
+        "name": "doto-latin-wght",
+        "purpose": "Dot-matrix readout at first paint."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Key",
+      "kind": "button",
+      "refersTo": "key",
+      "description": "Aluminium cap seated in the panel; travels 1px when pressed.",
+      "html": "<a class=\"ds-key\" href=\"#\">Developer notes</a>",
+      "css": ".ds-key{display:inline-flex;align-items:center;gap:.6rem;min-height:44px;padding:.55rem 1rem;border:1px solid var(--alu-edge,oklch(0.6 0.006 255));border-radius:4px;background:var(--alu-hi,oklch(0.885 0.003 255));box-shadow:inset 0 1px 0 oklch(1 0 0/.55),inset 0 -1px 0 oklch(0 0 0/.22),0 1px 1px oklch(0 0 0/.18),0 10px 24px -14px oklch(0 0 0/.55);color:var(--ink,oklch(0.2 0.006 255));font-family:'Archivo Variable','Archivo',system-ui,sans-serif;font-variation-settings:'wdth' 118;font-weight:620;font-size:.8125rem;letter-spacing:.07em;text-transform:uppercase;text-decoration:none;cursor:pointer;transition:transform 90ms cubic-bezier(.16,1,.3,1),box-shadow 90ms cubic-bezier(.16,1,.3,1)}.ds-key:hover{background:oklch(0.91 0.003 255)}.ds-key:active{transform:translateY(1px);box-shadow:inset 0 1px 2px oklch(0 0 0/.3)}.ds-key:focus-visible{outline:2px solid #a238ff;outline-offset:3px}"
+    },
+    {
+      "name": "Primary Key",
+      "kind": "button",
+      "refersTo": "key-primary",
+      "description": "The black key: the one action the panel exists for.",
+      "html": "<a class=\"ds-key-primary\" href=\"#\"><svg viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M10 3v10m0 0-4-4m4 4 4-4M4 16.5h12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Download for macOS</a>",
+      "css": ".ds-key-primary{display:inline-flex;align-items:center;gap:.6rem;min-height:44px;padding:.75rem 1.25rem;border:1px solid oklch(0 0 0);border-radius:4px;background:var(--panel,oklch(0.205 0.005 255));box-shadow:inset 0 1px 0 oklch(1 0 0/.14),0 1px 1px oklch(0 0 0/.18),0 10px 24px -14px oklch(0 0 0/.55);color:var(--panel-ink,oklch(0.9 0.006 255));font-family:'Archivo Variable','Archivo',system-ui,sans-serif;font-variation-settings:'wdth' 118;font-weight:620;font-size:1rem;letter-spacing:.07em;text-transform:uppercase;text-decoration:none;cursor:pointer;transition:transform 90ms cubic-bezier(.16,1,.3,1)}.ds-key-primary svg{width:1.05em;height:1.05em}.ds-key-primary:hover{background:var(--panel-2,oklch(0.255 0.006 255))}.ds-key-primary:active{transform:translateY(1px);box-shadow:inset 0 1px 2px oklch(0 0 0/.3)}.ds-key-primary:focus-visible{outline:2px solid #a238ff;outline-offset:3px}"
+    },
+    {
+      "name": "Navigation Switches",
+      "kind": "nav",
+      "refersTo": "switch",
+      "description": "Three header switches with lamps; the current page's lamp is lit.",
+      "html": "<ul class=\"ds-switches\"><li><a class=\"ds-switch\" href=\"#\"><span class=\"ds-lamp\"></span>Clients</a></li><li><a class=\"ds-switch is-on\" href=\"#\" aria-current=\"page\"><span class=\"ds-lamp\"></span>Developers</a></li><li><a class=\"ds-switch\" href=\"#\"><span class=\"ds-lamp\"></span>Source</a></li></ul>",
+      "css": ".ds-switches{display:flex;gap:.5rem;margin:0;padding:0;list-style:none}.ds-switch{display:inline-flex;align-items:center;gap:.5rem;min-height:40px;padding:.4rem .8rem;border:1px solid oklch(0.6 0.006 255);border-radius:4px;background:oklch(0.815 0.004 255);box-shadow:inset 0 1px 0 oklch(1 0 0/.55),inset 0 -1px 0 oklch(0 0 0/.22);color:oklch(0.2 0.006 255);text-decoration:none;font-family:'Archivo Variable','Archivo',system-ui,sans-serif;font-variation-settings:'wdth' 120;font-weight:620;font-size:.75rem;letter-spacing:.09em;text-transform:uppercase}.ds-switch:hover{background:oklch(0.885 0.003 255)}.ds-switch:active{transform:translateY(1px);box-shadow:inset 0 1px 2px oklch(0 0 0/.3)}.ds-switch:focus-visible{outline:2px solid #a238ff;outline-offset:3px}.ds-lamp{display:inline-block;width:9px;height:9px;border-radius:50%;background:oklch(0.42 0.012 300);box-shadow:inset 0 1px 1px oklch(0 0 0/.55),0 1px 0 oklch(1 0 0/.5)}.ds-switch.is-on .ds-lamp{background:#a238ff;box-shadow:inset 0 -1px 1px oklch(0 0 0/.35),0 1px 0 oklch(1 0 0/.5)}"
+    },
+    {
+      "name": "Display Window",
+      "kind": "card",
+      "refersTo": "display-window",
+      "description": "Smoked glass where live information sits: dot-matrix name, spec list, install line.",
+      "html": "<div class=\"ds-display\"><div class=\"ds-top\"><h2 class=\"ds-dots\">MACOS</h2><span class=\"ds-in\">IN 2 · this device</span></div><p class=\"ds-stack\">SwiftUI · Liquid Glass</p><dl class=\"ds-spec\"><div><dt>Builds</dt><dd><code>universal: Apple Silicon + Intel</code></dd></div><div><dt>Needs</dt><dd>macOS 26 Tahoe or later.</dd></div></dl></div>",
+      "css": ".ds-display{display:grid;gap:.85rem;padding:1.25rem 1.35rem 1.35rem;background:oklch(0.145 0.012 290);color:oklch(0.91 0.035 300);border-radius:5px;box-shadow:inset 0 2px 6px oklch(0 0 0/.65),inset 0 0 0 1px oklch(0 0 0/.9);font-family:'Archivo Variable','Archivo',system-ui,sans-serif}.ds-top{display:flex;align-items:baseline;justify-content:space-between;gap:1rem}.ds-dots{margin:0;font-family:'Doto Variable','Doto',monospace;font-weight:760;font-size:2.6rem;letter-spacing:.04em;line-height:1}.ds-in{font-family:'Martian Mono Variable',ui-monospace,monospace;font-size:.72rem;letter-spacing:.06em;color:oklch(0.7 0.035 300)}.ds-stack{margin:0;font-size:1.1875rem}.ds-spec{display:grid;gap:.4rem;margin:0}.ds-spec div{display:grid;grid-template-columns:5.5rem 1fr;gap:1rem}.ds-spec dt{font-variation-settings:'wdth' 120;font-size:.7rem;font-weight:620;letter-spacing:.1em;text-transform:uppercase;color:oklch(0.7 0.035 300)}.ds-spec dd{margin:0;font-size:.92rem}.ds-spec code{font-family:'Martian Mono Variable',ui-monospace,monospace;font-size:.8rem}"
+    },
+    {
+      "name": "Command Well",
+      "kind": "custom",
+      "refersTo": "copy",
+      "description": "A command with a $ prompt; each word is a nowrap span so it wraps only between words. The copy key reports Copied with a violet border and drops to its own row below 560px; overflow gets an engraved scroll caption.",
+      "html": "<div class=\"ds-cmd\"><pre><span class=\"w\">brew</span> <span class=\"w\">install</span> <span class=\"w\">Cycl0o0/tap/opendeezer</span></pre><button class=\"ds-copy\" type=\"button\">Copy</button></div><p class=\"ds-scroll-cue\">Scroll sideways for the rest</p>",
+      "css": ".ds-cmd{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.75rem;padding:.85rem .95rem;background:oklch(0.145 0.012 290);border-radius:5px;box-shadow:inset 0 2px 6px oklch(0 0 0/.65),inset 0 0 0 1px oklch(0 0 0/.9)}.ds-cmd pre{margin:0;min-width:0;white-space:pre-wrap;overflow-wrap:normal;word-break:normal;overflow-x:auto;color:oklch(0.91 0.035 300);font-family:'Martian Mono Variable',ui-monospace,monospace;font-size:.82rem;line-height:1.7}.ds-cmd pre::before{content:'$ ';color:oklch(0.7 0.035 300)}.ds-copy{min-height:32px;padding:.25rem .6rem;border:1px solid oklch(1 0 0/.2);border-radius:3px;background:oklch(0.255 0.006 255);color:oklch(0.72 0.008 255);font-family:'Archivo Variable','Archivo',system-ui,sans-serif;font-variation-settings:'wdth' 118;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}.ds-copy:hover{color:oklch(0.9 0.006 255)}.ds-copy:focus-visible{outline:2px solid #a238ff;outline-offset:3px}.ds-copy[data-copied]{color:oklch(0.91 0.035 300);border-color:#a238ff}.ds-cmd .w{white-space:nowrap}.ds-cmd pre::-webkit-scrollbar{height:6px}.ds-cmd pre::-webkit-scrollbar-track{background:oklch(1 0 0/.06);border-radius:3px}.ds-cmd pre::-webkit-scrollbar-thumb{background:oklch(0.7 0.035 300);border-radius:3px}@media (max-width:560px){.ds-cmd{grid-template-columns:minmax(0,1fr)}.ds-cmd .ds-copy{justify-self:start}.ds-cmd pre{font-size:.76rem}}.ds-scroll-cue{margin:.4rem 0 0;font-family:'Archivo Variable','Archivo',system-ui,sans-serif;font-variation-settings:'wdth' 118;font-size:.68rem;font-weight:620;letter-spacing:.09em;text-transform:uppercase;color:oklch(0.355 0.007 255)}"
+    },
+    {
+      "name": "Inset Plate",
+      "kind": "card",
+      "refersTo": "inset-plate",
+      "description": "Anodised black plate for fixed facts; rows divided by translucent white rules, a lamp per enabled route.",
+      "html": "<ul class=\"ds-inset\"><li><span class=\"ds-lamp on\"></span><h3>OpenDeezer Connect</h3><p>Hand playback to another device.</p></li><li><span class=\"ds-lamp\"></span><h3>Control API</h3><p>Optional local HTTP API, off by default.</p></li></ul>",
+      "css": ".ds-inset{list-style:none;margin:0;padding:.5rem 1.5rem;background:oklch(0.205 0.005 255);color:oklch(0.9 0.006 255);border-radius:6px;box-shadow:inset 0 2px 6px oklch(0 0 0/.65),inset 0 0 0 1px oklch(0 0 0/.9);font-family:'Archivo Variable','Archivo',system-ui,sans-serif}.ds-inset li{display:grid;grid-template-columns:auto minmax(8rem,14rem) 1fr;gap:.5rem 1.25rem;align-items:baseline;padding-block:1.25rem}.ds-inset li+li{border-top:1px solid oklch(1 0 0/.12)}.ds-inset h3{margin:0;font-size:1.1875rem;font-variation-settings:'wdth' 112;font-weight:680}.ds-inset p{margin:0;color:oklch(0.72 0.008 255)}.ds-lamp{display:inline-block;width:9px;height:9px;border-radius:50%;background:oklch(0.42 0.012 300);box-shadow:inset 0 1px 1px oklch(0 0 0/.55),0 1px 0 oklch(1 0 0/.5)}.ds-lamp.on{background:#a238ff;box-shadow:inset 0 -1px 1px oklch(0 0 0/.35),0 1px 0 oklch(1 0 0/.5)}"
+    },
+    {
+      "name": "Engraved Legend",
+      "kind": "custom",
+      "refersTo": "legend",
+      "description": "An imperative section heading cut into the aluminium, hanging off the signal trace.",
+      "html": "<div class=\"ds-trace\"><h2 class=\"ds-legend\">Follow the signal</h2></div>",
+      "css": ".ds-trace{position:relative;padding:1.5rem 0 1.5rem 2rem;border-left:2px solid oklch(0.2 0.006 255);background:oklch(0.815 0.004 255)}.ds-legend{position:relative;margin:0;font-family:'Archivo Variable','Archivo',system-ui,sans-serif;font-variation-settings:'wdth' 125;font-weight:640;font-size:1.5rem;line-height:1.15;letter-spacing:.11em;text-transform:uppercase;color:oklch(0.2 0.006 255);text-shadow:0 1px 0 oklch(1 0 0/.5)}.ds-legend::before{content:'';position:absolute;left:calc(-2rem - 8px);top:.28em;width:14px;height:14px;border-radius:50%;background:oklch(0.885 0.003 255);border:2px solid oklch(0.2 0.006 255);box-sizing:border-box}"
+    },
+    {
+      "name": "Spec Plate",
+      "kind": "custom",
+      "refersTo": "label",
+      "description": "The clients table: engraved top rule, label-type heads, numbered IN column, architecture run tags.",
+      "html": "<table class=\"ds-spec-plate\"><thead><tr><th>In</th><th>Client</th><th>Builds</th></tr></thead><tbody><tr><td class=\"in\">1</td><th>Terminal client</th><td><span class=\"ds-run\">linux amd64</span> <span class=\"ds-run\">macos arm64</span></td></tr></tbody></table>",
+      "css": ".ds-spec-plate{width:100%;border-collapse:collapse;border-top:2px solid oklch(0.2 0.006 255);font-family:'Archivo Variable','Archivo',system-ui,sans-serif;color:oklch(0.355 0.007 255)}.ds-spec-plate th,.ds-spec-plate td{text-align:left;padding:1rem 1.25rem 1rem 0;border-bottom:1px solid oklch(0 0 0/.18);vertical-align:top}.ds-spec-plate thead th{font-variation-settings:'wdth' 120;font-size:.72rem;font-weight:620;letter-spacing:.1em;text-transform:uppercase}.ds-spec-plate tbody th{font-weight:650;font-size:1.1875rem;color:oklch(0.2 0.006 255)}.ds-spec-plate .in{font-family:'Martian Mono Variable',ui-monospace,monospace;font-size:.8rem}.ds-run{display:inline-block;white-space:nowrap;padding:.05rem .45rem;border:1px solid oklch(0 0 0/.22);border-radius:3px;box-shadow:inset 0 1px 0 oklch(1 0 0/.4);font-family:'Martian Mono Variable',ui-monospace,monospace;font-size:.76rem}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Front Panel",
+    "overview": "The site is the faceplate of one hi-fi component. The page ground is brushed aluminium (a generated hairline SVG texture tiled at 640 by 320 over the aluminium tone); everything the visitor reads is engraved into it as black legends with a one-pixel highlight on the lower lip of the groove. Live information never sits on the metal: it sits behind black anodised inset plates or smoked display glass, where readouts are lit in a faintly violet phosphor and the device names are set in dot-matrix. Screws, seams and an engraved trace line are the structure; there are no cards.\n\nDensity is that of a real control panel: few controls, each large and labelled, with generous section spacing between stages. Tone comes from engraving, linework and the difference between the two materials, never from gradients or glow. The single colour is the violet indicator lamp, and it lights only to report a state. Motion is mechanical: keys travel one pixel when pressed, and the source knob clicks through each detent rather than gliding.",
+    "keyCharacteristics": [
+      "Two materials only: brushed aluminium and black anodising (with smoked glass as the black's window).",
+      "Engraved, wide, tracked uppercase legends as headings; no label stacked above a heading.",
+      "Dot-matrix readouts inside display windows; monospace only for code, filenames and architecture runs.",
+      "One violet lamp per active state; violet otherwise appears only as selection, focus and caret.",
+      "Depth from bevels, seats and wells, never from coloured shadows or blur glows.",
+      "One continuous signal path: an engraved vertical trace with a ring node at each section legend."
+    ],
+    "rules": [
+      {
+        "name": "The Lamp Rule",
+        "body": "Violet is a lamp, and a lamp reports a state: the selected source, the current page's switch, an open answer, an enabled route, a completed copy. If nothing is on, nothing is violet.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two-Material Rule",
+        "body": "A surface is aluminium or it is black (anodised plate or smoked glass). There is no third surface tone, no tinted card, no gradient between them.",
+        "section": "colors"
+      },
+      {
+        "name": "The Legend Is the Heading Rule",
+        "body": "A section is named by one engraved imperative legend, and that legend is the heading element itself. Nothing small and uppercase sits above it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Machine-Text Rule",
+        "body": "Monospace means a machine reads it. Prose, labels and numbers in sentences stay in Archivo.",
+        "section": "typography"
+      },
+      {
+        "name": "The Fixed Order Rule",
+        "body": "The eight clients appear in one numbered order everywhere (selector positions, the IN number on the display, the spec plate): Terminal, macOS, Linux, GNOME, KDE, Windows, Android, iOS.",
+        "section": "layout"
+      },
+      {
+        "name": "The Raised-or-Recessed Rule",
+        "body": "A part is either a cap that stands proud (bevel and seat) or a window cut in (well). Never both, and never a floating card.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** set every surface in aluminium (`alu`, `alu-hi`) or black (`panel`, `glass`), with depth from the bevel, seat and well recipes.",
+      "**Do** name each section with one engraved imperative legend (width 125, weight 640, 0.11em tracking, uppercase) as the heading element itself.",
+      "**Do** put live or changing information behind display glass in phosphor, with device names and status values in Doto.",
+      "**Do** light a violet lamp only when it reports a state, and use violet otherwise only for selection, focus and caret.",
+      "**Do** keep the eight clients in their fixed numbered order everywhere.",
+      "**Do** make state changes mechanical: a 1px key travel, a detent click, a lamp switching on; snap readouts instead of fading them.",
+      "**Do** keep monospace to commands, filenames, architectures and API tokens.",
+      "**Do** let code break only between whole words or tokens; when a line still overflows, keep it in its window and add the engraved \"Scroll sideways for the rest\" caption."
+    ],
+    "donts": [
+      "**Don't** use gradients, blur glows or coloured shadows; tone comes from engraving and linework.",
+      "**Don't** introduce a third surface colour or tint a plate with violet.",
+      "**Don't** stack a small uppercase label (eyebrow or kicker) above a section legend.",
+      "**Don't** use violet as a key fill, text colour or decorative accent.",
+      "**Don't** fade or cross-dissolve between selector readouts.",
+      "**Don't** wrap content in floating cards; a panel is either a raised cap or a recessed window."
+    ]
+  }
+}

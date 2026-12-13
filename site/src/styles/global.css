@@ -1,0 +1,319 @@
+/* opendeezer.org — the front panel of one hi-fi component.
+   Two materials: brushed aluminium and black anodising. Tone comes from
+   engraving and linework; the only colour is the violet indicator lamp. */
+
+:root {
+  --alu-hi: oklch(0.885 0.003 255);
+  --alu: oklch(0.815 0.004 255);
+  --alu-lo: oklch(0.735 0.005 255);
+  --alu-edge: oklch(0.6 0.006 255);
+  --ink: oklch(0.2 0.006 255);
+  --ink-2: oklch(0.355 0.007 255);
+  --panel: oklch(0.205 0.005 255);
+  --panel-2: oklch(0.255 0.006 255);
+  --panel-ink: oklch(0.9 0.006 255);
+  --panel-ink-2: oklch(0.72 0.008 255);
+  --glass: oklch(0.145 0.012 290);
+  --readout: oklch(0.91 0.035 300);
+  --readout-2: oklch(0.7 0.035 300);
+  --lamp: #a238ff;
+  --lamp-off: oklch(0.42 0.012 300);
+
+  --sans: 'Archivo Variable', 'Archivo', system-ui, sans-serif;
+  --mono: 'Martian Mono Variable', 'Martian Mono', ui-monospace, monospace;
+  --dots: 'Doto Variable', 'Doto', var(--mono);
+
+  --step--1: 0.8125rem;
+  --step-0: 1rem;
+  --step-1: 1.1875rem;
+  --step-2: 1.5rem;
+  --step-3: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem);
+  --step-4: clamp(2.1rem, 1.4rem + 2.6vw, 3.6rem);
+
+  --gap: clamp(1rem, 0.6rem + 1.4vw, 1.75rem);
+  --section: clamp(3.5rem, 2.4rem + 4vw, 6rem);
+  --wide: 1240px;
+  --read: 68ch;
+  --radius: 6px;
+
+  --bevel: inset 0 1px 0 oklch(1 0 0 / 0.55), inset 0 -1px 0 oklch(0 0 0 / 0.22);
+  --seat: 0 1px 1px oklch(0 0 0 / 0.18), 0 10px 24px -14px oklch(0 0 0 / 0.55);
+  --well: inset 0 2px 6px oklch(0 0 0 / 0.65), inset 0 0 0 1px oklch(0 0 0 / 0.9);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  color-scheme: light;
+  accent-color: var(--lamp);
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-color: var(--alu-edge) var(--alu-lo);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.6;
+  font-variation-settings: 'wdth' 100;
+  color: var(--ink);
+  background-color: var(--alu);
+  background-image: url('../assets/brushed.svg');
+  background-size: 640px 320px;
+  caret-color: var(--lamp);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: var(--lamp); color: #fff; }
+
+:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+a:hover { text-decoration-thickness: 2px; }
+
+img, svg { display: block; max-width: 100%; }
+
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+
+code, kbd, samp, pre { font-family: var(--mono); font-size: 0.86em; }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+.skip {
+  position: absolute; left: 1rem; top: -4rem; z-index: 10;
+  padding: 0.6rem 1rem; background: var(--panel); color: var(--panel-ink);
+  border-radius: var(--radius);
+}
+.skip:focus { top: 1rem; }
+
+.wrap { width: min(var(--wide), 100% - 2 * var(--gap)); margin-inline: auto; }
+
+/* ---- engraving -------------------------------------------------------- */
+
+/* Panel legends are engraved: wide caps cut into the metal, the light catching
+   the lower edge of the groove. A legend is the heading itself, never a label
+   stacked above one. */
+.engraved {
+  font-variation-settings: 'wdth' 125;
+  font-weight: 640;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: var(--ink);
+  text-shadow: 0 1px 0 oklch(1 0 0 / 0.5);
+}
+
+.section-legend {
+  font-size: var(--step-2);
+  line-height: 1.15;
+}
+
+.model-line {
+  font-size: var(--step--1);
+  font-variation-settings: 'wdth' 112;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+}
+
+/* ---- machined parts ---------------------------------------------------- */
+
+.screw {
+  width: 14px; height: 14px; flex: none;
+  color: var(--alu-edge);
+}
+
+.seam {
+  height: 0;
+  border: 0;
+  border-top: 1px solid oklch(0 0 0 / 0.28);
+  border-bottom: 1px solid oklch(1 0 0 / 0.5);
+  margin: 0;
+}
+
+.lamp {
+  display: inline-block;
+  width: 9px; height: 9px; flex: none;
+  border-radius: 50%;
+  background: var(--lamp-off);
+  box-shadow: inset 0 1px 1px oklch(0 0 0 / 0.55), 0 1px 0 oklch(1 0 0 / 0.5);
+}
+.lamp.is-on,
+.is-on > .lamp {
+  background: var(--lamp);
+  box-shadow: inset 0 -1px 1px oklch(0 0 0 / 0.35), 0 1px 0 oklch(1 0 0 / 0.5);
+}
+
+/* Push keys: aluminium caps seated in the panel. They travel when pressed. */
+.key {
+  display: inline-flex; align-items: center; gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--alu-edge);
+  border-radius: 4px;
+  background: var(--alu-hi);
+  box-shadow: var(--bevel), var(--seat);
+  color: var(--ink);
+  font: inherit;
+  font-variation-settings: 'wdth' 118;
+  font-weight: 620;
+  font-size: var(--step--1);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 90ms var(--ease-out), box-shadow 90ms var(--ease-out);
+}
+.key:hover { background: oklch(0.91 0.003 255); }
+.key:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px oklch(0 0 0 / 0.3);
+}
+
+/* The primary key is the black one: the action the panel exists for. */
+.key-primary {
+  background: var(--panel);
+  border-color: oklch(0 0 0);
+  color: var(--panel-ink);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.14), var(--seat);
+  font-size: var(--step-0);
+  padding: 0.75rem 1.25rem;
+}
+.key-primary:hover { background: var(--panel-2); }
+
+.key svg { width: 1.05em; height: 1.05em; }
+
+/* Black anodised sub-panels and smoked display glass. */
+.inset {
+  background: var(--panel);
+  color: var(--panel-ink);
+  border-radius: var(--radius);
+  box-shadow: var(--well);
+}
+
+.display {
+  background: var(--glass);
+  color: var(--readout);
+  border-radius: 5px;
+  box-shadow: var(--well);
+}
+
+.dots {
+  font-family: var(--dots);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+/* A command line in a display window, with its copy key. */
+.cmd {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.85rem 0.95rem;
+}
+.cmd pre {
+  margin: 0;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  overflow-x: auto;
+  color: var(--readout);
+  font-size: 0.82rem;
+  line-height: 1.7;
+}
+.cmd pre::before { content: '$ '; color: var(--readout-2); }
+.copy {
+  min-height: 32px;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid oklch(1 0 0 / 0.2);
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--panel-ink-2);
+  font: inherit;
+  font-family: var(--sans);
+  font-variation-settings: 'wdth' 118;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.copy:hover { color: var(--panel-ink); }
+.copy[data-copied] { color: var(--readout); border-color: var(--lamp); }
+
+/* Code that does not fit scrolls sideways, and says so with a scrollbar the
+   colour of the readout (overlay scrollbars hide until touched). */
+.cmd pre::-webkit-scrollbar,
+.code::-webkit-scrollbar { height: 6px; }
+.cmd pre::-webkit-scrollbar-track,
+.code::-webkit-scrollbar-track { background: oklch(1 0 0 / 0.06); border-radius: 3px; }
+.cmd pre::-webkit-scrollbar-thumb,
+.code::-webkit-scrollbar-thumb { background: var(--readout-2); border-radius: 3px; }
+
+/* A command wraps only between words; on narrow screens its copy key drops
+   to its own row so the command keeps the full width. */
+.cmd .w { white-space: nowrap; }
+@media (max-width: 560px) {
+  .cmd { grid-template-columns: minmax(0, 1fr); }
+  .cmd .copy { justify-self: start; }
+  .cmd pre { font-size: 0.76rem; }
+}
+
+/* Under a window that really overflows, an engraved caption says so: a
+   scrollbar alone is hidden until touched on most systems. */
+.scroll-cue {
+  margin-top: 0.4rem;
+  font-variation-settings: 'wdth' 118;
+  font-size: 0.68rem;
+  font-weight: 620;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+/* ---- sections: stages on one signal path ------------------------------ */
+
+.stage { padding-block: var(--section); }
+.stage + .stage { padding-top: 0; }
+.stage-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: var(--gap) calc(var(--gap) * 2);
+  align-items: first baseline;
+  margin-bottom: clamp(1.75rem, 1rem + 2vw, 2.75rem);
+}
+.stage-head p { color: var(--ink-2); max-width: 56ch; }
+@media (max-width: 760px) {
+  .stage-head { grid-template-columns: 1fr; }
+}
+
+/* ---- reduced motion ---------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

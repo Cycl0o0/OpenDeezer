@@ -1,0 +1,231 @@
+---
+import archivoLatin from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
+import dotoLatin from '@fontsource-variable/doto/files/doto-latin-wght-normal.woff2?url';
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/doto';
+import '@fontsource-variable/martian-mono';
+import '../styles/global.css';
+import Screw from '../components/Screw.astro';
+import { REPO, LATEST } from '../data/clients';
+
+interface Props {
+  title: string;
+  description: string;
+  current: 'home' | 'developers';
+}
+
+const { title, description, current } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const nav = [
+  { href: `${base}/#clients`, label: 'Clients', on: false },
+  { href: `${base}/developers/`, label: 'Developers', on: current === 'developers' },
+  { href: REPO, label: 'Source', on: false },
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="preload" href={archivoLatin} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={dotoLatin} as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href={`${base}/icon.png`} type="image/png" />
+    <link rel="apple-touch-icon" href={`${base}/icon.png`} />
+    <meta name="theme-color" content="#c6c6c2" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL(`${base}/icon.png`, Astro.site)} />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <div class="faceplate">
+      <Screw class="screw corner tl" /><Screw class="screw corner tr" />
+      <Screw class="screw corner bl" /><Screw class="screw corner br" />
+      <header class="topbar wrap">
+        <a class="brand" href={`${base}/`} aria-label="OpenDeezer home">
+          <span class="wordmark">OpenDeezer</span>
+        </a>
+        <p class="model-line">Open-source Deezer client by Cycl0o0. Not affiliated with Deezer.</p>
+        <nav aria-label="Main">
+          <ul class="switches">
+            {nav.map((item) => (
+              <li>
+                <a class:list={['switch', { 'is-on': item.on }]} href={item.href} aria-current={item.on ? 'page' : undefined}>
+                  <span class="lamp" aria-hidden="true"></span>
+                  {item.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </header>
+      <slot name="faceplate" />
+    </div>
+
+    <main id="main">
+      <slot />
+    </main>
+
+    <footer class="baseplate">
+      <div class="wrap baseplate-inner">
+        <p class="notice">
+          OpenDeezer is an independent open-source project. It is not affiliated with,
+          endorsed by or connected to Deezer. Deezer is a trademark of its owner.
+        </p>
+        <ul class="baseplate-links">
+          <li><a href={REPO}>Source code</a></li>
+          <li><a href={LATEST}>Latest release</a></li>
+          <li><a href={`${REPO}/blob/main/PRIVACY.md`}>Privacy</a></li>
+          <li><a href={`${REPO}/blob/main/LICENSE`}>AGPL-3.0</a></li>
+          <li><a href={`${REPO}/issues`}>Report a problem</a></li>
+        </ul>
+        <p class="model-line">Made by Cycl0o0.</p>
+      </div>
+    </footer>
+
+    <script>
+      // Code windows that overflow get a caption under them saying they scroll.
+      const scrollers = [...document.querySelectorAll<HTMLElement>('.code, .cmd pre')];
+      function markOverflow() {
+        for (const el of scrollers) {
+          const box = el.matches('.cmd pre') ? (el.closest('.cmd') as HTMLElement) : el;
+          const cue = box.nextElementSibling?.classList.contains('scroll-cue') ? box.nextElementSibling : null;
+          const over = el.scrollWidth > el.clientWidth + 1;
+          if (over && !cue) {
+            const p = document.createElement('p');
+            p.className = 'scroll-cue';
+            p.textContent = 'Scroll sideways for the rest';
+            box.after(p);
+          } else if (!over && cue) {
+            cue.remove();
+          }
+        }
+      }
+      markOverflow();
+      document.fonts?.ready.then(markOverflow);
+      addEventListener('load', markOverflow);
+      addEventListener('resize', markOverflow);
+
+      // Copy keys: copy the command beside them and say so for a moment.
+      document.addEventListener('click', async (event) => {
+        const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-copy]');
+        if (!button) return;
+        const target = document.getElementById(button.dataset.copy ?? '');
+        if (!target) return;
+        try {
+          await navigator.clipboard.writeText(target.textContent ?? '');
+          button.dataset.copied = '';
+          button.textContent = 'Copied';
+          setTimeout(() => {
+            delete button.dataset.copied;
+            button.textContent = 'Copy';
+          }, 1600);
+        } catch {
+          button.textContent = 'Select it';
+        }
+      });
+    </script>
+  </body>
+</html>
+
+<style>
+  .faceplate {
+    position: relative;
+    background-color: var(--alu-hi);
+    background-image: inherit;
+    border-bottom: 1px solid var(--alu-edge);
+    box-shadow: inset 0 -1px 0 oklch(1 0 0 / 0.6), 0 14px 30px -22px oklch(0 0 0 / 0.6);
+    padding-bottom: clamp(2rem, 1.25rem + 2vw, 3rem);
+  }
+  .faceplate :global(.corner) { position: absolute; }
+  .faceplate :global(.tl) { left: 14px; top: 14px; }
+  .faceplate :global(.tr) { right: 14px; top: 14px; }
+  .faceplate :global(.bl) { left: 14px; bottom: 14px; }
+  .faceplate :global(.br) { right: 14px; bottom: 14px; }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    padding-block: 1.6rem 0;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    text-decoration: none;
+  }
+  .wordmark {
+    font-variation-settings: 'wdth' 118;
+    font-weight: 760;
+    font-size: 1.35rem;
+    letter-spacing: -0.005em;
+    text-shadow: 0 1px 0 oklch(1 0 0 / 0.55);
+  }
+  .topbar .model-line { flex: 1 1 auto; }
+  .topbar nav { margin-left: auto; }
+
+  .switches {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 40px;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--alu-edge);
+    border-radius: 4px;
+    background: var(--alu);
+    box-shadow: var(--bevel);
+    text-decoration: none;
+    font-variation-settings: 'wdth' 120;
+    font-weight: 620;
+    font-size: 0.75rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+  .switch:hover { background: var(--alu-hi); }
+  .switch:active { transform: translateY(1px); box-shadow: inset 0 1px 2px oklch(0 0 0 / 0.3); }
+
+  .baseplate {
+    margin-top: var(--section);
+    background: var(--panel);
+    color: var(--panel-ink-2);
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.08);
+    padding-block: 2.5rem 3rem;
+    font-size: var(--step--1);
+  }
+  .baseplate-inner { display: grid; gap: 1.25rem; }
+  .notice { color: var(--panel-ink); max-width: 70ch; }
+  .baseplate-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .baseplate a { color: var(--panel-ink); }
+  .baseplate .model-line { color: var(--panel-ink-2); }
+
+  @media (max-width: 760px) {
+    .topbar .model-line { order: 3; flex-basis: 100%; }
+    .topbar nav { margin-left: 0; order: 4; width: 100%; }
+    .switches { flex-wrap: nowrap; gap: 0.4rem; }
+    .switches li { flex: 1 1 auto; }
+    .switch { width: 100%; justify-content: center; gap: 0.35rem; padding-inline: 0.45rem; font-size: 0.62rem; letter-spacing: 0.05em; font-variation-settings: 'wdth' 108; }
+  }
+</style>
