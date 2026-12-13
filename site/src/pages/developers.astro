@@ -1,0 +1,285 @@
+---
+import Base from '../layouts/Base.astro';
+import { REPO } from '../data/clients';
+import { words } from '../data/words';
+
+const sdkPackages = [
+  { path: 'sdk/deezer', purpose: 'The Deezer client: sign-in, browse, library edits, track resolution, decrypt and download.' },
+  { path: 'sdk/connect', purpose: 'OpenDeezer Connect: find devices on the LAN, drive one, or host one yourself.' },
+  { path: 'sdk/control', purpose: 'The control API, both sides: a server to be driven and a client to drive.' },
+  { path: 'sdk/player', purpose: 'In-process audio playback (needs cgo).' },
+];
+
+const endpoints = [
+  { method: 'GET', path: '/whoami', action: 'Account name and auth mode (no auth needed)' },
+  { method: 'GET', path: '/status', action: 'Playback snapshot: state, track, position, volume, queue' },
+  { method: 'GET', path: '/playlists, /search?q=', action: 'Browse' },
+  { method: 'POST', path: '/playpause /next /prev /stop /restart', action: 'Transport' },
+  { method: 'POST', path: '/repeat /shuffle', action: 'Cycle repeat, toggle shuffle' },
+  { method: 'POST', path: '/seek?ms= /volume?v=', action: 'Position, volume (0 to 1)' },
+  { method: 'POST', path: '/play/track?id= /play/playlist?id=', action: 'Play by id' },
+];
+
+const sdkExample = `import dz "github.com/Cycl0o0/OpenDeezer/v3/sdk/deezer"
+
+client := dz.New(os.Getenv("DEEZER_ARL"))
+client.Login()
+client.SetQuality(dz.QualityHigh)
+
+plan, _ := client.PrepareStream("3135556") // resolve and key the stream
+f, _ := os.Create("track.mp3")
+dz.DownloadTrack(plan, f)                  // fetch, decrypt, write`;
+
+const controlEnable = `export OPENDEEZER_CONTROL=1      # localhost only (127.0.0.1:7654)
+export OPENDEEZER_CONTROL=:7654  # every interface, for a LAN remote`;
+
+const peers = `# one host[:port] per line, port 7654 by default
+echo "100.78.213.67:7654" >> ~/.config/opendeezer/connect-peers.txt`;
+
+const mcpConfig = `{
+  "mcpServers": {
+    "opendeezer": {
+      "command": "/path/to/opendeezer-mcp",
+      "env": {
+        "OPENDEEZER_CONTROL_URL": "http://127.0.0.1:7654",
+        "OPENDEEZER_CONTROL_TOKEN": "your-token-if-set"
+      }
+    }
+  }
+}`;
+
+const discord = `echo your-application-id > ~/.config/opendeezer/discord-app-id.txt`;
+
+const toc = [
+  { id: 'sdk', label: 'Go SDK' },
+  { id: 'control', label: 'Control API' },
+  { id: 'connect', label: 'Connect' },
+  { id: 'mcp', label: 'MCP server' },
+  { id: 'discord', label: 'Discord presence' },
+];
+---
+<Base
+  title="Developer notes · OpenDeezer"
+  description="Build on the OpenDeezer engine: the public Go SDK, the local control API, OpenDeezer Connect, the MCP server for AI assistants and Discord Rich Presence."
+  current="developers"
+>
+  <div slot="faceplate" class="wrap dev-hero">
+    <h1>Build on the engine.</h1>
+    <p class="hero-sub">
+      Everything the apps do runs in one Go engine, and that engine is public: a Go SDK, a local
+      HTTP API, device discovery on your network, and an MCP server. These notes summarise the
+      README; the source is the reference.
+    </p>
+    <nav class="toc" aria-label="On this page">
+      <ul>
+        {toc.map((t) => <li><a class="key" href={`#${t.id}`}>{t.label}</a></li>)}
+      </ul>
+    </nav>
+  </div>
+
+  <div class="doc-shell wrap">
+  <nav class="rail" aria-label="Sections">
+    <p class="engraved rail-legend">On this page</p>
+    <ol>
+      {toc.map((t) => <li><a href={`#${t.id}`}>{t.label}</a></li>)}
+      <li><a href="#source">Read the source</a></li>
+    </ol>
+  </nav>
+  <article class="doc">
+    <section id="sdk" aria-labelledby="sdk-h">
+      <h2 class="engraved section-legend" id="sdk-h">Go SDK</h2>
+      <p>
+        The SDK is the engine with a stable public face: the Deezer client and track decoding,
+        OpenDeezer Connect, the remote control API and playback. Use it to build your own players,
+        tools and automations.
+      </p>
+      <div class="display cmd">
+        <pre id="dev-go-get" set:html={words('go get github.com/Cycl0o0/OpenDeezer/v3')} />
+        <button class="copy" type="button" data-copy="dev-go-get">Copy</button>
+      </div>
+      <table>
+        <caption class="visually-hidden">SDK packages</caption>
+        <thead><tr><th scope="col">Package</th><th scope="col">What it gives you</th></tr></thead>
+        <tbody>
+          {sdkPackages.map((p) => <tr><td><code>{p.path}</code></td><td>{p.purpose}</td></tr>)}
+        </tbody>
+      </table>
+      <p>Download one track, decrypted, in a few lines:</p>
+      <div class="display code"><pre><code>{sdkExample}</code></pre></div>
+      <p>
+        Control works both ways: <code>control.Client</code> and <code>connect.RemoteClient</code>
+        drive another device, <code>control.Server</code> and <code>connect.Host</code> let one drive
+        yours, with the same command set. Full reference in{' '}
+        <a href={`${REPO}/blob/main/sdk/README.md`}>sdk/README.md</a>, runnable programs in{' '}
+        <a href={`${REPO}/tree/main/examples`}>examples/</a>, and the API on{' '}
+        <a href="https://pkg.go.dev/github.com/Cycl0o0/OpenDeezer/v3/sdk">pkg.go.dev</a>.
+      </p>
+    </section>
+
+    <hr class="seam" />
+
+    <section id="control" aria-labelledby="control-h">
+      <h2 class="engraved section-legend" id="control-h">Control API</h2>
+      <p>
+        Any client, the terminal one or a native app, can expose a small HTTP and JSON API so another
+        OpenDeezer client or an AI assistant can drive playback. It is off by default.
+      </p>
+      <div class="display code"><pre><code>{controlEnable}</code></pre></div>
+      <table>
+        <caption class="visually-hidden">Control API endpoints</caption>
+        <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          {endpoints.map((e) => <tr><td><code>{e.method}</code></td><td class="paths">{e.path.split(' ').map((token) => <code class="token">{token}</code>)}</td><td>{e.action}</td></tr>)}
+        </tbody>
+      </table>
+      <h3>Who may drive it</h3>
+      <ul>
+        <li>
+          <strong>Same account</strong>, the default on a LAN: a controller proves it is signed in to
+          the same Deezer account by sending its user id in <code>X-OpenDeezer-Account</code>. Your own
+          devices connect with no token to copy. A Deezer user id is only semi-private, so treat this
+          as home-network grade.
+        </li>
+        <li>
+          <strong>Token</strong>, the strongest: set <code>OPENDEEZER_CONTROL_TOKEN</code> and send it
+          in <code>X-OpenDeezer-Token</code>. Use it on any network you do not trust.
+        </li>
+        <li><strong>None</strong>: only for a localhost bind.</li>
+      </ul>
+      <p>
+        Changes need <code>POST</code> and are refused when a request carries a browser
+        <code>Origin</code>, so a web page you visit cannot drive your player. The server refuses to
+        start unauthenticated on a non-loopback address.
+      </p>
+    </section>
+
+    <hr class="seam" />
+
+    <section id="connect" aria-labelledby="connect-h">
+      <h2 class="engraved section-legend" id="connect-h">OpenDeezer Connect</h2>
+      <p>
+        The apps find each other on your LAN by UDP multicast and broadcast, then cast and control
+        through the control API. VPN meshes such as Tailscale carry neither, and some routers filter
+        them between Wi-Fi and Ethernet; list those peers by hand and they always show in the picker.
+      </p>
+      <div class="display code"><pre><code>{peers}</code></pre></div>
+      <p>
+        The environment variable <code>OPENDEEZER_CONNECT_PEERS</code> takes the same list, comma
+        separated. Connect authenticates to discovered devices with the account id only, never the
+        token.
+      </p>
+    </section>
+
+    <hr class="seam" />
+
+    <section id="mcp" aria-labelledby="mcp-h">
+      <h2 class="engraved section-legend" id="mcp-h">MCP server</h2>
+      <p>
+        <code>opendeezer-mcp</code> is a Model Context Protocol server that lets an AI assistant
+        control playback through the control API. Build it with
+        <code>go build ./cmd/opendeezer-mcp</code>, enable the control API, then register it with your
+        MCP client:
+      </p>
+      <div class="display code"><pre><code>{mcpConfig}</code></pre></div>
+      <p>
+        Tools: <code>get_status</code>, <code>play_pause</code>, <code>next</code>, <code>prev</code>,
+        <code>stop</code>, <code>restart</code>, <code>cycle_repeat</code>,
+        <code>toggle_shuffle</code>, <code>set_volume</code>, <code>seek</code>, <code>search</code>,
+        <code>list_playlists</code>, <code>play_track</code>, <code>play_playlist</code>.
+      </p>
+    </section>
+
+    <hr class="seam" />
+
+    <section id="discord" aria-labelledby="discord-h">
+      <h2 class="engraved section-legend" id="discord-h">Discord presence</h2>
+      <p>
+        Show what you are listening to on your Discord profile, with a live progress bar. It is off
+        by default and needs a Discord application id from the{' '}
+        <a href="https://discord.com/developers/applications">Discord Developer Portal</a>. On macOS
+        the file lives in <code>~/Library/Application Support/opendeezer/</code>, on Windows in
+        <code>%AppData%\opendeezer\</code>.
+      </p>
+      <div class="display code"><pre><code>{discord}</code></pre></div>
+    </section>
+
+    <hr class="seam" />
+
+    <section id="source" aria-labelledby="source-h">
+      <h2 class="engraved section-legend" id="source-h">Read the source</h2>
+      <p>
+        The README covers building every client from source, the engine layout and the TUI keys.
+        Issues and pull requests are welcome on GitHub.
+      </p>
+      <p class="links">
+        <a class="key key-primary" href={REPO}>OpenDeezer on GitHub</a>
+        <a class="key" href={`${REPO}#build-from-source`}>Build from source</a>
+      </p>
+    </section>
+  </article>
+  </div>
+</Base>
+
+<style>
+  .dev-hero { padding-top: clamp(2.25rem, 1rem + 3.5vw, 4rem); display: grid; gap: 1.25rem; justify-items: start; }
+  h1 {
+    font-size: var(--step-4);
+    line-height: 1.06;
+    font-variation-settings: 'wdth' 108;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-shadow: 0 1px 0 oklch(1 0 0 / 0.55);
+  }
+  .hero-sub { font-size: var(--step-1); color: var(--ink-2); max-width: 46rem; }
+  .toc ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+  .doc-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    gap: clamp(2rem, 1rem + 4vw, 5rem);
+    align-items: start;
+    padding-top: var(--section);
+  }
+  .rail { position: sticky; top: 1.5rem; order: 2; display: grid; gap: 0.75rem; padding-left: 1.25rem; border-left: 2px solid var(--ink); }
+  .rail-legend { font-size: 0.72rem; }
+  .rail ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+  .rail a { text-decoration: none; color: var(--ink-2); }
+  .rail a:hover { color: var(--ink); text-decoration: underline; }
+  .doc { display: grid; gap: clamp(3rem, 2rem + 3vw, 5rem); min-width: 0; }
+  @media (max-width: 900px) {
+    .doc-shell { grid-template-columns: minmax(0, 1fr); }
+    .rail { display: none; }
+  }
+  .doc section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; max-width: 52rem; scroll-margin-top: 1.5rem; }
+  .doc p, .doc li { max-width: var(--read); color: var(--ink-2); }
+  .doc strong { color: var(--ink); }
+  .doc h3 { font-size: var(--step-1); font-variation-settings: 'wdth' 112; font-weight: 680; margin-top: 0.75rem; }
+  .doc ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.6rem; }
+  .doc :not(pre) > code { font-size: 0.82em; color: var(--ink); background: oklch(0 0 0 / 0.07); padding: 0.08em 0.35em; border-radius: 3px; }
+
+  .code { padding: 1rem 1.1rem; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--readout-2) var(--glass); }
+  .code pre { margin: 0; color: var(--readout); font-size: 0.8rem; line-height: 1.7; }
+
+  .doc table { width: 100%; border-collapse: collapse; border-top: 2px solid var(--ink); }
+  .doc th, .doc td { text-align: left; padding: 0.75rem 1rem 0.75rem 0; border-bottom: 1px solid oklch(0 0 0 / 0.18); vertical-align: top; color: var(--ink-2); font-size: 0.95rem; }
+  .doc thead th {
+    font-variation-settings: 'wdth' 120;
+    font-size: 0.72rem;
+    font-weight: 620;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .doc td code { white-space: nowrap; }
+  .links { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+
+  .paths { display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; }
+  .token { white-space: nowrap; }
+  @media (max-width: 640px) {
+    .doc table, .doc tbody, .doc tr, .doc td { display: block; }
+    .doc thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .doc tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.35rem 0.75rem; padding-block: 0.75rem; border-bottom: 1px solid oklch(0 0 0 / 0.18); }
+    .doc td { padding: 0; border: 0; }
+    .doc td:last-child { grid-column: 1 / -1; }
+    .doc td.paths { display: flex; }
+  }
+</style>

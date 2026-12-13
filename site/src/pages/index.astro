@@ -1,0 +1,508 @@
+---
+import Base from '../layouts/Base.astro';
+import SourceSelector from '../components/SourceSelector.astro';
+import { clients, packageManagers, asset, REPO, LATEST } from '../data/clients';
+import { words } from '../data/words';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const stages = [
+  {
+    name: 'Stream',
+    text: 'Your app asks Deezer for the track with your own session, the way Deezer’s web player does. Your ARL is sent to Deezer and nowhere else.',
+    detail: 'MP3 128 · MP3 320 · FLAC',
+    measure: true,
+  },
+  {
+    name: 'Decrypt',
+    text: 'The stream is decrypted in memory as it arrives. Nothing lands on disk unless you download a track or keep it for offline.',
+    detail: 'In memory, on your machine',
+  },
+  {
+    name: 'Decode',
+    text: 'MP3 or FLAC is decoded locally, with gapless playback, crossfade and ReplayGain when you want them.',
+    detail: 'Lossless on HiFi plans',
+  },
+  {
+    name: 'Output',
+    text: 'Out through your speakers or headphones, or handed to another OpenDeezer device on your network.',
+    detail: 'Your output device · Connect',
+  },
+];
+
+const status = [
+  { label: 'Source code', value: 'AGPL-3.0', note: 'All of it is public: read it, build it, check what it does.' },
+  { label: 'Your ARL', value: 'LOCAL', note: 'Stored on your device and sent to Deezer only, in the requests OpenDeezer makes for you.' },
+  { label: 'Analytics', value: 'NONE', note: 'No analytics backend, no advertising SDK, no automatic crash reports. The update check asks GitHub for the latest version, nothing more.' },
+  { label: 'Login page trackers', value: 'BLOCKED', note: 'On Android, the ad, analytics and survey services Deezer’s login page loads are blocked.' },
+  { label: 'Android build', value: 'REPRODUCIBLE', note: 'A volunteer reviewing it for F-Droid rebuilt all four Android builds from source and got files identical to ours.' },
+];
+
+const plans = [
+  { plan: 'Deezer Free', quality: 'Full library at 128 kbps, with Deezer’s ads', downloads: 'No' },
+  { plan: 'Premium', quality: 'MP3 at 320 kbps', downloads: 'Yes' },
+  { plan: 'HiFi', quality: 'Lossless FLAC', downloads: 'Yes' },
+];
+
+const faq = [
+  {
+    q: 'Do I need Deezer Premium?',
+    a: 'No. A free Deezer account streams the full library at 128 kbps and is ad-supported: OpenDeezer plays full tracks, like Deezer’s own web player, and reports plays so the free tier’s ads and artist play counts work. A paid plan unlocks MP3 320, FLAC on HiFi, and downloads. OpenDeezer only plays what your account can already reach.',
+  },
+  {
+    q: 'What is an ARL, and where does it go?',
+    a: 'The ARL is your Deezer session token, the arl cookie of a signed-in deezer.com session. The apps capture it when you sign in through Deezer’s own login page; the terminal client takes it by hand. It stays on your machine and is only ever sent to Deezer, in the requests OpenDeezer makes for you. Treat it like a password.',
+  },
+  {
+    q: 'Is this legal? Could my account be banned?',
+    a: 'It is a grey zone. OpenDeezer reaches Deezer the unofficial way and decrypts your own entitled content locally, which almost certainly breaks Deezer’s terms for third-party apps. Use it for personal use, with your own account, at your own risk. OpenDeezer is not affiliated with Deezer.',
+  },
+  {
+    q: 'Can I download tracks?',
+    a: 'With a paid plan, yes: the current or selected track saves as a decrypted MP3 or FLAC into a folder you choose, on every client. Free accounts have no full-length source to save, so downloads are off. Keep what you save for personal use.',
+  },
+  {
+    q: 'Which languages does it speak?',
+    a: 'Every client ships in English, 简体中文, हिन्दी, Español, Français, العربية (right to left) and Русский, following your system language unless you pick another.',
+  },
+  {
+    q: 'Why not just use the official app?',
+    a: 'OpenDeezer started as a reverse-engineering project and a learning exercise. You also get light native clients, a terminal one included, with no telemetry of their own, on platforms the official app does not always cover.',
+  },
+];
+---
+<Base
+  title="OpenDeezer: an open-source Deezer client for every device"
+  description="An open-source Deezer client with a native app for the terminal, macOS, Linux, GNOME, KDE, Windows, Android, Android TV and iPhone. Sign in with your own Deezer account, free or paid. Not affiliated with Deezer."
+  current="home"
+>
+  <div slot="faceplate" class="wrap hero">
+    <div class="hero-copy">
+      <h1 class="engraved statement">An open-source Deezer client, native on every device</h1>
+      <p class="caption">Sign in with your own Deezer account, free or paid. Every track plays on your machine.</p>
+    </div>
+    <SourceSelector />
+  </div>
+
+  <div class="wrap trace">
+  <section class="stage" id="signal" aria-labelledby="signal-h">
+    <div class="stage-head">
+      <h2 class="engraved section-legend" id="signal-h">Follow the signal</h2>
+      <p>
+        One Go engine does the whole job on your machine, and each app is a native front end on top
+        of it. No OpenDeezer server sits in the middle: your apps talk to Deezer directly.
+      </p>
+    </div>
+    <ol class="path">
+      {stages.map((stage) => (
+        <li class="path-stage">
+          <h3 class="engraved path-name">{stage.name}</h3>
+          <p>{stage.text}</p>
+          <p class="path-detail">{stage.measure ? <code>{stage.detail}</code> : stage.detail}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="stage" id="account" aria-labelledby="account-h">
+    <div class="stage-head">
+      <h2 class="engraved section-legend" id="account-h">Check your account</h2>
+      <p>
+        OpenDeezer needs a Deezer account. It plays what your plan already allows, and nothing more.
+      </p>
+    </div>
+    <div class="inset plate">
+      <table class="plans">
+        <caption class="visually-hidden">What each Deezer plan gets in OpenDeezer</caption>
+        <thead>
+          <tr><th scope="col">Plan</th><th scope="col">What plays</th><th scope="col">Downloads</th></tr>
+        </thead>
+        <tbody>
+          {plans.map((row) => (
+            <tr><th scope="row">{row.plan}</th><td>{row.quality}</td><td>{row.downloads}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <div class="plate-notes">
+        <p>
+          A track with no full-length source for your account plays Deezer’s 30-second preview,
+          marked as such.
+        </p>
+        <p>
+          OpenDeezer reaches Deezer the unofficial way, which almost certainly breaks Deezer’s terms
+          for third-party apps. Personal use, your own account, your own risk.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="stage" id="yours" aria-labelledby="yours-h">
+    <div class="stage-head">
+      <h2 class="engraved section-legend" id="yours-h">Keep it yours</h2>
+      <p>
+        OpenDeezer is free software, and it keeps to itself. These are standing facts about every
+        build, not settings you have to find.
+      </p>
+    </div>
+    <dl class="status display">
+      {status.map((row) => (
+        <div class="status-row">
+          <dt>{row.label}</dt>
+          <dd class="status-value dots">{row.value}</dd>
+          <dd class="status-note">{row.note}</dd>
+        </div>
+      ))}
+    </dl>
+    <p class="aside">
+      Details in the <a href={`${REPO}/blob/main/PRIVACY.md`}>privacy policy</a>.
+    </p>
+  </section>
+
+  <section class="stage" id="clients" aria-labelledby="clients-h">
+    <div class="stage-head">
+      <h2 class="engraved section-legend" id="clients-h">Pick a client</h2>
+      <p>
+        Eight native apps on one engine, in the same order as the selector. Each one uses its
+        platform’s own toolkit, so it looks and behaves like the rest of your system.
+      </p>
+    </div>
+    <div class="plate-table">
+      <table class="clients">
+        <caption class="visually-hidden">The eight OpenDeezer clients and their downloads</caption>
+        <thead>
+          <tr>
+            <th scope="col"><abbr title="Selector input">In</abbr></th>
+            <th scope="col">Client</th>
+            <th scope="col">Built with</th>
+            <th scope="col">Builds</th>
+            <th scope="col">Download</th>
+          </tr>
+        </thead>
+        <tbody>
+          {clients.map((client, i) => (
+            <tr>
+              <td class="in">{i + 1}</td>
+              <th scope="row">{client.name}</th>
+              <td>{client.stack}</td>
+              <td><ul class="run">{client.arch.map((a) => <li><code>{a}</code></li>)}</ul></td>
+              <td class="dl">
+                <div class="dl-list">
+                  <a href={asset(client.primary.file)}>{client.primary.label}</a>
+                  {client.others.map((build) => <a href={asset(build.file)}>{build.label}</a>)}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="aside">
+      Every file comes from the <a href={LATEST}>latest GitHub release</a>, with a{' '}
+      <a href={asset('SHA256SUMS.txt')}>SHA-256 checksum list</a> beside it.
+    </p>
+  </section>
+
+  <section class="stage" id="connect" aria-labelledby="connect-h">
+    <div class="stage-head">
+      <h2 class="engraved section-legend" id="connect-h">Connect your devices</h2>
+      <p>
+        Your OpenDeezer apps find each other on your home network, so any of them can play on, or
+        drive, another.
+      </p>
+    </div>
+    <ul class="inset outputs">
+      <li class="output">
+        <span class="lamp is-on" aria-hidden="true"></span>
+        <h3 class="output-name">OpenDeezer Connect</h3>
+        <p>
+          Hand playback to another device and keep control from the one in your hand. Shuffle and
+          repeat follow the device that is playing, and you can send your whole queue across.
+        </p>
+      </li>
+      <li class="output">
+        <span class="lamp is-on" aria-hidden="true"></span>
+        <h3 class="output-name">Phone remote</h3>
+        <p>
+          Pair a phone browser by scanning a code, then use it as a remote for the player on your
+          desk. Nothing to install on the phone.
+        </p>
+      </li>
+      <li class="output">
+        <span class="lamp" aria-hidden="true"></span>
+        <h3 class="output-name">Control API</h3>
+        <p>
+          An optional local HTTP API, off by default, for your own scripts, the MCP server for AI
+          assistants, and Discord presence. <a href={`${base}/developers/`}>Read the developer notes</a>.
+        </p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="stage" id="install" aria-labelledby="install-h">
+    <div class="stage-head">
+      <h2 class="engraved section-legend" id="install-h">Install from a package manager</h2>
+      <p>
+        The terminal client is in these package managers. The desktop and mobile apps come from the
+        release downloads above.
+      </p>
+    </div>
+    <ul class="managers">
+      {packageManagers.map((pm) => (
+        <li class="manager">
+          <div class="manager-head">
+            <h3 class="manager-name">{pm.name}</h3>
+            <span class="model-line">{pm.os}</span>
+          </div>
+          <div class="display cmd">
+            <pre id={`pm-${pm.name.toLowerCase()}`} set:html={words(pm.command)} />
+            <button class="copy" type="button" data-copy={`pm-${pm.name.toLowerCase()}`}>Copy</button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="stage" id="developers" aria-labelledby="dev-h">
+    <div class="build-on">
+      <div>
+        <h2 class="engraved section-legend" id="dev-h">Build on it</h2>
+        <p>
+          The engine is a public Go SDK: the Deezer client and track decoding, OpenDeezer Connect in
+          both directions, the control API and in-process playback.
+        </p>
+        <a class="key" href={`${base}/developers/`}>Developer notes</a>
+      </div>
+      <div class="display cmd">
+        <pre id="go-get" set:html={words('go get github.com/Cycl0o0/OpenDeezer/v3')} />
+        <button class="copy" type="button" data-copy="go-get">Copy</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="stage" id="faq" aria-labelledby="faq-h">
+    <div class="stage-head">
+      <h2 class="engraved section-legend" id="faq-h">Read the fine print</h2>
+      <p>The questions people ask first, answered the way the README answers them.</p>
+    </div>
+    <div class="faq">
+      {faq.map((item) => (
+        <details class="faq-item">
+          <summary>
+            <span class="lamp" aria-hidden="true"></span>
+            <span>{item.q}</span>
+          </summary>
+          <p>{item.a}</p>
+        </details>
+      ))}
+    </div>
+    <p class="aside">
+      OpenDeezer is open source under the AGPL-3.0: <a href={REPO}>read the code</a>, build it, and
+      check exactly what it does.
+    </p>
+  </section>
+  </div>
+</Base>
+
+<style>
+  .hero { padding-top: clamp(1.75rem, 1rem + 2.5vw, 3rem); display: grid; gap: clamp(1.5rem, 1rem + 2vw, 2.5rem); }
+  .hero-copy { display: grid; gap: 0.5rem; }
+  .statement { font-size: clamp(1.05rem, 0.72rem + 1vw, 1.32rem); line-height: 1.3; letter-spacing: 0.085em; }
+  .caption { color: var(--ink-2); font-size: var(--step-0); }
+
+  /* One engraved trace runs down the page; every stage hangs off it. */
+  .trace {
+    position: relative;
+    border-left: 2px solid var(--ink);
+    padding-left: clamp(1.25rem, 0.6rem + 2.4vw, 2.75rem);
+    margin-top: var(--section);
+  }
+  .trace .stage:first-child { padding-top: 0; }
+  .trace .section-legend { position: relative; }
+  .trace .section-legend::before {
+    content: '';
+    position: absolute;
+    left: calc(-1 * clamp(1.25rem, 0.6rem + 2.4vw, 2.75rem) - 8px);
+    top: 0.28em;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--alu-hi);
+    border: 2px solid var(--ink);
+    box-shadow: 0 1px 0 oklch(1 0 0 / 0.5);
+  }
+
+  /* Follow the signal: four stages on one engraved line. */
+  .path {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 2px solid var(--ink);
+    position: relative;
+  }
+  .path-stage {
+    position: relative;
+    padding: 1.5rem 1.5rem 0 0;
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+  }
+  .path-stage::before {
+    content: '';
+    position: absolute;
+    top: -7px;
+    left: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--alu-hi);
+    border: 2px solid var(--ink);
+  }
+  .path-stage + .path-stage { padding-left: 1.5rem; border-left: 1px solid oklch(0 0 0 / 0.18); }
+  .path-stage + .path-stage::before { left: 1.5rem; }
+  .path-name { font-size: 1rem; }
+  .path-stage p { color: var(--ink-2); }
+  .path-stage .path-detail { color: var(--ink); font-size: var(--step--1); font-weight: 600; }
+  .path-detail code { font-size: 0.76rem; font-weight: 400; }
+
+  /* Keep it yours: a status display, one readout per standing fact. */
+  .status { margin: 0; padding: 0.4rem clamp(1.25rem, 0.8rem + 1.5vw, 2rem); }
+  .status-row {
+    display: grid;
+    grid-template-columns: minmax(9rem, 13rem) minmax(8rem, 14rem) minmax(0, 1fr);
+    gap: 0.4rem 1.5rem;
+    align-items: baseline;
+    padding-block: 1.05rem;
+  }
+  .status-row + .status-row { border-top: 1px solid oklch(1 0 0 / 0.1); }
+  .status dt {
+    font-variation-settings: 'wdth' 120;
+    font-size: 0.72rem;
+    font-weight: 620;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--readout-2);
+  }
+  .status-value { margin: 0; font-size: 1.45rem; color: var(--readout); }
+  .status-note { margin: 0; color: var(--readout-2); font-size: 0.95rem; }
+
+  /* Check your account: a black plate with the plan table engraved in. */
+  .plate { padding: clamp(1.25rem, 0.8rem + 1.5vw, 2rem); display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: clamp(1.5rem, 1rem + 2vw, 3rem); }
+  .plans { width: 100%; border-collapse: collapse; }
+  .plans th, .plans td { text-align: left; padding: 0.85rem 1rem 0.85rem 0; border-bottom: 1px solid oklch(1 0 0 / 0.12); vertical-align: top; }
+  .plans thead th {
+    font-variation-settings: 'wdth' 120;
+    font-size: 0.72rem;
+    font-weight: 620;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--panel-ink-2);
+    padding-top: 0;
+  }
+  .plans tbody th { font-weight: 650; color: var(--panel-ink); }
+  .plans td { color: var(--panel-ink); }
+  .plans td:last-child { white-space: nowrap; }
+  .plate-notes { display: grid; gap: 1rem; align-content: start; color: var(--panel-ink-2); font-size: 0.95rem; }
+  .plate-notes p:last-child { color: var(--panel-ink); border-top: 1px solid oklch(1 0 0 / 0.12); padding-top: 1rem; }
+
+  /* Pick a client: the spec plate, one label grid for all eight. */
+  .plate-table { overflow-x: auto; border-top: 2px solid var(--ink); }
+  .clients { width: 100%; border-collapse: collapse; min-width: 52rem; }
+  .clients th, .clients td { text-align: left; padding: 1rem 1.25rem 1rem 0; border-bottom: 1px solid oklch(0 0 0 / 0.18); vertical-align: top; }
+  .clients thead th {
+    font-variation-settings: 'wdth' 120;
+    font-size: 0.72rem;
+    font-weight: 620;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+  .clients thead abbr { text-decoration: none; }
+  .clients tbody th { font-weight: 650; font-size: var(--step-1); }
+  .clients .in { font-family: var(--mono); font-size: 0.8rem; color: var(--ink-2); width: 3rem; }
+  .clients code { font-size: 0.76rem; }
+  .clients td { color: var(--ink-2); }
+  .clients .dl { color: var(--ink); width: 13rem; }
+  .dl-list { display: flex; flex-direction: column; gap: 0.3rem; align-items: flex-start; }
+  .dl-list a { white-space: nowrap; }
+  .run { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 0.5rem; }
+  .run li { white-space: nowrap; padding: 0.05rem 0.45rem; border: 1px solid oklch(0 0 0 / 0.22); border-radius: 3px; box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.4); }
+  .aside { margin-top: 1.25rem; color: var(--ink-2); font-size: 0.95rem; }
+
+  /* Connect your devices: one output plate, a lamp per route. */
+  .outputs { list-style: none; margin: 0; padding: 0.5rem clamp(1.25rem, 0.8rem + 1.5vw, 2rem); }
+  .output {
+    display: grid;
+    grid-template-columns: auto minmax(10rem, 16rem) minmax(0, 1fr);
+    gap: 0.5rem 1.25rem;
+    align-items: baseline;
+    padding-block: 1.25rem;
+  }
+  .output + .output { border-top: 1px solid oklch(1 0 0 / 0.12); }
+  .output-name { font-size: var(--step-1); font-variation-settings: 'wdth' 112; font-weight: 680; color: var(--panel-ink); }
+  .output p { color: var(--panel-ink-2); max-width: 60ch; }
+  .output a { color: var(--panel-ink); }
+
+  /* Install from a package manager. */
+  .managers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem var(--gap); }
+  .manager { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; align-content: start; }
+  .manager-head { display: flex; align-items: baseline; gap: 0.75rem; }
+  .manager-name { font-size: var(--step-1); font-variation-settings: 'wdth' 112; font-weight: 680; }
+
+  /* Build on it. */
+  .build-on {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--gap) calc(var(--gap) * 2);
+    align-items: center;
+    padding-block: clamp(1.5rem, 1rem + 2vw, 2.5rem);
+    border-block: 2px solid var(--ink);
+  }
+  .build-on > div:first-child { display: grid; gap: 1rem; justify-items: start; }
+  .build-on p { color: var(--ink-2); max-width: 50ch; }
+
+  /* Read the fine print: each answer behind a switch. */
+  .faq { border-top: 2px solid var(--ink); }
+  .faq-item { border-bottom: 1px solid oklch(0 0 0 / 0.18); }
+  .faq-item summary {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 1.1rem 0;
+    cursor: pointer;
+    list-style: none;
+    font-size: var(--step-1);
+    font-weight: 600;
+  }
+  .faq-item summary::-webkit-details-marker { display: none; }
+  .faq-item[open] summary .lamp { background: var(--lamp); box-shadow: inset 0 -1px 1px oklch(0 0 0 / 0.35), 0 1px 0 oklch(1 0 0 / 0.5); }
+  .faq-item p { padding: 0 0 1.4rem calc(9px + 0.9rem); max-width: var(--read); color: var(--ink-2); }
+
+  @media (max-width: 960px) {
+    .path { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 2rem; }
+    .path-stage:nth-child(3) { padding-left: 0; border-left: 0; }
+    .path-stage:nth-child(3)::before { left: 0; }
+    .plate { grid-template-columns: 1fr; }
+    .output { grid-template-columns: auto minmax(0, 1fr); }
+    .output p { grid-column: 2; }
+  }
+  @media (max-width: 760px) {
+    .plate-table { overflow: visible; }
+    .clients { min-width: 0; }
+    .clients thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .clients tr { display: grid; grid-template-columns: 2rem 1fr; gap: 0.35rem 0.75rem; padding-block: 1rem; border-bottom: 1px solid oklch(0 0 0 / 0.18); }
+    .clients th, .clients td { display: block; padding: 0; border: 0; }
+    .clients .in { grid-row: span 4; padding-top: 0.25rem; }
+    .clients .dl { width: auto; padding-top: 0.35rem; }
+    .dl-list { flex-direction: row; flex-wrap: wrap; gap: 0.35rem 1rem; }
+    .status-row { grid-template-columns: 1fr; }
+    .managers { grid-template-columns: 1fr; }
+    .build-on { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .path { grid-template-columns: 1fr; border-top: 0; border-left: 2px solid var(--ink); }
+    .path-stage, .path-stage + .path-stage { padding: 0 0 0 1.5rem; border-left: 0; }
+    .path-stage::before, .path-stage + .path-stage::before { left: -7px; top: 0.35rem; }
+  }
+</style>
