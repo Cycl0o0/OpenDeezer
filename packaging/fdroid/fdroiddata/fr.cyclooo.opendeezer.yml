@@ -6,7 +6,8 @@ AntiFeatures:
       configurable.
   Tracking:
     en-US: Playback events are reported to Deezer for listening and free-tier
-      accounting.
+      accounting. The optional in-app sign-in shows Deezer's own login page; the
+      app blocks the advertising, analytics and survey services that page loads.
 Categories:
   - Multimedia
 License: AGPL-3.0-only

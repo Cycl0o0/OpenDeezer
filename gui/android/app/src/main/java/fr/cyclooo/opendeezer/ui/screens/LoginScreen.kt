@@ -3,7 +3,6 @@ package fr.cyclooo.opendeezer.ui.screens
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import fr.cyclooo.opendeezer.R
 import fr.cyclooo.opendeezer.ui.theme.DeezerPurple
+import fr.cyclooo.opendeezer.ui.LoginWebViewClient
 
 private const val LOGIN_URL = "https://www.deezer.com/login"
 
@@ -125,10 +125,11 @@ fun LoginScreen(
                         setAcceptCookie(true)
                     }
                     WebView(ctx).apply {
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        // Only deezer.com's own cookie (the arl) is needed to sign in.
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
-                        webViewClient = object : WebViewClient() {
+                        webViewClient = object : LoginWebViewClient() {
                             // Redirect chains fire onPageFinished repeatedly;
                             // submit each captured token at most once.
                             private var sent: String? = null
