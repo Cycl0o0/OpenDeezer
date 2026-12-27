@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -268,6 +269,9 @@ func TestPersistControlConfigUsesOwnerOnlyModes(t *testing.T) {
 	persistControlConfig(true, "127.0.0.1:7654", "s3cr3t")
 	if got := config.LoadControl(); !got.Enabled || got.Token != "s3cr3t" {
 		t.Fatalf("LoadControl = %+v", got)
+	}
+	if runtime.GOOS == "windows" {
+		return // POSIX modes do not apply; the Windows client restricts the ACL itself
 	}
 	if fi, err := os.Stat(tokPath); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("control-token.txt mode = %v, %v; want 0600", fi.Mode().Perm(), err)

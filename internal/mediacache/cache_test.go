@@ -743,7 +743,9 @@ func TestIndexCannotEscapeDirectory(t *testing.T) {
 			t.Fatalf("entry points outside the cache: %s", e.path)
 		}
 	}
-	c2.Clear()
+	if err := c2.Clear(); err != nil {
+		t.Fatalf("Clear: %v", err)
+	}
 	if _, err := os.Stat(outside); err != nil {
 		t.Fatalf("outside file was touched: %v", err)
 	}
