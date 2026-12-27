@@ -61,7 +61,7 @@ func (m *Model) handleWheel(up bool) (tea.Model, tea.Cmd) {
 		} else {
 			m.lyricsOffset++ // clamped by lyricsView
 		}
-	case screenMenu, screenList, screenDevices, screenRemote, screenPlaylistPick:
+	case screenMenu, screenList, screenDevices, screenRemote, screenPlaylistPick, screenProfiles:
 		if up {
 			m.list.CursorUp()
 		} else {
@@ -80,7 +80,7 @@ func (m *Model) handleClick(x, y int) (tea.Model, tea.Cmd) {
 		return m, m.clickSeek(x)
 	}
 	switch m.screen {
-	case screenMenu, screenList, screenDevices, screenRemote, screenPlaylistPick:
+	case screenMenu, screenList, screenDevices, screenRemote, screenPlaylistPick, screenProfiles:
 		return m.clickList(y)
 	case screenQueue:
 		return m.clickQueue(y)

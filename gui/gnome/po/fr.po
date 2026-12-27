@@ -4,7 +4,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: opendeezer-gnome 3.2.1\n"
+"Project-Id-Version: opendeezer-gnome 4.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/Cycl0o0/OpenDeezer/issues\n"
 "POT-Creation-Date: 2026-07-03 09:29+0200\n"
 "PO-Revision-Date: 2026-07-02 22:00+0000\n"
@@ -1145,3 +1145,106 @@ msgstr "Échec du téléchargement hors connexion : %s"
 #: src/main.c
 msgid "Couldn't save that track offline"
 msgstr "Impossible d'enregistrer ce titre hors connexion"
+
+#: src/main.c
+msgid "Resume"
+msgstr "Reprendre"
+
+#: src/main.c
+#, c-format
+msgid "Resume “%s”"
+msgstr "Reprendre « %s »"
+
+#: src/main.c
+msgid "Couldn't resume the saved session"
+msgstr "Impossible de reprendre la session enregistrée"
+
+#: src/main.c
+msgid "Remove from playlist"
+msgstr "Retirer de la playlist"
+
+#: src/main.c
+msgid "Removed from playlist"
+msgstr "Retiré de la playlist"
+
+#: src/main.c
+msgid "Couldn't remove from playlist"
+msgstr "Impossible de retirer de la playlist"
+
+#: src/main.c
+msgid "Track actions"
+msgstr "Actions sur le titre"
+
+#: src/main.c
+msgid "Cached tracks"
+msgstr "Titres en cache"
+
+#: src/main.c
+msgid "Nothing is cached."
+msgstr "Rien n'est en cache."
+
+#: src/main.c
+#, c-format
+msgid "%s stored"
+msgstr "%s stockés"
+
+#: src/main.c
+msgid "Clear cache"
+msgstr "Vider le cache"
+
+#: src/main.c
+msgid "Clear cache?"
+msgstr "Vider le cache ?"
+
+#: src/main.c
+msgid "Tracks saved for offline listening will be deleted from this computer."
+msgstr "Les titres enregistrés pour l'écoute hors ligne seront supprimés de cet ordinateur."
+
+#: src/main.c
+#, c-format
+msgid "Remove “%s” from the cache"
+msgstr "Retirer « %s » du cache"
+
+#: src/main.c
+msgid "Switch profile…"
+msgstr "Changer de profil…"
+
+#: src/main.c
+msgid "Who's listening?"
+msgstr "Qui écoute ?"
+
+#: src/main.c
+msgid "Current"
+msgstr "Actuel"
+
+#: src/main.c
+msgid "Kids"
+msgstr "Enfant"
+
+#: src/main.c
+msgid "Admin"
+msgstr "Admin"
+
+#: src/main.c
+msgid "This account has no Family profiles."
+msgstr "Ce compte n'a pas de profils Famille."
+
+#: src/main.c
+msgid "Couldn't load the profiles"
+msgstr "Impossible de charger les profils"
+
+#: src/main.c
+msgid "Switching profile…"
+msgstr "Changement de profil…"
+
+#: src/main.c
+msgid "Couldn't switch profile"
+msgstr "Impossible de changer de profil"
+
+#: src/main.c
+msgid "Couldn't remember this profile. The next launch opens the previous one."
+msgstr "Impossible de mémoriser ce profil. Le prochain lancement ouvrira le précédent."
+
+#: src/main.c
+msgid "That device requires pairing, which this app can't do yet"
+msgstr "Cet appareil exige un appairage, que cette application ne prend pas encore en charge"

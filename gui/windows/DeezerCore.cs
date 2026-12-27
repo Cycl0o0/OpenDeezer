@@ -26,6 +26,10 @@ internal static class DeezerCore
 
     // ---- raw exports (mirror libdeezercore.def / the extern "C" block) -------
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZInit([MarshalAs(UnmanagedType.LPUTF8Str)] string arl);
+    // Restrict the config directory and credential files to the current user.
+    // Modes only; never opens a file. DZInit does this at launch; call again after
+    // the GUI writes arl.txt.
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern void DZTightenConfig();
     // Why the last DZInit(...) returned falsy: 0 ok, 1 ARL expired/invalid, 2 no internet, 3 other.
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZLoginErrorKind();
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern IntPtr DZUserID();
@@ -92,6 +96,8 @@ internal static class DeezerCore
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern void DZSetClientInfo([MarshalAs(UnmanagedType.LPUTF8Str)] string client, [MarshalAs(UnmanagedType.LPUTF8Str)] string device);
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern IntPtr DZDiscoverDevices(int timeoutMS);
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZConnectDevice([MarshalAs(UnmanagedType.LPUTF8Str)] string addr);
+    // 1 when the last DZConnectDevice failed because the host requires pairing.
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZConnectNeedsPairing();
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern void DZDisconnectDevice();
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern IntPtr DZConnectedDevice();
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern IntPtr DZNowPlayingJSON();
@@ -230,6 +236,19 @@ internal static class DeezerCore
     // offline-ids set and stamps a "downloaded" glyph on that row.
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern IntPtr DZDownloadForOffline([MarshalAs(UnmanagedType.LPUTF8Str)] string trackID);
 
+    // ---- v4.0 additions (session restore, cache inspection) ------------------
+    // Session restore is offered, never automatic. DZSessionJSON returns
+    // {"tracks":[...],"index":I,"positionMs":N} or {} when there is nothing to
+    // resume. DZSessionResume loads that queue and plays; adopt DZQueueJSON after.
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZSessionSave();
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern IntPtr DZSessionJSON();
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZSessionResume();
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZSessionClear();
+    // {"enabled":bool,"bytes":N,"tracks":[{"id","format","bytes","title","artist"}]}
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern IntPtr DZCacheJSON();
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZCacheRemove([MarshalAs(UnmanagedType.LPUTF8Str)] string trackID);
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZCacheClear();
+
     // ---- helpers -------------------------------------------------------------
     // Own a DZ*JSON / char* result, copy it (UTF-8) and release it with DZFree.
     // Mirrors the C++ TakeJson(char*).
@@ -334,4 +353,13 @@ internal static class DeezerCore
     // Cache a track for offline playback; returns the raw {"status","key"} /
     // {"error"} JSON (PREMIUM-ONLY, blocking -- call off the UI thread).
     internal static string DownloadForOffline(string id) => TakeJson(DZDownloadForOffline(id));
+
+    internal static void TightenConfig() => DZTightenConfig();
+    internal static bool SessionSave() => DZSessionSave() != 0;
+    internal static string SessionJSON() => TakeJson(DZSessionJSON());
+    internal static bool SessionResume() => DZSessionResume() != 0;
+    internal static string CacheJSON() => TakeJson(DZCacheJSON());
+    internal static bool CacheRemove(string id) => DZCacheRemove(id) != 0;
+    internal static bool CacheClear() => DZCacheClear() != 0;
+    internal static bool ConnectNeedsPairing() => DZConnectNeedsPairing() != 0;
 }

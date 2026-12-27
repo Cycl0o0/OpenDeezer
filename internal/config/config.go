@@ -70,6 +70,10 @@ type Control struct {
 	Addr        string // host:port; "" -> 127.0.0.1:7654
 	Token       string // bearer token ("" = no auth, localhost only)
 	SameAccount bool   // require a matching Deezer account when no token (LAN)
+
+	// RequirePairing refuses the bare account id from other machines: they must
+	// send the token or pair with a code. Off by default.
+	RequirePairing bool
 }
 
 // LoadControl reads the control-API config from $OPENDEEZER_CONTROL ("1"/addr) +
@@ -106,9 +110,28 @@ func LoadControl() Control {
 		c.SameAccount = true
 	}
 	if v := strings.TrimSpace(os.Getenv("OPENDEEZER_CONTROL_SAMEACCOUNT")); v != "" {
-		c.SameAccount = v == "1" || strings.EqualFold(v, "on") || strings.EqualFold(v, "true")
+		c.SameAccount = isOn(v)
 	}
+	v = strings.TrimSpace(os.Getenv("OPENDEEZER_CONTROL_REQUIRE_PAIRING"))
+	if v == "" {
+		v = readFile(requirePairingFile)
+	}
+	c.RequirePairing = isOn(v)
 	return c
+}
+
+const requirePairingFile = "control-require-pairing.txt"
+
+func isOn(v string) bool {
+	return v == "1" || strings.EqualFold(v, "on") || strings.EqualFold(v, "true")
+}
+
+// SaveRequirePairing persists Control.RequirePairing.
+func SaveRequirePairing(on bool) error {
+	if on {
+		return writeFile(requirePairingFile, "1")
+	}
+	return writeFile(requirePairingFile, "")
 }
 
 // writeFile writes contents to a file under Dir(), creating the directory if

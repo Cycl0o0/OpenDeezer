@@ -10,14 +10,34 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 )
 
 // csvHeader matches Exportify's column names for the fields this app has.
 // deezer.Track carries no ISRC, so that column is emitted empty — kept in the
 // header so re-imports and third-party tools see the familiar shape.
 var csvHeader = []string{"Track Name", "Artist Name(s)", "Album Name", "ISRC"}
+
+// formulaStart lists the first characters a spreadsheet takes for a formula.
+const formulaStart = "=+-@\t\r\n"
+
+// csvText keeps a spreadsheet from running a title as a formula: a leading
+// apostrophe marks the cell as text. ParseCSV removes it again.
+func csvText(s string) string {
+	if s != "" && strings.ContainsRune(formulaStart, rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
+func fromCSVText(s string) string {
+	if len(s) > 1 && s[0] == '\'' && strings.ContainsRune(formulaStart, rune(s[1])) {
+		return s[1:]
+	}
+	return s
+}
 
 // ExportCSV writes tracks as an Exportify-style CSV. The playlist name is not
 // part of the CSV format (Exportify carries it in the filename), so name is
@@ -29,7 +49,7 @@ func ExportCSV(w io.Writer, name string, tracks []deezer.Track) error {
 		return err
 	}
 	for _, t := range tracks {
-		if err := cw.Write([]string{t.Name, t.ArtistLine(), t.AlbumName, ""}); err != nil {
+		if err := cw.Write([]string{csvText(t.Name), csvText(t.ArtistLine()), csvText(t.AlbumName), ""}); err != nil {
 			return err
 		}
 	}
@@ -53,7 +73,7 @@ func ExportM3U(w io.Writer, name string, tracks []deezer.Track) error {
 		secs := t.DurationMS / 1000
 		label := sanitizeLine(t.ArtistLine() + " - " + t.Name)
 		if _, err := fmt.Fprintf(w, "#EXTINF:%d,%s\nhttps://www.deezer.com/track/%s\n",
-			secs, label, t.ID); err != nil {
+			secs, label, sanitizeLine(t.ID)); err != nil {
 			return err
 		}
 	}

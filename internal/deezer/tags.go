@@ -3,7 +3,6 @@ package deezer
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,7 +13,8 @@ import (
 	"github.com/go-flac/flacvorbis"
 	flac "github.com/go-flac/go-flac"
 
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
 )
 
 // ArtworkFetcher fetches bytes for a Deezer artwork URL (or upgraded size).
@@ -57,7 +57,7 @@ func defaultArtworkFetcher(ctx context.Context, url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("artwork CDN returned %s", resp.Status)
 	}
-	return io.ReadAll(resp.Body)
+	return fetch.ReadAll(resp.Body, fetch.MaxImage)
 }
 
 // tagFile attaches metadata (and optional cover) to a freshly written audio

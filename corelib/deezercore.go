@@ -20,9 +20,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -31,13 +28,17 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/bridge"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/config"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/mediacache"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/update"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/bridge"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/peers"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/update"
 )
 
 func main() {} // required for buildmode=c-archive
@@ -106,24 +107,26 @@ func jsonStr(v any, err error) *C.char {
 //export DZFree
 func DZFree(s *C.char) { C.free(unsafe.Pointer(s)) }
 
+// DZTightenConfig restricts the config directory and the credentials in it to the
+// current user. DZInit does it at launch; a GUI that writes arl.txt itself calls
+// it again afterwards. It changes modes only and never opens a file.
+//
+//export DZTightenConfig
+func DZTightenConfig() { config.TightenPermissions() }
+
 // DZFetch downloads raw bytes (e.g. cover art) so GTK/Qt frontends don't need
 // their own HTTP stack. Returns a malloc'd buffer (free with DZFreeBytes) and
-// writes its length to outLen; returns NULL on error.
+// writes its length to outLen; returns NULL on error, for anything but http(s),
+// and for a body over 8 MiB.
 //
 //export DZFetch
 func DZFetch(url *C.char, outLen *C.int) *C.uchar {
+	if outLen == nil {
+		return nil
+	}
 	*outLen = 0
-	cl := &http.Client{Timeout: 15 * time.Second}
-	resp, err := cl.Get(C.GoString(url))
+	b, err := fetch.Bytes(context.Background(), C.GoString(url), fetch.MaxImage)
 	if err != nil {
-		return nil
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil
-	}
-	b, err := io.ReadAll(resp.Body)
-	if err != nil || len(b) == 0 {
 		return nil
 	}
 	p := C.malloc(C.size_t(len(b)))
@@ -148,6 +151,7 @@ func DZInit(arl *C.char) C.int {
 	// The engine's heap is small, so collect far less often to keep the callback
 	// timely. Set once.
 	debug.SetGCPercent(400)
+	config.TightenPermissions()
 	if base, err := os.UserConfigDir(); err == nil {
 		_, _ = odlog.OpenFile(filepath.Join(base, "opendeezer"))
 	}
@@ -203,9 +207,21 @@ func DZInit(arl *C.char) C.int {
 	}
 	atomic.StoreInt32(&lastLoginKind, 0)
 	c.SetAdsDisabled(config.LoadAdsDisabled()) // free-tier ads opt-out (persisted)
+	if old := curClient(); old != nil && session.OwnerOf(old) != session.OwnerOf(c) {
+		if err := saveSession(old); err != nil {
+			odlog.Warn("save session: %v", err)
+		}
+		dropPlayback()
+		if oldRoot, _ := old.Identity(); oldRoot != "" {
+			if newRoot, _ := c.Identity(); newRoot != "" && newRoot != oldRoot {
+				peers.ForgetAll()
+			}
+		}
+	}
 	mu.Lock()
 	client = c
 	mu.Unlock()
+	bindHistoryOwner(c)
 
 	odlog.Info("logged in: %s (%s)", c.Account().Name, c.Account().Offer)
 	// Start engine-hosted services (Discord RP + control API) once.
@@ -846,18 +862,7 @@ func DZProfilesJSON() *C.char {
 		return jsonStr(nil, errNotReady)
 	}
 	ps, err := c.Profiles()
-	if err != nil {
-		return jsonStr(nil, err)
-	}
-	type wire struct {
-		deezer.Profile
-		PictureURL string `json:"pictureUrl"`
-	}
-	out := make([]wire, len(ps))
-	for i, p := range ps {
-		out[i] = wire{p, p.PictureURL(120)}
-	}
-	return jsonStr(out, nil)
+	return jsonStr(bridge.FromProfiles(ps), err)
 }
 
 // DZSwitchProfile switches the session to a Family profile (its userId) and
@@ -868,20 +873,12 @@ func DZProfilesJSON() *C.char {
 //
 //export DZSwitchProfile
 func DZSwitchProfile(userID *C.char) C.int {
-	c := curClient()
-	if c == nil {
-		return 0
-	}
-	id := C.GoString(userID)
-	if err := c.SwitchProfile(id); err != nil {
+	saved, err := switchProfile(C.GoString(userID))
+	switch {
+	case err != nil:
 		odlog.Warn("switch profile: %v", err)
 		return 0
-	}
-	odlog.Info("switched profile: %s", c.Account().Name)
-	// The library now belongs to another user: don't keep serving the old one.
-	refreshControlServer(c)
-	if err := config.SaveProfileID(id); err != nil {
-		odlog.Warn("save profile: %v", err)
+	case !saved:
 		return 2
 	}
 	return 1
@@ -1173,7 +1170,7 @@ func DZHistoryRecentJSON(n C.int) *C.char {
 	if err != nil {
 		return C.CString("[]")
 	}
-	return jsonStr(entries, nil)
+	return jsonStr(history.PublicEntries(entries), nil)
 }
 
 // DZHistoryStatsJSON returns local listening stats over the last sinceDays
@@ -1623,68 +1620,13 @@ func DZDownloadForOffline(trackID *C.char) *C.char {
 	if c == nil {
 		return jsonStr(nil, errNotReady)
 	}
-	// Prefer the cache: an already-downloaded track (its meta was persisted)
-	// short-circuits to a CDNURL=="" plan — report it cleanly, no re-fetch.
-	plan, err := c.PrepareStreamCached(id, mc)
+	key, fetched, err := c.CacheTrack(id, mc)
 	if err != nil {
 		return jsonStr(nil, err)
 	}
-	key := plan.TrackID + "." + plan.Format
-	if plan.CDNURL == "" {
-		return jsonStr(map[string]string{"status": "cached", "key": key}, nil)
+	status := "cached"
+	if fetched {
+		status = "downloaded"
 	}
-	if !plan.Encrypted || plan.Preview {
-		// Only full encrypted tracks are cached at rest (mirrors the audio layer);
-		// previews/plain streams have nothing to serve offline from cache.
-		return jsonStr(nil, errors.New("track not eligible for offline (preview or unencrypted stream)"))
-	}
-	if err := fetchCiphertextToCache(mc, key, plan.CDNURL); err != nil {
-		return jsonStr(nil, err)
-	}
-	// Persist the meta so PrepareStreamCached finds it (making the cached body a
-	// zero-network plan). Best-effort: a meta write failure only costs a re-resolve.
-	_ = mc.PutMeta(key, mediacache.StreamMeta{
-		Format:    plan.Format,
-		Encrypted: plan.Encrypted,
-		GainDB:    plan.GainDB,
-		Preview:   plan.Preview,
-	})
-	return jsonStr(map[string]string{"status": "downloaded", "key": key}, nil)
-}
-
-// fetchCiphertextToCache downloads the raw stream body at url fully into memory,
-// then commits it to the media cache under key in one Put. Buffering first means
-// a torn download never commits a partial (a mediacache Put commits on Close
-// with any bytes written), so an offline entry is always the complete
-// ciphertext. Bounded body read guards against a runaway response.
-func fetchCiphertextToCache(mc *mediacache.Cache, key, url string) error {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 OpenDeezer")
-	resp, err := (&http.Client{Timeout: 2 * time.Minute}).Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("CDN returned %s", resp.Status)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 256<<20)) // 256 MB ceiling
-	if err != nil {
-		return err
-	}
-	if len(body) == 0 {
-		return errors.New("empty stream body")
-	}
-	w, err := mc.Put(key)
-	if err != nil {
-		return err
-	}
-	if _, err := w.Write(body); err != nil {
-		_ = w.Close()
-		return err
-	}
-	return w.Close()
+	return jsonStr(map[string]string{"status": status, "key": key}, nil)
 }

@@ -414,6 +414,27 @@ final class PlayerController: ObservableObject {
         syncEngineQueueIndex()
     }
 
+    func resumeSavedPlayback() async -> Bool {
+        guard let saved = await Engine.resumePlayback() else { return false }
+        let track = saved.tracks[saved.index]
+        playbackToken += 1
+        playbackRequestPending = false
+        seekToken += 1
+        seeking = false
+        preloadedId = nil
+        queue = saved.tracks
+        currentIndex = saved.index
+        current = track
+        loadArtwork(url: track.artworkUrl)
+        positionMs = Engine.positionMS()
+        durationMs = track.durationMs
+        lastFinished = Engine.finishedCount()
+        beginAudioPlayback()
+        state = PlayerState(rawValue: Engine.state()) ?? .playing
+        armPreload()
+        return true
+    }
+
     func stopPlayback() {
         playbackToken += 1
         playbackRequestPending = false

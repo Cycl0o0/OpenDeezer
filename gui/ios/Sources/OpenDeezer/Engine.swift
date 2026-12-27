@@ -455,3 +455,57 @@ enum Engine {
 
     static func fetch(_ url: String) async -> Data? { await runFetch { OdmobileFetch(url) } }
 }
+
+extension Engine {
+    struct Listener: Decodable {
+        let userId, name: String
+        let isKid, current: Bool
+    }
+    struct CachedSong: Decodable, Identifiable {
+        let id, title, artist: String
+    }
+    struct SavedPlayback: Decodable {
+        let tracks: [Track]
+        let index: Int
+    }
+
+    static func listeners() async -> [Listener] {
+        (try? decode(await run { OdmobileProfiles() }, as: [Listener].self)) ?? []
+    }
+
+    static func switchListener(_ id: String) async -> Bool {
+        await run { OdmobileSwitchProfile(id) > 0 }
+    }
+
+    static func cachedSongs() async -> [CachedSong] {
+        struct Cache: Decodable { let tracks: [CachedSong] }
+        return (try? decode(await run { OdmobileCacheJSON() }, as: Cache.self))?.tracks ?? []
+    }
+
+    static func removeCache(_ id: String?) async -> Bool {
+        await run {
+            if let id { return OdmobileRemoveCachedTrack(id) }
+            return OdmobileClearMediaCache()
+        }
+    }
+
+    static func savePlayback() async {
+        _ = await run { OdmobileSaveSession() }
+    }
+
+    static func savedPlayback() async -> SavedPlayback? {
+        await run {
+            guard let saved = try? decode(OdmobileSessionJSON(), as: SavedPlayback.self),
+                  saved.tracks.indices.contains(saved.index) else { return nil }
+            return saved
+        }
+    }
+
+    static func resumePlayback() async -> SavedPlayback? {
+        await run {
+            guard let saved = try? decode(OdmobileSessionJSON(), as: SavedPlayback.self),
+                  saved.tracks.indices.contains(saved.index), OdmobileResumeSession() else { return nil }
+            return saved
+        }
+    }
+}

@@ -20,7 +20,7 @@ const endpoints = [
   { method: 'POST', path: '/play/track?id= /play/playlist?id=', action: 'Play by id' },
 ];
 
-const sdkExample = `import dz "github.com/Cycl0o0/OpenDeezer/v3/sdk/deezer"
+const sdkExample = `import dz "github.com/Cycl0o0/OpenDeezer/v4/sdk/deezer"
 
 client := dz.New(os.Getenv("DEEZER_ARL"))
 client.Login()
@@ -94,7 +94,7 @@ const toc = [
         tools and automations.
       </p>
       <div class="display cmd">
-        <pre id="dev-go-get" set:html={words('go get github.com/Cycl0o0/OpenDeezer/v3')} />
+        <pre id="dev-go-get" set:html={words('go get github.com/Cycl0o0/OpenDeezer/v4')} />
         <button class="copy" type="button" data-copy="dev-go-get">Copy</button>
       </div>
       <table>
@@ -112,7 +112,7 @@ const toc = [
         yours, with the same command set. Full reference in{' '}
         <a href={`${REPO}/blob/main/sdk/README.md`}>sdk/README.md</a>, runnable programs in{' '}
         <a href={`${REPO}/tree/main/examples`}>examples/</a>, and the API on{' '}
-        <a href="https://pkg.go.dev/github.com/Cycl0o0/OpenDeezer/v3/sdk">pkg.go.dev</a>.
+        <a href="https://pkg.go.dev/github.com/Cycl0o0/OpenDeezer/v4/sdk">pkg.go.dev</a>.
       </p>
     </section>
 
@@ -143,6 +143,12 @@ const toc = [
         <li>
           <strong>Token</strong>, the strongest: set <code>OPENDEEZER_CONTROL_TOKEN</code> and send it
           in <code>X-OpenDeezer-Token</code>. Use it on any network you do not trust.
+        </li>
+        <li>
+          <strong>Pairing</strong>, optional and off by default: set
+          <code>OPENDEEZER_CONTROL_REQUIRE_PAIRING=1</code> and other machines need the 6-digit code
+          the player shows, not just the account id. A pairing lasts 12 hours. Among the apps, only
+          the terminal client can type the code.
         </li>
         <li><strong>None</strong>: only for a localhost bind.</li>
       </ul>
@@ -182,10 +188,16 @@ const toc = [
       </p>
       <div class="display code"><pre><code>{mcpConfig}</code></pre></div>
       <p>
-        Tools: <code>get_status</code>, <code>play_pause</code>, <code>next</code>, <code>prev</code>,
-        <code>stop</code>, <code>restart</code>, <code>cycle_repeat</code>,
-        <code>toggle_shuffle</code>, <code>set_volume</code>, <code>seek</code>, <code>search</code>,
-        <code>list_playlists</code>, <code>play_track</code>, <code>play_playlist</code>.
+        Tools: <code>get_status</code>, <code>play_pause</code>, <code>next</code>,
+        <code>prev</code>, <code>stop</code>, <code>restart</code>, <code>cycle_repeat</code>,
+        <code>toggle_shuffle</code>, <code>set_repeat</code>, <code>set_shuffle</code>,
+        <code>set_volume</code>, <code>seek</code>, <code>play_track</code>,
+        <code>play_playlist</code>, <code>play_album</code>, <code>play_mix_track</code>,
+        <code>play_mix_artist</code>, <code>queue_add</code>, <code>queue_jump</code>,
+        <code>queue_remove</code>, <code>queue_move</code>, <code>history_recent</code>,
+        <code>search</code>, <code>list_playlists</code>, <code>set_sleep_timer</code>,
+        <code>cancel_sleep_timer</code>, <code>whoami</code>, <code>list_devices</code>,
+        <code>select_device</code>, <code>get_eq</code>, <code>set_eq</code>.
       </p>
     </section>
 

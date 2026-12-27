@@ -64,3 +64,25 @@ func TestLevelOffSilencesAll(t *testing.T) {
 
 // discardReset returns a throwaway writer to detach the test buffer.
 func discardReset() *bytes.Buffer { return &bytes.Buffer{} }
+
+func TestSecretsNeverReachTheLog(t *testing.T) {
+	arl := strings.Repeat("0a", 96)
+	for in, want := range map[string]string{
+		`Post "https://x/gw?method=a&api_token=s3cr.et~x&cid=1": EOF`: `Post "https://x/gw?method=a&api_token=[redacted]&cid=1": EOF`,
+		"cookie arl=abc; sid=def":                                     "cookie arl=[redacted]; sid=[redacted]",
+		`{"license_token":"AAA","n":1}`:                               `{"license_token":"[redacted]","n":1}`,
+		"GET /events?session=0123":                                    "GET /events?session=[redacted]",
+		"X-OpenDeezer-Token: deadbeef01":                              "X-OpenDeezer-Token: [redacted]",
+		"X-OpenDeezer-Session: cafebabe02":                            "X-OpenDeezer-Session: [redacted]",
+		"Authorization: Bearer eyJsecret.tok":                         "Authorization: Bearer [redacted]",
+		`{"token":"0123456789abcdef","id":"ab"}`:                      `{"token":"[redacted]","id":"ab"}`,
+		"got " + arl:                                                  "got [redacted]",
+		"track 3135556 at 10:42":                                      "track 3135556 at 10:42",
+		"missing license or track token":                              "missing license or track token",
+		"early start, inside=1":                                       "early start, inside=1",
+	} {
+		if got := redact(in); got != want {
+			t.Errorf("redact(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

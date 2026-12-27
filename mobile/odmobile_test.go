@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/history"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/mediacache"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/queue"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/queue"
 )
 
 // resetEngineQueue restores the engine queue to its pristine (unsynced) state
@@ -1131,5 +1131,82 @@ func TestDownloadForOfflineAndCachedPlanPreference(t *testing.T) {
 	plan2, err2 := preparePlan(curClient(), "no-such-track-xyz")
 	if err2 == nil || plan2 != nil {
 		t.Fatalf("miss with dummy must error, got plan=%+v err=%v", plan2, err2)
+	}
+}
+
+type cacheSink struct{ got audio.StreamCache }
+
+func (s *cacheSink) SetStreamCache(c audio.StreamCache) { s.got = c }
+
+// TestAttachMediaCacheReachesOfflineDownloads: the cache Init opens must be the
+// one DownloadForOffline uses, not only the player's.
+func TestAttachMediaCacheReachesOfflineDownloads(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	mu.Lock()
+	oldMC := mediaCache
+	mediaCache = nil
+	mu.Unlock()
+	t.Cleanup(func() { mu.Lock(); mediaCache = oldMC; mu.Unlock() })
+
+	if !SetMediaCacheMB(16) {
+		t.Fatal("SetMediaCacheMB failed")
+	}
+	var sink cacheSink
+	mu.Lock()
+	attachMediaCache(&sink)
+	mu.Unlock()
+	if curMediaCache() == nil {
+		t.Fatal("the engine did not keep the cache it created")
+	}
+	if sink.got != audio.StreamCache(curMediaCache()) {
+		t.Fatal("player and engine use different caches")
+	}
+}
+
+// TestPlayPlaylistCommandForwardsToRoutedDevice: /play/playlist used to do
+// nothing on mobile.
+func TestPlayPlaylistCommandForwardsToRoutedDevice(t *testing.T) {
+	t.Cleanup(clearRemote)
+	got := make(chan string, 1)
+	host := control.New(control.Config{Addr: "127.0.0.1:0"},
+		func() control.State { return control.State{State: "playing"} },
+		func() control.Account { return control.Account{} },
+		control.Commands{PlayPlaylist: func(id string) { got <- id }}, nil)
+	if err := host.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	mu.Lock()
+	remoteCli = control.NewClient("http://"+host.Addr(), "", "")
+	mu.Unlock()
+
+	engineCommands().PlayPlaylist("908622995")
+	select {
+	case id := <-got:
+		if id != "908622995" {
+			t.Fatalf("host was asked for playlist %q", id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the playlist never reached the host")
+	}
+}
+
+func TestPlayPlaylistNeedsLogin(t *testing.T) {
+	mu.Lock()
+	old := client
+	client = nil
+	mu.Unlock()
+	t.Cleanup(func() { mu.Lock(); client = old; mu.Unlock() })
+	if err := enginePlayPlaylist("1"); err == nil {
+		t.Fatal("playing a playlist while logged out must report an error")
+	}
+}
+
+func TestFetchRefusesOtherSchemes(t *testing.T) {
+	for _, u := range []string{"file:///etc/hostname", "ftp://example.com/a", "", "cover.jpg"} {
+		if b := Fetch(u); b != nil {
+			t.Errorf("Fetch(%q) returned %d bytes", u, len(b))
+		}
 	}
 }

@@ -379,6 +379,10 @@ struct SettingsView: View {
                 }
             }
 
+            settingsCard {
+                CacheContents(app: app)
+            }
+
             // Disable ads — Deezer Free only (premium plans carry no ads). The
             // opt-out is engine-owned; loading on appear and applied immediately.
             if !app.isPremium {
@@ -535,6 +539,7 @@ struct SettingsView: View {
             loadDownloadFolder()
             loadAdsDisabled()
             loadMediaCache()
+            app.refreshOfflineIDs()
             updateSleepRemaining()
         }
         .onReceive(sleepTick) { _ in updateSleepRemaining() }
@@ -761,5 +766,49 @@ struct SettingsView: View {
             .padding(16)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14))
             .padding(.bottom, 14)
+    }
+}
+
+private struct CacheContents: View {
+    @ObservedObject var app: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(L("Cached tracks"), systemImage: "arrow.down.circle")
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
+                .accessibilityAddTraits(.isHeader)
+            if let cache = app.cacheSnapshot, !cache.tracks.isEmpty {
+                Text(Lf("%@ stored", Self.byteText(cache.bytes)))
+                    .font(.caption).foregroundStyle(DZ.textSec)
+                ForEach(cache.tracks) { t in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(t.title.isEmpty ? t.id : t.title)
+                                .font(.system(size: 12)).foregroundStyle(DZ.textPri).lineLimit(1)
+                            Text(t.artist).font(.caption2).foregroundStyle(DZ.textSec).lineLimit(1)
+                        }
+                        Spacer()
+                        Button(L("Remove")) { app.removeCached(t.id) }
+                            .buttonStyle(.plain)
+                            .font(.caption)
+                            .accessibilityLabel(L("Remove"))
+                    }
+                }
+                Button(L("Clear cache")) { app.clearCache() }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(DZ.accentMag)
+                    .accessibilityLabel(L("Clear cache"))
+            } else {
+                Text(L("Nothing is cached."))
+                    .font(.caption).foregroundStyle(DZ.textSec)
+            }
+        }
+    }
+
+    private static func byteText(_ n: Int64) -> String {
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        return f.string(fromByteCount: n)
     }
 }

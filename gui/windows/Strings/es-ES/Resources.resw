@@ -760,4 +760,49 @@
   <data name="Dialog_ProfileNotSavedBody" xml:space="preserve">
     <value>Ahora estás en este perfil, pero OpenDeezer no pudo guardar la elección. La próxima vez se abrirá tu perfil anterior.</value>
   </data>
+  <data name="Profile_Kids" xml:space="preserve">
+    <value>Infantil</value>
+  </data>
+  <data name="Home_Resume" xml:space="preserve">
+    <value>Reanudar</value>
+  </data>
+  <data name="Home_ResumeFormat" xml:space="preserve">
+    <value>Reanudar {0}</value>
+  </data>
+  <data name="Dialog_ResumeFailTitle" xml:space="preserve">
+    <value>No se pudo reanudar</value>
+  </data>
+  <data name="Dialog_ResumeFailBody" xml:space="preserve">
+    <value>No se pudo iniciar la sesión guardada.</value>
+  </data>
+  <data name="Menu_RemoveFromPlaylist" xml:space="preserve">
+    <value>Quitar de la lista</value>
+  </data>
+  <data name="Dialog_RemoveFailTitle" xml:space="preserve">
+    <value>No se pudo quitar</value>
+  </data>
+  <data name="Dialog_RemoveFailBody" xml:space="preserve">
+    <value>La canción sigue en la lista.</value>
+  </data>
+  <data name="Settings_CacheContents" xml:space="preserve">
+    <value>Canciones en caché</value>
+  </data>
+  <data name="Settings_CacheEmpty" xml:space="preserve">
+    <value>No hay nada en caché.</value>
+  </data>
+  <data name="Settings_CacheBytesFormat" xml:space="preserve">
+    <value>{0} almacenados</value>
+  </data>
+  <data name="Settings_CacheRemove" xml:space="preserve">
+    <value>Quitar</value>
+  </data>
+  <data name="Settings_CacheClear" xml:space="preserve">
+    <value>Vaciar caché</value>
+  </data>
+  <data name="Dialog_ConnectNeedsPairingTitle" xml:space="preserve">
+    <value>Emparejamiento obligatorio</value>
+  </data>
+  <data name="Dialog_ConnectNeedsPairingBody" xml:space="preserve">
+    <value>Este dispositivo exige emparejamiento. Este ordenador no puede introducir un código.</value>
+  </data>
 </root>

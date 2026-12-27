@@ -1,5 +1,6 @@
 #include "settingsdialog.h"
 
+#include <QAbstractItemView>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -7,6 +8,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -14,8 +16,12 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QLocale>
+#include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSettings>
 #include <QSlider>
 #include <QSpinBox>
@@ -83,6 +89,12 @@ extern "C" int DZSetAdsDisabled(int disabled);
 // change only takes effect at the next launch. Both return the value / 1|0 ok.
 extern "C" int DZMediaCacheMB(void);
 extern "C" int DZSetMediaCacheMB(int mb);
+
+// v4.0.0 offline cache inspection (list, remove, clear). Free DZCacheJSON's
+// result with DZFree.
+extern "C" char *DZCacheJSON(void);
+extern "C" int   DZCacheRemove(char *trackID);
+extern "C" int   DZCacheClear(void);
 
 namespace {
 const char *kKeyQuality    = "audio/qualityLevel"; // int: 0=128, 1=320, 2=FLAC
@@ -161,8 +173,15 @@ SettingsDialog::SettingsDialog(const QString &iniPath,
     : QDialog(parent), m_iniPath(iniPath), m_initialDevice(currentDeviceId) {
     setWindowTitle(tr("OpenDeezer Settings"));
     setModal(true);
+    resize(540, 680);
 
-    auto *root = new QVBoxLayout(this);
+    auto *outer = new QVBoxLayout(this);
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *scrollBody = new QWidget;
+    auto *root = new QVBoxLayout(scrollBody);
+    root->setContentsMargins(0, 0, 6, 0);
 
     // ---- Audio ----
     auto *audioBox  = new QGroupBox(tr("Audio"));
@@ -259,6 +278,7 @@ SettingsDialog::SettingsDialog(const QString &iniPath,
     // via DZSetMediaCacheMB on OK. The cache is attached once at startup, so a
     // change only takes effect at the next launch.
     m_mediaCache = new QSpinBox;
+    m_mediaCache->setAccessibleName(tr("Stream cache size in megabytes"));
     m_mediaCache->setRange(0, 65536);          // MB; 0 = cache disabled
     m_mediaCache->setSuffix(tr(" MB"));
     m_mediaCache->setSpecialValueText(tr("Off")); // shown at the minimum (0)
@@ -301,6 +321,46 @@ SettingsDialog::SettingsDialog(const QString &iniPath,
     dlRow->addWidget(dlBrowse);
     dlForm->addRow(tr("Download folder"), dlRow);
     root->addWidget(dlBox);
+
+    // ---- Offline cache (v4.0.0) ----
+    // Inspect and manage tracks cached on disk for zero-network offline
+    // playback (DZCacheJSON / DZCacheRemove / DZCacheClear). Actions apply
+    // immediately and emit cacheChanged() so MainWindow refreshes badges.
+    auto *cacheBox = new QGroupBox(tr("Offline cache"));
+    auto *cacheLay = new QVBoxLayout(cacheBox);
+    m_cacheSummary = new QLabel;
+    m_cacheSummary->setAccessibleName(tr("Offline cache summary"));
+    m_cacheSummary->setWordWrap(true);
+    cacheLay->addWidget(m_cacheSummary);
+
+    m_cacheList = new QListWidget;
+    m_cacheList->setAccessibleName(tr("Cached tracks"));
+    m_cacheList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_cacheList->setMaximumHeight(120);
+    cacheLay->addWidget(m_cacheList);
+
+    auto *cacheBtnRow = new QHBoxLayout;
+    m_cacheRemoveBtn = new QPushButton(tr("Remove selected"));
+    m_cacheRemoveBtn->setAccessibleName(tr("Remove selected cached track"));
+    m_cacheRemoveBtn->setEnabled(false);
+    m_cacheClearBtn = new QPushButton(tr("Clear cache"));
+    m_cacheClearBtn->setAccessibleName(tr("Clear offline cache"));
+    m_cacheClearBtn->setEnabled(false);
+    cacheBtnRow->addWidget(m_cacheRemoveBtn);
+    cacheBtnRow->addWidget(m_cacheClearBtn);
+    cacheBtnRow->addStretch(1);
+    cacheLay->addLayout(cacheBtnRow);
+    root->addWidget(cacheBox);
+
+    connect(m_cacheList, &QListWidget::currentRowChanged, this, [this](int row) {
+        QListWidgetItem *it = (row >= 0) ? m_cacheList->item(row) : nullptr;
+        m_cacheRemoveBtn->setEnabled(it && !it->data(Qt::UserRole).toString().isEmpty());
+    });
+    connect(m_cacheRemoveBtn, &QPushButton::clicked, this,
+            &SettingsDialog::removeSelectedCached);
+    connect(m_cacheClearBtn, &QPushButton::clicked, this,
+            &SettingsDialog::clearCache);
+    refreshCacheList();
 
     // ---- Ads (Free accounts only) ----
     // Reporting plays is what credits artists and drives Deezer Free's ads;
@@ -531,12 +591,15 @@ SettingsDialog::SettingsDialog(const QString &iniPath,
             QDesktopServices::openUrl(QUrl(m_updateUrl));
     });
 
+    scroll->setWidget(scrollBody);
+    outer->addWidget(scroll, 1);
+
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     // Deezer-purple accent on the default action.
     buttons->button(QDialogButtonBox::Ok)->setStyleSheet(
         QStringLiteral("QPushButton{background:#A238FF;color:white;"
                        "padding:5px 16px;border-radius:4px;}"));
-    root->addWidget(buttons);
+    outer->addWidget(buttons);
 
     connect(buttons, &QDialogButtonBox::accepted, this, [this] { save(); accept(); });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -666,6 +729,93 @@ void SettingsDialog::flushEQ() {
     if (m_eqPreampDirty) {
         sendEQ({{QStringLiteral("preampDb"), m_eqPreamp->value() / 10.0}});
         m_eqPreampDirty = false;
+    }
+}
+
+void SettingsDialog::refreshCacheList() {
+    if (!m_cacheList || !m_cacheSummary)
+        return;
+    const QJsonObject obj = QJsonDocument::fromJson(takeJson(DZCacheJSON())).object();
+    const bool enabled = obj.value("enabled").toBool();
+    const qint64 bytes = static_cast<qint64>(obj.value("bytes").toDouble());
+    const QJsonArray tracks = obj.value("tracks").toArray();
+    const QLocale loc;
+
+    m_cacheList->clear();
+    if (!enabled) {
+        m_cacheSummary->setText(
+            tr("Stream cache is off. Set a size above and restart to enable."));
+        auto *empty = new QListWidgetItem(tr("Cache disabled"));
+        empty->setFlags(Qt::NoItemFlags);
+        m_cacheList->addItem(empty);
+        m_cacheRemoveBtn->setEnabled(false);
+        m_cacheClearBtn->setEnabled(false);
+        return;
+    }
+
+    const QString sizeStr = loc.formattedDataSize(bytes);
+    if (tracks.isEmpty()) {
+        m_cacheSummary->setText(tr("No cached tracks (%1 used)").arg(sizeStr));
+        auto *empty = new QListWidgetItem(tr("No cached tracks"));
+        empty->setFlags(Qt::NoItemFlags);
+        m_cacheList->addItem(empty);
+    } else {
+        m_cacheSummary->setText(
+            tr("%n cached track(s) · %1", "", int(tracks.size())).arg(sizeStr));
+        for (const QJsonValue &v : tracks) {
+            const QJsonObject o = v.toObject();
+            const QString id     = o.value("id").toString();
+            const QString title  = o.value("title").toString();
+            const QString artist = o.value("artist").toString();
+            const QString fmt    = o.value("format").toString();
+            const qint64  tb     = static_cast<qint64>(o.value("bytes").toDouble());
+
+            QString label = title.isEmpty() ? tr("Track %1").arg(id) : title;
+            if (!artist.isEmpty())
+                label += QStringLiteral(" · ") + artist;
+            QStringList meta;
+            if (!fmt.isEmpty())
+                meta << fmt;
+            if (tb > 0)
+                meta << loc.formattedDataSize(tb);
+            if (!meta.isEmpty())
+                label += QStringLiteral(" (") + meta.join(QStringLiteral(", ")) + QStringLiteral(")");
+
+            auto *it = new QListWidgetItem(label);
+            it->setData(Qt::UserRole, id);
+            it->setData(Qt::AccessibleTextRole, label);
+            it->setToolTip(label);
+            m_cacheList->addItem(it);
+        }
+    }
+    m_cacheRemoveBtn->setEnabled(false);
+    m_cacheClearBtn->setEnabled(!tracks.isEmpty() || bytes > 0);
+}
+
+void SettingsDialog::removeSelectedCached() {
+    if (!m_cacheList)
+        return;
+    QListWidgetItem *it = m_cacheList->currentItem();
+    if (!it)
+        return;
+    const QString id = it->data(Qt::UserRole).toString();
+    if (id.isEmpty())
+        return;
+    const QByteArray idb = id.toUtf8();
+    if (DZCacheRemove(const_cast<char *>(idb.constData()))) {
+        refreshCacheList();
+        emit cacheChanged();
+    }
+}
+
+void SettingsDialog::clearCache() {
+    if (QMessageBox::question(
+            this, tr("Clear offline cache"),
+            tr("Remove all cached offline tracks from disk?")) != QMessageBox::Yes)
+        return;
+    if (DZCacheClear()) {
+        refreshCacheList();
+        emit cacheChanged();
     }
 }
 

@@ -38,6 +38,32 @@ struct HomeView: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 26)
 
+                if let offer = app.resumeOffer, let track = offer.current {
+                    Button {
+                        app.resumeSavedSession()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "play.fill")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L("Resume"))
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text(Lf("Resume %@", track.name))
+                                    .font(.caption)
+                                    .foregroundStyle(DZ.textSec)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                        }
+                        .padding(14)
+                        .background(DZ.panelBG, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Lf("Resume %@", track.name))
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 18)
+                    .disabled(app.busy)
+                }
+
                 // MARK: Home content
                 if app.homeLoading {
                     HStack {
@@ -68,7 +94,7 @@ struct HomeView: View {
                             ForEach(data.playlists) { p in
                                 TileCard(url: p.artworkUrl, title: p.name,
                                          sub: Lp("%d tracks", p.trackCount)) {
-                                    app.openPlaylist(p)
+                                    app.openPlaylist(p, owned: true)
                                 }
                             }
                         }

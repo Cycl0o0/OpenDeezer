@@ -20,8 +20,15 @@ final class DownloadStore: ObservableObject {
 
     private init() {}
 
-    /// Whether `id` has been cached for offline playback this session.
+    /// Whether `id` has been cached for offline playback.
     func isOffline(_ id: String) -> Bool { offlineTrackIDs.contains(id) }
+
+    /// Seed/sync offline track ids from the engine media cache so badges
+    /// survive restarts and reflect Settings removals immediately.
+    func refreshOfflineIDs() async {
+        let songs = await Engine.cachedSongs()
+        offlineTrackIDs = Set(songs.map(\.id))
+    }
 
     /// Cache `track`'s stream for offline playback (premium-only, and needs the
     /// stream cache enabled — the engine surfaces both gates as an error). On

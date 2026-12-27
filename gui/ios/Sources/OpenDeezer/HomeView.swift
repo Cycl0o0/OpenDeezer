@@ -6,6 +6,8 @@ struct HomeView: View {
     @EnvironmentObject private var session: SessionStore
 
     @State private var home: HomeResponse?
+    @State private var savedPlayback: Engine.SavedPlayback?
+    @State private var resuming = false
     @State private var isLoading = true
     @State private var errorText: String?
 
@@ -18,6 +20,40 @@ struct HomeView: View {
                     .padding(.top, 4)
 
                 quickPicks
+
+                if let saved = savedPlayback {
+                    let track = saved.tracks[saved.index]
+                    Button {
+                        resuming = true
+                        Task {
+                            if await player.resumeSavedPlayback() {
+                                savedPlayback = nil
+                            }
+                            resuming = false
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "play.fill")
+                                .foregroundStyle(Palette.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Resume playback")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Text(track.name)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                        }
+                        .padding(14)
+                        .glassCard(cornerRadius: 12)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(resuming)
+                    .accessibilityLabel(Text("Resume playback"))
+                    .padding(.horizontal, 20)
+                }
 
                 if isLoading {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
@@ -92,6 +128,7 @@ struct HomeView: View {
             if home == nil { errorText = error.localizedDescription }
         }
         isLoading = false
+        savedPlayback = await Engine.savedPlayback()
         await library.refreshPlaylists()
     }
 }

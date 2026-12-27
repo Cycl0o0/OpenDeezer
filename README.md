@@ -46,7 +46,8 @@ Prebuilt binaries for everything are on the [Releases](../../releases) page.
   top-tracks/artists stats.
 
 **Library editing**
-- **Like / unlike** tracks; **add to playlist**; **create / rename / delete** playlists.
+- **Like / unlike** tracks; **add to / remove from playlist**; **create / rename /
+  delete** playlists.
 - **Accurate likes everywhere** — every client seeds your liked-track ids from
   the engine, so the heart on each track shows the real state instead of resetting.
 
@@ -66,6 +67,10 @@ Prebuilt binaries for everything are on the [Releases](../../releases) page.
   encrypted on-disk cache; cached tracks then play with **zero network** — no
   token or media round-trip — and a genuine offline miss fails cleanly instead of
   hanging. A **downloaded badge** marks what's saved, on every client.
+  In the graphical apps, Settings lists the cached songs so you can remove one or
+  clear them all. The
+  list is shared by everyone using the same computer account, and starting the
+  app still needs a connection to sign in.
 - **Up Next** — a real queue editor on every client: see what's queued, jump to a
   track, remove, drag to reorder, **Play next** / **Add to queue** from any track,
   and **Clear**. It surfaces as sheets on macOS/iOS, a dock on KDE, a sidebar on
@@ -76,7 +81,9 @@ Prebuilt binaries for everything are on the [Releases](../../releases) page.
 - **Output-device selection** (powered by the malgo/miniaudio backend).
 - **Perceptual volume** taper + anti-click micro-fades on skip/seek for clean,
   natural playback.
-- Shuffle, repeat (off/all/one), seek, volume; **resume** the last track on launch.
+- Shuffle, repeat (off/all/one), seek, volume; **Resume** the queue you left
+  (songs and position), when you ask for it. Each account and
+  Family profile has its own; podcast episodes are not saved.
 - Shows the **actual output format** that's playing (e.g. "FLAC · lossless").
 - **OS media controls + now-playing** — MPRIS on Linux (GNOME/KDE/TUI media keys
   + overlays), Now Playing + media keys on macOS, SMTC on Windows, and
@@ -97,6 +104,9 @@ Prebuilt binaries for everything are on the [Releases](../../releases) page.
 - **One-click login** — sign in via the embedded Deezer web view; the ARL is
   captured automatically (manual ARL entry still available).
 - Shows your **account tier** after login; a clear "ARL expired" re-login prompt.
+- **Deezer Family profiles** — switch between the members of your plan on every
+  client. Switching stops playback and clears the queue; listening history and
+  the saved queue stay separate for each profile.
 - **Background playback** / close-to-tray in the GUIs.
 - **Home screen** — a discovery landing (greeting, quick picks, top tracks, your
   playlists) instead of opening straight to Liked Songs.
@@ -191,10 +201,11 @@ access to your account.
 | u | queue view | | c | now-playing + art |
 | s | stop | | t | cycle theme |
 | T | sleep timer | | D | download track (paid plans) |
-| i | about | | ? | help · q quit |
+| i | about | | X / del | remove track from your playlist |
+| ? | help | | q | quit |
 
 Home screen entries: Liked Songs · My Playlists · ⚡ Flow · 📈 Charts ·
-🎙 Podcasts · 🔍 Search (and ▶ Resume when a saved position exists).
+🎙 Podcasts · 🔍 Search (and ▶ Resume when a saved queue exists).
 
 ## Use it as a Go library (SDK)
 
@@ -202,11 +213,11 @@ The engine is also a public Go SDK, so you can build your own tools on top of it
 the Deezer API, track decode/download, OpenDeezer Connect, and the remote control.
 
 ```sh
-go get github.com/Cycl0o0/OpenDeezer/v3
+go get github.com/Cycl0o0/OpenDeezer/v4
 ```
 
 ```go
-import dz "github.com/Cycl0o0/OpenDeezer/v3/sdk/deezer"
+import dz "github.com/Cycl0o0/OpenDeezer/v4/sdk/deezer"
 
 client := dz.New(os.Getenv("DEEZER_ARL"))
 client.Login()
@@ -262,6 +273,13 @@ Endpoints (reads are `GET`, mutations are `POST`):
   reveal the user id (it's the credential), only the account name. This is
   LAN-trust grade — a Deezer user id is only semi-private. Disable with
   `OPENDEEZER_CONTROL_SAMEACCOUNT=0`.
+- **Pairing (optional, off by default).** With `OPENDEEZER_CONTROL_REQUIRE_PAIRING=1`
+  (or `1` in `~/.config/opendeezer/control-require-pairing.txt`, or `p` on the
+  TUI's phone remote screen), the account id alone is refused from other machines. A
+  controller sends the 6-digit code shown by the phone remote to `POST /pair` and
+  gets a session, sent in `X-OpenDeezer-Session`. It lasts 12 hours and ends when
+  the player restarts. **Only the TUI can type the code**; the other apps report
+  that pairing is required.
 - **Token (strongest).** Set `OPENDEEZER_CONTROL_TOKEN` (or
   `~/.config/opendeezer/control-token.txt`); send it in `X-OpenDeezer-Token`.
 - **None.** Localhost binds with no token are open (loopback only).
@@ -274,8 +292,8 @@ same-account or token auth, failing closed on a misconfiguration.
 
 > **Security note.** A Deezer user id is only *semi-private* (it appears in
 > profile URLs), so same-account auth is LAN-trust grade — fine for a home
-> network. On an untrusted network, set `OPENDEEZER_CONTROL_TOKEN` for a real
-> secret. OpenDeezer Connect authenticates to *discovered* devices with the
+> network, and still the default. On an untrusted network, require pairing or set
+> `OPENDEEZER_CONTROL_TOKEN` for a real secret. OpenDeezer Connect authenticates to *discovered* devices with the
 > account id only (never the token), since a discovery reply is unauthenticated.
 
 ### Remote control (one client drives another)
@@ -284,7 +302,8 @@ Enable the Control API on the target (`OPENDEEZER_CONTROL=:7654`), then on
 another OpenDeezer client open **📡 Remote control** from the menu, enter the
 target's `host:port`, and connect. Transport keys (space/n/p/s, ←/→ seek, +/-
 volume, r/z) drive the remote; the screen shows its live now-playing. Same
-Deezer account auto-authenticates (or share a token).
+Deezer account auto-authenticates (or share a token). If the target requires
+pairing, turn on its phone remote and type the 6-digit code it shows.
 
 **OpenDeezer Connect** (GUIs + TUI) auto-discovers devices on the same LAN via
 UDP multicast/broadcast. That needs a network that carries multicast/broadcast —
@@ -323,8 +342,13 @@ enable the Control API (above), then register it with your MCP client:
 ```
 
 Tools: `get_status`, `play_pause`, `next`, `prev`, `stop`, `restart`,
-`cycle_repeat`, `toggle_shuffle`, `set_volume`, `seek`, `search`,
-`list_playlists`, `play_track`, `play_playlist`.
+`cycle_repeat`, `toggle_shuffle`, `set_repeat`, `set_shuffle`, `set_volume`,
+`seek`, `play_track`, `play_playlist`, `play_album`, `play_mix_track`,
+`play_mix_artist`, `queue_add`, `queue_jump`, `queue_remove`, `queue_move`,
+`history_recent`, `search`, `list_playlists`, `set_sleep_timer`,
+`cancel_sleep_timer`, `whoami`, `list_devices`, `select_device`, `get_eq`,
+`set_eq`. `select_device` only accepts devices that `list_devices` found, peers you
+listed yourself, and the player it was started with.
 
 ## Discord Rich Presence
 

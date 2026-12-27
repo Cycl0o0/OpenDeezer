@@ -6,8 +6,8 @@ import (
 	"net"
 	"strconv"
 
-	sdkcontrol "github.com/Cycl0o0/OpenDeezer/v3/sdk/control"
-	sdkdeezer "github.com/Cycl0o0/OpenDeezer/v3/sdk/deezer"
+	sdkcontrol "github.com/Cycl0o0/OpenDeezer/v4/sdk/control"
+	sdkdeezer "github.com/Cycl0o0/OpenDeezer/v4/sdk/deezer"
 )
 
 // ErrAdvertise is wrapped into the error returned by [Host.Start] when the

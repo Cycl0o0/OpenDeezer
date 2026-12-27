@@ -3,9 +3,9 @@ package ui
 import (
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/history"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -78,8 +78,15 @@ func (m *Model) historyFlushCmd() tea.Cmd {
 		StartedAt:         started.Unix(),
 		DurationPlayedSec: secs,
 	}
+	owner, scoped := store.Current()
 	return func() tea.Msg {
-		_ = store.Record(e) // best-effort: stats are a convenience, not critical state
+		// Stamp the listener who was playing, not whoever is logged in when the
+		// write lands. Best-effort: stats are a convenience, not critical state.
+		if scoped {
+			_ = store.RecordFor(owner, e)
+		} else {
+			_ = store.Record(e)
+		}
 		return nil
 	}
 }

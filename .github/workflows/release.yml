@@ -6,8 +6,9 @@ on:
       - "v*"
   workflow_dispatch: {} # allow manual runs (artifacts attach only on tag pushes)
 
+# Only the jobs that upload to the release may write.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # Which GUI frontends are present in the tree — lets jobs skip cleanly until a
@@ -21,7 +22,7 @@ jobs:
       windows: ${{ steps.c.outputs.windows }}
       linux: ${{ steps.c.outputs.linux }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - id: c
         run: |
           for d in macos gnome kde windows linux; do
@@ -50,8 +51,8 @@ jobs:
           - { goos: darwin,  goarch: amd64, runner: macos-latest,     cgo: 1 }
           - { goos: windows, goarch: amd64, runner: windows-latest,   cgo: 1 }
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: "1.26.12"
       - name: Install ALSA (linux)
@@ -79,13 +80,13 @@ jobs:
           echo "ARTIFACT=$OUT" >> "$GITHUB_ENV"
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: ${{ env.ARTIFACT }}
           fail_on_unmatched_files: true
       - name: Attest build provenance (tui binary)
         if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1.4.4
         with:
           subject-path: '${{ env.ARTIFACT }}'
 
@@ -99,7 +100,8 @@ jobs:
     needs: detect
     if: needs.detect.outputs.macos == 'true'
     runs-on: macos-26
-    continue-on-error: true
+    permissions:
+      contents: write
     # SIGN is 'true' only when the Developer ID + notarization secrets are all
     # present, so forks / secret-less runs still build (an unsigned zip, exactly
     # as before) instead of failing. When true, the app is Developer ID signed,
@@ -107,12 +109,12 @@ jobs:
     env:
       SIGN: ${{ secrets.MACOS_CERTIFICATE_P12 != '' && secrets.APPLE_API_KEY_P8 != '' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Select Xcode 26
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: "26.0"
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: "1.26.12"
       - name: Build universal app bundle (arm64 + x86_64)
@@ -180,7 +182,7 @@ jobs:
 
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: OpenDeezer-macos-universal.zip
 
@@ -195,9 +197,11 @@ jobs:
           - { runner: ubuntu-24.04,     arch: x86_64 }
           - { runner: ubuntu-24.04-arm, arch: aarch64 }
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: "1.26.12"
       - name: Install deps
@@ -208,7 +212,7 @@ jobs:
         run: cp gui/gnome/opendeezer-gnome OpenDeezer-gnome-${{ matrix.arch }}
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: OpenDeezer-gnome-${{ matrix.arch }}
 
@@ -223,9 +227,11 @@ jobs:
           - { runner: ubuntu-24.04,     arch: x86_64 }
           - { runner: ubuntu-24.04-arm, arch: aarch64 }
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: "1.26.12"
       - name: Install deps
@@ -236,7 +242,7 @@ jobs:
         run: cp gui/kde/opendeezer-kde OpenDeezer-kde-${{ matrix.arch }}
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: OpenDeezer-kde-${{ matrix.arch }}
 
@@ -251,9 +257,11 @@ jobs:
           - { runner: ubuntu-24.04,     arch: x86_64 }
           - { runner: ubuntu-24.04-arm, arch: aarch64 }
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: "1.26.12"
       - name: Install deps
@@ -264,7 +272,7 @@ jobs:
         run: tar -C gui/linux/dist -czf OpenDeezer-linux-${{ matrix.arch }}.tar.gz .
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: OpenDeezer-linux-${{ matrix.arch }}.tar.gz
 
@@ -273,6 +281,8 @@ jobs:
     needs: detect
     if: needs.detect.outputs.windows == 'true'
     runs-on: windows-latest
+    permissions:
+      contents: write
     # SIGN is 'true' only when the Azure Trusted Signing secrets are present, so
     # forks / secret-less runs still zip an unsigned build exactly as before. When
     # true, OpenDeezer.exe is Authenticode-signed so SmartScreen stops flagging an
@@ -280,11 +290,11 @@ jobs:
     env:
       SIGN: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.TRUSTED_SIGNING_ACCOUNT_NAME != '' }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: "1.26.12"
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: "8.0.x"
       - name: Build (Go c-shared DLL + dotnet publish)
@@ -305,7 +315,7 @@ jobs:
         # Signs only the launcher exe (SmartScreen assesses the exe the user runs;
         # the WinAppSDK DLLs are already Microsoft-signed and libdeezercore.dll is
         # loaded by the signed exe, so re-signing every DLL is unnecessary).
-        uses: azure/trusted-signing-action@v0
+        uses: azure/trusted-signing-action@1d365fec12862c4aa68fcac418143d73f0cea293 # v0.5.11
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -324,7 +334,7 @@ jobs:
         run: Compress-Archive -Path (Join-Path '${{ steps.pub.outputs.dir }}' '*') -DestinationPath OpenDeezer-windows-x64.zip
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: OpenDeezer-windows-x64.zip
 
@@ -332,8 +342,10 @@ jobs:
   android:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Validate Android release version
         run: |
           if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -353,14 +365,14 @@ jobs:
             exit 1
           fi
           echo "ANDROID_BASE_VERSION_CODE=$BASE_VERSION_CODE" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: "1.26.12"
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           # "tools" (default) drags in an Android Emulator update we never
           # use and whose download flakes; platform-tools is all we need.
@@ -487,7 +499,7 @@ jobs:
 
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: |
             OpenDeezer-android*.apk
@@ -498,16 +510,16 @@ jobs:
   # AltStore / Sideloadly (they re-sign with your own Apple ID), or open the Xcode
   # project, set a Team, and run. Non-blocking: hosted-runner iOS toolchains vary.
   ios:
-    if: startsWith(github.ref, 'refs/tags/')
     # Liquid Glass (glassEffect / .glassProminent / tabViewBottomAccessory) needs
     # the iOS 26 SDK, so build with Xcode 26 on the macos-26 image (same as the
     # macOS app job). macos-15/Xcode 16 = iOS 18 SDK = compile errors.
     runs-on: macos-26
-    continue-on-error: true
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Select Xcode 26
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: "26.0"
       - name: Install the iOS platform for this Xcode
@@ -540,7 +552,7 @@ jobs:
           # never succeeded.
           [ "$ok" -eq 1 ] || { bounce; xcodebuild -downloadAllPlatforms; }
           echo "== installed iOS SDKs =="; xcodebuild -showsdks 2>/dev/null | grep -i iphoneos || true
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: "1.26.12"
       - name: Build Odmobile.xcframework (gomobile bind ios)
@@ -568,13 +580,13 @@ jobs:
           zip -qry ../../OpenDeezer-ios-unsigned.ipa Payload
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: OpenDeezer-ios-unsigned.ipa
 
   # ---- Checksums: gather every released asset and publish SHA256SUMS.txt ----
-  # macOS and iOS are intentionally best-effort (`continue-on-error` above), so
-  # their assets are hashed when present but do not block checksums/manifests.
+  # macOS and iOS failures surface on their own jobs; tag checksums still hash
+  # whichever published assets exist without blocking the other platforms.
   checksums:
     needs: [detect, tui, macos-app, gnome, kde, linux-unified, windows-gui, android, ios]
     if: >-
@@ -591,7 +603,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Download release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -662,12 +674,12 @@ jobs:
           test -s SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Upload checksums
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: SHA256SUMS.txt
           body_path: RELEASE_NOTES.md
       - name: Attest build provenance (checksums)
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1.4.4
         with:
           subject-path: 'SHA256SUMS.txt'
 
@@ -682,7 +694,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # create-pull-request configures its own token. Keeping checkout's
           # credential too sends duplicate Authorization headers on git fetch.
@@ -729,7 +741,7 @@ jobs:
             "$SOURCE_SHA256" \
             "$RELEASE_DATE"
       - name: Preserve updated manifests
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: package-manifests-${{ github.ref_name }}
           path: |
@@ -745,7 +757,7 @@ jobs:
         # Some repositories disable PR creation by GITHUB_TOKEN. The validated
         # manifests remain available as the artifact above if that setting is off.
         continue-on-error: true
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6.1.0
         with:
           token: ${{ github.token }}
           commit-message: "chore(release): update packaging manifests for ${{ github.ref_name }}"

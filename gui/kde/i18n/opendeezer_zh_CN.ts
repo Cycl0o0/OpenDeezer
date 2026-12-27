@@ -68,6 +68,10 @@
         <source>Login failed — the session was invalid or expired. Please try again.</source>
         <translation>登录失败——会话无效或已过期。请重试。</translation>
     </message>
+    <message>
+        <source>ARL token</source>
+        <translation>ARL 令牌</translation>
+    </message>
 </context>
 <context>
     <name>LoginHelper</name>
@@ -1139,6 +1143,102 @@
         <source>Requires a paid Deezer plan</source>
         <translation>需要付费的 Deezer 套餐</translation>
     </message>
+    <message>
+        <source>Switch &amp;profile…</source>
+        <translation>切换配置文件(&amp;P)…</translation>
+    </message>
+    <message>
+        <source>Resume listening</source>
+        <translation>继续收听</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>继续</translation>
+    </message>
+    <message>
+        <source>Restore your saved queue and playback position</source>
+        <translation>恢复已保存的播放队列和播放进度</translation>
+    </message>
+    <message>
+        <source>Resuming session…</source>
+        <translation>正在恢复会话…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t resume session</source>
+        <translation>无法恢复会话</translation>
+    </message>
+    <message>
+        <source>Session resumed</source>
+        <translation>会话已恢复</translation>
+    </message>
+    <message>
+        <source>Loading profiles…</source>
+        <translation>正在加载配置文件…</translation>
+    </message>
+    <message>
+        <source>Switch profile</source>
+        <translation>切换配置文件</translation>
+    </message>
+    <message>
+        <source>No other Family profiles are available on this account.</source>
+        <translation>此账户上没有其他家庭配置文件。</translation>
+    </message>
+    <message>
+        <source>Who&apos;s listening?</source>
+        <translation>谁在收听？</translation>
+    </message>
+    <message>
+        <source>Choose a Family profile:</source>
+        <translation>选择家庭配置文件：</translation>
+    </message>
+    <message>
+        <source>Family profiles</source>
+        <translation>家庭配置文件</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>当前</translation>
+    </message>
+    <message>
+        <source>Kids</source>
+        <translation>儿童</translation>
+    </message>
+    <message>
+        <source>Admin</source>
+        <translation>管理员</translation>
+    </message>
+    <message>
+        <source>Switch to selected profile</source>
+        <translation>切换到所选配置文件</translation>
+    </message>
+    <message>
+        <source>Cancel profile switch</source>
+        <translation>取消切换配置文件</translation>
+    </message>
+    <message>
+        <source>Switching profile…</source>
+        <translation>正在切换配置文件…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t switch profile</source>
+        <translation>无法切换配置文件</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t switch to %1.</source>
+        <translation>无法切换到 %1。</translation>
+    </message>
+    <message>
+        <source>Switched profile, but couldn&apos;t remember it for next launch.</source>
+        <translation>已切换配置文件，但无法记住以供下次启动使用。</translation>
+    </message>
+    <message>
+        <source>%1 requires pairing</source>
+        <translation>%1 需要配对</translation>
+    </message>
+    <message>
+        <source>%1 requires pairing before it can be controlled over the network. Pair it from the terminal client, or turn off strict pairing on that device.</source>
+        <translation>%1 需要先配对才能通过网络控制。请通过终端客户端进行配对，或在该设备上关闭严格配对模式。</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -1425,6 +1525,68 @@
         <location filename="../src/settingsdialog.cpp" line="316"/>
         <source>Deezer Free is ad-supported. Reporting your plays — like the official app — credits artists and drives the ads. Disabling this removes ads but stops reporting your plays, which denies artists their play count and breaks Deezer&apos;s terms of use. Use at your own risk.</source>
         <translation>Deezer Free 依靠广告支持。上报你的播放记录（与官方应用一样）可为艺人计入播放量并支撑广告。禁用此项会去除广告，但会停止上报你的播放记录，从而使艺人无法获得播放量，并违反 Deezer 的使用条款。使用风险自负。</translation>
+    </message>
+    <message>
+        <source>Stream cache size in megabytes</source>
+        <translation>流缓存大小（兆字节）</translation>
+    </message>
+    <message>
+        <source>Offline cache</source>
+        <translation>离线缓存</translation>
+    </message>
+    <message>
+        <source>Offline cache summary</source>
+        <translation>离线缓存摘要</translation>
+    </message>
+    <message>
+        <source>Cached tracks</source>
+        <translation>已缓存的曲目</translation>
+    </message>
+    <message>
+        <source>Remove selected</source>
+        <translation>移除所选</translation>
+    </message>
+    <message>
+        <source>Remove selected cached track</source>
+        <translation>移除所选的缓存曲目</translation>
+    </message>
+    <message>
+        <source>Clear cache</source>
+        <translation>清空缓存</translation>
+    </message>
+    <message>
+        <source>Clear offline cache</source>
+        <translation>清空离线缓存</translation>
+    </message>
+    <message>
+        <source>Stream cache is off. Set a size above and restart to enable.</source>
+        <translation>流缓存已关闭。请在上方设置大小并重启以启用。</translation>
+    </message>
+    <message>
+        <source>Cache disabled</source>
+        <translation>缓存已禁用</translation>
+    </message>
+    <message>
+        <source>No cached tracks (%1 used)</source>
+        <translation>没有已缓存的曲目（已用 %1）</translation>
+    </message>
+    <message>
+        <source>No cached tracks</source>
+        <translation>没有已缓存的曲目</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cached track(s) · %1</source>
+        <translation>
+            <numerusform>%n 首已缓存曲目 · %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Track %1</source>
+        <translation>曲目 %1</translation>
+    </message>
+    <message>
+        <source>Remove all cached offline tracks from disk?</source>
+        <translation>从磁盘中移除所有已缓存的离线曲目？</translation>
     </message>
 </context>
 </TS>

@@ -745,4 +745,49 @@
   <data name="Dialog_ProfileNotSavedBody" xml:space="preserve">
     <value>你已切换到此个人资料，但 OpenDeezer 无法保存该选择。下次启动时将打开之前的个人资料。</value>
   </data>
+  <data name="Profile_Kids" xml:space="preserve">
+    <value>儿童</value>
+  </data>
+  <data name="Home_Resume" xml:space="preserve">
+    <value>继续播放</value>
+  </data>
+  <data name="Home_ResumeFormat" xml:space="preserve">
+    <value>继续播放 {0}</value>
+  </data>
+  <data name="Dialog_ResumeFailTitle" xml:space="preserve">
+    <value>无法继续播放</value>
+  </data>
+  <data name="Dialog_ResumeFailBody" xml:space="preserve">
+    <value>无法启动已保存的会话。</value>
+  </data>
+  <data name="Menu_RemoveFromPlaylist" xml:space="preserve">
+    <value>从播放列表中移除</value>
+  </data>
+  <data name="Dialog_RemoveFailTitle" xml:space="preserve">
+    <value>无法移除</value>
+  </data>
+  <data name="Dialog_RemoveFailBody" xml:space="preserve">
+    <value>这首歌仍留在播放列表中。</value>
+  </data>
+  <data name="Settings_CacheContents" xml:space="preserve">
+    <value>已缓存的歌曲</value>
+  </data>
+  <data name="Settings_CacheEmpty" xml:space="preserve">
+    <value>缓存为空。</value>
+  </data>
+  <data name="Settings_CacheBytesFormat" xml:space="preserve">
+    <value>已存储 {0}</value>
+  </data>
+  <data name="Settings_CacheRemove" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="Settings_CacheClear" xml:space="preserve">
+    <value>清除缓存</value>
+  </data>
+  <data name="Dialog_ConnectNeedsPairingTitle" xml:space="preserve">
+    <value>需要配对</value>
+  </data>
+  <data name="Dialog_ConnectNeedsPairingBody" xml:space="preserve">
+    <value>此设备需要配对。这台电脑无法输入配对码。</value>
+  </data>
 </root>

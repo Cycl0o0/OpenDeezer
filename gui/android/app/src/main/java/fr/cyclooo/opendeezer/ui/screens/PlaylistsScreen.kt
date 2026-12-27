@@ -172,7 +172,13 @@ fun PlaylistsBookScreen(
                 }
                 Column(Modifier.fillMaxSize()) {
                     SectionHeader(sel?.name ?: stringResource(R.string.home_liked))
-                    TrackList(tracks, player, Modifier.fillMaxSize())
+                    TrackList(
+                        tracks,
+                        player,
+                        Modifier.fillMaxSize(),
+                        playlistId = sel?.id,
+                        onTracksChanged = { tracks = it },
+                    )
                 }
             },
         )

@@ -277,4 +277,22 @@
     <string name="update_notes_title">OpenDeezer %1$s</string>
     <string name="settings_material_you">Material You</string>
     <string name="settings_material_you_hint">अपने सिस्टम के रंगों से मिलाएँ</string>
+
+    <string name="action_resume">फिर से शुरू करें</string>
+    <string name="resume_named">%1$s फिर से शुरू करें</string>
+    <string name="resume_failed">सहेजा गया सत्र फिर से शुरू नहीं हो सका</string>
+    <string name="action_remove_from_playlist">प्लेलिस्ट से हटाएँ</string>
+    <string name="settings_cached_tracks">कैश किए गए गाने</string>
+    <string name="cache_empty">कैश खाली है।</string>
+    <string name="cache_clear">कैश साफ़ करें</string>
+    <string name="cache_clear_confirm">कैश साफ़ करें?</string>
+    <string name="cache_clear_body">ऑफ़लाइन सुनने के लिए सहेजे गए गाने इस डिवाइस से हटा दिए जाएँगे।</string>
+    <string name="cache_remove_named">%1$s को कैश से हटाएँ</string>
+    <string name="settings_family">Family प्रोफ़ाइल</string>
+    <string name="family_who">कौन सुन रहा है?</string>
+    <string name="family_switch">इस प्रोफ़ाइल पर जाएँ</string>
+    <string name="profile_kids">बच्चे</string>
+    <string name="profile_current">वर्तमान</string>
+    <string name="connect_needs_pairing">उस डिवाइस के लिए पेयरिंग ज़रूरी है, जो यह ऐप अभी नहीं कर सकता</string>
+    <string name="profile_switch_failed">प्रोफ़ाइल नहीं बदली जा सकी।</string>
 </resources>

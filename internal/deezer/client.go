@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -21,8 +20,9 @@ import (
 	"syscall"
 	"time"
 
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/mediacache"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
 )
 
 // ErrARLExpired is returned by Login when the ARL cookie is missing/expired or
@@ -170,6 +170,10 @@ const (
 	restURL  = "https://api.deezer.com"
 
 	userAgent = "Mozilla/5.0 OpenDeezer/0.1"
+
+	// maxResponseBytes bounds one API answer. The largest legitimate ones (a
+	// 200-track page) are a few hundred kilobytes.
+	maxResponseBytes = 32 << 20
 )
 
 // Client holds an authenticated Deezer session.
@@ -191,6 +195,7 @@ type Client struct {
 	licenseToken string
 	sid          string
 	userID       string
+	rootID       string // account the ARL belongs to; userID is the profile in use
 	userName     string
 	offerName    string // e.g. "Deezer Premium", "Deezer Free"
 	canHiFi      bool   // account entitled to lossless
@@ -256,18 +261,17 @@ func New(arl string) *Client {
 		arl: strings.TrimSpace(arl),
 		http: &http.Client{
 			Timeout: 30 * time.Second,
-			// We don't install a cookie jar (we set the Cookie header ourselves), so
-			// the only reason to override CheckRedirect is to keep a sane hop cap: a
-			// bare `return nil` would disable Go's default 10-redirect limit and let a
-			// misbehaving host loop until the timeout.
-			CheckRedirect: func(_ *http.Request, via []*http.Request) error {
-				if len(via) >= 10 {
-					return http.ErrUseLastResponse
-				}
-				return nil
-			},
+			// Requests carry the ARL cookie, so a redirect must stay on https and on
+			// the public internet (and within a hop cap).
+			CheckRedirect: fetch.HTTPSRedirect,
 		},
 	}
+}
+
+// SetTransport replaces the underlying HTTP transport. Intended for offline
+// tests in other internal packages; call it before Login.
+func (c *Client) SetTransport(rt http.RoundTripper) {
+	c.http.Transport = rt
 }
 
 // LoggedIn reports whether Login succeeded.
@@ -275,6 +279,14 @@ func (c *Client) LoggedIn() bool { return c.apiTok() != "" }
 
 // UserID returns the numeric Deezer user id (after Login).
 func (c *Client) UserID() string { return c.uid() }
+
+// Identity returns the id of the account the ARL belongs to and the id of the
+// Family profile in use. They are equal outside a Family plan, and "" before Login.
+func (c *Client) Identity() (root, profile string) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.rootID, c.userID
+}
 
 // Locked accessors for the session fields (safe under concurrent Login).
 func (c *Client) apiTok() string {
@@ -304,6 +316,7 @@ func (c *Client) cookie() string {
 // Client so a multi-step login never exposes an intermediate identity.
 type session struct {
 	sid, apiToken, userID, licenseToken, userName, offerName string
+	rootID                                                   string // account the ARL belongs to
 	canHQ, canHiFi                                           bool
 }
 
@@ -325,6 +338,7 @@ func (c *Client) Login() error {
 	if err != nil {
 		return err
 	}
+	s.rootID = s.userID // before any profile switch
 	want := c.ProfileID()
 	if want == "" || want == s.userID {
 		c.commitSession(s)
@@ -342,6 +356,7 @@ func (c *Client) Login() error {
 	if err != nil {
 		return err
 	}
+	s2.rootID = s.rootID
 	if s2.userID != want {
 		return c.profileUnavailable(s2, want, "session still on user "+s2.userID)
 	}
@@ -379,6 +394,7 @@ func (c *Client) commitSession(s session) {
 	c.sid = s.sid
 	c.apiToken = s.apiToken
 	c.userID = s.userID
+	c.rootID = s.rootID
 	c.licenseToken = s.licenseToken
 	c.userName = s.userName
 	c.canHQ = s.canHQ
@@ -414,7 +430,7 @@ func (c *Client) fetchSession(cookie, prevSid string) (session, error) {
 		}
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := fetch.ReadAll(resp.Body, maxResponseBytes)
 	if err != nil {
 		return session{}, err
 	}
@@ -530,7 +546,7 @@ func (c *Client) gwRawWith(apiToken, cookie, method, jsonBody string) ([]byte, e
 		return nil, classifyNet(err)
 	}
 	defer resp.Body.Close()
-	return io.ReadAll(resp.Body)
+	return fetch.ReadAll(resp.Body, maxResponseBytes)
 }
 
 // gwError extracts a gw error message from the response envelope. gw returns
@@ -603,7 +619,7 @@ func (c *Client) restGet(path string) ([]byte, error) {
 		return nil, classifyNet(err)
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
+	b, err := fetch.ReadAll(resp.Body, maxResponseBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -898,7 +914,7 @@ const albumPageSize = 100
 func (c *Client) AlbumTracks(id string) ([]Track, error) {
 	var out []Track
 	for index := 0; index < maxTracks; index += albumPageSize {
-		b, err := c.restGet(fmt.Sprintf("/album/%s/tracks?limit=%d&index=%d", id, albumPageSize, index))
+		b, err := c.restGet(fmt.Sprintf("/album/%s/tracks?limit=%d&index=%d", url.PathEscape(id), albumPageSize, index))
 		if err != nil {
 			return nil, err
 		}
@@ -1243,10 +1259,24 @@ func (c *Client) resolveMediaURL(trackToken string) (urlStr, format string, err 
 // getMediaURL performs one media get_url call. apiErr carries Deezer's own
 // rejection (data[0].errors or a non-2xx status); err is transport/decode only.
 func (c *Client) getMediaURL(licenseToken, trackToken, formats string) (urlStr, format, apiErr string, err error) {
-	body := fmt.Sprintf(`{"license_token":"%s","media":[{"type":"FULL","formats":[%s]}],`+
-		`"track_tokens":["%s"]}`, licenseToken, formats, trackToken)
+	type media struct {
+		Type    string          `json:"type"`
+		Formats json.RawMessage `json:"formats"`
+	}
+	body, err := json.Marshal(struct {
+		LicenseToken string   `json:"license_token"`
+		Media        []media  `json:"media"`
+		TrackTokens  []string `json:"track_tokens"`
+	}{
+		LicenseToken: licenseToken,
+		Media:        []media{{Type: "FULL", Formats: json.RawMessage("[" + formats + "]")}},
+		TrackTokens:  []string{trackToken},
+	})
+	if err != nil {
+		return "", "", "", err
+	}
 
-	req, err := http.NewRequest(http.MethodPost, mediaURL, bytes.NewReader([]byte(body)))
+	req, err := http.NewRequest(http.MethodPost, mediaURL, bytes.NewReader(body))
 	if err != nil {
 		return "", "", "", err
 	}
@@ -1257,7 +1287,7 @@ func (c *Client) getMediaURL(licenseToken, trackToken, formats string) (urlStr, 
 		return "", "", "", classifyNet(err)
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
+	b, err := fetch.ReadAll(resp.Body, maxResponseBytes)
 	if err != nil {
 		return "", "", "", err
 	}

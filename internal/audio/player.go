@@ -26,8 +26,9 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
 )
 
 // output is the platform audio sink. start() begins pulling PCM via read, which
@@ -131,6 +132,7 @@ var ErrOffline = errors.New("offline: track not cached and no CDN URL available"
 // streams. A stalled mid-body read is unblocked instead by cancelling the
 // per-source context in kill().
 var streamHTTPClient = &http.Client{
+	CheckRedirect: fetch.PublicRedirect,
 	Transport: &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
 		DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,

@@ -6,6 +6,88 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.0.0]
+
+### Added
+- **Pick up where you left off, on every client.** The apps now save the whole
+  queue, the song and the position. A **Resume** entry on Home brings them back
+  when you ask; nothing starts by itself. Each account and Family profile has
+  its own saved queue.
+- **Deezer Family profiles on every client.** The "Who's listening?" picker that
+  3.2.0 brought to Windows is now in the terminal client and on macOS, GNOME,
+  KDE, Android, Android TV and iOS. Kids profiles are labelled.
+- **Remove a song from a playlist** on GNOME, Windows, macOS, Android, Android TV
+  and in the terminal client (`X` or Delete), as KDE and iOS already could.
+- **See and manage what is kept offline.** In the graphical apps,
+  Settings lists the cached songs with their size; remove one or clear them all.
+  The terminal client has no such list yet. The offline badge now survives a
+  restart, because the engine records which songs are complete on disk.
+- **Pairing between OpenDeezer apps.** A device can require pairing: turn it on
+  with `p` on the terminal client's phone remote screen, with
+  `OPENDEEZER_CONTROL_REQUIRE_PAIRING=1`, or by writing `1` to
+  `control-require-pairing.txt`. Another machine then needs the 6-digit code or
+  the token. It is **off by default**; see "Know before you update".
+- **SDK:** `Pair`, `SetSession` and `NeedsPairing` on `control.Client` and
+  `connect.RemoteClient`, and `Config.RequirePairing` on the server.
+
+### Know before you update
+- **Casting on your network is still home-network grade by default.** Any device
+  that knows your Deezer user id can control playback on a player you opened to
+  the LAN, and that id appears in profile links. This keeps 3.2.1 devices casting
+  to 4.0. On a network you share with people you don't trust, require pairing or
+  set a token.
+- **Only the terminal client can type a pairing code.** The other apps tell you
+  that the device requires pairing. A pairing lasts 12 hours and ends when the
+  player restarts.
+- **Your listening history and stats start empty.** They are now kept per
+  listener, and older entries don't say who was listening. They stay in
+  `history.jsonl`, not shown. The position saved by 3.2.1 is not offered either.
+- **Switching Family profile stops playback and clears the queue.**
+- **The offline list is shared by everyone who uses the computer account.** Titles
+  are visible to every profile, and removing a song removes it for all. The
+  history file's 50,000-entry limit is shared too.
+- **Offline songs still need a connection to start the app.** Previews, songs
+  Deezer replaced with another release, and streams Deezer sends unencrypted
+  can't be kept offline.
+- **Podcast episodes are not part of the saved queue.** On GNOME, if you open
+  another list while a song plays, only that song is saved.
+- **Your Deezer credential is still a plain file on desktop**, readable by your
+  user account only. It does not use the system keychain.
+- **Not in this release:** syncing between devices, CarPlay, Last.fm, home-screen
+  widgets, collaborative playlists and a redesigned Home.
+
+### Changed
+- **The Go module path is now `/v4`**
+  (`go get github.com/Cycl0o0/OpenDeezer/v4`).
+- The MCP server's `select_device` only accepts devices it discovered, devices
+  you listed as peers, and the player it was started with.
+- Release builds use GitHub Actions pinned to exact commits, and only the jobs
+  that publish files can write to the repository.
+
+### Fixed
+- **An interrupted offline download is no longer kept as if it were complete.**
+- Android and iOS: turning on or resizing the stream cache now also reaches
+  offline downloads.
+- Android and iOS: "play playlist" sent by a remote now works.
+- Artwork shows while controlling another device through Connect.
+- The terminal client no longer says it is connected to a device that refused it.
+- GNOME and KDE: the queue sent by the engine is read correctly (fixing Up Next
+  and Add to queue on GNOME).
+
+### Security
+- Your account id and token are no longer sent when only asking a device who it
+  is, and never follow a redirect to another address.
+- The control server limits event listeners, rejects invalid equalizer values,
+  refuses pairing requests from other web sites, and sends a strict content
+  policy with the phone remote.
+- Artwork and media downloads have size limits. Redirects to local addresses
+  are refused; a host name that resolves to a local address is not detected.
+- Credential, history and session files are restricted to your user account,
+  including files left by earlier versions.
+- Credentials are removed from log lines, and exported CSV files can't run formulas
+  in a spreadsheet.
+- The update notice only opens this project's own release pages.
+
 ## [3.2.1]
 
 ### Fixed

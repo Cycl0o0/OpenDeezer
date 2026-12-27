@@ -3,10 +3,11 @@ package audio
 import (
 	"fmt"
 	"math"
+	"net/http"
 	"testing"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 )
 
 type mockOutput struct {
@@ -91,4 +92,23 @@ func TestB16SetOnFinishRace(t *testing.T) {
 	p.state.Store(int32(Playing))
 
 	<-done
+}
+
+func TestStreamClientRedirectsStayPublic(t *testing.T) {
+	if streamHTTPClient.CheckRedirect == nil {
+		t.Fatal("streamHTTPClient.CheckRedirect must be set")
+	}
+	for u, allowed := range map[string]bool{
+		"https://cdn.example.com/ep.mp3": true,
+		"http://cdn.example.com/ep.mp3":  true,
+		"http://127.0.0.1:7654/status":   false,
+		"http://169.254.169.254/latest":  false,
+		"https://[::1]/x":                false,
+		"ftp://cdn.example.com/ep.mp3":   false,
+	} {
+		req, _ := http.NewRequest(http.MethodGet, u, nil)
+		if err := streamHTTPClient.CheckRedirect(req, nil); (err == nil) != allowed {
+			t.Errorf("stream redirect to %s: err = %v, allowed = %v", u, err, allowed)
+		}
+	}
 }

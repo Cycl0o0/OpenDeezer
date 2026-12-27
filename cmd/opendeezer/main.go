@@ -13,15 +13,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/config"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/i18n"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/impex"
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/mediacache"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/ui"
-	version_ "github.com/Cycl0o0/OpenDeezer/v3/internal/version"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/impex"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/ui"
+	version_ "github.com/Cycl0o0/OpenDeezer/v4/internal/version"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -44,6 +44,8 @@ func main() {
 		fmt.Println("opendeezer", version)
 		return
 	}
+
+	config.TightenPermissions()
 
 	if *saveARL != "" {
 		if err := ui.SaveARL(*saveARL); err != nil {
@@ -119,6 +121,9 @@ func main() {
 
 	ui.Version = version
 	client := deezer.New(arl)
+	if err := client.SetProfileID(config.LoadProfileID()); err != nil {
+		odlog.Warn("profile: %v", err)
+	}
 	client.SetQuality(ui.LoadQuality()) // apply persisted quality preference
 	model := ui.New(client, player)
 
@@ -143,7 +148,8 @@ func impexLogin() (*deezer.Client, error) {
 		return nil, errors.New("not logged in — set $DEEZER_ARL or run: opendeezer -save-arl <your-arl>")
 	}
 	client := deezer.New(arl)
-	if err := client.Login(); err != nil {
+	_ = client.SetProfileID(config.LoadProfileID())
+	if err := client.Login(); err != nil && !errors.Is(err, deezer.ErrProfileUnavailable) {
 		if errors.Is(err, deezer.ErrARLExpired) {
 			return nil, errors.New("ARL expired or invalid — refresh the 'arl' cookie from deezer.com, then `opendeezer -save-arl <arl>`")
 		}

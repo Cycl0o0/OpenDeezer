@@ -5,19 +5,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/history"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/mediacache"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/queue"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/queue"
 )
 
 // clearRoutedRemote resets the Connect routing globals so a test that installs a
@@ -1310,38 +1309,20 @@ func TestStoreAndPersistPendingMeta(t *testing.T) {
 	}
 }
 
-// TestFetchCiphertextToCache proves the offline download body path: raw bytes at
-// a URL are fetched fully and committed to the cache under the plan key, then
-// served back by Get.
-func TestFetchCiphertextToCache(t *testing.T) {
-	want := []byte("ciphertext-bytes-0123456789")
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write(want)
+// TestRemoteTrackKeepsArtwork: the now-playing bar of a controller shows the
+// cover of what the Connect device plays, through the JSON the GUIs read.
+func TestRemoteTrackKeepsArtwork(t *testing.T) {
+	const cover = "https://cdn.example/cover.jpg"
+	got := toJTrack(remoteTrack(&control.Track{
+		ID: "7", Title: "T", Artist: "A", ArtistID: "9", Album: "Al",
+		Explicit: true, DurationMS: 1000, ArtworkURL: cover,
 	}))
-	defer srv.Close()
-
-	mc, err := mediacache.New(t.TempDir(), 8<<20)
-	if err != nil {
-		t.Fatalf("mediacache.New: %v", err)
+	if got.ArtworkURL != cover {
+		t.Fatalf("artworkUrl = %q, want %q", got.ArtworkURL, cover)
 	}
-	key := "dl1.MP3_128"
-	if err := fetchCiphertextToCache(mc, key, srv.URL); err != nil {
-		t.Fatalf("fetchCiphertextToCache: %v", err)
-	}
-	rc, sz, ok := mc.Get(key)
-	if !ok {
-		t.Fatal("cache miss after fetchCiphertextToCache")
-	}
-	defer rc.Close()
-	if sz != int64(len(want)) {
-		t.Fatalf("cached size = %d, want %d", sz, len(want))
-	}
-	got := make([]byte, sz)
-	if _, err := rc.Read(got); err != nil && err.Error() != "EOF" {
-		t.Fatalf("read cached body: %v", err)
-	}
-	if string(got) != string(want) {
-		t.Fatalf("cached body = %q, want %q", got, want)
+	if got.ID != "7" || got.Name != "T" || got.ArtistLine != "A" || got.ArtistID != "9" ||
+		got.AlbumName != "Al" || !got.Explicit || got.DurationMS != 1000 {
+		t.Fatalf("remote track lost a field: %+v", got)
 	}
 }
 

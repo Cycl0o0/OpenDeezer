@@ -41,6 +41,44 @@ struct Playlist: Codable, Hashable, Identifiable {
     let artworkUrl: String
 }
 
+// Family profile (DZProfilesJSON). pictureUrl may be empty.
+struct FamilyProfile: Codable, Hashable, Identifiable {
+    let userId: String
+    let name: String
+    let pictureUrl: String
+    let isKid: Bool
+    let isAdmin: Bool
+    let current: Bool
+    var id: String { userId }
+}
+
+// Saved session (DZSessionJSON). {} means there is nothing to resume.
+struct SavedSession: Codable {
+    let tracks: [Track]
+    let index: Int
+    let positionMs: Int64
+
+    var current: Track? {
+        guard index >= 0, index < tracks.count else { return nil }
+        return tracks[index]
+    }
+}
+
+// Media cache inspection (DZCacheJSON).
+struct CachedTrackInfo: Codable, Hashable, Identifiable {
+    let id: String
+    let format: String
+    let bytes: Int64
+    let title: String
+    let artist: String
+}
+
+struct CacheSnapshot: Codable {
+    let enabled: Bool
+    let bytes: Int64
+    let tracks: [CachedTrackInfo]
+}
+
 struct TracksResponse: Codable { let tracks: [Track] }
 struct PlaylistsResponse: Codable { let playlists: [Playlist] }
 struct SearchResponse: Codable {

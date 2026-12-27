@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.DownloadForOffline
@@ -109,6 +110,7 @@ fun TrackRow(
     modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null,
     onStartRadio: (() -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     val offlineIds by player.offlineIds.collectAsState()
     TrackRow(
@@ -124,17 +126,19 @@ fun TrackRow(
         onDownloadOffline = { player.downloadForOffline(track) },
         downloadOfflineEnabled = player.premium,
         offlineDownloaded = offlineIds.contains(track.id),
+        onRemoveFromPlaylist = onRemoveFromPlaylist,
     )
 }
 
 /**
  * A track list row. Tapping runs [onClick]; when any menu callback
  * ([onPlayNext], [onAddToQueue], [onDownload], [onDownloadOffline],
- * [onStartRadio]) is supplied the row also responds to a long-press with a
- * context menu. The Download items are enabled only when their *_Enabled flag is
- * set (premium), otherwise shown disabled with a hint — downloads are premium-
- * only. [offlineDownloaded] renders a "downloaded" badge for cache-available
- * tracks. [onStartRadio] seeds a "song radio" from this track.
+ * [onStartRadio], [onRemoveFromPlaylist]) is supplied the row also responds to a
+ * long-press with a context menu. The Download items are enabled only when their
+ * *_Enabled flag is set (premium), otherwise shown disabled with a hint —
+ * downloads are premium-only. [offlineDownloaded] renders a "downloaded" badge
+ * for cache-available tracks. [onStartRadio] seeds a "song radio" from this
+ * track. [onRemoveFromPlaylist] is offered only on a playlist the listener owns.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -151,9 +155,11 @@ fun TrackRow(
     onDownloadOffline: (() -> Unit)? = null,
     downloadOfflineEnabled: Boolean = true,
     offlineDownloaded: Boolean = false,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     val hasMenu = onDownload != null || onStartRadio != null ||
-        onPlayNext != null || onAddToQueue != null || onDownloadOffline != null
+        onPlayNext != null || onAddToQueue != null || onDownloadOffline != null ||
+        onRemoveFromPlaylist != null
     var menuOpen by remember { mutableStateOf(false) }
     val clickModifier =
         if (hasMenu) {
@@ -299,6 +305,21 @@ fun TrackRow(
                         onClick = {
                             menuOpen = false
                             onDownload()
+                        },
+                    )
+                }
+                if (onRemoveFromPlaylist != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_remove_from_playlist)) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = stringResource(R.string.action_remove_from_playlist),
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onRemoveFromPlaylist()
                         },
                     )
                 }

@@ -62,6 +62,7 @@ final class SessionStore: ObservableObject {
         PlayerController.shared.start()
         RemoteHostStore.shared.applyOnLaunch()
         await LibraryStore.shared.refreshAll()
+        await DownloadStore.shared.refreshOfflineIDs()
         return true
     }
 
@@ -75,6 +76,19 @@ final class SessionStore: ObservableObject {
             return
         }
         await login(arl: arl, persist: false)
+    }
+
+    @Published private(set) var profileGeneration = 0
+
+    func selectListener(_ id: String) async -> Bool {
+        guard await Engine.switchListener(id) else { return false }
+        PlayerController.shared.stopPlayback()
+        LibraryStore.shared.clearProfile()
+        account = try? await Engine.account()
+        profileGeneration += 1
+        await LibraryStore.shared.refreshAll()
+        await DownloadStore.shared.refreshOfflineIDs()
+        return true
     }
 
     func logout() {

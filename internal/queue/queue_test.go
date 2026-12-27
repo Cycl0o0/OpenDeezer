@@ -3,7 +3,7 @@ package queue
 import (
 	"testing"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 )
 
 func tracks(n int) []deezer.Track {

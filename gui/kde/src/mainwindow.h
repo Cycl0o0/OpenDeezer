@@ -19,6 +19,7 @@
 #include <functional>
 
 QT_BEGIN_NAMESPACE
+class QAction;
 class QListWidget;
 class QStackedWidget;
 class QTableWidget;
@@ -85,6 +86,14 @@ struct LyricsData {
 struct ConnectDevice {
     QString name, addr, client, version;
 };
+// One Deezer Family profile from DZProfilesJSON
+// ({userId,name,pictureUrl,isKid,isAdmin,current}).
+struct FamilyProfile {
+    QString userId, name, pictureUrl;
+    bool    isKid   = false;
+    bool    isAdmin = false;
+    bool    current = false;
+};
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -133,6 +142,7 @@ private:
     // the markers across the visible track tables, the queue panel and the
     // now-playing badge.
     void downloadForOffline(const Track &t);
+    void reloadOfflineIds();                              // seed m_offlineIds from DZCacheJSON
     void refreshOfflineIndicators();
     // Batch downloads (premium-only): a whole album / playlist to the shared
     // folder via DZDownloadAlbum / DZDownloadPlaylist, on the same worker shape
@@ -166,6 +176,12 @@ private:
     void startLogin();
     void promptLogin();                       // webview / manual-ARL login dialog
     void finishLogin(const QByteArray &acct); // post-login bring-up (shared path)
+    void clearListenerUI();                   // reset visible queue/library on profile/account switch
+    void openProfilePicker();                 // DZProfilesJSON -> Family picker dialog
+    void showProfilePicker(const QVector<FamilyProfile> &profiles);
+    void switchProfile(const QString &userId, const QString &name);
+    void refreshHomeResume();                 // DZSessionJSON -> on-demand Resume card
+    void resumeSavedSession();                // DZSessionResume -> adopt engine queue
     void onSidebarChanged(int row);
     void loadHome();
     void loadFavorites();
@@ -298,8 +314,13 @@ private:
 
     // home page (stack index 0)
     QLabel        *m_homeGreeting      = nullptr;
+    QFrame        *m_resumeCard        = nullptr; // on-demand Resume banner (DZSessionJSON)
+    QLabel        *m_resumeDetail      = nullptr;
+    QPushButton   *m_resumeBtn         = nullptr;
     QListWidget   *m_homeTracksRail    = nullptr;
     QListWidget   *m_homePlaylistsRail = nullptr;
+
+    QAction       *m_switchProfileAction = nullptr;
 
     QLabel        *m_tracksHeader  = nullptr;
     QTableWidget  *m_trackTable    = nullptr;
@@ -417,6 +438,9 @@ private:
     bool           m_currentIsEpisode = false; // podcast episode (plain-stream path)
 
     bool m_loggedIn   = false;
+    bool m_hasPlayed  = false;          // guards DZSessionSave against unplayed sessions
+    bool m_profileSwitching = false;    // re-entrancy guard for Family profile switch
+    int  m_listenerGen = 0;             // bumped on profile/account switch to drop stale worker replies
     bool m_seeking    = false;          // true while the user drags the seek slider
     int  m_lastFinished = 0;            // last DZFinishedCount() seen (auto-advance)
     int  m_artGen     = 0;              // bumped on every list reload to drop stale art

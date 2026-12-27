@@ -28,6 +28,7 @@ class QCheckBox;
 class QGroupBox;
 class QLineEdit;
 class QLabel;
+class QListWidget;
 class QPushButton;
 class QSlider;
 class QSpinBox;
@@ -71,11 +72,15 @@ signals:
     void outputDeviceChanged(const QString &deviceId); // "" = default
     void gaplessChanged(bool on);
     void crossfadeChanged(int ms);
+    void cacheChanged(); // emitted after removing a cached track or clearing cache
 
 private:
     void save();
     void applyControlConfig(); // pushes enable/LAN/token to the engine live
     void applySleepTimer();    // pushes the chosen sleep-timer preset to the engine live
+    void refreshCacheList();   // populates the offline cache list from DZCacheJSON
+    void removeSelectedCached();
+    void clearCache();
     void checkForUpdates();    // on-demand DZCheckUpdateJSON; shows the result inline
     void refreshEQ();          // (re)seeds every EQ control from DZEQJSON
     void flushEQ();            // pushes coalesced slider edits via DZSetEQJSON
@@ -90,8 +95,12 @@ private:
     QCheckBox *m_gapless     = nullptr;
     QComboBox *m_crossfade   = nullptr;
     QComboBox *m_sleepTimer  = nullptr;    // Off / 15 / 30 / 45 / 60 min / End of track
-    QSpinBox  *m_mediaCache  = nullptr;    // engine-owned raw-stream cache MB (DZMediaCacheMB); 0 = off, applies next launch
-    QLineEdit *m_downloadDir = nullptr;    // engine-owned (DZDownloadDir/DZSetDownloadDir)
+    QSpinBox    *m_mediaCache     = nullptr; // engine-owned raw-stream cache MB (DZMediaCacheMB); 0 = off, applies next launch
+    QLabel      *m_cacheSummary   = nullptr; // offline cache usage / status from DZCacheJSON
+    QListWidget *m_cacheList      = nullptr; // cached tracks playable offline
+    QPushButton *m_cacheRemoveBtn = nullptr;
+    QPushButton *m_cacheClearBtn  = nullptr;
+    QLineEdit   *m_downloadDir    = nullptr; // engine-owned (DZDownloadDir/DZSetDownloadDir)
     QCheckBox *m_disableAds  = nullptr;    // Free-only; engine-owned (DZAdsDisabled/DZSetAdsDisabled)
 
     // ---- Equalizer (v1.7) ----

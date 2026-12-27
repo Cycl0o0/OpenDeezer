@@ -15,7 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
 )
 
 // ErrPremiumRequired is returned by SaveTrack when the logged-in account is not
@@ -96,6 +97,7 @@ const downloadUserAgent = userAgent
 // guards the initial response, and IdleConnTimeout bounds reused connections.
 // Bodies can be arbitrarily long, so total cancellation is left to the context.
 var downloadClient = &http.Client{
+	CheckRedirect: fetch.PublicRedirect,
 	Transport: &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: (&net.Dialer{

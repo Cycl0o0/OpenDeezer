@@ -13,6 +13,12 @@ final class LibraryStore: ObservableObject {
 
     private init() {}
 
+    func clearProfile() {
+        favorites = []
+        favoriteIDs = []
+        playlists = []
+    }
+
     func refreshAll() async {
         isLoading = true
         async let f: Void = refreshFavorites()

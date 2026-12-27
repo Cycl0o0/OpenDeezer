@@ -1,6 +1,6 @@
 # OpenDeezer Privacy Policy
 
-Effective date: July 15, 2026
+Effective date: December 27, 2026
 
 This policy applies to OpenDeezer applications and command-line tools published
 from the official OpenDeezer repository. OpenDeezer is an independent,
@@ -40,7 +40,11 @@ OpenDeezer may store the following on your device:
 
 - your Deezer session credential;
 - application preferences and optional remote-control credentials;
-- listening history, logs, artwork, and an encrypted media cache;
+- listening history, kept separately for each Deezer account or Family profile;
+- the queue you left (songs and position), also kept per profile;
+- logs, artwork, and an encrypted media cache with a list of its song titles,
+  which everyone using the same computer account shares;
+- sessions paired with other OpenDeezer devices;
 - tracks or episodes that you explicitly download; and
 - local device-discovery and connection settings.
 

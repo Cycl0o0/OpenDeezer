@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/config"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/discovery"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/i18n"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/peers"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -36,17 +38,92 @@ func (m *Model) remoteConnectCmd(addr string, trusted bool) tea.Cmd {
 	}
 	account := m.client.UserID()
 	return func() tea.Msg {
-		rc := control.NewClient(base, token, account)
+		rc := peers.Client(hostport, token, account)
 		who, err := rc.Whoami()
 		if err != nil {
 			return remoteConnMsg{err: err}
 		}
-		st, _ := rc.Status() // best-effort initial snapshot
+		// /whoami is open to everyone. Only an authenticated request proves the peer
+		// will obey, so don't claim a connection without one.
+		st, err := rc.Status()
+		if err != nil {
+			return remoteConnMsg{
+				err: err, addr: hostport, name: who.Name,
+				needsPairing: rc.NeedsPairing(err), trusted: trusted,
+			}
+		}
 		return remoteConnMsg{
 			client: rc, addr: hostport, name: who.Name,
 			clientType: who.Client, version: who.Version, state: st,
 		}
 	}
+}
+
+// pairCmd sends the typed code to the peer and, once paired, connects to it.
+func (m *Model) pairCmd(addr, code string, trusted bool) tea.Cmd {
+	connect := m.remoteConnectCmd(addr, trusted)
+	return func() tea.Msg {
+		if err := peers.Pair(addr, code); err != nil {
+			return pairFailedMsg{err: err}
+		}
+		return connect()
+	}
+}
+
+// pairFailedMsg leaves the code prompt open for another try.
+type pairFailedMsg struct{ err error }
+
+// openPairPrompt asks for the code the peer at msg.addr shows.
+func (m *Model) openPairPrompt(msg remoteConnMsg) {
+	m.remoteAddr, m.remoteName, m.pairTrusted = msg.addr, msg.name, msg.trusted
+	m.search.SetValue("")
+	m.search.Focus()
+	m.screen = screenRemotePair
+	m.status = ""
+}
+
+func (m *Model) handlePairKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.search.Blur()
+		m.screen = screenMenu
+		m.list.Title = "OpenDeezer"
+		m.list.SetItems(m.menuRows())
+		m.list.ResetSelected()
+		m.status = ""
+		return m, nil
+	case "enter":
+		code := strings.TrimSpace(m.search.Value())
+		if code == "" || m.loading {
+			return m, nil
+		}
+		m.loading = true
+		m.status = i18n.T("Connecting…")
+		return m, m.pairCmd(m.remoteAddr, code, m.pairTrusted)
+	}
+	var cmd tea.Cmd
+	m.search, cmd = m.search.Update(msg)
+	return m, cmd
+}
+
+// remotePairView renders the pairing-code prompt.
+func (m *Model) remotePairView(rows int) string {
+	name := m.remoteName
+	if name == "" {
+		name = m.remoteAddr
+	}
+	lines := []string{
+		"📡 " + i18n.T("Remote control") + " — " + name,
+		"",
+		i18n.T("This device requires pairing. Turn on the phone remote there and type its 6-digit code:"),
+		"  " + m.search.View(),
+		"",
+		i18n.T("enter connect · esc cancel"),
+	}
+	if m.status != "" {
+		lines = append(lines, "", m.status)
+	}
+	return padTo(lines, rows)
 }
 
 // discoverDevicesCmd scans the LAN for OpenDeezer Connect devices and enriches
@@ -62,20 +139,20 @@ func (m *Model) discoverDevicesCmd() tea.Cmd {
 	return func() tea.Msg {
 		devs, _ := discovery.Discover(700*time.Millisecond, selfPort, config.PeerHostPorts()...)
 		devs = mergeConfiguredPeers(devs, account)
-		peers := make([]peerDevice, 0, len(devs))
+		found := make([]peerDevice, 0, len(devs))
 		for _, d := range devs {
 			np := ""
 			// account-only: never send the token to an unverified discovered peer.
-			rc := control.NewClient("http://"+d.Addr, "", account)
+			rc := peers.Client(d.Addr, "", account)
 			if st, err := rc.Status(); err == nil && st.Track != nil {
 				np = st.Track.Title
 				if st.Track.Artist != "" {
 					np += " — " + st.Track.Artist
 				}
 			}
-			peers = append(peers, peerDevice{dev: d, nowPlaying: np})
+			found = append(found, peerDevice{dev: d, nowPlaying: np})
 		}
-		return devicesDiscoveredMsg{peers: peers}
+		return devicesDiscoveredMsg{peers: found}
 	}
 }
 
@@ -83,15 +160,15 @@ func (m *Model) discoverDevicesCmd() tea.Cmd {
 // — querying each /whoami for name/type/version. Lets Connect reach peers over
 // unicast-only networks (Tailscale/VPN) with no multicast/broadcast.
 func mergeConfiguredPeers(devs []discovery.Device, account string) []discovery.Device {
-	peers := config.LoadPeers()
-	if len(peers) == 0 {
+	configured := config.LoadPeers()
+	if len(configured) == 0 {
 		return devs
 	}
 	seen := map[string]bool{}
 	for _, d := range devs {
 		seen[d.Addr] = true
 	}
-	for _, p := range peers {
+	for _, p := range configured {
 		base, hp := config.NormalizePeer(p)
 		if base == "" || seen[hp] {
 			continue

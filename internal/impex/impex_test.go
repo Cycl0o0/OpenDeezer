@@ -3,12 +3,13 @@ package impex
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 )
 
 func track(id, title, artist, album string) deezer.Track {
@@ -115,7 +116,7 @@ func TestExportCSVRoundTrip(t *testing.T) {
 
 func TestExportM3U(t *testing.T) {
 	var buf bytes.Buffer
-	tr := track("3135556", "Harder", "Daft Punk", "Discovery")
+	tr := track("3135556\n#EXTINF:0,injected", "Harder", "Daft Punk", "Discovery")
 	if err := ExportM3U(&buf, "Mix\nTape", []deezer.Track{tr}); err != nil {
 		t.Fatalf("ExportM3U: %v", err)
 	}
@@ -129,8 +130,11 @@ func TestExportM3U(t *testing.T) {
 	if !strings.Contains(out, "#EXTINF:200,Daft Punk - Harder\n") {
 		t.Errorf("missing EXTINF: %q", out)
 	}
-	if !strings.Contains(out, "https://www.deezer.com/track/3135556\n") {
-		t.Errorf("missing track URL: %q", out)
+	if strings.Contains(out, "\n#EXTINF:0,injected") {
+		t.Errorf("track id injected an M3U directive: %q", out)
+	}
+	if !strings.Contains(out, "https://www.deezer.com/track/3135556 #EXTINF:0,injected\n") {
+		t.Errorf("missing sanitized track URL: %q", out)
 	}
 }
 
@@ -329,5 +333,36 @@ func TestImportPlaylistTitleOnlyFallbackQuery(t *testing.T) {
 	}
 	if res.searches != 2 {
 		t.Errorf("searches = %d, want 2 (targeted then fallback)", res.searches)
+	}
+}
+
+func TestCSVNeutralizesFormulas(t *testing.T) {
+	tracks := []deezer.Track{
+		{Name: `=HYPERLINK("http://evil","x")`, AlbumName: "@SUM(A1)", Artists: []deezer.Artist{{Name: "+1"}}},
+		{Name: "'Til I Collapse", AlbumName: "-", Artists: []deezer.Artist{{Name: "AC/DC"}}},
+	}
+	var sb strings.Builder
+	if err := ExportCSV(&sb, "", tracks); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := csv.NewReader(strings.NewReader(sb.String())).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rec := range recs {
+		for _, cell := range rec {
+			if cell != "" && strings.ContainsRune(formulaStart, rune(cell[0])) {
+				t.Errorf("cell %q would run as a formula", cell)
+			}
+		}
+	}
+	rows, err := ParseCSV(strings.NewReader(sb.String()))
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("rows = %+v, %v", rows, err)
+	}
+	for i, r := range rows {
+		if r.Title != tracks[i].Name || r.Artist != tracks[i].ArtistLine() || r.Album != tracks[i].AlbumName {
+			t.Errorf("round trip changed row %d: %+v", i, r)
+		}
 	}
 }

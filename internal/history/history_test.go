@@ -255,6 +255,64 @@ func TestKindRoundTripsAndExcludesEpisodesFromMusicStats(t *testing.T) {
 	}
 }
 
+func TestHistoryStaysWithItsListener(t *testing.T) {
+	s := testStore(t)
+	if err := s.Record(entry("1", "Legacy", "A", 100, 30)); err != nil {
+		t.Fatal(err)
+	}
+	s.SetOwner("listener-a")
+	if err := s.Record(entry("2", "A song", "A", 200, 40)); err != nil {
+		t.Fatal(err)
+	}
+	s.SetOwner("listener-b")
+	if err := s.Record(entry("3", "B song", "B", 300, 50)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Recent(0)
+	if err != nil || len(got) != 1 || got[0].Title != "B song" || got[0].Owner != "listener-b" {
+		t.Fatalf("B sees %+v err %v", got, err)
+	}
+	top, err := s.TopTracks(time.Time{}, 10)
+	if err != nil || len(top) != 1 || top[0].Title != "B song" {
+		t.Fatalf("B top %+v err %v", top, err)
+	}
+	s.SetOwner("listener-a")
+	got, err = s.Recent(0)
+	if err != nil || len(got) != 1 || got[0].Title != "A song" {
+		t.Fatalf("A sees %+v err %v", got, err)
+	}
+	s.SetOwner("")
+	got, err = s.Recent(0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("nobody sees %+v err %v", got, err)
+	}
+	if err := s.Record(entry("4", "Nobody", "N", 400, 10)); err != nil {
+		t.Fatal(err)
+	}
+	s.SetOwner("listener-b")
+	got, _ = s.Recent(0)
+	if len(got) != 1 || got[0].Title != "B song" {
+		t.Fatalf("nobody write leaked: %+v", got)
+	}
+	// A play that ended as A must stay A's even if the write lands after B is in.
+	if err := s.RecordFor("listener-a", entry("5", "Late A", "A", 500, 20)); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.Recent(0)
+	if len(got) != 1 || got[0].Title != "B song" {
+		t.Fatalf("late A write showed up for B: %+v", got)
+	}
+	s.SetOwner("listener-a")
+	got, _ = s.Recent(0)
+	if len(got) != 2 || got[0].Title != "Late A" {
+		t.Fatalf("A missing late play: %+v", got)
+	}
+	pub := PublicEntries(got)
+	if pub[0].Owner != "" || got[0].Owner != "listener-a" {
+		t.Fatalf("public copy owner=%q disk owner=%q", pub[0].Owner, got[0].Owner)
+	}
+}
+
 func TestConcurrentWriterAndReaders(t *testing.T) {
 	s := testStore(t)
 	var wg sync.WaitGroup

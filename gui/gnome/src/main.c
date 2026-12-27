@@ -188,10 +188,11 @@ extern int   DZQueueIndex(void);
  * identical declarations once the archive is rebuilt.
  *
  *   Up Next — read + edit the live engine play queue (the same queue DZQueueSet
- *   mirrors and DZQueueIndex tracks). DZQueueJSON returns the queue as a JSON
- *   array of tracks in the engine's canonical wire shape ({id,name,durationMs,
- *   artistLine,artists:[{id,name}],albumName,artworkUrl,explicit}; the same shape
- *   dz_track_from_json parses), "[]" when empty — free with DZFree. The mutators
+ *   mirrors and DZQueueIndex tracks). DZQueueJSON returns
+ *   {"version":N,"index":I,"tracks":[..]} (read it with queue_tracks), the tracks
+ *   in the engine's canonical wire shape ({id,name,durationMs,artistLine,
+ *   artists:[{id,name}],albumName,artworkUrl,explicit}; the same shape
+ *   dz_track_from_json parses) — free with DZFree. The mutators
  *   keep the engine cursor pointed at the audible row (indices shift as expected),
  *   so after any of them re-read DZQueueJSON + DZQueueIndex to resync the GUI:
  *     DZQueueRemove(i):        drop the row at index i.
@@ -210,6 +211,44 @@ extern void  DZQueueRemove(int i);
 extern void  DZQueueMove(int from, int to);
 extern void  DZQueueInsertNext(char *js);
 extern char *DZDownloadForOffline(char *js);
+
+/* v4.0.0 additions — declared explicitly (see DZSetRepeat above).
+ *
+ *   Saved session (queue, current track, position), one per listener: an account
+ *   and its Family profile. Nothing is restored unasked.
+ *     DZSessionSave():   1 unless writing failed. With an empty queue and nothing
+ *       played it keeps the previous session.
+ *     DZSessionJSON():   {"tracks":[...],"index":I,"positionMs":N}, or {} when
+ *       there is none. Free with DZFree.
+ *     DZSessionResume(): load it into the engine queue and play; 1 ok. BLOCKS.
+ *
+ *   Family profiles.
+ *     DZProfilesJSON(): [{userId,name,pictureUrl,isKid,isAdmin,current}], [] when
+ *       the account has none. BLOCKS. Free with DZFree.
+ *     DZSwitchProfile(userID): 0 failed, 1 ok, 2 switched but not remembered for
+ *       the next launch. Saves the outgoing session and stops playback. BLOCKS.
+ *
+ *   Media cache contents: {"enabled","bytes","tracks":[{id,format,bytes,title,
+ *   artist}]}; the tracks are those that play offline. Free with DZFree.
+ *
+ *   DZUserID(): the profile the engine is logged in as. Free with DZFree.
+ *   DZRemoveFromPlaylist(playlistID, trackID): 1 ok. BLOCKS.
+ *   DZConnectNeedsPairing(): 1 if the last DZConnectDevice failed because that
+ *     device only accepts paired devices.
+ *   DZTightenConfig(): make the config directory and the credentials in it
+ *     private to this user. Changes modes only, opens nothing. */
+extern int   DZSessionSave(void);
+extern char *DZSessionJSON(void);
+extern int   DZSessionResume(void);
+extern char *DZProfilesJSON(void);
+extern int   DZSwitchProfile(char *userID);
+extern char *DZCacheJSON(void);
+extern int   DZCacheRemove(char *trackID);
+extern int   DZCacheClear(void);
+extern char *DZUserID(void);
+extern int   DZRemoveFromPlaylist(char *playlistID, char *trackID);
+extern int   DZConnectNeedsPairing(void);
+extern void  DZTightenConfig(void);
 
 /* Deezer "Electric Violet". */
 #define ACCENT "#A238FF"
@@ -309,9 +348,9 @@ typedef struct {
   gboolean              cur_liked;     /* like state for the current track (from liked_ids) */
   GHashTable           *liked_ids;     /* set of liked track ids (id -> id); seeded from
                                         * DZFavoriteIDsJSON so the heart is truthful per track */
-  GHashTable           *offline_ids;   /* set of track ids saved for offline (id -> id); grows
-                                        * as DZDownloadForOffline succeeds (its "key" field) so
-                                        * lists can show a "downloaded" indicator */
+  GHashTable           *offline_ids;   /* set of track ids that play offline (id -> id), read
+                                        * from DZCacheJSON (offline_reload) and grown as
+                                        * DZDownloadForOffline succeeds */
   gboolean              playing_episode; /* a podcast episode is playing (no queue) */
   int                   preloaded_index; /* track_store idx last DZPreload'd, -1 none */
 
@@ -435,6 +474,14 @@ typedef struct {
   GtkWidget            *list_dl_btn;    /* content-header Download button; shown for album/playlist */
   int                   list_kind;      /* LoadKind of the current track view, -1 = none/ad-hoc */
   char                 *list_id;        /* id backing the current album/playlist view */
+  char                 *table_playlist; /* the playlist whose tracks the table shows, or NULL.
+                                         * Unlike list_id it changes only once they are loaded */
+
+  /* ---- listener (account + Family profile) ---- */
+  char                 *listener_id;    /* DZUserID of the current one */
+  guint                 listener_gen;   /* bumped when the listener changes; drops results
+                                         * that were requested for the previous one */
+  gboolean              switching;      /* a DZSwitchProfile is in flight */
 
   /* ---- engine queue sync (v2.2.0; DZQueueSet / DZQueueSetIndex / DZQueueIndex) ---- */
   gboolean              queue_synced;   /* the current track_store was mirrored to the engine
@@ -500,6 +547,7 @@ static void start_like(App *a, const char *id, gboolean like);
 static gboolean liked_contains(App *a, const char *id);
 static void liked_set(App *a, const char *id, gboolean liked);
 static void load_liked_ids_async(App *a);
+static void offline_reload(App *a);
 static void play_episode(App *a, const char *id, const char *title, const char *art, gint64 dur);
 static GtkWidget *make_track_menu_button(void);
 static void track_menu_set(GtkWidget *mb, const char *id, const char *name, const char *artist_id);
@@ -546,6 +594,7 @@ static void show_main_content(App *a);
 static void save_arl(const char *arl);
 static void login_dismiss(App *a);
 static void login_show_choose(App *a);
+static void reload_library(App *a);
 
 /* lyrics + artist detail views (defined after the playback/MPRIS sections) */
 static void open_lyrics(App *a);
@@ -575,6 +624,20 @@ static void toastf(App *a, const char *fmt, ...) {
   va_end(ap);
   toast(a, m);
   g_free(m);
+}
+
+/* Accessible name of a widget that has no text of its own. */
+static void set_accessible_name(GtkWidget *w, const char *name) {
+  gtk_accessible_update_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_LABEL, name, -1);
+}
+
+/* A library request belongs to the listener it was made for: task_for_listener
+ * tags it, and its callback drops the result if task_is_stale. */
+static void task_for_listener(GTask *t) {
+  g_task_set_source_tag(t, GUINT_TO_POINTER(APP->listener_gen));
+}
+static gboolean task_is_stale(GAsyncResult *res) {
+  return GPOINTER_TO_UINT(g_task_get_source_tag(G_TASK(res))) != APP->listener_gen;
 }
 
 static char *ms_to_text(gint64 ms) {
@@ -872,12 +935,41 @@ static char *dztrack_json(DzTrack *t) {
                         t->artwork, t->duration_ms, t->explicit);
 }
 
-/* offline-ids set (session-local; seeded by each DZDownloadForOffline "key") */
+/* offline-ids set (see offline_reload) */
 static gboolean is_offline(App *a, const char *id) {
   return a && a->offline_ids && id && *id && g_hash_table_contains(a->offline_ids, id);
 }
 static void offline_mark(App *a, const char *id) {
   if (a && a->offline_ids && id && *id) g_hash_table_add(a->offline_ids, g_strdup(id));
+}
+/* Read which tracks play offline from the media cache. In-process and cheap. */
+static void offline_reload(App *a) {
+  g_hash_table_remove_all(a->offline_ids);
+  char *j = DZCacheJSON();
+  JsonParser *p = json_parser_new();
+  if (j && json_parser_load_from_data(p, j, -1, NULL)) {
+    JsonNode *root = json_parser_get_root(p);
+    if (root && JSON_NODE_HOLDS_OBJECT(root) &&
+        json_object_has_member(json_node_get_object(root), "tracks")) {
+      JsonArray *arr = json_object_get_array_member(json_node_get_object(root), "tracks");
+      for (guint i = 0; i < json_array_get_length(arr); i++) {
+        char *id = jstr(json_array_get_object_element(arr, i), "id");
+        offline_mark(a, id);
+        g_free(id);
+      }
+    }
+  }
+  g_object_unref(p);
+  if (j) DZFree(j);
+  update_offline_button(a);
+}
+
+/* The "tracks" array of a parsed DZQueueJSON reply, or NULL. Owned by the parser. */
+static JsonArray *queue_tracks(JsonParser *p) {
+  JsonNode *root = json_parser_get_root(p);
+  if (!root || !JSON_NODE_HOLDS_OBJECT(root)) return NULL;
+  JsonNode *n = json_object_get_member(json_node_get_object(root), "tracks");
+  return (n && JSON_NODE_HOLDS_ARRAY(n)) ? json_node_get_array(n) : NULL;
 }
 
 /* Rebuild track_store from the live engine queue and realign current_index to the
@@ -890,14 +982,11 @@ static void queue_reload_from_engine(App *a) {
   if (j) {
     JsonParser *p = json_parser_new();
     if (json_parser_load_from_data(p, j, -1, NULL)) {
-      JsonNode *root = json_parser_get_root(p);
-      if (root && JSON_NODE_HOLDS_ARRAY(root)) {
-        JsonArray *arr = json_node_get_array(root);
-        for (guint i = 0; i < json_array_get_length(arr); i++) {
-          DzTrack *t = dz_track_from_json(json_array_get_object_element(arr, i));
-          g_list_store_append(a->track_store, t);
-          g_object_unref(t);
-        }
+      JsonArray *arr = queue_tracks(p);
+      for (guint i = 0; arr && i < json_array_get_length(arr); i++) {
+        DzTrack *t = dz_track_from_json(json_array_get_object_element(arr, i));
+        g_list_store_append(a->track_store, t);
+        g_object_unref(t);
       }
     }
     g_object_unref(p);
@@ -928,12 +1017,9 @@ static void queue_append(App *a, const char *obj_json) {
   if (cur) {
     JsonParser *p = json_parser_new();
     if (json_parser_load_from_data(p, cur, -1, NULL)) {
-      JsonNode *root = json_parser_get_root(p);
-      if (root && JSON_NODE_HOLDS_ARRAY(root)) {
-        JsonArray *arr = json_node_get_array(root);
-        for (guint i = 0; i < json_array_get_length(arr); i++)
-          json_builder_add_value(b, json_node_copy(json_array_get_element(arr, i)));
-      }
+      JsonArray *arr = queue_tracks(p);
+      for (guint i = 0; arr && i < json_array_get_length(arr); i++)
+        json_builder_add_value(b, json_node_copy(json_array_get_element(arr, i)));
     }
     g_object_unref(p);
     DZFree(cur);
@@ -1013,11 +1099,14 @@ static void load_done(GObject *src, GAsyncResult *res, gpointer data) {
   (void)src; (void)data;
   LoadCtx *c = g_task_get_task_data(G_TASK(res)); /* alive until the task finalizes */
   char *json = g_task_propagate_pointer(G_TASK(res), NULL);
+  if (task_is_stale(res)) { g_free(json); return; }
   if (c && (c->kind == LOAD_SEARCH || c->kind == LOAD_CHARTS)) {
     populate_browse(APP, json); /* sectioned: tracks/albums/artists/playlists */
     show_browse(APP);
   } else {
     populate_tracks(APP, json);
+    g_free(APP->table_playlist);
+    APP->table_playlist = (c && c->kind == LOAD_PLAYLIST) ? g_strdup(c->arg) : NULL;
     show_tracks(APP);
     update_list_dl_button(APP); /* header Download shown for album/playlist views */
     /* Flow and the seeded radios ({tracks:[...]}) auto-play the first row */
@@ -1039,6 +1128,7 @@ static void load_async(App *a, LoadKind kind, const char *arg) {
   c->arg = g_strdup(arg ? arg : "");
   GTask *t = g_task_new(NULL, NULL, load_done, NULL);
   g_task_set_task_data(t, c, load_ctx_free);
+  task_for_listener(t);
   g_task_run_in_thread(t, load_worker);
   g_object_unref(t);
 }
@@ -1120,6 +1210,7 @@ static void playlists_done(GObject *src, GAsyncResult *res, gpointer data) {
   (void)src; (void)data;
   char *json = g_task_propagate_pointer(G_TASK(res), NULL);
   if (!json) return;
+  if (task_is_stale(res)) { g_free(json); return; }
   JsonParser *p = json_parser_new();
   if (json_parser_load_from_data(p, json, -1, NULL)) {
     JsonNode *root = json_parser_get_root(p);
@@ -1149,6 +1240,7 @@ static void playlists_done(GObject *src, GAsyncResult *res, gpointer data) {
 static void load_playlists_async(App *a) {
   (void)a;
   GTask *t = g_task_new(NULL, NULL, playlists_done, NULL);
+  task_for_listener(t);
   g_task_run_in_thread(t, playlists_worker);
   g_object_unref(t);
 }
@@ -1165,6 +1257,17 @@ static void sidebar_clear_playlists(App *a) {
       gtk_list_box_remove(a->sidebar, child);
     child = next;
   }
+}
+
+/* Is this one of the listener's playlists, i.e. listed in the sidebar? */
+static gboolean sidebar_has_playlist(App *a, const char *id) {
+  for (GtkWidget *w = gtk_widget_get_first_child(GTK_WIDGET(a->sidebar)); w;
+       w = gtk_widget_get_next_sibling(w))
+    if (GTK_IS_LIST_BOX_ROW(w) &&
+        GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "kind")) == ROW_PLAYLIST &&
+        g_strcmp0(g_object_get_data(G_OBJECT(w), "id"), id) == 0)
+      return TRUE;
+  return FALSE;
 }
 
 /* Re-fetch the playlists after a create/rename/delete. */
@@ -1529,6 +1632,108 @@ static void on_media_cache_changed(GObject *row, GParamSpec *ps, gpointer data) 
   int mb = (int)adw_spin_row_get_value(ADW_SPIN_ROW(row));
   if (mb < 0) mb = 0;
   DZSetMediaCacheMB(mb);
+}
+
+/* ---- "Cached tracks" row: list, remove and clear what the media cache holds ----
+ * An expander whose children are built on first expansion and rebuilt after a
+ * change; "rows" holds them (borrowed). */
+static void cache_row_fill(GtkWidget *exp);
+
+static void on_cache_remove(GtkButton *b, gpointer exp) {
+  DZCacheRemove(g_object_get_data(G_OBJECT(b), "id"));
+  offline_reload(APP);
+  cache_row_fill(exp);
+}
+static void cb_cache_clear(App *a, gpointer exp) {
+  DZCacheClear();
+  offline_reload(a);
+  cache_row_fill(exp);
+}
+static void on_cache_clear(GtkButton *b, gpointer exp) {
+  (void)b;
+  confirm_dialog(APP, _("Clear cache?"),
+                 _("Tracks saved for offline listening will be deleted from this computer."),
+                 _("Clear"), TRUE, cb_cache_clear, g_object_ref(exp), g_object_unref);
+}
+static void on_cache_expanded(GObject *exp, GParamSpec *ps, gpointer data) {
+  (void)ps; (void)data;
+  if (adw_expander_row_get_expanded(ADW_EXPANDER_ROW(exp))) cache_row_fill(GTK_WIDGET(exp));
+}
+
+static void cache_row_fill(GtkWidget *exp) {
+  GPtrArray *rows = g_object_get_data(G_OBJECT(exp), "rows");
+  for (guint i = 0; i < rows->len; i++)
+    adw_expander_row_remove(ADW_EXPANDER_ROW(exp), g_ptr_array_index(rows, i));
+  g_ptr_array_set_size(rows, 0);
+
+  gint64 bytes = 0;
+  guint n = 0;
+  char *j = DZCacheJSON();
+  JsonParser *p = json_parser_new();
+  if (j && json_parser_load_from_data(p, j, -1, NULL)) {
+    JsonNode *root = json_parser_get_root(p);
+    JsonObject *o = (root && JSON_NODE_HOLDS_OBJECT(root)) ? json_node_get_object(root) : NULL;
+    bytes = jint(o, "bytes");
+    JsonArray *arr = (o && json_object_has_member(o, "tracks"))
+                         ? json_object_get_array_member(o, "tracks") : NULL;
+    n = arr ? json_array_get_length(arr) : 0;
+    if (adw_expander_row_get_expanded(ADW_EXPANDER_ROW(exp))) {
+      for (guint i = 0; i < n; i++) {
+        JsonObject *t = json_array_get_object_element(arr, i);
+        char *id = jstr(t, "id"), *title = jstr(t, "title"), *artist = jstr(t, "artist");
+        char *size = g_format_size((guint64)jint(t, "bytes"));
+        char *sub = *artist ? g_strdup_printf("%s · %s", artist, size) : g_strdup(size);
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), *title ? title : id);
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub);
+
+        GtkWidget *rm = gtk_button_new_from_icon_name("user-trash-symbolic");
+        gtk_widget_add_css_class(rm, "flat");
+        gtk_widget_set_valign(rm, GTK_ALIGN_CENTER);
+        char *name = g_strdup_printf(_("Remove “%s” from the cache"), *title ? title : id);
+        gtk_widget_set_tooltip_text(rm, name);
+        set_accessible_name(rm, name);
+        g_free(name);
+        g_object_set_data_full(G_OBJECT(rm), "id", g_strdup(id), g_free);
+        g_signal_connect(rm, "clicked", G_CALLBACK(on_cache_remove), exp);
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), rm);
+
+        adw_expander_row_add_row(ADW_EXPANDER_ROW(exp), row);
+        g_ptr_array_add(rows, row);
+        g_free(id); g_free(title); g_free(artist); g_free(size); g_free(sub);
+      }
+    }
+  }
+  g_object_unref(p);
+  if (j) DZFree(j);
+
+  /* bytes also counts streams that aren't complete enough to be listed */
+  if (bytes > 0) {
+    char *size = g_format_size((guint64)bytes);
+    char *sub = g_strdup_printf(_("%s stored"), size);
+    adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(exp), sub);
+    g_free(sub); g_free(size);
+  } else {
+    adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(exp), _("Nothing is cached."));
+  }
+  adw_expander_row_set_enable_expansion(ADW_EXPANDER_ROW(exp), n > 0);
+  gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(exp), "clear"), bytes > 0);
+}
+
+static GtkWidget *build_cache_row(void) {
+  GtkWidget *exp = adw_expander_row_new();
+  adw_preferences_row_set_title(ADW_PREFERENCES_ROW(exp), _("Cached tracks"));
+  g_object_set_data_full(G_OBJECT(exp), "rows", g_ptr_array_new(),
+                         (GDestroyNotify)g_ptr_array_unref);
+  GtkWidget *clear = gtk_button_new_with_label(_("Clear cache"));
+  gtk_widget_set_valign(clear, GTK_ALIGN_CENTER);
+  g_signal_connect(clear, "clicked", G_CALLBACK(on_cache_clear), exp);
+  adw_expander_row_add_suffix(ADW_EXPANDER_ROW(exp), clear);
+  g_object_set_data(G_OBJECT(exp), "clear", clear);
+  cache_row_fill(exp);
+  g_signal_connect(exp, "notify::expanded", G_CALLBACK(on_cache_expanded), NULL);
+  return exp;
 }
 
 /* crossfade combo options, in milliseconds */
@@ -2332,6 +2537,7 @@ static void on_settings(GSimpleAction *action, GVariant *param, gpointer data) {
   adw_spin_row_set_value(ADW_SPIN_ROW(cache), DZMediaCacheMB()); /* seed before wiring the signal */
   g_signal_connect(cache, "notify::value", G_CALLBACK(on_media_cache_changed), a);
   adw_preferences_group_add(audio, cache);
+  adw_preferences_group_add(audio, build_cache_row());
 
   adw_preferences_page_add(page, audio);
 
@@ -2748,10 +2954,8 @@ static void liked_seed_done(GObject *src, GAsyncResult *res, gpointer data) {
   (void)src; (void)data;
   char *json = g_task_propagate_pointer(G_TASK(res), NULL);
   if (!json) return;
+  if (task_is_stale(res)) { g_free(json); return; }
   if (APP->liked_ids) g_hash_table_remove_all(APP->liked_ids); /* replace on account switch */
-  /* the offline set is per-account too; drop it so another account's downloaded
-   * indicators don't linger (it re-seeds as this account saves tracks) */
-  if (APP->offline_ids) g_hash_table_remove_all(APP->offline_ids);
   JsonParser *p = json_parser_new();
   if (json_parser_load_from_data(p, json, -1, NULL)) {
     JsonNode *root = json_parser_get_root(p);
@@ -2775,6 +2979,7 @@ static void liked_seed_done(GObject *src, GAsyncResult *res, gpointer data) {
 static void load_liked_ids_async(App *a) {
   (void)a;
   GTask *t = g_task_new(NULL, NULL, liked_seed_done, NULL);
+  task_for_listener(t);
   g_task_run_in_thread(t, liked_seed_worker);
   g_object_unref(t);
 }
@@ -3103,9 +3308,76 @@ static void on_tm_offline(GtkButton *b, gpointer mb) {
   start_offline_download(APP, id, nm); /* DZDownloadForOffline takes a bare track id */
 }
 
+/* ---- remove a track from the playlist the table shows ---- */
+static gboolean can_remove_from_playlist(App *a) {
+  return a->table_playlist && a->content_stack &&
+         g_strcmp0(gtk_stack_get_visible_child_name(a->content_stack), "tracks") == 0 &&
+         sidebar_has_playlist(a, a->table_playlist);
+}
+
+typedef struct { char *plid; char *tid; } RmCtx;
+static void rm_ctx_free(gpointer p) { RmCtx *c = p; g_free(c->plid); g_free(c->tid); g_free(c); }
+static void rm_worker(GTask *task, gpointer src, gpointer data, GCancellable *c) {
+  (void)src; (void)c;
+  RmCtx *x = data;
+  g_task_return_boolean(task, DZRemoveFromPlaylist(x->plid, x->tid) == 1);
+}
+static void rm_done(GObject *src, GAsyncResult *res, gpointer data) {
+  (void)src; (void)data;
+  App *a = APP;
+  RmCtx *x = g_task_get_task_data(G_TASK(res));
+  if (!g_task_propagate_boolean(G_TASK(res), NULL)) {
+    toast(a, _("Couldn't remove from playlist"));
+    return;
+  }
+  toast(a, _("Removed from playlist"));
+  if (g_strcmp0(a->table_playlist, x->plid) != 0) return; /* another list is loaded now */
+
+  /* The table is also the play queue. As in Up Next, the row that is playing
+   * stays until the list is reopened: like, lyrics and next all refer to it. */
+  int st = DZState();
+  gboolean playing = st >= 1 && st <= 3;
+  gboolean changed = FALSE;
+  for (int i = (int)g_list_model_get_n_items(G_LIST_MODEL(a->track_store)) - 1; i >= 0; i--) {
+    DzTrack *t = g_list_model_get_item(G_LIST_MODEL(a->track_store), i);
+    gboolean match = g_strcmp0(t->id, x->tid) == 0;
+    g_object_unref(t);
+    if (!match || (playing && i == a->current_index)) continue;
+    g_list_store_remove(a->track_store, i);
+    if (i < a->current_index) a->current_index--;
+    else if (i == a->current_index) a->current_index = -1;
+    changed = TRUE;
+  }
+  if (!changed) return;
+  /* not DZQueueRemove: while casting, that edits the other device's queue */
+  sync_engine_queue(a);
+  a->preloaded_index = -1;
+  maybe_preload_next(a);
+}
+static void on_tm_remove(GtkButton *b, gpointer mb) {
+  (void)b;
+  const char *id = g_object_get_data(G_OBJECT(mb), "tm_id");
+  tm_popdown(mb);
+  if (!id || !*id || !can_remove_from_playlist(APP)) return;
+  RmCtx *x = g_new0(RmCtx, 1);
+  x->plid = g_strdup(APP->table_playlist);
+  x->tid = g_strdup(id);
+  GTask *t = g_task_new(NULL, NULL, rm_done, NULL);
+  g_task_set_task_data(t, x, rm_ctx_free);
+  g_task_run_in_thread(t, rm_worker);
+  g_object_unref(t);
+}
+/* Rows are recycled between lists, so decide when the menu opens. */
+static void on_track_menu_open(GtkMenuButton *mb, gpointer remove_btn) {
+  (void)mb;
+  gtk_widget_set_visible(GTK_WIDGET(remove_btn), can_remove_from_playlist(APP));
+}
+
 static GtkWidget *make_track_menu_button(void) {
   GtkMenuButton *mb = GTK_MENU_BUTTON(gtk_menu_button_new());
   gtk_menu_button_set_icon_name(mb, "view-more-symbolic");
+  gtk_widget_set_tooltip_text(GTK_WIDGET(mb), _("Track actions"));
+  set_accessible_name(GTK_WIDGET(mb), _("Track actions"));
   gtk_widget_add_css_class(GTK_WIDGET(mb), "flat");
   gtk_widget_set_valign(GTK_WIDGET(mb), GTK_ALIGN_CENTER);
 
@@ -3124,6 +3396,7 @@ static GtkWidget *make_track_menu_button(void) {
       {_("Download"),              G_CALLBACK(on_tm_download),  TRUE},
       {_("Download for offline"),  G_CALLBACK(on_tm_offline),   TRUE},
       {_("Add to Playlist…"),      G_CALLBACK(on_tm_add),       FALSE},
+      {_("Remove from playlist"),  G_CALLBACK(on_tm_remove),    FALSE},
       {_("Go to Artist"),          G_CALLBACK(on_tm_artist),    FALSE},
   };
   for (guint i = 0; i < G_N_ELEMENTS(items); i++) {
@@ -3136,6 +3409,10 @@ static GtkWidget *make_track_menu_button(void) {
     if (items[i].premium_only) {
       g_ptr_array_add(prem, btn);
       gtk_widget_set_sensitive(btn, APP && APP->premium);
+    }
+    if (items[i].cb == G_CALLBACK(on_tm_remove)) {
+      gtk_widget_set_visible(btn, FALSE);
+      gtk_menu_button_set_create_popup_func(mb, on_track_menu_open, btn, NULL);
     }
     gtk_box_append(GTK_BOX(box), btn);
   }
@@ -3744,8 +4021,41 @@ static void show_window(App *a) {
   }
 }
 
+/* Whether the engine has a current track (local, or on the device it casts to). */
+static gboolean engine_has_track(void) {
+  gboolean has = FALSE;
+  char *j = DZNowPlayingJSON();
+  JsonParser *p = json_parser_new();
+  if (j && json_parser_load_from_data(p, j, -1, NULL)) {
+    JsonNode *root = json_parser_get_root(p);
+    if (root && JSON_NODE_HOLDS_OBJECT(root)) {
+      char *id = jstr(json_node_get_object(root), "id");
+      has = *id != 0;
+      g_free(id);
+    }
+  }
+  g_object_unref(p);
+  if (j) DZFree(j);
+  return has;
+}
+
+/* Save where the listener left off. This app mirrors every list it shows into the
+ * engine queue, played or not, and the engine would save that list: so only save
+ * once something has played, or opening a list would replace the real session. */
+static void session_save(void) {
+  if (engine_has_track()) DZSessionSave();
+}
+
+/* Call before DZSwitchProfile and DZInit, which save the outgoing session
+ * themselves: hides a list that was only looked at (see session_save). If the
+ * listener doesn't change after all, sync_engine_queue brings it back. */
+static void session_guard(void) {
+  if (!engine_has_track()) DZQueueSet((char *)"[]");
+}
+
 static gboolean on_window_close(GtkWindow *win, gpointer data) {
   App *a = data;
+  session_save(); /* quitting for real saves again, see opendeezer_run */
   if (!a->background)
     return FALSE; /* honour the setting: let the window (and app) close */
 
@@ -5047,9 +5357,83 @@ static GtkWidget *make_home_playlist_card(App *a, JsonObject *po, guint gen) {
 
 /* ---- populate + async loader ---- */
 
-/* Build the greeting + quick-picks + rails into a->home_box from the JSON
- * returned by DZHomeJSON.  Always called on the main loop. */
-static void home_populate(App *a, const char *json) {
+/* ---- Resume: an action on Home, never automatic ---- */
+static void resume_worker(GTask *task, gpointer src, gpointer data, GCancellable *c) {
+  (void)src; (void)data; (void)c;
+  g_task_return_boolean(task, DZSessionResume() == 1);
+}
+static void resume_done(GObject *src, GAsyncResult *res, gpointer data) {
+  (void)src;
+  GtkWidget *btn = data; /* our ref */
+  App *a = APP;
+  gboolean ok = g_task_propagate_boolean(G_TASK(res), NULL);
+  gtk_widget_set_sensitive(btn, TRUE);
+  if (ok) gtk_widget_set_visible(btn, FALSE);
+  g_object_unref(btn);
+  if (task_is_stale(res)) return;
+  /* the engine replaced its queue even if playback then failed */
+  queue_reload_from_engine(a);
+  g_clear_pointer(&a->table_playlist, g_free);
+  a->last_finished = DZFinishedCount();
+  if (!ok) { toast(a, _("Couldn't resume the saved session")); return; }
+  DzTrack *t = a->current_index >= 0
+      ? g_list_model_get_item(G_LIST_MODEL(a->track_store), a->current_index) : NULL;
+  if (!t) return;
+  update_now_playing_ui(a, t, a->current_index);
+  g_object_unref(t);
+  maybe_preload_next(a);
+}
+static void on_resume_clicked(GtkButton *b, gpointer data) {
+  (void)data;
+  gtk_widget_set_sensitive(GTK_WIDGET(b), FALSE);
+  GTask *t = g_task_new(NULL, NULL, resume_done, g_object_ref(b));
+  task_for_listener(t);
+  g_task_run_in_thread(t, resume_worker);
+  g_object_unref(t);
+}
+
+/* The Resume button for a DZSessionJSON payload, or NULL when there is nothing to
+ * resume here: no session, its track is already loaded, or a device is playing. */
+static GtkWidget *make_resume_button(App *a, const char *session) {
+  GtkWidget *btn = NULL;
+  JsonParser *p = json_parser_new();
+  if (session && !dz_routed() && json_parser_load_from_data(p, session, -1, NULL)) {
+    JsonNode *root = json_parser_get_root(p);
+    JsonObject *o = (root && JSON_NODE_HOLDS_OBJECT(root)) ? json_node_get_object(root) : NULL;
+    JsonArray *arr = (o && json_object_has_member(o, "tracks"))
+                         ? json_object_get_array_member(o, "tracks") : NULL;
+    gint64 i = jint(o, "index");
+    if (arr && i >= 0 && i < (gint64)json_array_get_length(arr)) {
+      JsonObject *t = json_array_get_object_element(arr, (guint)i);
+      char *id = jstr(t, "id"), *name = jstr(t, "name");
+      if (g_strcmp0(id, a->np_id) != 0) {
+        char *label = *name ? g_strdup_printf(_("Resume “%s”"), name) : g_strdup(_("Resume"));
+        GtkWidget *content = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        GtkWidget *l = gtk_label_new(label);
+        gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+        gtk_box_append(GTK_BOX(content),
+                       gtk_image_new_from_icon_name("media-playback-start-symbolic"));
+        gtk_box_append(GTK_BOX(content), l);
+        btn = gtk_button_new();
+        gtk_button_set_child(GTK_BUTTON(btn), content);
+        set_accessible_name(btn, label);
+        gtk_widget_add_css_class(btn, "suggested-action");
+        gtk_widget_add_css_class(btn, "pill");
+        gtk_widget_set_halign(btn, GTK_ALIGN_START);
+        gtk_widget_set_margin_bottom(btn, 4);
+        g_signal_connect(btn, "clicked", G_CALLBACK(on_resume_clicked), NULL);
+        g_free(label);
+      }
+      g_free(id); g_free(name);
+    }
+  }
+  g_object_unref(p);
+  return btn;
+}
+
+/* Build the greeting + Resume + quick-picks + rails into a->home_box from the
+ * JSON returned by DZHomeJSON and DZSessionJSON. Always called on the main loop. */
+static void home_populate(App *a, const char *json, const char *session) {
   if (!a->home_box) return;
   box_clear(a->home_box);
   if (a->home_tracks) g_ptr_array_set_size(a->home_tracks, 0);
@@ -5062,6 +5446,9 @@ static void home_populate(App *a, const char *json) {
   gtk_widget_add_css_class(greet, "title-1");
   gtk_widget_set_margin_bottom(greet, 4);
   gtk_box_append(GTK_BOX(a->home_box), greet);
+
+  GtkWidget *resume = make_resume_button(a, session);
+  if (resume) gtk_box_append(GTK_BOX(a->home_box), resume);
 
   /* ---- quick picks ---- */
   gtk_box_append(GTK_BOX(a->home_box), section_title(_("Quick Picks")));
@@ -5144,23 +5531,29 @@ static void home_populate(App *a, const char *json) {
 
 static void home_worker(GTask *task, gpointer src, gpointer data, GCancellable *c) {
   (void)src; (void)data; (void)c;
-  char *j = DZHomeJSON();
-  char *dup = g_strdup(j ? j : "{}");
+  char *j = DZHomeJSON(), *s = DZSessionJSON();
+  char **out = g_new0(char *, 3); /* {home, session, NULL} */
+  out[0] = g_strdup(j ? j : "{}");
+  out[1] = g_strdup(s ? s : "{}");
   if (j) DZFree(j);
-  g_task_return_pointer(task, dup, g_free);
+  if (s) DZFree(s);
+  g_task_return_pointer(task, out, (GDestroyNotify)g_strfreev);
 }
 
 static void home_done(GObject *src, GAsyncResult *res, gpointer data) {
   (void)src; (void)data;
-  char *json = g_task_propagate_pointer(G_TASK(res), NULL);
-  home_populate(APP, json);
-  show_home(APP);
-  g_free(json);
+  char **json = g_task_propagate_pointer(G_TASK(res), NULL);
+  if (json && !task_is_stale(res)) {
+    home_populate(APP, json[0], json[1]);
+    show_home(APP);
+  }
+  g_strfreev(json);
 }
 
 static void load_home_async(App *a) {
   (void)a;
   GTask *t = g_task_new(NULL, NULL, home_done, NULL);
+  task_for_listener(t);
   g_task_run_in_thread(t, home_worker);
   g_object_unref(t);
 }
@@ -5483,8 +5876,8 @@ static void on_upnext_clear(GtkButton *b, gpointer data) {
     if (j) {
       JsonParser *p = json_parser_new();
       if (json_parser_load_from_data(p, j, -1, NULL)) {
-        JsonNode *r = json_parser_get_root(p);
-        if (r && JSON_NODE_HOLDS_ARRAY(r)) n = (int)json_array_get_length(json_node_get_array(r));
+        JsonArray *arr = queue_tracks(p);
+        if (arr) n = (int)json_array_get_length(arr);
       }
       g_object_unref(p);
       DZFree(j);
@@ -5583,17 +5976,14 @@ static void upnext_populate(App *a) {
   if (j) {
     JsonParser *p = json_parser_new();
     if (json_parser_load_from_data(p, j, -1, NULL)) {
-      JsonNode *root = json_parser_get_root(p);
-      if (root && JSON_NODE_HOLDS_ARRAY(root)) {
-        JsonArray *arr = json_node_get_array(root);
-        n = json_array_get_length(arr);
-        if (n > 0) {
-          GtkWidget *lb = artist_listbox(G_CALLBACK(on_upnext_row_activated), a);
-          for (guint i = 0; i < n; i++)
-            gtk_list_box_append(GTK_LIST_BOX(lb),
-                                upnext_make_row(a, json_array_get_object_element(arr, i), i, cur, n));
-          gtk_box_append(GTK_BOX(a->upnext_box), lb);
-        }
+      JsonArray *arr = queue_tracks(p);
+      n = arr ? json_array_get_length(arr) : 0;
+      if (n > 0) {
+        GtkWidget *lb = artist_listbox(G_CALLBACK(on_upnext_row_activated), a);
+        for (guint i = 0; i < n; i++)
+          gtk_list_box_append(GTK_LIST_BOX(lb),
+                              upnext_make_row(a, json_array_get_object_element(arr, i), i, cur, n));
+        gtk_box_append(GTK_BOX(a->upnext_box), lb);
       }
     }
     g_object_unref(p);
@@ -6134,7 +6524,9 @@ static void save_arl(const char *arl) {
   char *dir = g_build_filename(g_get_user_config_dir(), "opendeezer", NULL);
   g_mkdir_with_parents(dir, 0700);
   char *path = g_build_filename(dir, "arl.txt", NULL);
-  g_file_set_contents(path, arl, -1, NULL); /* best effort */
+  DZTightenConfig(); /* first: writing to an existing file keeps its mode */
+  g_file_set_contents_full(path, arl, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0600,
+                           NULL); /* best effort */
   g_free(path);
   g_free(dir);
 }
@@ -6430,6 +6822,55 @@ static void load_account(App *a) {
   update_list_dl_button(a); /* premium is now known — reveal Download on an album/playlist page */
 }
 
+/* Call after a successful DZInit or DZSwitchProfile. If the engine now runs as
+ * another listener, drop everything that belongs to the previous one: pending
+ * requests, the queue and the now-playing bar. */
+static void listener_update(App *a) {
+  char *id = DZUserID();
+  gboolean same = id && *id && g_strcmp0(id, a->listener_id) == 0;
+  g_free(a->listener_id);
+  a->listener_id = g_strdup(id);
+  if (id) DZFree(id);
+  if (same) { sync_engine_queue(a); return; } /* undo session_guard */
+
+  a->listener_gen++;
+  g_list_store_remove_all(a->track_store);
+  a->current_index = -1;
+  a->preloaded_index = -1;
+  a->playing_episode = FALSE;
+  a->last_finished = DZFinishedCount();
+  sync_engine_queue(a);
+  g_clear_pointer(&a->table_playlist, g_free);
+  a->upnext_shown_index = -2;
+
+  g_clear_pointer(&a->np_id, g_free);
+  g_clear_pointer(&a->np_art, g_free);
+  a->cover_gen++; /* drops a cover still being fetched */
+  gtk_picture_set_paintable(a->np_cover, NULL);
+  gtk_label_set_label(a->np_title, "");
+  gtk_label_set_label(a->np_subtitle, "");
+  if (a->np_explicit) gtk_widget_set_visible(a->np_explicit, FALSE);
+  gtk_range_set_value(GTK_RANGE(a->seek), 0);
+  g_hash_table_remove_all(a->liked_ids);
+  a->cur_liked = FALSE;
+  update_like_button(a);
+  mpris_notify_track(a);
+}
+
+/* Load the listener's playlists and likes, and open Home. */
+static void reload_library(App *a) {
+  /* refresh (not just append) so switching accounts replaces the previous
+   * account's playlists instead of stacking the new ones underneath */
+  sidebar_refresh_playlists(a);
+  load_liked_ids_async(a); /* seed truthful heart state from the account's favourites */
+  offline_reload(a);
+  /* select Home (row 0) → triggers the home discovery page load. Unselect
+   * first so the selection actually CHANGES and on_sidebar_selected re-fires
+   * even if row 0 was already selected before login (else: empty Home). */
+  gtk_list_box_unselect_all(a->sidebar);
+  gtk_list_box_select_row(a->sidebar, gtk_list_box_get_row_at_index(a->sidebar, 0));
+}
+
 /* DZInit blocks on the network, so it runs on a worker. `persist` is set for the
  * login-window path (webview capture / manual entry): on success the working ARL
  * is written to arl.txt so the next launch auto-logs-in. */
@@ -6461,6 +6902,7 @@ static void init_done(GObject *src, GAsyncResult *res, gpointer data) {
     DZSetCrossfadeMS(APP->crossfade_ms);       /* apply persisted crossfade */
     if (APP->audio_device && *APP->audio_device)
       DZSetAudioDevice(APP->audio_device);     /* restore the chosen output device */
+    listener_update(APP);                      /* before anything reads the library */
     load_account(APP);                         /* tier + entitlements (toasts name · offer) */
     show_main_content(APP);                     /* restore UI if returning from the no-internet gate */
     if (!(APP->acct_name && *APP->acct_name))
@@ -6470,17 +6912,11 @@ static void init_done(GObject *src, GAsyncResult *res, gpointer data) {
      * Note the tier (premium still gates downloads + higher-quality streams). */
     if (!APP->premium)
       toast(APP, _("Free account · standard quality (128 kbps)"));
-    /* refresh (not just append) so switching accounts replaces the previous
-     * account's playlists instead of stacking the new ones underneath */
-    sidebar_refresh_playlists(APP);
-    load_liked_ids_async(APP); /* seed truthful heart state from the account's favourites */
-    /* select Home (row 0) → triggers the home discovery page load. Unselect
-     * first so the selection actually CHANGES and on_sidebar_selected re-fires
-     * even if row 0 was already selected before login (else: empty Home). */
-    GtkListBoxRow *row = gtk_list_box_get_row_at_index(APP->sidebar, 0);
-    gtk_list_box_unselect_all(APP->sidebar);
-    gtk_list_box_select_row(APP->sidebar, row);
-  } else if (ic && ic->kind == 2) {
+    reload_library(APP);
+    return;
+  }
+  sync_engine_queue(APP); /* undo session_guard: the listener stays the same */
+  if (ic && ic->kind == 2) {
     /* No internet — a transient, retryable state (not a bad ARL). Show a dedicated
      * full-window Retry page instead of bouncing to the login form, which would
      * wrongly imply the saved ARL is invalid. Reached by both the launch
@@ -6511,9 +6947,157 @@ static void start_init(App *a, char *arl, gboolean persist) {
   InitCtx *ic = g_new0(InitCtx, 1);
   ic->arl = arl; /* owned */
   ic->persist = persist;
+  session_guard();
   GTask *t = g_task_new(NULL, NULL, init_done, NULL);
   g_task_set_task_data(t, ic, init_ctx_free);
   g_task_run_in_thread(t, init_worker);
+  g_object_unref(t);
+}
+
+/* ---------------------------------------------------------------------------
+ * Deezer Family: "Who's listening?" lists the plan's profiles; choosing one
+ * continues the session as that member, with their library and saved session.
+ * ------------------------------------------------------------------------- */
+
+typedef struct { char *id; int result; } SwitchCtx;
+static void switch_ctx_free(gpointer p) { SwitchCtx *c = p; g_free(c->id); g_free(c); }
+static void switch_worker(GTask *task, gpointer src, gpointer data, GCancellable *c) {
+  (void)src; (void)c;
+  SwitchCtx *x = data;
+  x->result = DZSwitchProfile(x->id);
+  g_task_return_boolean(task, TRUE);
+}
+static void switch_done(GObject *src, GAsyncResult *res, gpointer data) {
+  (void)src; (void)data;
+  App *a = APP;
+  SwitchCtx *x = g_task_get_task_data(G_TASK(res));
+  a->switching = FALSE;
+  if (x->result == 0) {
+    sync_engine_queue(a); /* undo session_guard */
+    toast(a, _("Couldn't switch profile"));
+    return;
+  }
+  listener_update(a);
+  load_account(a);
+  reload_library(a);
+  if (x->result == 2)
+    toast(a, _("Couldn't remember this profile. The next launch opens the previous one."));
+}
+static void on_profile_activated(GtkListBox *box, GtkListBoxRow *row, gpointer data) {
+  App *a = data;
+  const char *id = g_object_get_data(G_OBJECT(row), "id");
+  if (!id || a->switching) return;
+  a->switching = TRUE;
+  toast(a, _("Switching profile…"));
+  session_guard();
+  SwitchCtx *x = g_new0(SwitchCtx, 1);
+  x->id = g_strdup(id);
+  GTask *t = g_task_new(NULL, NULL, switch_done, NULL);
+  g_task_set_task_data(t, x, switch_ctx_free);
+  g_task_run_in_thread(t, switch_worker);
+  g_object_unref(t);
+  GtkWidget *dlg = gtk_widget_get_ancestor(GTK_WIDGET(box), ADW_TYPE_DIALOG);
+  if (dlg) adw_dialog_close(ADW_DIALOG(dlg));
+}
+
+static GtkWidget *make_profile_row(App *a, JsonObject *o) {
+  char *id = jstr(o, "userId"), *name = jstr(o, "name"), *pic = jstr(o, "pictureUrl");
+  gboolean current = jbool(o, "current");
+  GtkWidget *row = adw_action_row_new();
+  adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+  adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), name);
+  const char *bits[3] = {NULL};
+  int n = 0;
+  if (current) bits[n++] = _("Current");
+  if (jbool(o, "isKid")) bits[n++] = _("Kids");
+  else if (jbool(o, "isAdmin")) bits[n++] = _("Admin");
+  char *sub = g_strjoinv(" · ", (char **)bits);
+  adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub);
+  g_free(sub);
+  if (*pic) {
+    GtkWidget *img = thumb_new(40, TRUE);
+    fetch_picture(GTK_PICTURE(img), pic, &a->listener_gen, a->listener_gen);
+    adw_action_row_add_prefix(ADW_ACTION_ROW(row), img);
+  } else {
+    adw_action_row_add_prefix(ADW_ACTION_ROW(row),
+                              gtk_image_new_from_icon_name("avatar-default-symbolic"));
+  }
+  gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), !current);
+  if (!current) g_object_set_data_full(G_OBJECT(row), "id", g_strdup(id), g_free);
+  g_free(id); g_free(name); g_free(pic);
+  return row;
+}
+
+static void profiles_worker(GTask *task, gpointer src, gpointer data, GCancellable *c) {
+  (void)src; (void)data; (void)c;
+  char *j = DZProfilesJSON();
+  char *dup = g_strdup(j ? j : "{}");
+  if (j) DZFree(j);
+  g_task_return_pointer(task, dup, g_free);
+}
+/* data: the dialog's content box (our ref), which holds a "loading" label. */
+static void profiles_done(GObject *src, GAsyncResult *res, gpointer data) {
+  (void)src;
+  GtkWidget *box = data;
+  char *json = g_task_propagate_pointer(G_TASK(res), NULL);
+  JsonParser *p = json_parser_new();
+  JsonArray *arr = NULL; /* an {"error":...} object leaves it NULL */
+  if (json && json_parser_load_from_data(p, json, -1, NULL)) {
+    JsonNode *root = json_parser_get_root(p);
+    if (root && JSON_NODE_HOLDS_ARRAY(root)) arr = json_node_get_array(root);
+  }
+  guint n = arr ? json_array_get_length(arr) : 0;
+  if (task_is_stale(res)) n = 0;
+  if (n > 0) {
+    box_clear(box);
+    GtkWidget *lb = artist_listbox(G_CALLBACK(on_profile_activated), APP);
+    set_accessible_name(lb, _("Who's listening?"));
+    for (guint i = 0; i < n; i++)
+      gtk_list_box_append(GTK_LIST_BOX(lb),
+                          make_profile_row(APP, json_array_get_object_element(arr, i)));
+    gtk_box_append(GTK_BOX(box), lb);
+  } else {
+    gtk_label_set_label(GTK_LABEL(gtk_widget_get_first_child(box)),
+                        arr ? _("This account has no Family profiles.")
+                            : _("Couldn't load the profiles"));
+  }
+  g_object_unref(p);
+  g_free(json);
+  g_object_unref(box);
+}
+
+static void on_profiles(GSimpleAction *action, GVariant *param, gpointer data) {
+  (void)action; (void)param; (void)data;
+  App *a = APP;
+  if (a->switching) return;
+  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_widget_set_margin_top(box, 12);
+  gtk_widget_set_margin_bottom(box, 24);
+  gtk_widget_set_margin_start(box, 12);
+  gtk_widget_set_margin_end(box, 12);
+  GtkWidget *l = gtk_label_new(_("Loading…"));
+  gtk_label_set_wrap(GTK_LABEL(l), TRUE);
+  gtk_widget_add_css_class(l, "dim-label");
+  gtk_box_append(GTK_BOX(box), l);
+
+  GtkWidget *scroll = gtk_scrolled_window_new();
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER,
+                                 GTK_POLICY_AUTOMATIC);
+  gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
+  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), box);
+
+  GtkWidget *tv = adw_toolbar_view_new();
+  adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
+  adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), scroll);
+  AdwDialog *dlg = ADW_DIALOG(adw_dialog_new());
+  adw_dialog_set_title(dlg, _("Who's listening?"));
+  adw_dialog_set_content_width(dlg, 400);
+  adw_dialog_set_child(dlg, tv);
+  adw_dialog_present(dlg, GTK_WIDGET(a->win));
+
+  GTask *t = g_task_new(NULL, NULL, profiles_done, g_object_ref(box));
+  task_for_listener(t);
+  g_task_run_in_thread(t, profiles_worker);
   g_object_unref(t);
 }
 
@@ -6535,7 +7119,7 @@ static void on_about(GSimpleAction *action, GVariant *param, gpointer data) {
   adw_about_dialog_set_application_name(ADW_ABOUT_DIALOG(about), "OpenDeezer");
   adw_about_dialog_set_application_icon(ADW_ABOUT_DIALOG(about), "org.opendeezer.OpenDeezer");
   adw_about_dialog_set_developer_name(ADW_ABOUT_DIALOG(about), "Cycl0o0");
-  adw_about_dialog_set_version(ADW_ABOUT_DIALOG(about), "3.2.1");
+  adw_about_dialog_set_version(ADW_ABOUT_DIALOG(about), "4.0.0");
   adw_about_dialog_set_comments(ADW_ABOUT_DIALOG(about), comments);
   adw_about_dialog_set_license_type(ADW_ABOUT_DIALOG(about), GTK_LICENSE_AGPL_3_0);
   adw_about_dialog_set_copyright(ADW_ABOUT_DIALOG(about), "© Cycl0o0");
@@ -6546,7 +7130,7 @@ static void on_about(GSimpleAction *action, GVariant *param, gpointer data) {
       "application-name", "OpenDeezer",
       "application-icon", "org.opendeezer.OpenDeezer",
       "developer-name", "Cycl0o0",
-      "version", "3.2.1",
+      "version", "4.0.0",
       "comments", comments,
       "license-type", GTK_LICENSE_AGPL_3_0,
       "copyright", "© Cycl0o0",
@@ -6732,12 +7316,14 @@ static void connect_reflect(App *a) {
 }
 
 /* DZConnectDevice does a network handshake, so it blocks — run on a worker. */
-typedef struct { char *addr; char *name; } ConnCtx;
+typedef struct { char *addr; char *name; gboolean needs_pairing; } ConnCtx;
 static void conn_ctx_free(gpointer p) { ConnCtx *c = p; g_free(c->addr); g_free(c->name); g_free(c); }
 static void conn_worker(GTask *task, gpointer src, gpointer data, GCancellable *c) {
   (void)src; (void)c;
   ConnCtx *x = data;
-  g_task_return_boolean(task, DZConnectDevice(x->addr) == 1);
+  gboolean ok = DZConnectDevice(x->addr) == 1;
+  x->needs_pairing = !ok && DZConnectNeedsPairing() == 1; /* about the call above */
+  g_task_return_boolean(task, ok);
 }
 static void conn_done(GObject *src, GAsyncResult *res, gpointer data) {
   (void)src; (void)data;
@@ -6747,6 +7333,8 @@ static void conn_done(GObject *src, GAsyncResult *res, gpointer data) {
     g_free(APP->connect_name);
     APP->connect_name = g_strdup(x->name ? x->name : "");
     toastf(APP, _("Playing on %s"), (x->name && *x->name) ? x->name : _("device"));
+  } else if (x->needs_pairing) {
+    toast(APP, _("That device requires pairing, which this app can't do yet"));
   } else {
     toast(APP, _("Couldn't connect to that device"));
   }
@@ -7229,8 +7817,7 @@ static void on_activate(GApplication *app, gpointer data) {
   /* liked-track set; keys are owned strings freed on removal/replace. Populated
    * from DZFavoriteIDsJSON at login (load_liked_ids_async) so the heart is truthful. */
   a->liked_ids = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-  /* offline-track set; grows as DZDownloadForOffline succeeds (session-local — the
-   * engine exposes no "list offline ids" call, so it seeds from each save's key) */
+  /* offline-track set, filled at login (offline_reload) */
   a->offline_ids = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
   APP = a;
 
@@ -7275,6 +7862,10 @@ static void on_activate(GApplication *app, gpointer data) {
   g_signal_connect(login_act, "activate", G_CALLBACK(on_login), NULL);
   g_action_map_add_action(G_ACTION_MAP(app), G_ACTION(login_act));
   g_object_unref(login_act);
+  GSimpleAction *prof_act = g_simple_action_new("profiles", NULL);
+  g_signal_connect(prof_act, "activate", G_CALLBACK(on_profiles), NULL);
+  g_action_map_add_action(G_ACTION_MAP(app), G_ACTION(prof_act));
+  g_object_unref(prof_act);
   GSimpleAction *wr_act = g_simple_action_new("phone_remote", NULL);
   g_signal_connect(wr_act, "activate", G_CALLBACK(on_phone_remote), NULL);
   g_action_map_add_action(G_ACTION_MAP(app), G_ACTION(wr_act));
@@ -7282,6 +7873,7 @@ static void on_activate(GApplication *app, gpointer data) {
 
   GMenu *menu = g_menu_new();
   g_menu_append(menu, _("Log in / Switch account…"), "app.login");
+  g_menu_append(menu, _("Switch profile…"), "app.profiles");
   g_menu_append(menu, _("Settings"), "app.settings");
   g_menu_append(menu, _("Phone Remote…"), "app.phone_remote");
   g_menu_append(menu, _("About OpenDeezer"), "app.about");
@@ -7368,6 +7960,7 @@ static void on_activate(GApplication *app, gpointer data) {
   /* start the poll loop and kick off login */
   g_timeout_add(300, tick, a);
 
+  DZTightenConfig(); /* earlier versions left the ARL readable by other local users */
   char *arl = read_arl();
   if (!arl) {
     /* No stored ARL — present the embedded Deezer login (webview captures arl). */
@@ -7441,6 +8034,7 @@ int opendeezer_run(int argc, char **argv) {
   AdwApplication *app = adw_application_new("org.opendeezer.OpenDeezer", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect(app, "activate", G_CALLBACK(on_activate), NULL);
   int status = g_application_run(G_APPLICATION(app), argc, argv);
+  if (APP) session_save(); /* every way to quit ends here; the engine is still up */
   g_object_unref(app);
   return status;
 }

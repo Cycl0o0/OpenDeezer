@@ -5,8 +5,8 @@ import (
 
 	"github.com/charmbracelet/bubbles/list"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/i18n"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
 )
 
 // rowKind identifies what a list row represents.
@@ -21,6 +21,7 @@ const (
 	rowPodcast
 	rowEpisode
 	rowDevice
+	rowProfile // a Deezer Family profile in the profile picker
 	rowPeer    // a discovered OpenDeezer Connect device
 	rowSection // non-activatable section header (artist page)
 	rowHistory // a history entry on the stats screen (playable by track id)
@@ -42,6 +43,7 @@ const (
 	actRemoteManual // enter a device address by hand
 	actWebRemote    // phone web remote (QR + pairing code)
 	actLanguage     // cycle the UI language
+	actProfiles     // Deezer Family profile picker
 	actNewPlaylist  // "New playlist…" entry in the add-to-playlist picker
 	actStats        // local listening stats (history + top tracks/artists)
 )
@@ -59,6 +61,7 @@ type row struct {
 	podcast  deezer.Podcast    // for rowPodcast
 	episode  deezer.Episode    // for rowEpisode
 	deviceID string            // for rowDevice ("" = system default)
+	profile  deezer.Profile    // for rowProfile
 	peerAddr string            // for rowPeer (host:port)
 	histID   string            // for rowHistory (Deezer track id; may be "")
 }
@@ -154,6 +157,32 @@ func deviceRow(id, name string, current bool) row {
 		desc = i18n.T("current")
 	}
 	return row{kind: rowDevice, title: title, desc: desc, deviceID: id}
+}
+
+func profileRow(p deezer.Profile) row {
+	title := p.Name
+	if title == "" {
+		title = p.UserID
+	}
+	if p.IsKid {
+		title += " · " + i18n.T("Kids")
+	}
+	if p.Current {
+		title = "● " + title
+	}
+	var desc string
+	switch {
+	case p.IsAdmin:
+		desc = i18n.T("Admin")
+	case p.IsKid:
+		desc = i18n.T("Kids profile")
+	default:
+		desc = i18n.T("Member")
+	}
+	if p.Current {
+		desc += " · " + i18n.T("current")
+	}
+	return row{kind: rowProfile, title: title, desc: desc, profile: p}
 }
 
 // peerRow renders a discovered Connect device, with its client/version and (if

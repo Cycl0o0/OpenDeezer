@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -64,11 +66,14 @@ import fr.cyclooo.opendeezer.BuildConfig
 import fr.cyclooo.opendeezer.R
 import fr.cyclooo.opendeezer.data.Prefs
 import fr.cyclooo.opendeezer.engine.Account
+import fr.cyclooo.opendeezer.engine.CacheInfo
 import fr.cyclooo.opendeezer.engine.ConnectHostInfo
 import fr.cyclooo.opendeezer.engine.Engine
+import fr.cyclooo.opendeezer.engine.Listener
 import fr.cyclooo.opendeezer.engine.UpdateInfo
 import fr.cyclooo.opendeezer.engine.WebRemoteInfo
 import fr.cyclooo.opendeezer.player.DownloadStore
+import fr.cyclooo.opendeezer.player.PlayerController
 import fr.cyclooo.opendeezer.ui.theme.LocalMaterialYou
 import fr.cyclooo.opendeezer.ui.theme.materialYouSupported
 import kotlin.math.roundToInt
@@ -80,7 +85,15 @@ private const val MEDIA_CACHE_MAX = 4096
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(account: Account?, onBack: () -> Unit, onEqualizer: () -> Unit, onLogout: () -> Unit) {
+fun SettingsScreen(
+    account: Account?,
+    player: PlayerController,
+    profileGeneration: Int,
+    onBack: () -> Unit,
+    onEqualizer: () -> Unit,
+    onLogout: () -> Unit,
+    onSwitchProfile: (String) -> Unit,
+) {
     var quality by remember { mutableIntStateOf(Engine.quality()) }
     var replayGain by remember { mutableStateOf(Engine.replayGain()) }
     var gapless by remember { mutableStateOf(Engine.gapless()) }
@@ -171,6 +184,14 @@ fun SettingsScreen(account: Account?, onBack: () -> Unit, onEqualizer: () -> Uni
 
     val qualityLabels = listOf(stringResource(R.string.quality_normal), stringResource(R.string.quality_high), "HiFi")
     val sleepLabels = listOf(stringResource(R.string.common_off), "15", "30", "45", "60", stringResource(R.string.sleep_end))
+
+    var profiles by remember { mutableStateOf<List<Listener>>(emptyList()) }
+    var cache by remember { mutableStateOf(CacheInfo.EMPTY) }
+    var confirmClearCache by remember { mutableStateOf(false) }
+    LaunchedEffect(profileGeneration) {
+        profiles = Engine.profiles()
+        cache = Engine.cacheInfo()
+    }
 
     Scaffold(
         topBar = {
@@ -313,6 +334,43 @@ fun SettingsScreen(account: Account?, onBack: () -> Unit, onEqualizer: () -> Uni
                 subtitle = stringResource(R.string.settings_eq_sub),
                 onClick = onEqualizer,
             )
+
+            HorizontalDivider()
+
+            Text(stringResource(R.string.settings_cached_tracks), style = MaterialTheme.typography.titleMedium)
+            if (cache.tracks.isEmpty()) {
+                Text(
+                    stringResource(R.string.cache_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                cache.tracks.forEach { song ->
+                    val title = song.title.ifBlank { song.id }
+                    val label = if (song.artist.isBlank()) title else "$title · ${song.artist}"
+                    val removeLabel = stringResource(R.string.cache_remove_named, label)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    if (Engine.removeCachedTrack(song.id)) {
+                                        cache = Engine.cacheInfo()
+                                        player.refreshOfflineIds()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.semantics { contentDescription = removeLabel },
+                        ) { Text(stringResource(R.string.action_remove)) }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { confirmClearCache = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = context.getString(R.string.cache_clear) },
+                ) { Text(stringResource(R.string.cache_clear)) }
+            }
 
             HorizontalDivider()
 
@@ -511,6 +569,27 @@ fun SettingsScreen(account: Account?, onBack: () -> Unit, onEqualizer: () -> Uni
                     )
                 }
             }
+            if (profiles.isNotEmpty()) {
+                HorizontalDivider()
+                Text(stringResource(R.string.settings_family), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.family_who),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val casting = Engine.connectedDevice().isNotBlank()
+                profiles.forEach { profile ->
+                    val kids = if (profile.isKid) " · " + stringResource(R.string.profile_kids) else ""
+                    val current = if (profile.current) " · " + stringResource(R.string.profile_current) else ""
+                    val label = profile.name + kids + current
+                    SettingAction(
+                        title = label,
+                        subtitle = if (profile.current) stringResource(R.string.profile_current) else stringResource(R.string.family_switch),
+                        enabled = !profile.current && !casting,
+                        onClick = { onSwitchProfile(profile.userId) },
+                    )
+                }
+            }
             OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.action_sign_out))
             }
@@ -557,6 +636,28 @@ fun SettingsScreen(account: Account?, onBack: () -> Unit, onEqualizer: () -> Uni
         )
 
         null -> {}
+    }
+
+    if (confirmClearCache) {
+        AlertDialog(
+            onDismissRequest = { confirmClearCache = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearCache = false
+                    scope.launch {
+                        if (Engine.clearMediaCache()) {
+                            cache = Engine.cacheInfo()
+                            player.refreshOfflineIds()
+                        }
+                    }
+                }) { Text(stringResource(R.string.cache_clear)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearCache = false }) { Text(stringResource(R.string.action_close)) }
+            },
+            title = { Text(stringResource(R.string.cache_clear_confirm)) },
+            text = { Text(stringResource(R.string.cache_clear_body)) },
+        )
     }
 }
 

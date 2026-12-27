@@ -241,6 +241,44 @@ enum Core {
     static func removeFromPlaylist(_ playlistID: String, _ trackID: String) -> Bool {
         withC2(playlistID, trackID) { DZRemoveFromPlaylist($0, $1) } == 1
     }
+
+    // MARK: 4.0 session, cache, profiles, pairing notice
+    //
+    // These symbols are not in the checked-in Clib/libdeezercore-*.h snapshots.
+    // Those headers describe the checked-in .a archives, which this pass does not
+    // edit. `make corelib` regenerates the header and the archive together; until
+    // that runs on a Mac this client is written, not compiled.
+
+    static func sessionSave() -> Bool { DZSessionSave() == 1 }
+
+    static func sessionJSON() -> SavedSession? {
+        guard let s = decode(SavedSession.self, takeJSON(DZSessionJSON())),
+              s.current != nil else { return nil }
+        return s
+    }
+
+    static func sessionResume() -> Bool { DZSessionResume() == 1 }
+
+    static func profiles() -> [FamilyProfile] {
+        decode([FamilyProfile].self, takeJSON(DZProfilesJSON())) ?? []
+    }
+
+    /// 0 = failed, 1 = switched and saved, 2 = switched but the choice was not saved.
+    static func switchProfile(_ userID: String) -> Int {
+        withC(userID) { Int(DZSwitchProfile($0)) }
+    }
+
+    static func cacheJSON() -> CacheSnapshot? {
+        decode(CacheSnapshot.self, takeJSON(DZCacheJSON()))
+    }
+
+    static func cacheRemove(_ trackID: String) -> Bool {
+        withC(trackID) { DZCacheRemove($0) } == 1
+    }
+
+    static func cacheClear() -> Bool { DZCacheClear() == 1 }
+
+    static func connectNeedsPairing() -> Bool { DZConnectNeedsPairing() == 1 }
     /// Creates an empty playlist; returns the new id (nil on failure).
     static func createPlaylist(_ title: String) -> String? {
         decode(CreatedPlaylist.self, takeJSON(withC(title) { DZCreatePlaylist($0) }))?.id

@@ -91,6 +91,7 @@ private data class TvDetailData(
     // artist radio. Null when not applicable to this detail's origin.
     val albumId: String? = null,
     val playlistId: String? = null,
+    val playlistOwned: Boolean = false,
     val radioArtistId: String? = null,
 )
 
@@ -118,7 +119,10 @@ fun TvRootScreen(vm: AppViewModel) {
     }
     fun openPlaylist(p: Playlist) = scope.launch {
         val tracks = Engine.playlistTracks(p.id)
-        if (tracks.isNotEmpty()) detail = TvDetailData(p.name, p.owner, p.artworkUrl, tracks, playlistId = p.id)
+        val owned = Engine.playlists().any { it.id == p.id }
+        if (tracks.isNotEmpty()) {
+            detail = TvDetailData(p.name, p.owner, p.artworkUrl, tracks, playlistId = p.id, playlistOwned = owned)
+        }
     }
     val playTracks = { list: List<Track>, i: Int -> player.playQueue(list, i) }
 
@@ -172,6 +176,8 @@ fun TvRootScreen(vm: AppViewModel) {
                 Box(Modifier.fillMaxSize().focusProperties { canFocus = detail == null }) {
                     when (nav) {
                         TvNav.Home -> TvBrowse(
+                            player = player,
+                            profileGeneration = vm.profileGeneration,
                             onOpenSearch = { nav = TvNav.Search },
                             onPlayTracks = playTracks,
                             onOpenAlbum = { openAlbum(it) },
@@ -184,12 +190,16 @@ fun TvRootScreen(vm: AppViewModel) {
                             onOpenPlaylist = { openPlaylist(it) },
                         )
                         TvNav.Library -> TvLibrary(
+                            profileGeneration = vm.profileGeneration,
                             onPlayTracks = playTracks,
                             onOpenPlaylist = { openPlaylist(it) },
                         )
                         TvNav.History -> TvHistory(onPlay = { track -> player.playQueue(listOf(track), 0) })
                         TvNav.Queue -> TvQueue(player)
-                        TvNav.Settings -> TvSettingsScreen(account = vm.account, onLogout = { vm.logout() })
+                        TvNav.Settings -> TvSettingsScreen(
+                            vm = vm,
+                            player = player,
+                        )
                     }
                 }
 
@@ -210,6 +220,18 @@ fun TvRootScreen(vm: AppViewModel) {
                             // Batch download only for album/playlist detail origins.
                             onDownload = d.albumId?.let { id -> ({ player.downloadAlbum(id, d.title) }) }
                                 ?: d.playlistId?.let { id -> ({ player.downloadPlaylist(id, d.title) }) },
+                            onRemoveFromPlaylist = if (d.playlistOwned && d.playlistId != null) {
+                                { track ->
+                                    scope.launch {
+                                        val pid = d.playlistId ?: return@launch
+                                        if (Engine.removeFromPlaylist(pid, track.id)) {
+                                            detail = d.copy(tracks = d.tracks.filterNot { it.id == track.id })
+                                        }
+                                    }
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
@@ -246,6 +268,8 @@ private fun TvLoadError(onRetry: () -> Unit) {
 
 @Composable
 private fun TvBrowse(
+    player: PlayerController,
+    profileGeneration: Int,
     onOpenSearch: () -> Unit,
     onPlayTracks: (List<Track>, Int) -> Unit,
     onOpenAlbum: (Album) -> Unit,
@@ -256,9 +280,13 @@ private fun TvBrowse(
     var flow by remember { mutableStateOf<List<Track>>(emptyList()) }
     var failed by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
+    var saved by remember { mutableStateOf<fr.cyclooo.opendeezer.engine.SavedSession?>(null) }
+    var resumeFailed by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
 
-    LaunchedEffect(reload) {
+    LaunchedEffect(reload, profileGeneration) {
+        saved = Engine.savedSession()
+        resumeFailed = false
         failed = false
         // The engine reports failures as error payloads (the calls never throw),
         // so use the null-on-error variants; the hero/shelves need home data.
@@ -294,6 +322,25 @@ private fun TvBrowse(
         contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 40.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(30.dp),
     ) {
+        saved?.let { session ->
+            val trackName = session.tracks.getOrNull(session.index)?.name.orEmpty()
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TvPill(
+                        if (trackName.isNotBlank()) stringResource(R.string.resume_named, trackName)
+                        else stringResource(R.string.action_resume),
+                        onClick = {
+                            resumeFailed = false
+                            player.resumeSavedSession { ok -> resumeFailed = !ok }
+                        },
+                        leadingIcon = Icons.Filled.PlayArrow,
+                    )
+                    if (resumeFailed) {
+                        Text(stringResource(R.string.resume_failed), color = TvPalette.TextDim)
+                    }
+                }
+            }
+        }
         h.topTracks.firstOrNull()?.let { feat ->
             item {
                 TvHero(
@@ -465,6 +512,7 @@ private fun TvSearch(
 
 @Composable
 private fun TvLibrary(
+    profileGeneration: Int,
     onPlayTracks: (List<Track>, Int) -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
 ) {
@@ -473,7 +521,7 @@ private fun TvLibrary(
     var failed by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
 
-    LaunchedEffect(reload) {
+    LaunchedEffect(reload, profileGeneration) {
         failed = false
         val l = Engine.favoritesOrNull()
         val p = Engine.playlistsOrNull()
@@ -615,6 +663,7 @@ private fun TvDetail(
     onPlay: (Int) -> Unit,
     onRadio: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
+    onRemoveFromPlaylist: ((Track) -> Unit)? = null,
 ) {
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
@@ -648,14 +697,22 @@ private fun TvDetail(
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(tracks) { i, t ->
-                TvTrackRow(t, onClick = { onPlay(i) })
+                TvTrackRow(
+                    t,
+                    onClick = { onPlay(i) },
+                    onRemoveFromPlaylist = onRemoveFromPlaylist?.let { remove -> { remove(t) } },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TvTrackRow(track: Track, onClick: () -> Unit) {
+private fun TvTrackRow(
+    track: Track,
+    onClick: () -> Unit,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
+) {
     var focused by remember { mutableStateOf(false) }
     val bg = if (focused) TvPalette.Purple.copy(alpha = 0.18f) else Color.Transparent
     Row(
@@ -690,6 +747,13 @@ private fun TvTrackRow(track: Track, onClick: () -> Unit) {
             )
         }
         if (focused) Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.action_play), tint = TvPalette.Purple)
+        if (onRemoveFromPlaylist != null) {
+            TvPill(
+                stringResource(R.string.action_remove_from_playlist),
+                onClick = onRemoveFromPlaylist,
+                leadingIcon = Icons.Filled.Delete,
+            )
+        }
     }
 }
 

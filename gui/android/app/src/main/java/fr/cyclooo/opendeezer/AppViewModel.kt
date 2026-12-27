@@ -42,6 +42,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var updateInfo by mutableStateOf<UpdateInfo?>(null)
         private set
+    var profileGeneration by mutableStateOf(0)
+        private set
 
     // The last ARL that failed Engine.init — the WebView auto-capture must not
     // retry it in a loop (the login page would reset every few seconds).
@@ -213,6 +215,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (prefs.mediaCacheMb >= 0) Engine.setMediaCacheMB(prefs.mediaCacheMb)
     }
 
+    // Switches Family profile. The engine saves the outgoing session and
+    // empties playback; the UI then drops that listener's queue and library.
+    fun switchProfile(userId: String) {
+        if (userId.isBlank() || busy) return
+        busy = true
+        viewModelScope.launch {
+            val result = Engine.switchProfile(userId)
+            if (result == 0) {
+                android.widget.Toast.makeText(
+                    getApplication<Application>(),
+                    R.string.profile_switch_failed,
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                busy = false
+                return@launch
+            }
+            player.resetForProfileSwitch()
+            Engine.account()?.let {
+                account = it
+                player.premium = it.premium
+            }
+            profileGeneration++
+            busy = false
+        }
+    }
+
     fun logout() {
         player.stop()
         player.stopPlayback()
@@ -228,6 +256,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // Logout is a security boundary: cancellation or a storage
                 // failure must not skip the remaining cleanup steps.
                 withContext(NonCancellable) {
+                    Engine.saveSession()
                     // Keep durable credential deletion off Compose's main thread.
                     credentialCleared = clearStoredArl()
                     Engine.disconnectDevice()

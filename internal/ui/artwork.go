@@ -1,14 +1,15 @@
 package ui
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
-	"net/http"
 	"strings"
-	"time"
 
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 )
@@ -24,18 +25,24 @@ func artworkSupported() bool {
 	}
 }
 
+// maxCoverSide bounds a cover in pixels; Deezer serves at most 1900.
+const maxCoverSide = 4096
+
 // fetchCover downloads and decodes an artwork image.
 func fetchCover(url string) (image.Image, error) {
-	cl := &http.Client{Timeout: 10 * time.Second}
-	resp, err := cl.Get(url)
+	b, err := fetch.Bytes(context.Background(), url, fetch.MaxImage)
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("cover %s", resp.Status)
+	// A small file can declare a huge canvas: check before allocating it.
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
 	}
-	img, _, err := image.Decode(resp.Body)
+	if cfg.Width > maxCoverSide || cfg.Height > maxCoverSide {
+		return nil, fmt.Errorf("cover is %dx%d pixels", cfg.Width, cfg.Height)
+	}
+	img, _, err := image.Decode(bytes.NewReader(b))
 	return img, err
 }
 

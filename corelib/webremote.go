@@ -13,16 +13,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"unsafe"
 
 	qrcode "github.com/skip2/go-qrcode"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/config"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
 )
 
 // DZControlConfigJSON returns the current remote-control settings for the
@@ -64,6 +63,21 @@ func resolveControlAddr(addr string) string {
 	}
 }
 
+// persistControlConfig atomically stores control.txt and control-token.txt with
+// 0600 permissions inside a 0700 config directory.
+func persistControlConfig(on bool, addr, tok string) {
+	val := ""
+	if on {
+		if addr != "" {
+			val = addr
+		} else {
+			val = "1"
+		}
+	}
+	_ = config.SaveControlEnabled(on, val)
+	_ = config.SaveControlToken(tok)
+}
+
 // DZSetControlConfig persists the remote-control settings to the config files the
 // engine reads at startup (~/.config/opendeezer/{control.txt,control-token.txt})
 // AND applies them live: (re)starts the control server when enabled (LAN binds
@@ -76,20 +90,7 @@ func DZSetControlConfig(enabled C.int, addr *C.char, token *C.char) {
 	tok := strings.TrimSpace(C.GoString(token))
 
 	// Persist for next launch (same files env/config provide today).
-	if base, err := os.UserConfigDir(); err == nil {
-		dir := filepath.Join(base, "opendeezer")
-		_ = os.MkdirAll(dir, 0o755)
-		val := ""
-		if on {
-			if a != "" {
-				val = a
-			} else {
-				val = "1"
-			}
-		}
-		_ = os.WriteFile(filepath.Join(dir, "control.txt"), []byte(val), 0o600)
-		_ = os.WriteFile(filepath.Join(dir, "control-token.txt"), []byte(tok), 0o600)
-	}
+	persistControlConfig(on, a, tok)
 
 	// Apply live: tear down any running server, then start fresh if enabled.
 	mu.Lock()
@@ -110,7 +111,11 @@ func DZSetControlConfig(enabled C.int, addr *C.char, token *C.char) {
 	}
 	bind := resolveControlAddr(a)
 	id, dev := clientInfo()
-	ccfg := control.Config{Addr: bind, Token: tok, SameAccountOnly: !config.IsLoopbackAddr(bind) && tok == ""}
+	ccfg := control.Config{
+		Addr: bind, Token: tok,
+		SameAccountOnly: !config.IsLoopbackAddr(bind) && tok == "",
+		RequirePairing:  config.LoadControl().RequirePairing,
+	}
 	srv := control.New(ccfg, engineState, engineAccount, engineCommands(), c)
 	srv.SetVersion(coreVersion)
 	srv.SetClientInfo(id, dev)
@@ -131,6 +136,43 @@ func DZSetControlConfig(enabled C.int, addr *C.char, token *C.char) {
 	}
 	mu.Unlock()
 	refreshAdvertiser() // server rebuilt (possibly new port): re-point the responder (B10)
+}
+
+// DZRequirePairing reports whether other devices must pair with a code (or send
+// the control token) before they can control this one. Off by default.
+//
+//export DZRequirePairing
+func DZRequirePairing() C.int {
+	if config.LoadControl().RequirePairing {
+		return 1
+	}
+	return 0
+}
+
+// DZSetRequirePairing persists that setting and applies it to the running
+// server. While off, any device on the network that knows the Deezer account id
+// can control this one. Returns 1 when saved.
+//
+//export DZSetRequirePairing
+func DZSetRequirePairing(on C.int) C.int {
+	if err := setRequirePairing(on != 0); err != nil {
+		odlog.Warn("save pairing setting: %v", err)
+		return 0
+	}
+	return 1
+}
+
+func setRequirePairing(on bool) error {
+	if err := config.SaveRequirePairing(on); err != nil {
+		return err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	ctrlCfg.RequirePairing = on // a rebuild for another account keeps it
+	if ctrlSrv != nil {
+		ctrlSrv.SetRequirePairing(on)
+	}
+	return nil
 }
 
 // DZWebRemoteSetEnabled enables (on!=0) or disables (on==0) the phone web
@@ -262,7 +304,7 @@ func ensureWebRemoteServer() {
 	// Dropping them would silently downgrade a token-protected control API to
 	// session-only auth and 401 every MCP/Connect request until restart.
 	cfg := config.LoadControl()
-	ccfg := control.Config{Token: cfg.Token, SameAccountOnly: cfg.SameAccount, WebRemote: true}
+	ccfg := control.Config{Token: cfg.Token, SameAccountOnly: cfg.SameAccount, WebRemote: true, RequirePairing: cfg.RequirePairing}
 
 	startNew := func(addr string) *control.Server {
 		sc := ccfg

@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/config"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/i18n"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	qrcode "github.com/skip2/go-qrcode"
@@ -82,6 +82,7 @@ func (m *Model) webRemoteEnableCmd() tea.Cmd {
 				control.Config{
 					Addr: addr, Token: ctrlCfg.Token,
 					SameAccountOnly: ctrlCfg.SameAccount, WebRemote: true,
+					RequirePairing: ctrlCfg.RequirePairing,
 				},
 				statusSnap, acctSnap, buildCmds(), client,
 			)
@@ -235,6 +236,25 @@ func (m *Model) handleWebRemoteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.ctrlEditToken = true
 		m.status = ""
 		return m, nil
+	case "p":
+		cfg := LoadControl()
+		on := !cfg.RequirePairing
+		if err := config.SaveRequirePairing(on); err != nil {
+			m.status = i18n.Tf("Couldn't save: %s", err.Error())
+			return m, nil
+		}
+		if m.ctrl != nil {
+			m.ctrl.SetRequirePairing(on)
+		}
+		if m.webRemoteSrv != nil && m.webRemoteSrv != m.ctrl {
+			m.webRemoteSrv.SetRequirePairing(on)
+		}
+		if on {
+			m.status = i18n.T("LAN pairing required (account-id auth refused off localhost)")
+		} else {
+			m.status = i18n.T("LAN pairing optional (same-account LAN Connect allowed)")
+		}
+		return m, nil
 	case "esc", "backspace":
 		m.screen = screenMenu
 		m.list.Title = "OpenDeezer"
@@ -298,10 +318,15 @@ func (m *Model) webRemoteView(rows int) string {
 	if cfg.Token != "" {
 		tokenStatus = i18n.T("set")
 	}
+	pairStatus := i18n.T("off")
+	if cfg.RequirePairing {
+		pairStatus = i18n.T("on")
+	}
 	lines = append(lines,
 		dim.Render("Control API"),
 		"  "+i18n.T("Status")+": "+apiStatus,
 		"  "+i18n.T("Token")+":  "+tokenStatus,
+		"  "+i18n.T("Require pairing")+": "+pairStatus,
 		"",
 	)
 
@@ -315,7 +340,7 @@ func (m *Model) webRemoteView(rows int) string {
 		if m.webRemoteActive {
 			toggle = i18n.T("enter disable")
 		}
-		lines = append(lines, dim.Render(i18n.Tf("%s · a control API on/off · t set token · esc back · q quit", toggle)))
+		lines = append(lines, dim.Render(i18n.Tf("%s · a control API on/off · t set token · p require pairing · esc back · q quit", toggle)))
 	}
 
 	if m.status != "" {

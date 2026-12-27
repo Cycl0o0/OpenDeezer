@@ -18,18 +18,49 @@
 #include <QVBoxLayout>
 #include <QtConcurrent>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <utility>
 
-// The Go engine's C API — only DZInit is needed here.
+// The Go engine's C API — DZInit + DZTightenConfig are needed here.
 extern "C" {
 #include "libdeezercore.h"
 }
+extern "C" void DZTightenConfig(void);
 
 namespace {
 
 const char *kAccent = "#A238FF"; // Deezer "Electric Violet"
 
 char *cstr(const QByteArray &b) { return const_cast<char *>(b.constData()); }
+
+// Write arl.txt with owner-only permissions (0600) under a 0700 directory so
+// the session cookie is never readable by other local accounts, even briefly.
+void writePrivateArl(const QString &path, const QByteArray &arlBytes) {
+    const QString dir = QFileInfo(path).absolutePath();
+    QDir().mkpath(dir);
+    const QByteArray dirUtf8 = QFile::encodeName(dir);
+    ::chmod(dirUtf8.constData(), 0700);
+
+    const QByteArray pathUtf8 = QFile::encodeName(path);
+    const int fd = ::open(pathUtf8.constData(),
+                          O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    if (fd >= 0) {
+        ::fchmod(fd, 0600);
+        const QByteArray payload = arlBytes + '\n';
+        qsizetype written = 0;
+        while (written < payload.size()) {
+            const ssize_t n = ::write(fd, payload.constData() + written,
+                                      static_cast<size_t>(payload.size() - written));
+            if (n <= 0)
+                break;
+            written += n;
+        }
+        ::close(fd);
+    }
+    DZTightenConfig();
+}
 
 } // namespace
 
@@ -57,6 +88,7 @@ LoginDialog::LoginDialog(QString arlPath, QWidget *parent)
     v->addWidget(blurb);
 
     m_webBtn = new QPushButton(tr("Log in with Deezer"));
+    m_webBtn->setAccessibleName(tr("Log in with Deezer"));
     m_webBtn->setDefault(true);
     m_webBtn->setMinimumHeight(40);
     m_webBtn->setStyleSheet(
@@ -80,10 +112,12 @@ LoginDialog::LoginDialog(QString arlPath, QWidget *parent)
 
     auto *row = new QHBoxLayout;
     m_manualEdit = new QLineEdit;
+    m_manualEdit->setAccessibleName(tr("ARL token"));
     m_manualEdit->setPlaceholderText(tr("ARL token…"));
     m_manualEdit->setEchoMode(QLineEdit::Password);
     connect(m_manualEdit, &QLineEdit::returnPressed, this, &LoginDialog::submitManual);
     m_manualBtn = new QPushButton(tr("Use this ARL"));
+    m_manualBtn->setAccessibleName(tr("Use this ARL"));
     connect(m_manualBtn, &QPushButton::clicked, this, &LoginDialog::submitManual);
     row->addWidget(m_manualEdit, 1);
     row->addWidget(m_manualBtn);
@@ -196,13 +230,7 @@ void LoginDialog::tryArl(const QString &arl) {
             m_verifying = false;
             if (ok) {
                 m_arl = arl;
-                QDir().mkpath(QFileInfo(m_arlPath).absolutePath());
-                QFile f(m_arlPath);
-                if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                    f.write(arl.toUtf8());
-                    f.write("\n");
-                    f.close();
-                }
+                writePrivateArl(m_arlPath, arl.toUtf8());
                 accept();
                 return;
             }

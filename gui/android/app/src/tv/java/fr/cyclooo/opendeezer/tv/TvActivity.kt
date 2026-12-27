@@ -5,7 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.cyclooo.opendeezer.AppViewModel
+import fr.cyclooo.opendeezer.engine.Engine
 import fr.cyclooo.opendeezer.ui.theme.OpenDeezerTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Android TV entry point. Reuses the shared [AppViewModel] / engine / player and
@@ -19,6 +23,13 @@ class TvActivity : ComponentActivity() {
                 val vm: AppViewModel = viewModel()
                 TvApp(vm)
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (runCatching { Engine.loggedIn() }.getOrDefault(false)) {
+            CoroutineScope(Dispatchers.IO).launch { Engine.saveSession() }
         }
     }
 }

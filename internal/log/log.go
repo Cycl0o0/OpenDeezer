@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 )
@@ -94,13 +95,22 @@ func OpenFile(dir string) (*os.File, error) {
 	return f, nil
 }
 
+// secrets matches credentials by the name they travel under. Go's network errors
+// quote the whole request URL, so api_token reaches the log without anyone
+// passing it on purpose. An ARL is also recognised bare, by its length.
+var secrets = regexp.MustCompile(
+	`(?i)\b((?:arl|sid|api_token|license_token|track_token|session|x-opendeezer-token|x-opendeezer-session|authorization|token)(?:=|"?\s*:\s*"?(?:Bearer\s+)?))[^&\s"';,}\])]+` +
+		`|\b[0-9a-f]{128,}\b`)
+
+func redact(s string) string { return secrets.ReplaceAllString(s, "${1}[redacted]") }
+
 func logf(l Level, format string, args ...any) {
 	mu.Lock()
 	defer mu.Unlock()
 	if l < level || level == LevelOff {
 		return
 	}
-	fmt.Fprintf(out, "[%s] %s\n", l, fmt.Sprintf(format, args...))
+	fmt.Fprintf(out, "[%s] %s\n", l, redact(fmt.Sprintf(format, args...)))
 }
 
 // Debug / Info / Warn / Error emit at their level.

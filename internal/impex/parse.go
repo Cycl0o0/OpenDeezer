@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
 )
 
 // Row is one imported playlist line, before resolution against Deezer.
@@ -14,6 +16,9 @@ type Row struct {
 	Album  string
 	ISRC   string
 }
+
+// maxImportBytes bounds an import file: far beyond any real playlist.
+const maxImportBytes = 32 << 20
 
 // ParseCSV reads a playlist from r. Two formats are accepted:
 //
@@ -26,7 +31,7 @@ type Row struct {
 //
 // Rows without a title are dropped. An input yielding no rows is an error.
 func ParseCSV(r io.Reader) ([]Row, error) {
-	data, err := io.ReadAll(r)
+	data, err := fetch.ReadAll(r, maxImportBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +86,7 @@ func parseHeaderedCSV(data []byte) ([]Row, bool) {
 		if i < 0 || i >= len(rec) {
 			return ""
 		}
-		return strings.TrimSpace(rec[i])
+		return fromCSVText(strings.TrimSpace(rec[i]))
 	}
 	var rows []Row
 	for {

@@ -282,4 +282,22 @@
     <string name="update_notes_title">OpenDeezer %1$s</string>
     <string name="settings_material_you">Material You</string>
     <string name="settings_material_you_hint">S\'accorder aux couleurs du système</string>
+
+    <string name="action_resume">Reprendre</string>
+    <string name="resume_named">Reprendre %1$s</string>
+    <string name="resume_failed">Impossible de reprendre la session enregistrée</string>
+    <string name="action_remove_from_playlist">Retirer de la playlist</string>
+    <string name="settings_cached_tracks">Titres en cache</string>
+    <string name="cache_empty">Rien n\'est en cache.</string>
+    <string name="cache_clear">Vider le cache</string>
+    <string name="cache_clear_confirm">Vider le cache ?</string>
+    <string name="cache_clear_body">Les titres enregistrés pour l\'écoute hors ligne seront supprimés de cet appareil.</string>
+    <string name="cache_remove_named">Retirer %1$s du cache</string>
+    <string name="settings_family">Profils Famille</string>
+    <string name="family_who">Qui écoute ?</string>
+    <string name="family_switch">Passer à ce profil</string>
+    <string name="profile_kids">Enfant</string>
+    <string name="profile_current">Actuel</string>
+    <string name="connect_needs_pairing">Cet appareil exige un appairage, que cette application ne prend pas encore en charge</string>
+    <string name="profile_switch_failed">Impossible de changer de profil.</string>
 </resources>

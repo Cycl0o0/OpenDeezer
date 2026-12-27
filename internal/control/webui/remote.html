@@ -488,7 +488,7 @@ body {
 <div id="ctrl-view">
   <div id="artwork-wrap">
     <div class="artwork-placeholder" id="artwork-placeholder">&#9834;</div>
-    <img id="artwork" src="" alt="" style="display:none" onerror="this.style.display='none';document.getElementById('artwork-placeholder').style.display='flex'">
+    <img id="artwork" src="" alt="" style="display:none">
   </div>
 
   <div class="track-info">
@@ -600,6 +600,10 @@ var codeInput   = document.getElementById('code-input');
 var pairBtn     = document.getElementById('pair-btn');
 var pairError   = document.getElementById('pair-error');
 var artworkImg  = document.getElementById('artwork');
+artworkImg.addEventListener('error', function() {
+  artworkImg.style.display = 'none';
+  document.getElementById('artwork-placeholder').style.display = 'flex';
+});
 var artworkPlh  = document.getElementById('artwork-placeholder');
 var trackTitle  = document.getElementById('track-title');
 var trackArtist = document.getElementById('track-artist');
@@ -950,11 +954,12 @@ function applyState(st) {
   if (tr && tr.title) {
     trackTitle.textContent  = tr.title;
     trackArtist.textContent = tr.artist || '';
-    if (tr.artworkUrl) {
+    if (tr.artworkUrl && /^https:\/\//i.test(tr.artworkUrl)) {
       artworkImg.src = tr.artworkUrl;
       artworkImg.style.display = 'block';
       artworkPlh.style.display = 'none';
     } else {
+      artworkImg.removeAttribute('src');
       artworkImg.style.display = 'none';
       artworkPlh.style.display = 'flex';
     }

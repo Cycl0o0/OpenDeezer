@@ -58,6 +58,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                ListenerSettings().environmentObject(session)
                 if let account = session.account {
                     Section {
                         HStack {
@@ -351,6 +352,94 @@ struct SettingsView: View {
         case 1: return account.canHq
         case 2: return account.canHifi
         default: return false
+        }
+    }
+}
+
+private struct ListenerSettings: View {
+    @EnvironmentObject private var session: SessionStore
+    @State private var profiles: [Engine.Listener] = []
+    @State private var songs: [Engine.CachedSong] = []
+    @State private var hasSaved = false
+    @State private var failed = false
+    @State private var busy = false
+    @State private var confirming = false
+
+    var body: some View {
+        Section {
+            if hasSaved {
+                Button("Resume playback") {
+                    perform {
+                        let ok = await PlayerController.shared.resumeSavedPlayback()
+                        if ok { hasSaved = false }
+                        return ok
+                    }
+                }
+                .accessibilityLabel(Text("Resume playback"))
+            }
+            if !profiles.isEmpty {
+                Menu("Family profiles") {
+                    ForEach(profiles, id: \.userId) { profile in
+                        Button {
+                            perform { await session.selectListener(profile.userId) }
+                        } label: {
+                            let name = profile.name + (profile.isKid ? " · " + String(localized: "Kids") : "")
+                            if profile.current {
+                                Label(name, systemImage: "checkmark")
+                            } else {
+                                Text(name)
+                            }
+                        }
+                        .disabled(profile.current || !PlayerController.shared.connectedDeviceAddr.isEmpty)
+                    }
+                }
+            }
+            if !songs.isEmpty {
+                DisclosureGroup("Cached tracks") {
+                    ForEach(songs) { song in
+                        let title = song.title.isEmpty ? song.id : song.title + " · " + song.artist
+                        HStack {
+                            Text(title)
+                            Spacer()
+                            Button("Remove", role: .destructive) {
+                                remove(song.id)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(Text("Remove") + Text(" " + title))
+                        }
+                    }
+                    Button("Clear cache", role: .destructive) { confirming = true }
+                        .confirmationDialog("Clear cache", isPresented: $confirming) {
+                            Button("Clear cache", role: .destructive) { remove(nil) }
+                        }
+                }
+            }
+        }
+        .disabled(busy)
+        .alert("Try again later.", isPresented: $failed) {
+            Button("Done", role: .cancel) {}
+        }
+        .task {
+            hasSaved = await Engine.savedPlayback() != nil
+            songs = await Engine.cachedSongs()
+            profiles = await Engine.listeners()
+        }
+    }
+
+    private func perform(_ action: @escaping @MainActor () async -> Bool) {
+        busy = true
+        Task { @MainActor in
+            failed = !(await action())
+            busy = false
+        }
+    }
+
+    private func remove(_ id: String?) {
+        perform {
+            let removed = await Engine.removeCache(id)
+            songs = await Engine.cachedSongs()
+            await DownloadStore.shared.refreshOfflineIDs()
+            return removed
         }
     }
 }

@@ -21,18 +21,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/bridge"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/config"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/discord"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/discovery"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/history"
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/mediacache"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/queue"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/version"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/bridge"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/discord"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/queue"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/version"
 )
 
 var (
@@ -247,6 +248,7 @@ func storePendingMeta(id string, plan *deezer.StreamPlan) {
 // network. No-op when the cache is off or no meta was stashed for id (cached,
 // preview or plain streams). Consumes the pending entry.
 func persistFinishedMeta(id string) {
+	t := currentTrack()
 	if id == "" {
 		return
 	}
@@ -260,6 +262,9 @@ func persistFinishedMeta(id string) {
 		return
 	}
 	if mc := curMediaCache(); mc != nil {
+		if t.ID == id {
+			m.Title, m.Artist, m.DurationMS = t.Name, t.ArtistLine(), t.DurationMS
+		}
 		_ = mc.PutMeta(id+"."+m.Format, m)
 	}
 }
@@ -318,7 +323,7 @@ func onNaturalFinish() {
 
 // tracksFromInsertJSON decodes DZQueueInsertNext's payload, which may be either
 // a single wire track object {...} or a JSON array [...] of them. Reuses the
-// shared queue decoders (queueTracksFromJSON/trackFromWire). Entries without an
+// shared queue decoders (queueTracksFromJSON/bridge.ToTrack). Entries without an
 // id are dropped; a bad payload yields an empty slice (a no-op insert).
 func tracksFromInsertJSON(js string) []deezer.Track {
 	js = strings.TrimSpace(js)
@@ -333,7 +338,7 @@ func tracksFromInsertJSON(js string) []deezer.Track {
 	if err := json.Unmarshal([]byte(js), &w); err != nil || w.ID == "" {
 		return nil
 	}
-	return []deezer.Track{trackFromWire(w)}
+	return []deezer.Track{bridge.ToTrack(w)}
 }
 
 // engineQueueInsertNext splices ts (in order) right after the current track,
@@ -392,7 +397,7 @@ func startServices(c *deezer.Client) {
 			// Build + Start on a local var, then publish under mu: the exported
 			// control funcs read/write ctrlSrv on the UI thread while this runs on
 			// a DZInit worker, and a reader must never see a not-yet-listening srv.
-			ccfg := control.Config{Addr: cfg.Addr, Token: cfg.Token, SameAccountOnly: cfg.SameAccount}
+			ccfg := control.Config{Addr: cfg.Addr, Token: cfg.Token, SameAccountOnly: cfg.SameAccount, RequirePairing: cfg.RequirePairing}
 			srv := control.New(
 				ccfg,
 				engineState,
@@ -663,26 +668,9 @@ func queueTracksFromJSON(js string) ([]deezer.Track, error) {
 		if w.ID == "" {
 			continue
 		}
-		ts = append(ts, trackFromWire(w))
+		ts = append(ts, bridge.ToTrack(w))
 	}
 	return ts, nil
-}
-
-// trackFromWire converts a wire track (bridge.Track) back to a deezer.Track.
-// When the artists array is absent it falls back to artistLine/artistId so the
-// queue still shows an artist on /status.
-func trackFromWire(w bridge.Track) deezer.Track {
-	t := deezer.Track{
-		ID: w.ID, Name: w.Name, DurationMS: w.DurationMS,
-		AlbumName: w.AlbumName, ArtworkURL: w.ArtworkURL, Explicit: w.Explicit,
-	}
-	for _, a := range w.Artists {
-		t.Artists = append(t.Artists, deezer.Artist{ID: a.ID, Name: a.Name})
-	}
-	if len(t.Artists) == 0 && (w.ArtistID != "" || w.ArtistLine != "") {
-		t.Artists = []deezer.Artist{{ID: w.ArtistID, Name: w.ArtistLine}}
-	}
-	return t
 }
 
 // engineQueueSet replaces the engine-side queue with the GUI's tracks (cursor
@@ -1399,7 +1387,7 @@ func engineHistoryRecent(n int) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := json.Marshal(entries)
+	b, err := json.Marshal(history.PublicEntries(entries))
 	if err != nil {
 		return nil, err
 	}
@@ -1423,10 +1411,19 @@ func historyStore() *history.Store {
 	if !histInited {
 		histInited = true
 		if s, err := history.Default(); err == nil {
+			s.SetOwner("") // nobody until login names the listener
 			histStore = s
 		}
 	}
 	return histStore
+}
+
+// bindHistoryOwner scopes local listening history to the person logged in now.
+// A nil client is nobody: stats and /history/recent then show nothing.
+func bindHistoryOwner(c *deezer.Client) {
+	if st := historyStore(); st != nil {
+		st.SetOwner(session.OwnerOf(c).Key())
+	}
 }
 
 // setHistoryStore overrides the history store (tests only).
@@ -1514,11 +1511,20 @@ func recordListen(prev deezer.Track, kind string, playedMS int64) {
 	if !ok {
 		return
 	}
+	st := historyStore()
+	if st == nil {
+		return
+	}
+	owner, scoped := st.Current()
 	go func() {
-		if st := historyStore(); st != nil {
-			if err := st.Record(e); err != nil {
-				odlog.Debug("history: %v", err)
-			}
+		var err error
+		if scoped {
+			err = st.RecordFor(owner, e)
+		} else {
+			err = st.Record(e)
+		}
+		if err != nil {
+			odlog.Debug("history: %v", err)
 		}
 	}()
 }

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stream
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,12 +42,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +61,7 @@ import fr.cyclooo.opendeezer.Routes
 import fr.cyclooo.opendeezer.engine.Engine
 import fr.cyclooo.opendeezer.engine.HomeData
 import fr.cyclooo.opendeezer.engine.Playlist
+import fr.cyclooo.opendeezer.engine.SavedSession
 import fr.cyclooo.opendeezer.player.PlayerController
 import fr.cyclooo.opendeezer.ui.components.MediaCard
 import fr.cyclooo.opendeezer.ui.components.SectionHeader
@@ -70,14 +77,19 @@ fun HomeScreen(
     accountName: String,
     connected: Boolean,
     player: PlayerController,
+    profileGeneration: Int,
     onNavigate: (String) -> Unit,
     onPlaylist: (Playlist) -> Unit,
     onCast: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    val homeData by produceState<HomeData?>(initialValue = null) {
+    val homeData by produceState<HomeData?>(initialValue = null, profileGeneration) {
         value = Engine.home()
     }
+    val saved by produceState<SavedSession?>(initialValue = null, profileGeneration) {
+        value = Engine.savedSession()
+    }
+    var resumeFailed by remember(profileGeneration) { mutableStateOf(false) }
 
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val timeGreeting = when {
@@ -169,6 +181,38 @@ fun HomeScreen(
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
+            }
+
+            // Resume is an explicit action. It never starts on its own, and it
+            // never reads the unowned legacy resume.json.
+            saved?.let { session ->
+                val trackName = session.tracks.getOrNull(session.index)?.name.orEmpty()
+                item {
+                    val resumeLabel = if (trackName.isNotBlank()) {
+                        stringResource(R.string.resume_named, trackName)
+                    } else {
+                        stringResource(R.string.action_resume)
+                    }
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        Button(
+                            onClick = {
+                                resumeFailed = false
+                                player.resumeSavedSession { ok -> resumeFailed = !ok }
+                            },
+                            modifier = Modifier.semantics { contentDescription = resumeLabel },
+                        ) {
+                            Text(resumeLabel)
+                        }
+                        if (resumeFailed) {
+                            Text(
+                                stringResource(R.string.resume_failed),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                }
             }
 
             // 2. Quick-pick cards: Liked Songs · Flow · Charts · Podcasts

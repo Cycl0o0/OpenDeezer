@@ -281,4 +281,22 @@
     <string name="update_notes_title">OpenDeezer %1$s</string>
     <string name="settings_material_you">Material You</string>
     <string name="settings_material_you_hint">Combina con los colores de tu sistema</string>
+
+    <string name="action_resume">Reanudar</string>
+    <string name="resume_named">Reanudar %1$s</string>
+    <string name="resume_failed">No se pudo reanudar la sesión guardada</string>
+    <string name="action_remove_from_playlist">Quitar de la lista</string>
+    <string name="settings_cached_tracks">Canciones en caché</string>
+    <string name="cache_empty">No hay nada en caché.</string>
+    <string name="cache_clear">Vaciar caché</string>
+    <string name="cache_clear_confirm">¿Vaciar la caché?</string>
+    <string name="cache_clear_body">Las canciones guardadas para escuchar sin conexión se eliminarán de este dispositivo.</string>
+    <string name="cache_remove_named">Quitar %1$s de la caché</string>
+    <string name="settings_family">Perfiles Family</string>
+    <string name="family_who">¿Quién escucha?</string>
+    <string name="family_switch">Cambiar a este perfil</string>
+    <string name="profile_kids">Infantil</string>
+    <string name="profile_current">Actual</string>
+    <string name="connect_needs_pairing">Ese dispositivo exige emparejamiento, que esta aplicación aún no admite</string>
+    <string name="profile_switch_failed">No se pudo cambiar de perfil.</string>
 </resources>

@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/i18n"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/version"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/version"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -58,6 +58,8 @@ func (m *Model) View() string {
 		body = m.list.View() // device picker
 	case screenRemoteInput:
 		body = m.remoteEntryView(bodyRows)
+	case screenRemotePair:
+		body = m.remotePairView(bodyRows)
 	case screenRemoteCtl:
 		body = m.remoteCtlView(bodyRows)
 	case screenWebRemote:
@@ -456,6 +458,7 @@ func (m *Model) helpView(rows int) string {
 		{"f", "like / unlike the current or selected track"},
 		{"a", "add the selected track to a playlist"},
 		{"N / R / X", "playlists: new / rename / delete"},
+		{"X / del", "remove selected track from your playlist"},
 		{"D", "download the selected track (paid plans)"},
 		{"A", "toggle ads / play-reporting (free accounts)"},
 		{"← / →", "seek −10s / +10s"},

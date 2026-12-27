@@ -162,6 +162,7 @@ private fun MainScaffold(vm: AppViewModel) {
                     accountName = vm.account?.name.orEmpty(),
                     connected = playerState.connectedDevice.isNotBlank(),
                     player = player,
+                    profileGeneration = vm.profileGeneration,
                     onNavigate = { nav(it) },
                     onPlaylist = { nav(Routes.playlist(it.id, it.name)) },
                     onCast = { showConnect = true },
@@ -200,6 +201,7 @@ private fun MainScaffold(vm: AppViewModel) {
                     onBack = back,
                     onBulkDownload = { player.downloadPlaylist(id, name) },
                     bulkDownloadLabel = stringResource(R.string.action_download_playlist),
+                    playlistId = id,
                 ) { Engine.playlistTracks(id) }
             }
             composable(Routes.ALBUM) { entry ->
@@ -270,9 +272,12 @@ private fun MainScaffold(vm: AppViewModel) {
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     account = vm.account,
+                    player = player,
+                    profileGeneration = vm.profileGeneration,
                     onBack = back,
                     onEqualizer = { nav(Routes.EQUALIZER) },
                     onLogout = vm::logout,
+                    onSwitchProfile = vm::switchProfile,
                 )
             }
             composable(Routes.EQUALIZER) {

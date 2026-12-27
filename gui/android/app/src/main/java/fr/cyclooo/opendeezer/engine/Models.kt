@@ -90,6 +90,37 @@ data class Account(
     val loggedIn: Boolean,
 )
 
+// Family profile from Profiles(): [{userId,name,picture,pictureUrl,isKid,isAdmin,current}].
+data class Listener(
+    val userId: String,
+    val name: String,
+    val isKid: Boolean,
+    val current: Boolean,
+)
+
+data class CachedTrack(
+    val id: String,
+    val title: String,
+    val artist: String,
+)
+
+data class CacheInfo(
+    val enabled: Boolean,
+    val bytes: Long,
+    val tracks: List<CachedTrack>,
+) {
+    companion object {
+        val EMPTY = CacheInfo(false, 0L, emptyList())
+    }
+}
+
+// SessionJSON: {"tracks":[...],"index":I,"positionMs":N}, or {} when there is nothing to resume.
+data class SavedSession(
+    val tracks: List<Track>,
+    val index: Int,
+    val positionMs: Long,
+)
+
 data class LyricLine(val timeMs: Long, val text: String)
 
 data class Lyrics(val plain: String, val lines: List<LyricLine>) {
@@ -298,6 +329,47 @@ object Json {
     }
 
     fun tracks(s: String?): List<Track> = tracksOf(obj(s)?.optJSONArray("tracks"))
+
+    fun savedSession(s: String?): SavedSession? {
+        val o = obj(s) ?: return null
+        val tracks = tracksOf(o.optJSONArray("tracks"))
+        val index = o.optInt("index", -1)
+        if (tracks.isEmpty() || index !in tracks.indices) return null
+        return SavedSession(tracks, index, o.optLong("positionMs"))
+    }
+
+    fun profiles(s: String?): List<Listener> {
+        val arr = try {
+            if (s.isNullOrBlank() || s.trimStart().startsWith("{")) null else JSONArray(s)
+        } catch (_: Throwable) {
+            null
+        } ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let {
+                Listener(
+                    userId = it.optString("userId"),
+                    name = it.optString("name"),
+                    isKid = it.optBoolean("isKid"),
+                    current = it.optBoolean("current"),
+                )
+            }
+        }.filter { it.userId.isNotBlank() }
+    }
+
+    fun cacheInfo(s: String?): CacheInfo {
+        val o = obj(s) ?: return CacheInfo.EMPTY
+        val arr = o.optJSONArray("tracks")
+        val tracks = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let {
+                CachedTrack(
+                    id = it.optString("id"),
+                    title = it.optString("title"),
+                    artist = it.optString("artist"),
+                )
+            }
+        }.filter { it.id.isNotBlank() }
+        return CacheInfo(enabled = o.optBoolean("enabled"), bytes = o.optLong("bytes"), tracks = tracks)
+    }
 
     fun playlists(s: String?): List<Playlist> = playlistsOf(obj(s)?.optJSONArray("playlists"))
 

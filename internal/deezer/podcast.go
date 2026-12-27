@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
 )
 
 // SearchPodcasts finds shows via the public REST /search/podcast endpoint.
@@ -45,7 +45,7 @@ func (c *Client) SearchPodcasts(query string) ([]Podcast, error) {
 func (c *Client) PodcastEpisodes(podcastID string) ([]Episode, error) {
 	var out []Episode
 	for index := 0; index < maxTracks; index += albumPageSize {
-		b, err := c.restGet(fmt.Sprintf("/podcast/%s/episodes?limit=%d&index=%d", podcastID, albumPageSize, index))
+		b, err := c.restGet(fmt.Sprintf("/podcast/%s/episodes?limit=%d&index=%d", url.PathEscape(podcastID), albumPageSize, index))
 		if err != nil {
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func (c *Client) PodcastEpisodes(podcastID string) ([]Episode, error) {
 // via the public REST /episode/{id} endpoint. Used to enrich now-playing after
 // DZPlayEpisode (which only receives the id + duration from the caller).
 func (c *Client) EpisodeMeta(id string) (Episode, error) {
-	b, err := c.restGet("/episode/" + id)
+	b, err := c.restGet("/episode/" + url.PathEscape(id))
 	if err != nil {
 		return Episode{}, err
 	}

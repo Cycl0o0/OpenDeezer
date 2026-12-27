@@ -101,6 +101,15 @@ struct RootView: View {
         .sheet(isPresented: $app.showAddToPlaylist) { AddToPlaylistSheet() }
         .sheet(isPresented: $app.showDevicePicker) { DevicePickerView() }
         .sheet(isPresented: $app.showQueue) { UpNextView() }
+        .sheet(isPresented: $app.showProfiles) { ProfilePickerSheet() }
+        .alert(app.noticeTitle ?? "", isPresented: Binding(
+            get: { app.noticeTitle != nil },
+            set: { if !$0 { app.noticeTitle = nil } }
+        )) {
+            Button(L("Done")) { app.noticeTitle = nil }
+        } message: {
+            Text(app.noticeBody)
+        }
     }
 }
 
@@ -339,6 +348,63 @@ struct SidebarLabel: View {
     }
 }
 
+struct ProfilePickerSheet: View {
+    @EnvironmentObject var app: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L("Who's listening?"))
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(DZ.textPri)
+                .accessibilityAddTraits(.isHeader)
+            if app.profilesLoading {
+                ProgressView().controlSize(.regular).tint(DZ.accent)
+            } else if !app.profiles.isEmpty {
+                ForEach(app.profiles) { p in
+                    Button { app.switchProfile(p.userId) } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.name.isEmpty ? p.userId : p.name)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(DZ.textPri)
+                                HStack(spacing: 6) {
+                                    if p.current { Text(L("Current")) }
+                                    if p.isKid { Text(L("Kids")) }
+                                    if p.isAdmin { Text(L("Admin")) }
+                                }
+                                .font(.caption).foregroundStyle(DZ.textSec)
+                            }
+                            Spacer()
+                            if p.current {
+                                Image(systemName: "checkmark").foregroundStyle(DZ.accent)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(app.busy || p.current)
+                    .accessibilityLabel(profileLabel(p))
+                }
+            }
+            HStack {
+                Spacer()
+                Button(L("Done")) { app.showProfiles = false }
+                    .buttonStyle(.glassProminent).tint(DZ.accent)
+            }
+        }
+        .padding(24)
+        .frame(width: 360)
+        .background(DZ.windowBG)
+    }
+
+    private func profileLabel(_ p: FamilyProfile) -> String {
+        var parts = [p.name.isEmpty ? p.userId : p.name]
+        if p.isKid { parts.append(L("Kids")) }
+        if p.isAdmin { parts.append(L("Admin")) }
+        if p.current { parts.append(L("Current")) }
+        return parts.joined(separator: ", ")
+    }
+}
+
 struct AccountRow: View {
     @EnvironmentObject var app: AppState
     let userID: String
@@ -371,6 +437,12 @@ struct AccountRow: View {
             Spacer()
             // Re-open the existing Deezer login sheet to re-authenticate or
             // switch accounts (same path used at first launch).
+            Button { app.loadProfiles() } label: {
+                Image(systemName: "person.2.fill").foregroundStyle(DZ.textSec)
+            }
+            .buttonStyle(.plain)
+            .help(L("Switch profile…"))
+            .accessibilityLabel(L("Switch profile…"))
             Button { app.beginWebLogin() } label: {
                 Image(systemName: "person.crop.circle.badge.plus").foregroundStyle(DZ.textSec)
             }
@@ -469,7 +541,7 @@ struct DetailView: View {
                 ChartsView()
             case .playlists:
                 if app.tracks.isEmpty {
-                    PlaylistGrid(playlists: app.playlists) { app.openPlaylist($0) }
+                    PlaylistGrid(playlists: app.playlists) { app.openPlaylist($0, owned: true) }
                 } else {
                     TrackListScreen()
                 }
@@ -611,7 +683,8 @@ struct TrackTable: View {
 
             ForEach(Array(tracks.enumerated()), id: \.element.id) { idx, t in
                 TrackRowView(index: idx, track: t,
-                             isCurrent: app.current?.id == t.id) {
+                             isCurrent: app.current?.id == t.id,
+                             allowRemove: app.listPlaylistOwned && app.listDownloadKind == .playlist) {
                     app.play(t, in: tracks, at: idx)
                 }
                 Divider().overlay(DZ.hairline).padding(.leading, 24)
@@ -625,6 +698,7 @@ struct TrackRowView: View {
     let index: Int
     let track: Track
     let isCurrent: Bool
+    var allowRemove = false
     let onPlay: () -> Void
     @State private var hover = false
 
@@ -686,6 +760,12 @@ struct TrackRowView: View {
             }
             Button { app.beginAddToPlaylist(track) } label: {
                 Label(L("Add to Playlist…"), systemImage: "text.badge.plus")
+            }
+            if allowRemove {
+                Button(role: .destructive) { app.removeFromOpenPlaylist(track) } label: {
+                    Label(L("Remove from playlist"), systemImage: "minus.circle")
+                }
+                .accessibilityLabel(L("Remove from playlist"))
             }
             // Downloads are premium-only. Disabled (not hidden) so free-plan
             // users see why via the help tooltip.
@@ -871,7 +951,7 @@ struct SearchView: View {
                     searchSection(L("Playlists")) {
                         ForEach(app.searchPlaylists) { p in
                             CompactRow(url: p.artworkUrl, title: p.name, sub: Lp("%d tracks", p.trackCount)) {
-                                app.openPlaylist(p)
+                                app.openPlaylist(p, owned: app.playlists.contains { $0.id == p.id })
                             }
                         }
                     }

@@ -760,4 +760,49 @@
   <data name="Dialog_ProfileNotSavedBody" xml:space="preserve">
     <value>You're now on this profile, but OpenDeezer couldn't save the choice. The next launch will open your previous profile.</value>
   </data>
+  <data name="Profile_Kids" xml:space="preserve">
+    <value>Kids</value>
+  </data>
+  <data name="Home_Resume" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="Home_ResumeFormat" xml:space="preserve">
+    <value>Resume {0}</value>
+  </data>
+  <data name="Dialog_ResumeFailTitle" xml:space="preserve">
+    <value>Couldn't resume</value>
+  </data>
+  <data name="Dialog_ResumeFailBody" xml:space="preserve">
+    <value>The saved session couldn't be started.</value>
+  </data>
+  <data name="Menu_RemoveFromPlaylist" xml:space="preserve">
+    <value>Remove from playlist</value>
+  </data>
+  <data name="Dialog_RemoveFailTitle" xml:space="preserve">
+    <value>Couldn't remove</value>
+  </data>
+  <data name="Dialog_RemoveFailBody" xml:space="preserve">
+    <value>The track stayed in the playlist.</value>
+  </data>
+  <data name="Settings_CacheContents" xml:space="preserve">
+    <value>Cached tracks</value>
+  </data>
+  <data name="Settings_CacheEmpty" xml:space="preserve">
+    <value>Nothing is cached.</value>
+  </data>
+  <data name="Settings_CacheBytesFormat" xml:space="preserve">
+    <value>{0} stored</value>
+  </data>
+  <data name="Settings_CacheRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Settings_CacheClear" xml:space="preserve">
+    <value>Clear cache</value>
+  </data>
+  <data name="Dialog_ConnectNeedsPairingTitle" xml:space="preserve">
+    <value>Pairing required</value>
+  </data>
+  <data name="Dialog_ConnectNeedsPairingBody" xml:space="preserve">
+    <value>This device requires pairing. This computer cannot enter a pairing code.</value>
+  </data>
 </root>

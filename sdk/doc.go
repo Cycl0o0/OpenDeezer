@@ -11,12 +11,12 @@
 //
 // # Install
 //
-//	go get github.com/Cycl0o0/OpenDeezer/v3
+//	go get github.com/Cycl0o0/OpenDeezer/v4
 //
 // # Quick start
 //
 //	import (
-//	    dz "github.com/Cycl0o0/OpenDeezer/v3/sdk/deezer"
+//	    dz "github.com/Cycl0o0/OpenDeezer/v4/sdk/deezer"
 //	)
 //
 //	client := dz.New(os.Getenv("DEEZER_ARL"))

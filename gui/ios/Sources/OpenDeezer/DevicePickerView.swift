@@ -1,4 +1,5 @@
 import SwiftUI
+import Odmobile
 
 /// OpenDeezer Connect device picker — discovers LAN peers and routes
 /// playback to them (AirPlay-style, but talking to the app's own control API).
@@ -96,7 +97,11 @@ struct DevicePickerView: View {
             .alert("Devices", isPresented: $showConnectionError) {
                 Button("Done", role: .cancel) {}
             } message: {
-                Text("Try again later.")
+                if OdmobileConnectNeedsPairing() {
+                    Text("This device requires pairing.")
+                } else {
+                    Text("Try again later.")
+                }
             }
         }
     }

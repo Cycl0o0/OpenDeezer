@@ -50,13 +50,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import fr.cyclooo.opendeezer.AppViewModel
 import fr.cyclooo.opendeezer.BuildConfig
 import fr.cyclooo.opendeezer.R
 import fr.cyclooo.opendeezer.data.Prefs
-import fr.cyclooo.opendeezer.engine.Account
+import fr.cyclooo.opendeezer.engine.CacheInfo
 import fr.cyclooo.opendeezer.engine.ConnectDevice
 import fr.cyclooo.opendeezer.engine.Engine
+import fr.cyclooo.opendeezer.engine.Listener
 import fr.cyclooo.opendeezer.engine.WebRemoteInfo
+import fr.cyclooo.opendeezer.player.PlayerController
 import fr.cyclooo.opendeezer.ui.components.deviceTypeLabel
 import kotlinx.coroutines.launch
 
@@ -66,7 +69,9 @@ import kotlinx.coroutines.launch
  * D-pad focusable; toggles flip on the centre button.
  */
 @Composable
-fun TvSettingsScreen(account: Account?, onLogout: () -> Unit) {
+fun TvSettingsScreen(vm: AppViewModel, player: PlayerController) {
+    val account = vm.account
+    val onLogout = { vm.logout() }
     val context = LocalContext.current
     val prefs = remember(context) { Prefs(context) }
     val scope = rememberCoroutineScope()
@@ -105,6 +110,15 @@ fun TvSettingsScreen(account: Account?, onLogout: () -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     var connected by remember { mutableStateOf(Engine.connectedDevice()) }
     var updateText by remember { mutableStateOf("") }
+    var profiles by remember { mutableStateOf<List<Listener>>(emptyList()) }
+    var cache by remember { mutableStateOf(CacheInfo.EMPTY) }
+    var pairingRequired by remember { mutableStateOf(false) }
+    var confirmClearCache by remember { mutableStateOf(false) }
+
+    LaunchedEffect(vm.profileGeneration) {
+        profiles = Engine.profiles()
+        cache = Engine.cacheInfo()
+    }
 
     fun rescanDevices() {
         if (scanning) return
@@ -197,6 +211,48 @@ fun TvSettingsScreen(account: Account?, onLogout: () -> Unit) {
                     }
                 }
                 Text(stringResource(R.string.stream_cache_hint), color = TvPalette.TextDim, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        item { TvSectionTitle(stringResource(R.string.settings_cached_tracks)) }
+        if (cache.tracks.isEmpty()) {
+            item { Text(stringResource(R.string.cache_empty), color = TvPalette.TextDim) }
+        } else {
+            cache.tracks.forEach { song ->
+                val title = song.title.ifBlank { song.id }
+                val label = if (song.artist.isBlank()) title else "$title · ${song.artist}"
+                item(key = "cache-${song.id}") {
+                    TvActionRow(label, stringResource(R.string.action_remove)) {
+                        scope.launch {
+                            if (Engine.removeCachedTrack(song.id)) {
+                                cache = Engine.cacheInfo()
+                                player.refreshOfflineIds()
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                if (confirmClearCache) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.cache_clear_body), color = TvPalette.TextDim)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TvPill(stringResource(R.string.cache_clear), onClick = {
+                                confirmClearCache = false
+                                scope.launch {
+                                    if (Engine.clearMediaCache()) {
+                                        cache = Engine.cacheInfo()
+                                        player.refreshOfflineIds()
+                                    }
+                                }
+                            })
+                            TvPill(stringResource(R.string.action_close), onClick = { confirmClearCache = false })
+                        }
+                    }
+                } else {
+                    TvActionRow(stringResource(R.string.cache_clear), stringResource(R.string.cache_clear_confirm)) {
+                        confirmClearCache = true
+                    }
+                }
             }
         }
         item {
@@ -356,11 +412,21 @@ fun TvSettingsScreen(account: Account?, onLogout: () -> Unit) {
                     TvDeviceRow(stringResource(R.string.connect_this_device), stringResource(R.string.device_self_tv), connected.isBlank()) {
                         scope.launch { Engine.disconnectDevice(); connected = "" }
                     }
+                    if (pairingRequired) {
+                        Text(stringResource(R.string.connect_needs_pairing), color = TvPalette.TextDim, modifier = Modifier.padding(8.dp))
+                    }
                     if (list.isEmpty()) {
                         Text(stringResource(R.string.tv_no_other_devices), color = TvPalette.TextDim, modifier = Modifier.padding(8.dp))
                     } else list.forEach { d ->
                         TvDeviceRow(d.name.ifBlank { d.addr }, listOfNotNull(deviceTypeLabel(d), d.version.ifBlank { null }?.let { "v$it" }).joinToString(" · "), connected == d.addr) {
-                            scope.launch { if (Engine.connectDevice(d.addr)) connected = Engine.connectedDevice() }
+                            scope.launch {
+                                pairingRequired = false
+                                if (Engine.connectDevice(d.addr)) {
+                                    connected = Engine.connectedDevice()
+                                } else if (Engine.connectNeedsPairing()) {
+                                    pairingRequired = true
+                                }
+                            }
                         }
                     }
                     TvDeviceRow(if (scanning) stringResource(R.string.tv_searching) else stringResource(R.string.tv_rescan), stringResource(R.string.tv_rescan_sub), selected = false) { rescanDevices() }
@@ -397,6 +463,22 @@ fun TvSettingsScreen(account: Account?, onLogout: () -> Unit) {
                             (if (account.canHifi) " · HiFi" else if (account.canHq) " · HQ" else ""),
                         color = TvPalette.TextDim,
                     )
+                }
+            }
+            if (profiles.isNotEmpty()) {
+                item { TvSectionTitle(stringResource(R.string.settings_family)) }
+                item {
+                    Text(stringResource(R.string.family_who), color = TvPalette.TextDim)
+                }
+                val casting = connected.isNotBlank()
+                profiles.forEach { profile ->
+                    item(key = "profile-${profile.userId}") {
+                        val kids = if (profile.isKid) " · " + stringResource(R.string.profile_kids) else ""
+                        val current = if (profile.current) " · " + stringResource(R.string.profile_current) else ""
+                        TvActionRow(profile.name + kids + current, if (profile.current) stringResource(R.string.profile_current) else stringResource(R.string.family_switch)) {
+                            if (!profile.current && !casting) vm.switchProfile(profile.userId)
+                        }
+                    }
                 }
             }
             item { TvPill(stringResource(R.string.action_sign_out), onClick = onLogout) }

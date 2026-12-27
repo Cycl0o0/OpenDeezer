@@ -251,3 +251,28 @@
 "Up Next" = "Далее";
 "“%@” available offline" = "«%@» доступно офлайн";
 "“%@” is available offline" = "«%@» доступно офлайн";
+
+/* 4.0 */
+"Resume" = "Продолжить";
+"Resume %@" = "Продолжить %@";
+"Couldn't resume" = "Не удалось продолжить";
+"The saved session couldn't be started." = "Не удалось запустить сохранённый сеанс.";
+"Who's listening?" = "Кто слушает?";
+"Kids" = "Детский";
+"Admin" = "Админ";
+"Current" = "Текущий";
+"Switch profile…" = "Сменить профиль…";
+"Couldn't switch profile" = "Не удалось сменить профиль";
+"Deezer didn't let OpenDeezer open this profile. Check your connection and try again." = "Deezer не разрешил открыть этот профиль. Проверьте подключение и попробуйте снова.";
+"Profile not saved" = "Профиль не сохранён";
+"You're now on this profile, but OpenDeezer couldn't save the choice. The next launch will open your previous profile." = "Вы переключились на этот профиль, но OpenDeezer не удалось сохранить выбор. При следующем запуске откроется ваш прежний профиль.";
+"Remove from playlist" = "Удалить из плейлиста";
+"Couldn't remove" = "Не удалось удалить";
+"The track stayed in the playlist." = "Трек остался в плейлисте.";
+"Cached tracks" = "Треки в кэше";
+"Nothing is cached." = "Кэш пуст.";
+"%@ stored" = "Сохранено %@";
+"Remove" = "Удалить";
+"Clear cache" = "Очистить кэш";
+"Pairing required" = "Требуется сопряжение";
+"This device requires pairing. This computer cannot enter a pairing code." = "Это устройство требует сопряжения. Этот компьютер не может ввести код сопряжения.";

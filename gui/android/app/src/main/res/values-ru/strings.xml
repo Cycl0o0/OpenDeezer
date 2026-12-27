@@ -287,4 +287,22 @@
     <string name="update_notes_title">OpenDeezer %1$s</string>
     <string name="settings_material_you">Material You</string>
     <string name="settings_material_you_hint">Подстроиться под цвета системы</string>
+
+    <string name="action_resume">Продолжить</string>
+    <string name="resume_named">Продолжить %1$s</string>
+    <string name="resume_failed">Не удалось продолжить сохранённый сеанс</string>
+    <string name="action_remove_from_playlist">Удалить из плейлиста</string>
+    <string name="settings_cached_tracks">Треки в кэше</string>
+    <string name="cache_empty">Кэш пуст.</string>
+    <string name="cache_clear">Очистить кэш</string>
+    <string name="cache_clear_confirm">Очистить кэш?</string>
+    <string name="cache_clear_body">Треки, сохранённые для прослушивания офлайн, будут удалены с этого устройства.</string>
+    <string name="cache_remove_named">Удалить %1$s из кэша</string>
+    <string name="settings_family">Семейные профили</string>
+    <string name="family_who">Кто слушает?</string>
+    <string name="family_switch">Переключиться на этот профиль</string>
+    <string name="profile_kids">Детский</string>
+    <string name="profile_current">Текущий</string>
+    <string name="connect_needs_pairing">Это устройство требует сопряжения, а приложение его пока не поддерживает</string>
+    <string name="profile_switch_failed">Не удалось сменить профиль.</string>
 </resources>

@@ -1,0 +1,3 @@
+Resume the whole queue you left, switch between Deezer Family profiles, remove
+songs from a playlist, and see, remove or clear the songs kept for offline.
+Listening history is now separate for each profile and starts empty.
