@@ -1,6 +1,6 @@
 name: opendeezer
 title: OpenDeezer
-version: "3.2.1"
+version: "4.0.0"
 summary: Open-source desktop client for Deezer
 description: |
   OpenDeezer is an unofficial, open-source client for browsing and streaming
