@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/history"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/i18n"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -28,11 +28,7 @@ func (m *Model) statsCmd() tea.Cmd {
 	store := m.hist
 	return func() tea.Msg {
 		if store == nil {
-			var err error
-			store, err = history.Default()
-			if err != nil {
-				return errMsg{err}
-			}
+			return statsMsg{}
 		}
 		since := time.Now().Add(-statsWindow)
 		recent, err := store.Recent(30)

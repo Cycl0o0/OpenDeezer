@@ -68,6 +68,10 @@
         <source>Login failed — the session was invalid or expired. Please try again.</source>
         <translation>Échec de la connexion — la session était invalide ou expirée. Veuillez réessayer.</translation>
     </message>
+    <message>
+        <source>ARL token</source>
+        <translation>Jeton ARL</translation>
+    </message>
 </context>
 <context>
     <name>LoginHelper</name>
@@ -1150,6 +1154,102 @@
         <source>Requires a paid Deezer plan</source>
         <translation>Nécessite un abonnement Deezer payant</translation>
     </message>
+    <message>
+        <source>Switch &amp;profile…</source>
+        <translation>Changer de &amp;profil…</translation>
+    </message>
+    <message>
+        <source>Resume listening</source>
+        <translation>Reprendre l&apos;écoute</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Restore your saved queue and playback position</source>
+        <translation>Restaurer votre file d&apos;attente et votre position de lecture enregistrées</translation>
+    </message>
+    <message>
+        <source>Resuming session…</source>
+        <translation>Reprise de la session…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t resume session</source>
+        <translation>Impossible de reprendre la session</translation>
+    </message>
+    <message>
+        <source>Session resumed</source>
+        <translation>Session reprise</translation>
+    </message>
+    <message>
+        <source>Loading profiles…</source>
+        <translation>Chargement des profils…</translation>
+    </message>
+    <message>
+        <source>Switch profile</source>
+        <translation>Changer de profil</translation>
+    </message>
+    <message>
+        <source>No other Family profiles are available on this account.</source>
+        <translation>Aucun autre profil Famille n&apos;est disponible sur ce compte.</translation>
+    </message>
+    <message>
+        <source>Who&apos;s listening?</source>
+        <translation>Qui écoute ?</translation>
+    </message>
+    <message>
+        <source>Choose a Family profile:</source>
+        <translation>Choisissez un profil Famille :</translation>
+    </message>
+    <message>
+        <source>Family profiles</source>
+        <translation>Profils Famille</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Actuel</translation>
+    </message>
+    <message>
+        <source>Kids</source>
+        <translation>Enfants</translation>
+    </message>
+    <message>
+        <source>Admin</source>
+        <translation>Administrateur</translation>
+    </message>
+    <message>
+        <source>Switch to selected profile</source>
+        <translation>Basculer vers le profil sélectionné</translation>
+    </message>
+    <message>
+        <source>Cancel profile switch</source>
+        <translation>Annuler le changement de profil</translation>
+    </message>
+    <message>
+        <source>Switching profile…</source>
+        <translation>Changement de profil…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t switch profile</source>
+        <translation>Impossible de changer de profil</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t switch to %1.</source>
+        <translation>Impossible de basculer vers %1.</translation>
+    </message>
+    <message>
+        <source>Switched profile, but couldn&apos;t remember it for next launch.</source>
+        <translation>Profil changé, mais impossible de le mémoriser pour le prochain lancement.</translation>
+    </message>
+    <message>
+        <source>%1 requires pairing</source>
+        <translation>%1 nécessite un appairage</translation>
+    </message>
+    <message>
+        <source>%1 requires pairing before it can be controlled over the network. Pair it from the terminal client, or turn off strict pairing on that device.</source>
+        <translation>%1 nécessite un appairage avant de pouvoir être contrôlé sur le réseau. Appairez-le depuis le client terminal ou désactivez l&apos;appairage strict sur cet appareil.</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -1436,6 +1536,69 @@
         <location filename="../src/settingsdialog.cpp" line="316"/>
         <source>Deezer Free is ad-supported. Reporting your plays — like the official app — credits artists and drives the ads. Disabling this removes ads but stops reporting your plays, which denies artists their play count and breaks Deezer&apos;s terms of use. Use at your own risk.</source>
         <translation>Deezer Free est financé par la publicité. Signaler vos écoutes — comme l&apos;application officielle — rémunère les artistes et alimente les publicités. Désactiver cette option supprime les publicités mais cesse de signaler vos écoutes, ce qui prive les artistes de leur nombre d&apos;écoutes et enfreint les conditions d&apos;utilisation de Deezer. À utiliser à vos propres risques.</translation>
+    </message>
+    <message>
+        <source>Stream cache size in megabytes</source>
+        <translation>Taille du cache de flux en mégaoctets</translation>
+    </message>
+    <message>
+        <source>Offline cache</source>
+        <translation>Cache hors ligne</translation>
+    </message>
+    <message>
+        <source>Offline cache summary</source>
+        <translation>Résumé du cache hors ligne</translation>
+    </message>
+    <message>
+        <source>Cached tracks</source>
+        <translation>Titres en cache</translation>
+    </message>
+    <message>
+        <source>Remove selected</source>
+        <translation>Supprimer la sélection</translation>
+    </message>
+    <message>
+        <source>Remove selected cached track</source>
+        <translation>Supprimer le titre en cache sélectionné</translation>
+    </message>
+    <message>
+        <source>Clear cache</source>
+        <translation>Vider le cache</translation>
+    </message>
+    <message>
+        <source>Clear offline cache</source>
+        <translation>Vider le cache hors ligne</translation>
+    </message>
+    <message>
+        <source>Stream cache is off. Set a size above and restart to enable.</source>
+        <translation>Le cache de flux est désactivé. Définissez une taille ci-dessus et redémarrez pour l&apos;activer.</translation>
+    </message>
+    <message>
+        <source>Cache disabled</source>
+        <translation>Cache désactivé</translation>
+    </message>
+    <message>
+        <source>No cached tracks (%1 used)</source>
+        <translation>Aucun titre en cache (%1 utilisé)</translation>
+    </message>
+    <message>
+        <source>No cached tracks</source>
+        <translation>Aucun titre en cache</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cached track(s) · %1</source>
+        <translation>
+            <numerusform>%n titre en cache · %1</numerusform>
+            <numerusform>%n titres en cache · %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Track %1</source>
+        <translation>Titre %1</translation>
+    </message>
+    <message>
+        <source>Remove all cached offline tracks from disk?</source>
+        <translation>Supprimer du disque tous les titres mis en cache hors ligne ?</translation>
     </message>
 </context>
 </TS>

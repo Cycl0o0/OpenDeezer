@@ -68,6 +68,10 @@
         <source>Login failed — the session was invalid or expired. Please try again.</source>
         <translation>فشل تسجيل الدخول — كانت الجلسة غير صالحة أو منتهية الصلاحية. يرجى المحاولة مرة أخرى.</translation>
     </message>
+    <message>
+        <source>ARL token</source>
+        <translation>رمز ARL</translation>
+    </message>
 </context>
 <context>
     <name>LoginHelper</name>
@@ -1194,6 +1198,102 @@
         <source>Requires a paid Deezer plan</source>
         <translation>يتطلب اشتراك Deezer مدفوعًا</translation>
     </message>
+    <message>
+        <source>Switch &amp;profile…</source>
+        <translation>تبديل الملف الشخصي…</translation>
+    </message>
+    <message>
+        <source>Resume listening</source>
+        <translation>استئناف الاستماع</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>استئناف</translation>
+    </message>
+    <message>
+        <source>Restore your saved queue and playback position</source>
+        <translation>استعادة قائمة الانتظار وموضع التشغيل المحفوظين</translation>
+    </message>
+    <message>
+        <source>Resuming session…</source>
+        <translation>جارٍ استئناف الجلسة…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t resume session</source>
+        <translation>تعذّر استئناف الجلسة</translation>
+    </message>
+    <message>
+        <source>Session resumed</source>
+        <translation>تم استئناف الجلسة</translation>
+    </message>
+    <message>
+        <source>Loading profiles…</source>
+        <translation>جارٍ تحميل الملفات الشخصية…</translation>
+    </message>
+    <message>
+        <source>Switch profile</source>
+        <translation>تبديل الملف الشخصي</translation>
+    </message>
+    <message>
+        <source>No other Family profiles are available on this account.</source>
+        <translation>لا تتوفر ملفات عائلية أخرى في هذا الحساب.</translation>
+    </message>
+    <message>
+        <source>Who&apos;s listening?</source>
+        <translation>من يستمع الآن؟</translation>
+    </message>
+    <message>
+        <source>Choose a Family profile:</source>
+        <translation>اختر ملفًا عائليًا:</translation>
+    </message>
+    <message>
+        <source>Family profiles</source>
+        <translation>الملفات العائلية</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>الحالي</translation>
+    </message>
+    <message>
+        <source>Kids</source>
+        <translation>أطفال</translation>
+    </message>
+    <message>
+        <source>Admin</source>
+        <translation>مشرف</translation>
+    </message>
+    <message>
+        <source>Switch to selected profile</source>
+        <translation>التبديل إلى الملف الشخصي المحدد</translation>
+    </message>
+    <message>
+        <source>Cancel profile switch</source>
+        <translation>إلغاء تبديل الملف الشخصي</translation>
+    </message>
+    <message>
+        <source>Switching profile…</source>
+        <translation>جارٍ تبديل الملف الشخصي…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t switch profile</source>
+        <translation>تعذّر تبديل الملف الشخصي</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t switch to %1.</source>
+        <translation>تعذّر التبديل إلى %1.</translation>
+    </message>
+    <message>
+        <source>Switched profile, but couldn&apos;t remember it for next launch.</source>
+        <translation>تم تبديل الملف الشخصي، لكن تعذّر حفظه للتشغيل القادم.</translation>
+    </message>
+    <message>
+        <source>%1 requires pairing</source>
+        <translation>يتطلب %1 الاقتران</translation>
+    </message>
+    <message>
+        <source>%1 requires pairing before it can be controlled over the network. Pair it from the terminal client, or turn off strict pairing on that device.</source>
+        <translation>يتطلب %1 الاقتران قبل التمكن من التحكم فيه عبر الشبكة. قم بإقرانه من عميل الطرفية، أو أوقف الاقتران الصارم على ذلك الجهاز.</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -1480,6 +1580,73 @@
         <location filename="../src/settingsdialog.cpp" line="316"/>
         <source>Deezer Free is ad-supported. Reporting your plays — like the official app — credits artists and drives the ads. Disabling this removes ads but stops reporting your plays, which denies artists their play count and breaks Deezer&apos;s terms of use. Use at your own risk.</source>
         <translation>يعتمد Deezer Free على الإعلانات. إنّ الإبلاغ عن مرّات استماعك — مثل التطبيق الرسمي — يدعم الفنانين ويشغّل الإعلانات. تعطيل هذا الخيار يزيل الإعلانات لكنه يوقف الإبلاغ عن مرّات استماعك، مما يحرم الفنانين من عدد مرّات الاستماع الخاص بهم ويخالف شروط استخدام Deezer. استخدمه على مسؤوليتك الخاصة.</translation>
+    </message>
+    <message>
+        <source>Stream cache size in megabytes</source>
+        <translation>حجم ذاكرة البث المؤقتة بالميغابايت</translation>
+    </message>
+    <message>
+        <source>Offline cache</source>
+        <translation>الذاكرة المؤقتة دون اتصال</translation>
+    </message>
+    <message>
+        <source>Offline cache summary</source>
+        <translation>ملخص الذاكرة المؤقتة دون اتصال</translation>
+    </message>
+    <message>
+        <source>Cached tracks</source>
+        <translation>المقاطع المخزنة مؤقتًا</translation>
+    </message>
+    <message>
+        <source>Remove selected</source>
+        <translation>إزالة المحدد</translation>
+    </message>
+    <message>
+        <source>Remove selected cached track</source>
+        <translation>إزالة المقطع المخزن المحدد</translation>
+    </message>
+    <message>
+        <source>Clear cache</source>
+        <translation>مسح الذاكرة المؤقتة</translation>
+    </message>
+    <message>
+        <source>Clear offline cache</source>
+        <translation>مسح الذاكرة المؤقتة دون اتصال</translation>
+    </message>
+    <message>
+        <source>Stream cache is off. Set a size above and restart to enable.</source>
+        <translation>ذاكرة البث المؤقتة متوقفة. حدد حجمًا أعلاه وأعد التشغيل لتفعيلها.</translation>
+    </message>
+    <message>
+        <source>Cache disabled</source>
+        <translation>الذاكرة المؤقتة معطّلة</translation>
+    </message>
+    <message>
+        <source>No cached tracks (%1 used)</source>
+        <translation>لا توجد مقاطع مخزنة مؤقتًا (%1 مستخدم)</translation>
+    </message>
+    <message>
+        <source>No cached tracks</source>
+        <translation>لا توجد مقاطع مخزنة مؤقتًا</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cached track(s) · %1</source>
+        <translation>
+            <numerusform>%n مقطع مخزن · %1</numerusform>
+            <numerusform>مقطع واحد مخزن · %1</numerusform>
+            <numerusform>مقطعان مخزنان · %1</numerusform>
+            <numerusform>%n مقاطع مخزنة · %1</numerusform>
+            <numerusform>%n مقطعًا مخزنًا · %1</numerusform>
+            <numerusform>%n مقطع مخزن · %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Track %1</source>
+        <translation>المقطع %1</translation>
+    </message>
+    <message>
+        <source>Remove all cached offline tracks from disk?</source>
+        <translation>هل تريد إزالة جميع المقاطع المخزنة دون اتصال من القرص؟</translation>
     </message>
 </context>
 </TS>

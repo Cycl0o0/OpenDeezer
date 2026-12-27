@@ -251,3 +251,28 @@
 "Up Next" = "अगला";
 "“%@” available offline" = "“%@” ऑफ़लाइन उपलब्ध";
 "“%@” is available offline" = "“%@” ऑफ़लाइन उपलब्ध है";
+
+/* 4.0 */
+"Resume" = "फिर से शुरू करें";
+"Resume %@" = "%@ फिर से शुरू करें";
+"Couldn't resume" = "फिर से शुरू नहीं हो सका";
+"The saved session couldn't be started." = "सहेजा गया सत्र शुरू नहीं हो सका।";
+"Who's listening?" = "कौन सुन रहा है?";
+"Kids" = "बच्चे";
+"Admin" = "एडमिन";
+"Current" = "वर्तमान";
+"Switch profile…" = "प्रोफ़ाइल बदलें…";
+"Couldn't switch profile" = "प्रोफ़ाइल नहीं बदली जा सकी";
+"Deezer didn't let OpenDeezer open this profile. Check your connection and try again." = "Deezer ने यह प्रोफ़ाइल खोलने की अनुमति नहीं दी। अपना कनेक्शन जाँचें और फिर कोशिश करें।";
+"Profile not saved" = "प्रोफ़ाइल सहेजी नहीं गई";
+"You're now on this profile, but OpenDeezer couldn't save the choice. The next launch will open your previous profile." = "अब आप इस प्रोफ़ाइल पर हैं, लेकिन OpenDeezer यह चुनाव सहेज नहीं सका। अगली बार आपकी पिछली प्रोफ़ाइल खुलेगी।";
+"Remove from playlist" = "प्लेलिस्ट से हटाएँ";
+"Couldn't remove" = "हटाया नहीं जा सका";
+"The track stayed in the playlist." = "गाना प्लेलिस्ट में ही रहा।";
+"Cached tracks" = "कैश किए गए गाने";
+"Nothing is cached." = "कैश खाली है।";
+"%@ stored" = "%@ संग्रहीत";
+"Remove" = "हटाएँ";
+"Clear cache" = "कैश साफ़ करें";
+"Pairing required" = "पेयरिंग ज़रूरी है";
+"This device requires pairing. This computer cannot enter a pairing code." = "इस डिवाइस के लिए पेयरिंग ज़रूरी है। यह कंप्यूटर पेयरिंग कोड नहीं डाल सकता।";

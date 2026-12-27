@@ -1,14 +1,13 @@
 package ui
 
 import (
-	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 )
 
 // configDir is ~/.config/opendeezer.
@@ -39,14 +38,8 @@ func LoadARL() string {
 
 // SaveARL writes the ARL to ~/.config/opendeezer/arl.txt (0600).
 func SaveARL(arl string) error {
-	dir, err := configDir()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, "arl.txt"), []byte(strings.TrimSpace(arl)+"\n"), 0600)
+	// Replaces the file, so one an older version left readable ends up private too.
+	return config.WriteFile("arl.txt", strings.TrimSpace(arl)+"\n")
 }
 
 // LoadQuality reads the persisted quality level: 0=Normal, 1=High, 2=HiFi.
@@ -169,56 +162,10 @@ func saveStringFile(name, v string) error {
 }
 
 // ControlConfig holds the control-API settings (remote control + MCP).
-type ControlConfig struct {
-	Enabled     bool
-	Addr        string // host:port; "" -> 127.0.0.1:7654
-	Token       string // bearer token ("" = no auth, localhost only)
-	SameAccount bool   // require a matching Deezer account when no token (LAN)
-}
+type ControlConfig = config.Control
 
-// LoadControl reads the control-API config: $OPENDEEZER_CONTROL ("1"/addr) +
-// $OPENDEEZER_CONTROL_TOKEN, else ~/.config/opendeezer/{control.txt,control-token.txt}.
-func LoadControl() ControlConfig {
-	c := ControlConfig{Addr: "127.0.0.1:7654"}
-	v := strings.TrimSpace(os.Getenv("OPENDEEZER_CONTROL"))
-	if v == "" {
-		if dir, err := configDir(); err == nil {
-			if b, e := os.ReadFile(filepath.Join(dir, "control.txt")); e == nil {
-				v = strings.TrimSpace(string(b))
-			}
-		}
-	}
-	switch {
-	case v == "":
-		return c
-	case v == "1" || strings.EqualFold(v, "on") || strings.EqualFold(v, "true"):
-		c.Enabled = true
-	case v == "0" || strings.EqualFold(v, "off") || strings.EqualFold(v, "false") || strings.EqualFold(v, "no"):
-		c.Enabled = false
-	default:
-		c.Enabled = true
-		c.Addr = v // an explicit host:port
-	}
-	c.Token = strings.TrimSpace(os.Getenv("OPENDEEZER_CONTROL_TOKEN"))
-	if c.Token == "" {
-		if dir, err := configDir(); err == nil {
-			if b, e := os.ReadFile(filepath.Join(dir, "control-token.txt")); e == nil {
-				c.Token = strings.TrimSpace(string(b))
-			}
-		}
-	}
-	// When bound to a non-loopback address (LAN remote) with no token, default
-	// to same-account auth: the user's own devices (same Deezer login) connect
-	// without copying a token; foreign accounts are rejected. Override with
-	// $OPENDEEZER_CONTROL_SAMEACCOUNT=0.
-	if c.Enabled && c.Token == "" && !isLoopbackAddr(c.Addr) {
-		c.SameAccount = true
-	}
-	if v := strings.TrimSpace(os.Getenv("OPENDEEZER_CONTROL_SAMEACCOUNT")); v != "" {
-		c.SameAccount = v == "1" || strings.EqualFold(v, "on") || strings.EqualFold(v, "true")
-	}
-	return c
-}
+// LoadControl reads the control-API config every client shares.
+func LoadControl() ControlConfig { return config.LoadControl() }
 
 // isLoopbackAddr reports whether a host:port binds only the loopback interface.
 func isLoopbackAddr(addr string) bool {
@@ -308,70 +255,4 @@ func SaveTheme(name string) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "theme.txt"), []byte(name+"\n"), 0600)
-}
-
-// ResumeState is the last-played track plus the position to resume from.
-type ResumeState struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	ArtistLine string `json:"artistLine"`
-	AlbumName  string `json:"albumName"`
-	ArtworkURL string `json:"artworkUrl"`
-	DurationMS int64  `json:"durationMs"`
-	PositionMS int64  `json:"positionMs"`
-}
-
-// Track reconstructs a deezer.Track from the saved state.
-func (r ResumeState) Track() deezer.Track {
-	return deezer.Track{
-		ID:         r.ID,
-		Name:       r.Name,
-		DurationMS: r.DurationMS,
-		Artists:    []deezer.Artist{{Name: r.ArtistLine}},
-		AlbumName:  r.AlbumName,
-		ArtworkURL: r.ArtworkURL,
-	}
-}
-
-// SaveResume writes the current track + position to resume.json. Positions in
-// the first few seconds are treated as "start over" and clear the state.
-func SaveResume(t deezer.Track, positionMS int64) error {
-	dir, err := configDir()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	path := filepath.Join(dir, "resume.json")
-	if t.ID == "" || positionMS < 3000 {
-		_ = os.Remove(path)
-		return nil
-	}
-	rs := ResumeState{
-		ID: t.ID, Name: t.Name, ArtistLine: t.ArtistLine(), AlbumName: t.AlbumName,
-		ArtworkURL: t.ArtworkURL, DurationMS: t.DurationMS, PositionMS: positionMS,
-	}
-	b, err := json.Marshal(rs)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, b, 0600)
-}
-
-// LoadResume reads the saved resume state, or nil if none/invalid.
-func LoadResume() *ResumeState {
-	dir, err := configDir()
-	if err != nil {
-		return nil
-	}
-	b, err := os.ReadFile(filepath.Join(dir, "resume.json"))
-	if err != nil {
-		return nil
-	}
-	var rs ResumeState
-	if json.Unmarshal(b, &rs) != nil || rs.ID == "" {
-		return nil
-	}
-	return &rs
 }

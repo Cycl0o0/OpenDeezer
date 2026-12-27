@@ -68,6 +68,10 @@
         <source>Login failed — the session was invalid or expired. Please try again.</source>
         <translation>लॉगिन विफल — सत्र अमान्य या समाप्त हो गया था। कृपया फिर से प्रयास करें।</translation>
     </message>
+    <message>
+        <source>ARL token</source>
+        <translation>ARL टोकन</translation>
+    </message>
 </context>
 <context>
     <name>LoginHelper</name>
@@ -1150,6 +1154,102 @@
         <source>Requires a paid Deezer plan</source>
         <translation>एक सशुल्क Deezer योजना आवश्यक है</translation>
     </message>
+    <message>
+        <source>Switch &amp;profile…</source>
+        <translation>प्रोफ़ाइल बदलें(&amp;P)…</translation>
+    </message>
+    <message>
+        <source>Resume listening</source>
+        <translation>सुनना जारी रखें</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>जारी रखें</translation>
+    </message>
+    <message>
+        <source>Restore your saved queue and playback position</source>
+        <translation>अपनी सहेजी गई कतार और प्लेबैक स्थिति पुनर्स्थापित करें</translation>
+    </message>
+    <message>
+        <source>Resuming session…</source>
+        <translation>सत्र पुनः आरंभ हो रहा है…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t resume session</source>
+        <translation>सत्र पुनः आरंभ नहीं हो सका</translation>
+    </message>
+    <message>
+        <source>Session resumed</source>
+        <translation>सत्र पुनः आरंभ हुआ</translation>
+    </message>
+    <message>
+        <source>Loading profiles…</source>
+        <translation>प्रोफ़ाइल लोड हो रहे हैं…</translation>
+    </message>
+    <message>
+        <source>Switch profile</source>
+        <translation>प्रोफ़ाइल बदलें</translation>
+    </message>
+    <message>
+        <source>No other Family profiles are available on this account.</source>
+        <translation>इस खाते पर कोई अन्य फ़ैमिली प्रोफ़ाइल उपलब्ध नहीं है।</translation>
+    </message>
+    <message>
+        <source>Who&apos;s listening?</source>
+        <translation>कौन सुन रहा है?</translation>
+    </message>
+    <message>
+        <source>Choose a Family profile:</source>
+        <translation>फ़ैमिली प्रोफ़ाइल चुनें:</translation>
+    </message>
+    <message>
+        <source>Family profiles</source>
+        <translation>फ़ैमिली प्रोफ़ाइल</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>वर्तमान</translation>
+    </message>
+    <message>
+        <source>Kids</source>
+        <translation>बच्चे</translation>
+    </message>
+    <message>
+        <source>Admin</source>
+        <translation>व्यवस्थापक</translation>
+    </message>
+    <message>
+        <source>Switch to selected profile</source>
+        <translation>चयनित प्रोफ़ाइल पर जाएँ</translation>
+    </message>
+    <message>
+        <source>Cancel profile switch</source>
+        <translation>प्रोफ़ाइल बदलाव रद्द करें</translation>
+    </message>
+    <message>
+        <source>Switching profile…</source>
+        <translation>प्रोफ़ाइल बदला जा रहा है…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t switch profile</source>
+        <translation>प्रोफ़ाइल नहीं बदला जा सका</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t switch to %1.</source>
+        <translation>%1 पर नहीं बदला जा सका।</translation>
+    </message>
+    <message>
+        <source>Switched profile, but couldn&apos;t remember it for next launch.</source>
+        <translation>प्रोफ़ाइल बदल दिया गया, लेकिन अगले लॉन्च के लिए सहेजा नहीं जा सका।</translation>
+    </message>
+    <message>
+        <source>%1 requires pairing</source>
+        <translation>%1 के लिए पेयरिंग आवश्यक है</translation>
+    </message>
+    <message>
+        <source>%1 requires pairing before it can be controlled over the network. Pair it from the terminal client, or turn off strict pairing on that device.</source>
+        <translation>नेटवर्क पर नियंत्रित करने से पहले %1 को पेयर करना आवश्यक है। इसे टर्मिनल क्लाइंट से पेयर करें, या उस डिवाइस पर सख्त पेयरिंग बंद करें।</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -1436,6 +1536,69 @@
         <location filename="../src/settingsdialog.cpp" line="316"/>
         <source>Deezer Free is ad-supported. Reporting your plays — like the official app — credits artists and drives the ads. Disabling this removes ads but stops reporting your plays, which denies artists their play count and breaks Deezer&apos;s terms of use. Use at your own risk.</source>
         <translation>Deezer Free विज्ञापनों पर आधारित है। आपके प्ले की रिपोर्ट करना — आधिकारिक ऐप की तरह — कलाकारों को श्रेय देता है और विज्ञापनों को चलाता है। इसे बंद करने से विज्ञापन हट जाते हैं लेकिन आपके प्ले की रिपोर्ट करना रुक जाता है, जिससे कलाकारों को उनकी प्ले संख्या नहीं मिलती और Deezer की उपयोग की शर्तें टूटती हैं। इसका उपयोग अपने जोखिम पर करें।</translation>
+    </message>
+    <message>
+        <source>Stream cache size in megabytes</source>
+        <translation>स्ट्रीम कैश आकार (मेगाबाइट में)</translation>
+    </message>
+    <message>
+        <source>Offline cache</source>
+        <translation>ऑफ़लाइन कैश</translation>
+    </message>
+    <message>
+        <source>Offline cache summary</source>
+        <translation>ऑफ़लाइन कैश सारांश</translation>
+    </message>
+    <message>
+        <source>Cached tracks</source>
+        <translation>कैश किए गए ट्रैक</translation>
+    </message>
+    <message>
+        <source>Remove selected</source>
+        <translation>चयनित हटाएँ</translation>
+    </message>
+    <message>
+        <source>Remove selected cached track</source>
+        <translation>चयनित कैश किया गया ट्रैक हटाएँ</translation>
+    </message>
+    <message>
+        <source>Clear cache</source>
+        <translation>कैश साफ़ करें</translation>
+    </message>
+    <message>
+        <source>Clear offline cache</source>
+        <translation>ऑफ़लाइन कैश साफ़ करें</translation>
+    </message>
+    <message>
+        <source>Stream cache is off. Set a size above and restart to enable.</source>
+        <translation>स्ट्रीम कैश बंद है। सक्षम करने के लिए ऊपर आकार सेट करें और पुनः आरंभ करें।</translation>
+    </message>
+    <message>
+        <source>Cache disabled</source>
+        <translation>कैश अक्षम है</translation>
+    </message>
+    <message>
+        <source>No cached tracks (%1 used)</source>
+        <translation>कोई कैश किया गया ट्रैक नहीं (%1 उपयोग किया गया)</translation>
+    </message>
+    <message>
+        <source>No cached tracks</source>
+        <translation>कोई कैश किया गया ट्रैक नहीं</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cached track(s) · %1</source>
+        <translation>
+            <numerusform>%n कैश किया गया ट्रैक · %1</numerusform>
+            <numerusform>%n कैश किए गए ट्रैक · %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Track %1</source>
+        <translation>ट्रैक %1</translation>
+    </message>
+    <message>
+        <source>Remove all cached offline tracks from disk?</source>
+        <translation>डिस्क से सभी कैश किए गए ऑफ़लाइन ट्रैक हटाएँ?</translation>
     </message>
 </context>
 </TS>

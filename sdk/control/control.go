@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"net/url"
 
-	internalcontrol "github.com/Cycl0o0/OpenDeezer/v3/internal/control"
-	sdkdeezer "github.com/Cycl0o0/OpenDeezer/v3/sdk/deezer"
+	internalcontrol "github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	sdkdeezer "github.com/Cycl0o0/OpenDeezer/v4/sdk/deezer"
 )
 
 // ---- type aliases ----
@@ -160,6 +160,20 @@ type Client struct {
 func NewClient(base, token, accountID string) *Client {
 	return &Client{c: internalcontrol.NewClient(base, token, accountID)}
 }
+
+// Pair trades the 6-digit code shown on the host for a session token. Pass the
+// token to SetSession, and store it like a password to skip pairing next time.
+func (c *Client) Pair(code string) (token string, err error) { return c.c.Pair(code) }
+
+// SetSession authenticates with a token from an earlier Pair, next to the
+// credentials given at construction. When the host no longer accepts it (it
+// restarted, 12 hours passed, or the session was revoked) the client drops it,
+// calls onExpired if that is not nil, and retries with the other credentials.
+func (c *Client) SetSession(token string, onExpired func()) { c.c.SetSession(token, onExpired) }
+
+// NeedsPairing reports whether err, returned by this client, means the host only
+// accepts paired devices.
+func (c *Client) NeedsPairing(err error) bool { return c.c.NeedsPairing(err) }
 
 // Whoami fetches the server's identity and auth mode. This endpoint is
 // unauthenticated and is safe to call before supplying credentials.

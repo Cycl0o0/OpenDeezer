@@ -22,3 +22,22 @@ func TestNewer(t *testing.T) {
 		}
 	}
 }
+
+func TestSafeReleaseURL(t *testing.T) {
+	fallback := "https://github.com/" + Repo + "/releases/latest"
+	cases := map[string]string{
+		"https://github.com/Cycl0o0/OpenDeezer/releases/tag/v4.0.0": "https://github.com/Cycl0o0/OpenDeezer/releases/tag/v4.0.0",
+		"http://github.com/Cycl0o0/OpenDeezer/releases/tag/v4.0.0":  fallback,
+		"https://evil.example/Cycl0o0/OpenDeezer/releases/tag/v4":   fallback,
+		"https://github.com/Other/Repo/releases/tag/v4.0.0":         fallback,
+		"https://user@github.com/Cycl0o0/OpenDeezer/releases":       fallback,
+		"file:///etc/passwd":  fallback,
+		"javascript:alert(1)": fallback,
+		"":                    fallback,
+	}
+	for raw, want := range cases {
+		if got := safeReleaseURL(raw); got != want {
+			t.Errorf("safeReleaseURL(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}

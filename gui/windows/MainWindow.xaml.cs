@@ -479,6 +479,16 @@ public sealed partial class MainWindow : Window
         };
         col.Children.Add(_homeFreeHint);
 
+        // Resume is an action on the existing Home, never an automatic restore.
+        _homeResumeBtn = new Button
+        {
+            Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 4),
+        };
+        _homeResumeBtn.Click += (_, _) => ResumeSavedSession();
+        col.Children.Add(_homeResumeBtn);
+
         // Quick-pick cards: tap to navigate to that existing page.
         var quickRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 8, 0, 4) };
         quickRow.Children.Add(MakeQuickCard(Loc.S("Nav_LikedSongs"), Symbol.Audio, () => { _nav.SelectedItem = _likedItem; }));
@@ -871,6 +881,13 @@ public sealed partial class MainWindow : Window
             var radio = new MenuFlyoutItem { Text = Loc.S("Menu_StartRadio"), Tag = t.Id };
             radio.Click += OnRowStartRadio;
             mf.Items.Add(like); mf.Items.Add(add); mf.Items.Add(playNext); mf.Items.Add(addQueue); mf.Items.Add(radio);
+            if (CanRemoveFromOpenPlaylist())
+            {
+                var rm = new MenuFlyoutItem { Text = Loc.S("Menu_RemoveFromPlaylist"), Tag = t.Id };
+                AutomationProperties.SetName(rm, Loc.S("Menu_RemoveFromPlaylist"));
+                rm.Click += OnRowRemoveFromPlaylist;
+                mf.Items.Add(rm);
+            }
             // Download (premium-only offline export to a folder). Disabled with an
             // explanatory tooltip for Free accounts, which the engine refuses anyway.
             var dl = new MenuFlyoutItem { Text = Loc.S("Menu_Download"), Tag = t.Id };
@@ -1043,6 +1060,8 @@ public sealed partial class MainWindow : Window
         if (ok)
         {
             if (persist) Config.SaveArl(arl); // remember for next launch
+            else Config.TightenPrivate();
+            try { DeezerCore.TightenConfig(); } catch { }
             FinishLogin();
         }
         else
@@ -1070,8 +1089,11 @@ public sealed partial class MainWindow : Window
 
         _nowTitle.Text = Loc.S("Status_CheckingAccount");
         var acct = await Task.Run(() => DeezerCore.Account());
+        // Another account or Family profile: the engine has already emptied its queue.
+        if (_account.UserId != "" && acct.UserId != _account.UserId) ClearListenerQueue();
         _account = acct;
         SeedLikedIds(); // populate the liked-ids cache so the heart is truthful from the first track
+        SeedOfflineIds(); // populate offline badges from the engine media cache so marks survive restarts
         // A Deezer Free account streams FULL tracks at 128 kbps through the engine
         // (not 30-second previews), so it uses the app exactly like Premium. Premium
         // is still tracked to gate the Download menu item; LoadHome surfaces a subtle
@@ -1094,6 +1116,21 @@ public sealed partial class MainWindow : Window
         // reselecting fires OnNav -> LoadHome and Home shows the new account's data.
         _nav.SelectedItem = null;
         _nav.SelectedItem = _homeItem; // -> OnNav -> LoadHome
+    }
+
+    // Drop the previous listener's queue and now-playing track from the window, so
+    // Next and Up Next cannot reach them. Does not push anything to the engine.
+    private void ClearListenerQueue()
+    {
+        _queue = new List<Track>();
+        _queueIndex = -1;
+        _queueSynced = false;
+        _queueSyncIndexGen++; // supersede a cursor push still in flight
+        _nowId = _engineNowId = _engineNowArtistId = "";
+        _curArtist = "";
+        _playGen++; // drop a cover still loading
+        _cover.Source = null;
+        RefreshQueuePanel();
     }
 
     // No-internet screen: DZInit failed because the network is unreachable (kind 2),
@@ -1177,7 +1214,11 @@ public sealed partial class MainWindow : Window
             row.Children.Add(pic);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = p.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            string caption = p.Current ? Loc.S("Profile_Current") : p.IsAdmin ? Loc.S("Profile_Admin") : "";
+            var bits = new List<string>();
+            if (p.Current) bits.Add(Loc.S("Profile_Current"));
+            if (p.IsKid) bits.Add(Loc.S("Profile_Kids"));
+            else if (p.IsAdmin) bits.Add(Loc.S("Profile_Admin"));
+            string caption = string.Join(" · ", bits);
             if (caption != "") text.Children.Add(new TextBlock { Text = caption, Opacity = 0.7, FontSize = 12 });
             row.Children.Add(text);
             var btn = new Button
@@ -1434,6 +1475,7 @@ public sealed partial class MainWindow : Window
         _homeFreeHint.Visibility = _account.Premium ? Visibility.Collapsed : Visibility.Visible;
         FillTrackList(_homeTrackList, _homeTracks);
         FillHomePlaylistRail();
+        await RefreshResumeAction();
         try { _homeScroll.ChangeView(null, 0.0, null); } catch { }
     }
 
@@ -1789,7 +1831,12 @@ public sealed partial class MainWindow : Window
             int r = DeezerCore.DZConnectDevice(addr);
             return (r != 0, DeezerCore.ConnectedDevice());
         });
-        if (!ok) _ = ShowMessage(Loc.S("Dialog_ConnectFailTitle"), Loc.S("Dialog_ConnectFailBody"));
+        if (!ok)
+        {
+            bool needsPair = await Task.Run(() => DeezerCore.ConnectNeedsPairing());
+            if (needsPair) _ = ShowMessage(Loc.S("Dialog_ConnectNeedsPairingTitle"), Loc.S("Dialog_ConnectNeedsPairingBody"));
+            else _ = ShowMessage(Loc.S("Dialog_ConnectFailTitle"), Loc.S("Dialog_ConnectFailBody"));
+        }
         UpdateConnectIndicator(connAddr, ok ? name : "");
     }
 
@@ -1872,6 +1919,92 @@ public sealed partial class MainWindow : Window
     {
         if ((sender as FrameworkElement)?.Tag is string id && !string.IsNullOrEmpty(id)) ShowAddToPlaylist(id);
     }
+
+    private bool CanRemoveFromOpenPlaylist()
+    {
+        if (_collectionKind != CollectionKind.Playlist || string.IsNullOrEmpty(_collectionId)) return false;
+        foreach (var p in _playlists) if (p.Id == _collectionId) return true;
+        foreach (var p in _homePlaylists) if (p.Id == _collectionId) return true;
+        return false;
+    }
+
+    private async void OnRowRemoveFromPlaylist(object sender, RoutedEventArgs e)
+    {
+        if (!CanRemoveFromOpenPlaylist()) return;
+        if ((sender as FrameworkElement)?.Tag is not string id || string.IsNullOrEmpty(id)) return;
+        string playlistId = _collectionId;
+        bool ok = await Task.Run(() => DeezerCore.DZRemoveFromPlaylist(playlistId, id) != 0);
+        if (!ok)
+        {
+            _ = ShowMessage(Loc.S("Dialog_RemoveFailTitle"), Loc.S("Dialog_RemoveFailBody"));
+            return;
+        }
+        if (_collectionId != playlistId) return;
+        _tracks.RemoveAll(t => t.Id == id);
+        FillTrackList(_trackList, _tracks);
+    }
+
+    private async Task RefreshResumeAction()
+    {
+        if (_homeResumeBtn == null) return;
+        var saved = await Task.Run(() => Wire.ParseSession(DeezerCore.SessionJSON()));
+        if (saved.Tracks.Count == 0)
+        {
+            _homeResumeBtn.Visibility = Visibility.Collapsed;
+            return;
+        }
+        int i = saved.Index;
+        if (i < 0 || i >= saved.Tracks.Count) i = 0;
+        string title = saved.Tracks[i].Name;
+        _homeResumeBtn.Content = string.IsNullOrEmpty(title) ? Loc.S("Home_Resume") : Loc.Format("Home_ResumeFormat", title);
+        AutomationProperties.SetName(_homeResumeBtn, Loc.S("Home_Resume"));
+        _homeResumeBtn.Visibility = Visibility.Visible;
+    }
+
+    private async void ResumeSavedSession()
+    {
+        bool ok = await Task.Run(() => DeezerCore.SessionResume());
+        if (!ok)
+        {
+            _ = ShowMessage(Loc.S("Dialog_ResumeFailTitle"), Loc.S("Dialog_ResumeFailBody"));
+            await RefreshResumeAction();
+            return;
+        }
+        var tracks = await Task.Run(() => DeezerCore.Queue());
+        int idx = await Task.Run(() => DeezerCore.DZQueueIndex());
+        if (tracks.Count == 0) return;
+        _queue = tracks;
+        _queueIndex = idx >= 0 && idx < tracks.Count ? idx : 0;
+        // This queue came from the engine, so both already match. Without the flag
+        // the cursor is never pushed or adopted again as playback moves on.
+        _queueSynced = true;
+        _queueSyncIndexGen++;
+        SetNowPlaying(_queue[_queueIndex]);
+        RearmPreloadAfterQueueEdit();
+        RefreshQueuePanel();
+        _homeResumeBtn.Visibility = Visibility.Collapsed;
+    }
+
+    private static void SaveSessionQuiet()
+    {
+        try { DeezerCore.SessionSave(); } catch { }
+    }
+
+    private async void SeedOfflineIds()
+    {
+        var cache = await Task.Run(() => Wire.ParseCache(DeezerCore.CacheJSON()));
+        ApplyOfflineCache(cache);
+    }
+
+    private void ApplyOfflineCache(CacheInfo cache)
+    {
+        var next = new HashSet<string>();
+        foreach (var ct in cache.Tracks)
+            if (!string.IsNullOrEmpty(ct.Id)) next.Add(ct.Id);
+        _offlineIds = next;
+        if (_tracks.Count > 0) FillTrackList(_trackList, _tracks);
+    }
+
     // Premium-only offline export. Downloads the track to the engine's shared
     // default folder ("" destDir) off the UI thread, then reports the saved path
     // or the engine's error via the same modal helper the other row actions use.
@@ -3048,6 +3181,7 @@ public sealed partial class MainWindow : Window
 
     private void QuitApp()
     {
+        SaveSessionQuiet();
         _quitting = true;
         RemoveTray();
         if (_smtc != null) { try { _smtc.IsEnabled = false; } catch { } }
@@ -3057,6 +3191,7 @@ public sealed partial class MainWindow : Window
     // Close button: honor close-to-tray (keep engine playing in the background).
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        SaveSessionQuiet();
         if (_quitting) return;
         if (_settings.CloseToTray)
         {
@@ -3124,15 +3259,16 @@ public sealed partial class MainWindow : Window
     private async void ShowSettings()
     {
         // Output devices + current engine audio state read off the UI thread.
-        var (devJson, curDev, curGapless, curCrossfade, ctrlJson, slpActive, slpEot, slpRemMs, ddir, curCacheMB) = await Task.Run(() =>
+        var (devJson, curDev, curGapless, curCrossfade, ctrlJson, slpActive, slpEot, slpRemMs, ddir, curCacheMB, cacheJson) = await Task.Run(() =>
         {
             string dj = DeezerCore.TakeJson(DeezerCore.DZAudioDevicesJSON());
             string cd = DeezerCore.CurrentAudioDevice();
             string cj = DeezerCore.ControlConfig();
             return (dj, cd, DeezerCore.DZGapless() != 0, DeezerCore.DZCrossfadeMS(), cj,
                     DeezerCore.DZSleepTimerActive() != 0, DeezerCore.DZSleepTimerEndOfTrack() != 0, DeezerCore.DZSleepTimerRemainingMS(),
-                    DeezerCore.DownloadDir(), DeezerCore.MediaCacheMB());
+                    DeezerCore.DownloadDir(), DeezerCore.MediaCacheMB(), DeezerCore.CacheJSON());
         });
+        var cache = Wire.ParseCache(cacheJson);
         var devices = Wire.ParseDevices(devJson);
 
         bool ctrlEnabled = false, ctrlLan = false;
@@ -3321,6 +3457,51 @@ public sealed partial class MainWindow : Window
         mcsec.Children.Add(new TextBlock { Text = Loc.S("Settings_StreamCache"), FontWeight = FontWeights.SemiBold });
         mcsec.Children.Add(new TextBlock { Text = Loc.S("Settings_StreamCacheDesc"), Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
         mcsec.Children.Add(cacheBox);
+        var cacheBytes = new TextBlock { Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+        var cacheList = new StackPanel { Spacing = 4 };
+        void FillCacheList(CacheInfo info)
+        {
+            ApplyOfflineCache(info);
+            cacheList.Children.Clear();
+            cacheBytes.Text = Loc.Format("Settings_CacheBytesFormat", Wire.ByteText(info.Bytes));
+            if (info.Tracks.Count == 0)
+            {
+                cacheList.Children.Add(new TextBlock { Text = Loc.S("Settings_CacheEmpty"), Opacity = 0.7 });
+                return;
+            }
+            foreach (var ct in info.Tracks)
+            {
+                var row = new Grid();
+                row.ColumnDefinitions.Add(ColStar());
+                row.ColumnDefinitions.Add(ColAuto());
+                string label = string.IsNullOrEmpty(ct.Title) ? ct.Id : ct.Title;
+                if (!string.IsNullOrEmpty(ct.Artist)) label += " — " + ct.Artist;
+                var name = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                Grid.SetColumn(name, 0); row.Children.Add(name);
+                var rm = new Button { Content = Loc.S("Settings_CacheRemove"), Tag = ct.Id };
+                AutomationProperties.SetName(rm, Loc.S("Settings_CacheRemove") + " " + label);
+                rm.Click += async (_, _) =>
+                {
+                    string id = ct.Id;
+                    await Task.Run(() => DeezerCore.CacheRemove(id));
+                    FillCacheList(Wire.ParseCache(await Task.Run(() => DeezerCore.CacheJSON())));
+                };
+                Grid.SetColumn(rm, 1); row.Children.Add(rm);
+                cacheList.Children.Add(row);
+            }
+        }
+        FillCacheList(cache);
+        var cacheClear = new Button { Content = Loc.S("Settings_CacheClear"), HorizontalAlignment = HorizontalAlignment.Left };
+        AutomationProperties.SetName(cacheClear, Loc.S("Settings_CacheClear"));
+        cacheClear.Click += async (_, _) =>
+        {
+            await Task.Run(() => DeezerCore.CacheClear());
+            FillCacheList(Wire.ParseCache(await Task.Run(() => DeezerCore.CacheJSON())));
+        };
+        mcsec.Children.Add(new TextBlock { Text = Loc.S("Settings_CacheContents"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+        mcsec.Children.Add(cacheBytes);
+        mcsec.Children.Add(cacheList);
+        mcsec.Children.Add(cacheClear);
 
         // Disable ads: Deezer Free ONLY (Premium has no ads). Engine-persisted state,
         // applied on Save. The disclaimer beneath spells out that this suppresses the
@@ -3873,7 +4054,7 @@ public sealed partial class MainWindow : Window
     private async void ShowAbout()
     {
         var sp = new StackPanel { Spacing = 8 };
-        sp.Children.Add(new TextBlock { Text = "OpenDeezer 3.2.1", FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = _accent }); // brand + version: not localized
+        sp.Children.Add(new TextBlock { Text = "OpenDeezer 4.0.0", FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = _accent }); // brand + version: not localized
         sp.Children.Add(new TextBlock { Text = Loc.S("About_Tagline"), TextWrapping = TextWrapping.Wrap });
         sp.Children.Add(new TextBlock
         {
@@ -3950,6 +4131,7 @@ public sealed partial class MainWindow : Window
     private ScrollViewer _homeScroll = null!;
     private TextBlock _homeGreeting = null!;
     private TextBlock _homeFreeHint = null!;   // "Free account · standard quality (128 kbps)" (Free tier only)
+    private Button _homeResumeBtn = null!;
     private ListView _homeTrackList = null!;
     private ScrollViewer _homePlaylistScroll = null!;
     private StackPanel _homePlaylistPanel = null!;

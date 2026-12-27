@@ -16,7 +16,7 @@ import (
 	"os"
 	"strings"
 
-	dz "github.com/Cycl0o0/OpenDeezer/v3/sdk/deezer"
+	dz "github.com/Cycl0o0/OpenDeezer/v4/sdk/deezer"
 )
 
 func main() {

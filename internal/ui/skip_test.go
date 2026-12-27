@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 )
 
 // #72: a queue track Deezer can't serve is skipped, so playback carries on

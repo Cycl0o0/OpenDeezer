@@ -72,6 +72,7 @@ final class TrayController: NSObject, NSWindowDelegate {
     // MARK: window close → tray
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        app?.saveSessionIfPlayed()
         if closeToTray {
             hideToTray()
             return false
@@ -101,7 +102,10 @@ final class TrayController: NSObject, NSWindowDelegate {
     @objc private func playPause() { app?.togglePause() }
     @objc private func nextTrack() { app?.next() }
     @objc private func prevTrack() { app?.prev() }
-    @objc private func quit() { NSApp.terminate(nil) }
+    @objc private func quit() {
+        app?.saveSessionIfPlayed()
+        NSApp.terminate(nil)
+    }
 
     // MARK: delegate forwarding (preserve SwiftUI's own window delegate)
 

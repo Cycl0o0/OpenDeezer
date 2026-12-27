@@ -213,8 +213,8 @@ extern "C" char *DZFavoriteIDsJSON(void); // ["<trackId>", ...]
 // header; identical redeclarations are harmless. char* results are malloc'd —
 // free with DZFree. DZQueueSet / DZQueueSetIndex / DZQueueIndex are declared in
 // the v2.2.0 block above and reused here.
-//   DZQueueJSON: the engine queue as a JSON array of the shared track shape (the
-//     same shape DZQueueSet consumes; "[]" when empty) — backs the Up-Next panel.
+//   DZQueueJSON: the engine queue as {"version":N,"index":I,"tracks":[...]}
+//     (tracks in the shared shape DZQueueSet consumes) — backs Up Next & Resume.
 //   DZQueueRemove(i): drop the queue entry at index i.
 //   DZQueueMove(from,to): relocate the entry at `from` to index `to`.
 //   DZQueueInsertNext(js): insert one track (js = a single track JSON object in
@@ -227,6 +227,21 @@ extern "C" void  DZQueueRemove(int i);
 extern "C" void  DZQueueMove(int from, int to);
 extern "C" void  DZQueueInsertNext(char *js);
 extern "C" char *DZDownloadForOffline(char *trackID);
+
+// v4.0.0 additions — session restore, Family profiles, cache inspection,
+// Connect pairing detection and config-dir mode tightening. Redeclared here
+// so the GUI still compiles against an older generated header.
+extern "C" void  DZTightenConfig(void);
+extern "C" int   DZSessionSave(void);
+extern "C" char *DZSessionJSON(void);
+extern "C" int   DZSessionResume(void);
+extern "C" int   DZSessionClear(void);
+extern "C" char *DZProfilesJSON(void);
+extern "C" int   DZSwitchProfile(char *userID);
+extern "C" char *DZCacheJSON(void);
+extern "C" int   DZCacheRemove(char *trackID);
+extern "C" int   DZCacheClear(void);
+extern "C" int   DZConnectNeedsPairing(void);
 
 namespace {
 
@@ -395,12 +410,44 @@ QJsonObject trackToJsonObj(const Track &t) {
     return o;
 }
 
-// The engine queue as a QVector<Track>: DZQueueJSON returns a bare JSON array of
-// the shared track shape.
-QVector<Track> parseQueue(const QByteArray &json) {
+// The engine queue as a QVector<Track>: DZQueueJSON returns
+// {"version":N,"index":I,"tracks":[...]} (also accepts a bare JSON array).
+QVector<Track> parseQueue(const QByteArray &json, int *outIndex = nullptr) {
     QVector<Track> out;
-    for (const QJsonValue &v : QJsonDocument::fromJson(json).array())
+    const QJsonDocument doc = QJsonDocument::fromJson(json);
+    QJsonArray arr;
+    if (doc.isObject()) {
+        const QJsonObject obj = doc.object();
+        arr = obj.value("tracks").toArray();
+        if (outIndex)
+            *outIndex = obj.value("index").toInt(-1);
+    } else if (doc.isArray()) {
+        arr = doc.array();
+    }
+    for (const QJsonValue &v : arr)
         out.push_back(parseTrack(v.toObject()));
+    return out;
+}
+
+// DZProfilesJSON returns a bare JSON array of Family member records
+// [{userId,name,pictureUrl,isKid,isAdmin,current}] (or an error object).
+QVector<FamilyProfile> parseProfiles(const QByteArray &json) {
+    QVector<FamilyProfile> out;
+    const QJsonDocument doc = QJsonDocument::fromJson(json);
+    if (!doc.isArray())
+        return out;
+    for (const QJsonValue &v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        FamilyProfile p;
+        p.userId     = o.value("userId").toString();
+        p.name       = o.value("name").toString();
+        p.pictureUrl = o.value("pictureUrl").toString();
+        p.isKid      = o.value("isKid").toBool();
+        p.isAdmin    = o.value("isAdmin").toBool();
+        p.current    = o.value("current").toBool();
+        if (!p.userId.isEmpty())
+            out.push_back(p);
+    }
     return out;
 }
 
@@ -506,9 +553,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         DZSetClientInfo(cstr(client), cstr(device));
     }
 
+    // Restrict config directory and credentials to the current user (0700 / 0600)
+    // before reading anything; DZTightenConfig only adjusts modes and opens nothing.
+    DZTightenConfig();
+
     // Load persisted settings (config dir lives alongside arl.txt).
     const QString cfg = settingsPath();
     QDir().mkpath(QFileInfo(cfg).absolutePath());
+    DZTightenConfig();
     m_quality = SettingsDialog::loadQuality(cfg);
     m_closeToTray = SettingsDialog::loadCloseToTray(cfg);
 
@@ -694,6 +746,7 @@ void MainWindow::openSettings() {
     connect(&dlg, &SettingsDialog::outputDeviceChanged, this, &MainWindow::applyAudioDevice);
     connect(&dlg, &SettingsDialog::gaplessChanged, this, &MainWindow::applyGapless);
     connect(&dlg, &SettingsDialog::crossfadeChanged, this, &MainWindow::applyCrossfade);
+    connect(&dlg, &SettingsDialog::cacheChanged, this, &MainWindow::reloadOfflineIds);
     dlg.exec();
 }
 
@@ -951,6 +1004,8 @@ void MainWindow::quitApp() {
 // playing, unless the user explicitly chose Quit.
 void MainWindow::closeEvent(QCloseEvent *event) {
     if (!m_forceQuit && m_closeToTray && m_tray) {
+        if (m_loggedIn && m_hasPlayed)
+            QtConcurrent::run([] { DZSessionSave(); });
         hide();
         event->ignore();
         if (!m_trayHintShown) {
@@ -961,9 +1016,14 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         }
         return;
     }
-    // DZStop is a blocking HTTP request when routed to a Connect device — run
-    // it on a worker; the destructor drains the pool before the engine goes.
-    QtConcurrent::run([] { DZStop(); });
+    // Save the session BEFORE DZStop() resets playback state/position; both run
+    // sequentially on one worker, and the destructor drains the pool on exit.
+    const bool shouldSave = m_loggedIn && m_hasPlayed;
+    QtConcurrent::run([shouldSave] {
+        if (shouldSave)
+            DZSessionSave();
+        DZStop();
+    });
     QMainWindow::closeEvent(event);
     qApp->quit();
 }
@@ -976,6 +1036,9 @@ void MainWindow::buildMenu() {
     // Deezer web-login dialog on demand (sign in / switch account).
     auto *login = file->addAction(tr("&Log in / Switch account…"));
     connect(login, &QAction::triggered, this, [this] { promptLogin(); });
+    m_switchProfileAction = file->addAction(tr("Switch &profile…"));
+    m_switchProfileAction->setEnabled(false);
+    connect(m_switchProfileAction, &QAction::triggered, this, &MainWindow::openProfilePicker);
     file->addSeparator();
     auto *settings = file->addAction(tr("&Settings…"));
     settings->setShortcut(QKeySequence::Preferences);
@@ -1011,7 +1074,7 @@ void MainWindow::buildMenu() {
     auto *about = help->addAction(tr("&About OpenDeezer"));
     connect(about, &QAction::triggered, this, [this] {
         QString text =
-            QStringLiteral("<h3>OpenDeezer 3.2.1</h3><p>") +
+            QStringLiteral("<h3>OpenDeezer 4.0.0</h3><p>") +
             tr("A Deezer client for the desktop.") + QStringLiteral("</p>");
         // Show the signed-in account tier (from DZAccountJSON) when available.
         if (m_haveAccount && !m_accountName.isEmpty())
@@ -1109,6 +1172,48 @@ QWidget *MainWindow::buildHomePage() {
         m_homeGreeting->setStyleSheet(QString("color:%1;").arg(kAccent));
     }
     v->addWidget(m_homeGreeting);
+
+    // --- On-demand Resume card (shown only when DZSessionJSON has a saved session) ---
+    {
+        m_resumeCard = new QFrame;
+        m_resumeCard->setAccessibleName(tr("Resume listening"));
+        m_resumeCard->setFrameShape(QFrame::StyledPanel);
+        m_resumeCard->setStyleSheet(
+            QStringLiteral("QFrame{background:#2A1840;border-radius:8px;}"
+                           "QLabel{color:#FFFFFF;}"));
+        auto *rh = new QHBoxLayout(m_resumeCard);
+        rh->setContentsMargins(16, 12, 16, 12);
+        rh->setSpacing(12);
+
+        auto *rv = new QVBoxLayout;
+        rv->setSpacing(2);
+        auto *rTitle = new QLabel(tr("Resume listening"));
+        QFont rf = rTitle->font();
+        rf.setBold(true);
+        rTitle->setFont(rf);
+        rv->addWidget(rTitle);
+
+        m_resumeDetail = new QLabel;
+        m_resumeDetail->setWordWrap(true);
+        rv->addWidget(m_resumeDetail);
+        rh->addLayout(rv, 1);
+
+        m_resumeBtn = new QPushButton(tr("Resume"));
+        m_resumeBtn->setAccessibleName(tr("Resume listening"));
+        m_resumeBtn->setAccessibleDescription(
+            tr("Restore your saved queue and playback position"));
+        m_resumeBtn->setStyleSheet(
+            QString("QPushButton{background:%1;color:white;border:none;"
+                    "border-radius:6px;font-weight:bold;padding:8px 18px;}"
+                    "QPushButton:hover{background:#B45CFF;}"
+                    "QPushButton:disabled{background:#5A4070;color:#CCC;}")
+                .arg(kAccent));
+        connect(m_resumeBtn, &QPushButton::clicked, this, &MainWindow::resumeSavedSession);
+        rh->addWidget(m_resumeBtn);
+
+        m_resumeCard->setVisible(false);
+        v->addWidget(m_resumeCard);
+    }
 
     // --- Quick-pick row: Liked Songs · Flow · Charts · Podcasts ---
     // Each button triggers the same sidebar action the nav items already use, so
@@ -1236,10 +1341,14 @@ void MainWindow::loadHome() {
                               : h < 18 ? tr("Good afternoon")
                                        : tr("Good evening"));
     }
+    refreshHomeResume();
     statusBar()->showMessage(tr("Loading…"));
-    QtConcurrent::run([this] {
+    const int lgen = m_listenerGen;
+    QtConcurrent::run([this, lgen] {
         const QByteArray j = takeJson(DZHomeJSON());
-        QMetaObject::invokeMethod(this, [this, j] {
+        QMetaObject::invokeMethod(this, [this, j, lgen] {
+            if (lgen != m_listenerGen)
+                return;
             const QJsonObject obj = QJsonDocument::fromJson(j).object();
             const int gen = ++m_artGen;
 
@@ -1735,19 +1844,288 @@ void MainWindow::startLogin() {
 // manual ARL entry). The dialog verifies + persists the ARL with DZInit itself,
 // so on Accepted the engine is already logged in; we just bring the app up.
 void MainWindow::promptLogin() {
+    const bool wasLoggedIn = m_loggedIn;
+    if (m_loggedIn && m_hasPlayed)
+        DZSessionSave();
     statusBar()->showMessage(tr("Log in to continue"));
     LoginDialog dlg(arlConfigPath(), this);
     if (dlg.exec() == QDialog::Accepted) {
+        if (wasLoggedIn)
+            clearListenerUI();
         finishLogin(takeJson(DZAccountJSON()));
     } else {
-        statusBar()->showMessage(tr("Not logged in"));
+        statusBar()->showMessage(wasLoggedIn ? QString() : tr("Not logged in"));
     }
+}
+
+// Clear every listener-specific UI list, queue, badge and now-playing widget so
+// a profile or account switch never exposes the outgoing listener's state.
+void MainWindow::clearListenerUI() {
+    ++m_listenerGen;
+    ++m_artGen;
+    ++m_playGen;
+    m_queue.clear();
+    m_queueIndex = -1;
+    m_current = Track{};
+    m_hasCurrent = false;
+    m_hasPlayed = false;
+    m_currentIsEpisode = false;
+    m_likedIds.clear();
+    m_tableTracks.clear();
+    m_playlists.clear();
+    m_homeTracks.clear();
+    m_homePlaylists.clear();
+    m_historyTracks.clear();
+    m_statsTrackList.clear();
+    m_currentPlaylistId.clear();
+    m_currentPlaylistName.clear();
+    m_currentAlbumId.clear();
+    m_currentAlbumName.clear();
+    if (m_resumeCard)
+        m_resumeCard->setVisible(false);
+    if (m_resumeDetail)
+        m_resumeDetail->clear();
+    if (m_nowPlaying)
+        m_nowPlaying->setText(tr("Not playing"));
+    if (m_cover)
+        m_cover->setPixmap(placeholderPix(56));
+    if (m_explicitBadge)
+        m_explicitBadge->setVisible(false);
+    if (m_previewBadge)
+        m_previewBadge->setVisible(false);
+    if (m_offlineBadge)
+        m_offlineBadge->setVisible(false);
+    if (m_seek) {
+        m_seek->setRange(0, 1);
+        m_seek->setValue(0);
+    }
+    if (m_posLabel)
+        m_posLabel->setText(QStringLiteral("0:00"));
+    if (m_durLabel)
+        m_durLabel->setText(QStringLiteral("0:00"));
+    if (m_trackTable)
+        m_trackTable->setRowCount(0);
+    if (m_playlistGrid)
+        m_playlistGrid->clear();
+    if (m_homeTracksRail)
+        m_homeTracksRail->clear();
+    if (m_homePlaylistsRail)
+        m_homePlaylistsRail->clear();
+    refreshLikeButton();
+    refreshQueuePanel();
+}
+
+// Fetch the active listener's saved session from DZSessionJSON and update the
+// on-demand Resume card on Home. Never resumes automatically, and never reads
+// legacy resume.json.
+void MainWindow::refreshHomeResume() {
+    if (!m_loggedIn || !m_resumeCard || !m_resumeDetail || !m_resumeBtn)
+        return;
+    const int lgen = m_listenerGen;
+    QtConcurrent::run([this, lgen] {
+        const QByteArray j = takeJson(DZSessionJSON());
+        QMetaObject::invokeMethod(this, [this, j, lgen] {
+            if (lgen != m_listenerGen || !m_resumeCard)
+                return;
+            const QJsonObject obj = QJsonDocument::fromJson(j).object();
+            const QJsonArray arr = obj.value("tracks").toArray();
+            const int idx = obj.value("index").toInt(-1);
+            const qint64 posMs = static_cast<qint64>(obj.value("positionMs").toDouble());
+            if (arr.isEmpty() || idx < 0 || idx >= arr.size() || m_hasPlayed) {
+                m_resumeCard->setVisible(false);
+                return;
+            }
+            const Track cur = parseTrack(arr.at(idx).toObject());
+            QString summary = cur.name;
+            if (!cur.artistLine.isEmpty())
+                summary += QStringLiteral(" · ") + cur.artistLine;
+            if (posMs > 0)
+                summary += QStringLiteral(" — ") + timeText(posMs);
+            summary += QStringLiteral(" (") + tr("%n track(s)", "", int(arr.size())) + QStringLiteral(")");
+            m_resumeDetail->setText(summary);
+            m_resumeBtn->setAccessibleDescription(summary);
+            m_resumeBtn->setEnabled(true);
+            m_resumeCard->setVisible(true);
+        }, Qt::QueuedConnection);
+    });
+}
+
+// Restore the listener's saved queue, current track and playback position via
+// DZSessionResume, then adopt the engine queue into the KDE UI.
+void MainWindow::resumeSavedSession() {
+    if (!m_loggedIn)
+        return;
+    if (m_resumeBtn)
+        m_resumeBtn->setEnabled(false);
+    statusBar()->showMessage(tr("Resuming session…"));
+    const int lgen = m_listenerGen;
+    QtConcurrent::run([this, lgen] {
+        const int ok = DZSessionResume();
+        QByteArray qJson;
+        qint64 posMs = 0;
+        if (ok) {
+            qJson = takeJson(DZQueueJSON());
+            posMs = DZPositionMS();
+        }
+        QMetaObject::invokeMethod(this, [this, ok, qJson, posMs, lgen] {
+            if (lgen != m_listenerGen)
+                return;
+            if (m_resumeBtn)
+                m_resumeBtn->setEnabled(true);
+            if (!ok) {
+                statusBar()->showMessage(tr("Couldn't resume session"), 4000);
+                return;
+            }
+            int idx = -1;
+            const QVector<Track> q = parseQueue(qJson, &idx);
+            if (q.isEmpty()) {
+                statusBar()->showMessage(tr("Couldn't resume session"), 4000);
+                return;
+            }
+            if (idx < 0 || idx >= q.size())
+                idx = 0;
+            m_queue = q;
+            m_queueIndex = idx;
+            m_current = m_queue[m_queueIndex];
+            m_hasCurrent = true;
+            m_hasPlayed = true;
+            m_currentIsEpisode = false;
+            setNowPlaying(m_current);
+            const qint64 dur = qMax<qint64>(1, m_current.durationMs);
+            m_seek->setRange(0, static_cast<int>(dur));
+            m_seek->setValue(static_cast<int>(qBound<qint64>(0, posMs, dur)));
+            m_posLabel->setText(timeText(posMs));
+            m_durLabel->setText(timeText(m_current.durationMs));
+            if (m_resumeCard)
+                m_resumeCard->setVisible(false);
+            preloadNext();
+            refreshQueuePanel();
+            statusBar()->showMessage(tr("Session resumed"), 3000);
+        }, Qt::QueuedConnection);
+    });
+}
+
+// Deezer Family profile picker (File -> Switch profile…). Fetches profiles off
+// the GUI thread and opens a modal picker showing the Kids / Current flags.
+void MainWindow::openProfilePicker() {
+    if (!m_loggedIn || m_profileSwitching)
+        return;
+    statusBar()->showMessage(tr("Loading profiles…"));
+    const int lgen = m_listenerGen;
+    QtConcurrent::run([this, lgen] {
+        const QVector<FamilyProfile> profiles = parseProfiles(takeJson(DZProfilesJSON()));
+        QMetaObject::invokeMethod(this, [this, profiles, lgen] {
+            if (lgen != m_listenerGen)
+                return;
+            statusBar()->clearMessage();
+            if (profiles.size() < 2) {
+                QMessageBox::information(
+                    this, tr("Switch profile"),
+                    tr("No other Family profiles are available on this account."));
+                return;
+            }
+            showProfilePicker(profiles);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void MainWindow::showProfilePicker(const QVector<FamilyProfile> &profiles) {
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Who's listening?"));
+    dlg.setMinimumWidth(360);
+    auto *v = new QVBoxLayout(&dlg);
+    auto *prompt = new QLabel(tr("Choose a Family profile:"));
+    v->addWidget(prompt);
+
+    auto *list = new QListWidget;
+    list->setAccessibleName(tr("Family profiles"));
+    QListWidgetItem *currentItem = nullptr;
+    for (const FamilyProfile &p : profiles) {
+        QStringList tags;
+        if (p.current)
+            tags << tr("Current");
+        if (p.isKid)
+            tags << tr("Kids");
+        else if (p.isAdmin)
+            tags << tr("Admin");
+        const QString display = tags.isEmpty()
+            ? p.name
+            : p.name + QStringLiteral("\n") + tags.join(QStringLiteral(" · "));
+        const QString accessible = tags.isEmpty()
+            ? p.name
+            : p.name + QStringLiteral(", ") + tags.join(QStringLiteral(", "));
+        auto *it = new QListWidgetItem(display);
+        it->setData(Qt::UserRole, p.userId);
+        it->setData(Qt::UserRole + 1, p.name);
+        it->setData(Qt::UserRole + 2, p.current);
+        it->setData(Qt::AccessibleTextRole, accessible);
+        if (p.current) {
+            QFont f = it->font();
+            f.setBold(true);
+            it->setFont(f);
+            it->setForeground(QBrush(QColor(kAccent)));
+            currentItem = it;
+        }
+        list->addItem(it);
+    }
+    if (currentItem)
+        list->setCurrentItem(currentItem);
+    v->addWidget(list, 1);
+
+    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    if (auto *okBtn = bb->button(QDialogButtonBox::Ok))
+        okBtn->setAccessibleName(tr("Switch to selected profile"));
+    if (auto *cancelBtn = bb->button(QDialogButtonBox::Cancel))
+        cancelBtn->setAccessibleName(tr("Cancel profile switch"));
+    v->addWidget(bb);
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    connect(list, &QListWidget::itemActivated, &dlg, &QDialog::accept);
+
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    QListWidgetItem *sel = list->currentItem();
+    if (!sel || sel->data(Qt::UserRole + 2).toBool())
+        return; // current profile unchanged
+    switchProfile(sel->data(Qt::UserRole).toString(),
+                  sel->data(Qt::UserRole + 1).toString());
+}
+
+void MainWindow::switchProfile(const QString &userId, const QString &name) {
+    if (userId.isEmpty() || m_profileSwitching)
+        return;
+    m_profileSwitching = true;
+    statusBar()->showMessage(tr("Switching profile…"));
+    const QByteArray idb = userId.toUtf8();
+    QtConcurrent::run([this, idb, name] {
+        // DZSwitchProfile saves the outgoing session and drops playback.
+        const int res = DZSwitchProfile(cstr(idb));
+        QByteArray acct;
+        if (res == 1 || res == 2)
+            acct = takeJson(DZAccountJSON());
+        QMetaObject::invokeMethod(this, [this, res, acct, name] {
+            m_profileSwitching = false;
+            if (res == 0) {
+                statusBar()->showMessage(tr("Couldn't switch profile"), 4000);
+                QMessageBox::warning(this, tr("Switch profile"),
+                                     tr("Couldn't switch to %1.").arg(name));
+                return;
+            }
+            clearListenerUI();
+            finishLogin(acct);
+            if (res == 2)
+                statusBar()->showMessage(
+                    tr("Switched profile, but couldn't remember it for next launch."), 6000);
+        }, Qt::QueuedConnection);
+    });
 }
 
 // Post-login bring-up shared by the auto-login (stored ARL) and dialog paths.
 // The engine is already logged in by the time this runs; acct is DZAccountJSON.
 void MainWindow::finishLogin(const QByteArray &acct) {
     m_loggedIn = true;
+    if (m_switchProfileAction)
+        m_switchProfileAction->setEnabled(true);
     applyAccount(acct);          // tier + HiFi/HQ entitlements
     // The engine now streams full standard-quality (128 kbps) tracks for Free
     // accounts too (some tracks may still be preview-only, reflected by the
@@ -1777,6 +2155,7 @@ void MainWindow::finishLogin(const QByteArray &acct) {
     applyQuality(m_quality);     // apply persisted quality (+ entitlement note)
     refreshConnectButton();      // reflect any active OpenDeezer Connect device
     seedFavorites();             // authoritative liked-ids mirror for truthful hearts
+    reloadOfflineIds();          // persistent offline markers from DZCacheJSON
     if (m_queueDock) {           // reveal the Up-Next dock now that we're logged in
         m_queueDock->show();
         refreshQueuePanel();
@@ -1883,9 +2262,12 @@ void MainWindow::showNoInternet() {
 void MainWindow::seedFavorites() {
     if (!m_loggedIn)
         return;
-    QtConcurrent::run([this] {
+    const int lgen = m_listenerGen;
+    QtConcurrent::run([this, lgen] {
         const QByteArray j = takeJson(DZFavoriteIDsJSON());
-        QMetaObject::invokeMethod(this, [this, j] {
+        QMetaObject::invokeMethod(this, [this, j, lgen] {
+            if (lgen != m_listenerGen)
+                return;
             m_likedIds.clear();
             for (const QJsonValue &v : QJsonDocument::fromJson(j).array())
                 m_likedIds.insert(v.toString());
@@ -2325,6 +2707,7 @@ void MainWindow::downloadForOffline(const Track &t) {
         const QString err = o.value("error").toString();
         QMetaObject::invokeMethod(this, [this, key, err, origId] {
             if (err.isEmpty()) {
+                reloadOfflineIds();
                 if (!key.isEmpty())
                     m_offlineIds.insert(key);
                 m_offlineIds.insert(origId);
@@ -2336,6 +2719,19 @@ void MainWindow::downloadForOffline(const Track &t) {
             }
         }, Qt::QueuedConnection);
     });
+}
+
+// Seed m_offlineIds from DZCacheJSON so "Available offline" markers survive
+// restarts and reflect removals/clears performed in Settings.
+void MainWindow::reloadOfflineIds() {
+    m_offlineIds.clear();
+    const QJsonObject obj = QJsonDocument::fromJson(takeJson(DZCacheJSON())).object();
+    for (const QJsonValue &v : obj.value("tracks").toArray()) {
+        const QString id = v.toObject().value("id").toString();
+        if (!id.isEmpty())
+            m_offlineIds.insert(id);
+    }
+    refreshOfflineIndicators();
 }
 
 // Repaint the "downloaded" markers after m_offlineIds changes: the now-playing
@@ -3854,7 +4250,10 @@ void MainWindow::playCurrent() {
     const Track t = m_queue[m_queueIndex];
     m_current = t;
     m_hasCurrent = true;
+    m_hasPlayed = true;
     m_currentIsEpisode = false;
+    if (m_resumeCard)
+        m_resumeCard->setVisible(false);
     setNowPlaying(t);
     m_seek->setRange(0, static_cast<int>(qMax<qint64>(1, t.durationMs)));
     m_seek->setValue(0);
@@ -4095,12 +4494,22 @@ void MainWindow::connectDevice(const QString &addr, const QString &name) {
     statusBar()->showMessage(tr("Connecting to %1…").arg(label));
     QtConcurrent::run([this, ab, label] {
         const int ok = DZConnectDevice(cstr(ab));
-        QMetaObject::invokeMethod(this, [this, ok, label] {
+        const int needsPair = ok ? 0 : DZConnectNeedsPairing();
+        QMetaObject::invokeMethod(this, [this, ok, needsPair, label] {
             if (!ok)
                 m_connectName.clear();
-            statusBar()->showMessage(ok
-                ? tr("Playing on %1").arg(label)
-                : tr("Couldn't connect to %1").arg(label), 4000);
+            if (ok) {
+                statusBar()->showMessage(tr("Playing on %1").arg(label), 4000);
+            } else if (needsPair) {
+                statusBar()->showMessage(tr("%1 requires pairing").arg(label), 6000);
+                QMessageBox::information(
+                    this, QStringLiteral("OpenDeezer Connect"),
+                    tr("%1 requires pairing before it can be controlled over the "
+                       "network. Pair it from the terminal client, or turn off "
+                       "strict pairing on that device.").arg(label));
+            } else {
+                statusBar()->showMessage(tr("Couldn't connect to %1").arg(label), 4000);
+            }
             refreshConnectButton();
         }, Qt::QueuedConnection);
     });

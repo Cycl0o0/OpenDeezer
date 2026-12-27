@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"time"
 
-	internalcontrol "github.com/Cycl0o0/OpenDeezer/v3/internal/control"
-	internaldiscovery "github.com/Cycl0o0/OpenDeezer/v3/internal/discovery"
+	internalcontrol "github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	internaldiscovery "github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
 )
 
 // ---- discovery ----
@@ -111,14 +111,27 @@ type RemoteClient struct {
 //   - account auth   → token="", accountID="<your Deezer user id>"
 //   - none           → token="", accountID=""
 //
-// A device reporting "session" auth (WebRemote mode) is driveable only from its
-// embedded browser SPA, which authenticates with a paired session token sent in
-// the X-OpenDeezer-Session header (stored in the browser's localStorage, not a
-// cookie); RemoteClient has no way to supply that credential and cannot control
-// such a device.
+// A device reporting "session" auth only accepts paired controllers: call
+// [RemoteClient.Pair] with the code it shows, then [RemoteClient.SetSession].
 func NewRemoteClient(addr, token, accountID string) *RemoteClient {
 	return &RemoteClient{c: internalcontrol.NewClient("http://"+addr, token, accountID)}
 }
+
+// Pair trades the 6-digit code shown on the host for a session token. Pass the
+// token to SetSession, and store it like a password to skip pairing next time.
+func (rc *RemoteClient) Pair(code string) (token string, err error) { return rc.c.Pair(code) }
+
+// SetSession authenticates with a token from an earlier Pair, next to the
+// credentials given at construction. When the host no longer accepts it (it
+// restarted, 12 hours passed, or the session was revoked) the client drops it,
+// calls onExpired if that is not nil, and retries with the other credentials.
+func (rc *RemoteClient) SetSession(token string, onExpired func()) {
+	rc.c.SetSession(token, onExpired)
+}
+
+// NeedsPairing reports whether err, returned by this client, means the host only
+// accepts paired devices.
+func (rc *RemoteClient) NeedsPairing(err error) bool { return rc.c.NeedsPairing(err) }
 
 // Whoami fetches the device's identity and auth mode. This endpoint is
 // unauthenticated and can be called before supplying credentials.

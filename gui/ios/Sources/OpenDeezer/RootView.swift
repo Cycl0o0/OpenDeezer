@@ -19,7 +19,7 @@ struct RootView: View {
             case .noInternet:
                 NoInternetView()
             case .ready:
-                MainTabView()
+                MainTabView().id(session.profileGeneration)
             }
         }
         .environmentObject(session)

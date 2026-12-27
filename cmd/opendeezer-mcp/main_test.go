@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
 )
 
 // rec records the commands the fake control server received.
@@ -331,6 +332,7 @@ func TestSelectDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(srv2.Close)
+	t.Setenv("OPENDEEZER_CONNECT_PEERS", srv2.Addr()+",127.0.0.1:1")
 
 	resps := run(t, base,
 		// host:port form (as returned by list_devices) must be accepted.
@@ -360,6 +362,31 @@ func TestSelectDevice(t *testing.T) {
 	}
 	if text := contentText(t, resps[5]); !strings.Contains(text, `"title": "Song"`) {
 		t.Fatalf("target changed after failed select: %s", text)
+	}
+}
+
+// An agent must not be able to point the tools at an arbitrary address.
+func TestSelectDeviceOnlyKnownDevices(t *testing.T) {
+	t.Setenv("OPENDEEZER_CONNECT_PEERS", "192.0.2.7,192.0.2.8:9000")
+	tgt := newTarget("http://127.0.0.1:7654", "", "")
+	tgt.noteDevices([]discovery.Device{{Addr: "192.0.2.9:7654"}})
+	for addr, want := range map[string]string{
+		"192.0.2.7":              "http://192.0.2.7:7654",
+		"https://192.0.2.8:9000": "https://192.0.2.8:9000",
+		"192.0.2.9:7654":         "http://192.0.2.9:7654",
+		"127.0.0.1:7654":         "http://127.0.0.1:7654",
+		"192.0.2.10:7654":        "",
+		"192.0.2.9:80":           "",
+		"file:///etc/passwd":     "",
+		"ftp://192.0.2.7":        "",
+		"http://192.0.2.7/x?y=1": "",
+		"http://u:p@192.0.2.7":   "",
+		"":                       "",
+	} {
+		got, err := tgt.deviceBase(addr)
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("deviceBase(%q) = %q, %v; want %q", addr, got, err, want)
+		}
 	}
 }
 

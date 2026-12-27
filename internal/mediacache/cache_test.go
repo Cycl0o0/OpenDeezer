@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -659,5 +661,161 @@ func TestGetMeta_CorruptToleratesAndKeepsEntries(t *testing.T) {
 	}
 	if _, ok := c2.GetMeta("metaonly.FLAC"); ok {
 		t.Error("bad-typed meta should have been dropped")
+	}
+}
+
+func putBody(t *testing.T, c *Cache, key, body string) {
+	t.Helper()
+	if err := c.Fill(key, strings.NewReader(body)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFillFailureKeepsPreviousEntry(t *testing.T) {
+	dir := t.TempDir()
+	c, _ := New(dir, 100)
+	putBody(t, c, "1.F", "complete")
+	broken := io.MultiReader(strings.NewReader("par"), iotest.ErrReader(errors.New("cut")))
+	if err := c.Fill("1.F", broken); err == nil {
+		t.Fatal("want the read error")
+	}
+	if err := c.Fill("1.F", strings.NewReader(strings.Repeat("x", 101))); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("oversized body: %v", err)
+	}
+	rc, n, ok := c.Get("1.F")
+	if !ok || n != int64(len("complete")) {
+		t.Fatalf("previous entry: ok=%v size=%d", ok, n)
+	}
+	_ = rc.Close()
+	if tmp, _ := filepath.Glob(filepath.Join(dir, ".tmp-*")); len(tmp) != 0 {
+		t.Fatalf("temporary files left: %v", tmp)
+	}
+	putBody(t, c, "1.F", "again") // the failed writes released the key
+}
+
+func TestNewTightensDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no POSIX modes")
+	}
+	dir := filepath.Join(t.TempDir(), "mc")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(dir, 100); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(dir)
+	if err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("mode = %v, %v; want 0700", fi.Mode().Perm(), err)
+	}
+}
+
+// An edited index must not make the cache serve, or later evict, a file outside
+// its directory.
+func TestIndexCannotEscapeDirectory(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "mc")
+	c, _ := New(dir, 100)
+	putBody(t, c, "1.F", "body")
+	outside := filepath.Join(root, "body")
+	if err := os.WriteFile(outside, []byte("body"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	idx := filepath.Join(dir, "index.json")
+	b, err := os.ReadFile(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Base(c.entries["1.F"].path)
+	edited := bytes.ReplaceAll(b, []byte(name), []byte("../body"))
+	if bytes.Equal(edited, b) {
+		t.Fatal("index does not name the file")
+	}
+	if err := os.WriteFile(idx, edited, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c2, err := New(dir, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range c2.entries {
+		if filepath.Dir(e.path) != dir {
+			t.Fatalf("entry points outside the cache: %s", e.path)
+		}
+	}
+	if err := c2.Clear(); err != nil {
+		t.Fatalf("Clear: %v", err)
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatalf("outside file was touched: %v", err)
+	}
+}
+
+func TestTracksAndRemoveTrack(t *testing.T) {
+	dir := t.TempDir()
+	c, _ := New(dir, 1000)
+	for _, k := range []string{"1.FLAC", "12.FLAC", "3.MP3_128"} {
+		putBody(t, c, k, "body")
+	}
+	_ = c.PutMeta("1.FLAC", StreamMeta{Format: "FLAC", Encrypted: true, Title: "T", Artist: "A"})
+	_ = c.PutMeta("12.FLAC", StreamMeta{Format: "FLAC", Encrypted: true})
+	if rc, _, ok := c.Get("1.FLAC"); ok {
+		_ = rc.Close()
+	}
+	got := c.Tracks()
+	want := []CachedTrack{{ID: "1", Format: "FLAC", Bytes: 4, Title: "T", Artist: "A"}, {ID: "12", Format: "FLAC", Bytes: 4}} // "3" has no metadata
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("Tracks = %+v, want %+v", got, want)
+	}
+	if !c.RemoveTrack("1") || c.RemoveTrack("1") || c.RemoveTrack("") {
+		t.Fatal("RemoveTrack must report exactly one removal")
+	}
+	if n, b := c.Stats(); n != 2 || b != 8 {
+		t.Fatalf("stats after removal = %d, %d", n, b)
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, "*")); len(files) != 3 { // 2 bodies + index
+		t.Fatalf("files left: %v", files)
+	}
+	c2, err := New(dir, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c2.Tracks(); len(got) != 1 || got[0].ID != "12" {
+		t.Fatalf("after reopening: %+v", got)
+	}
+}
+
+// When index.json is missing, rebuilding from the directory must ignore symlinks
+// so a local link cannot make the cache serve an outside file.
+func TestRebuildIgnoresSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks require privileges on Windows")
+	}
+	root := t.TempDir()
+	dir := filepath.Join(root, "mc")
+	c, err := New(dir, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(root, "secret.txt")
+	if err := os.WriteFile(outside, []byte("secret-bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(filepath.Join(dir, "index.json"))
+	link := filepath.Join(dir, encodeKey("99.FLAC")+"-1")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	_ = c
+	c2, err := New(dir, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rc, _, ok := c2.Get("99.FLAC"); ok {
+		_ = rc.Close()
+		t.Fatal("symlink was served by cache rebuild")
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatalf("outside target was removed: %v", err)
 	}
 }

@@ -3,7 +3,7 @@
 // this exact shape.
 package bridge
 
-import "github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
+import "github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 
 // Artist is a track or album credit on the native JSON wire.
 type Artist struct {
@@ -213,6 +213,38 @@ func FromEpisodes(episodes []deezer.Episode) []Episode {
 	out := make([]Episode, len(episodes))
 	for i, episode := range episodes {
 		out[i] = FromEpisode(episode)
+	}
+	return out
+}
+
+// ToTrack converts a wire track back to a deezer.Track.
+// When the artists array is absent it falls back to artistLine/artistId so the
+// queue still shows an artist on /status.
+func ToTrack(w Track) deezer.Track {
+	t := deezer.Track{
+		ID: w.ID, Name: w.Name, DurationMS: w.DurationMS,
+		AlbumName: w.AlbumName, ArtworkURL: w.ArtworkURL, Explicit: w.Explicit,
+	}
+	for _, a := range w.Artists {
+		t.Artists = append(t.Artists, deezer.Artist{ID: a.ID, Name: a.Name})
+	}
+	if len(t.Artists) == 0 && (w.ArtistID != "" || w.ArtistLine != "") {
+		t.Artists = []deezer.Artist{{ID: w.ArtistID, Name: w.ArtistLine}}
+	}
+	return t
+}
+
+// Profile is a Deezer Family profile on the native JSON wire.
+type Profile struct {
+	deezer.Profile
+	PictureURL string `json:"pictureUrl"`
+}
+
+// FromProfiles converts Family profiles to their native wire representation.
+func FromProfiles(profiles []deezer.Profile) []Profile {
+	out := make([]Profile, len(profiles))
+	for i, p := range profiles {
+		out[i] = Profile{Profile: p, PictureURL: p.PictureURL(120)}
 	}
 	return out
 }

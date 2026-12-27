@@ -5,12 +5,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -40,15 +42,106 @@ type Client struct {
 	token   string // X-OpenDeezer-Token (optional)
 	account string // X-OpenDeezer-Account (same-account auth, optional)
 	http    *http.Client
+
+	mu        sync.Mutex
+	session   string // X-OpenDeezer-Session from pairing (optional)
+	onExpired func() // told once when the server rejects session
 }
+
+// pairingRequiredMessage is the error a server answers with when only a paired
+// session can authenticate the request.
+const pairingRequiredMessage = "pairing required"
+
+var (
+	// ErrUnauthorized is returned when the server refuses the credentials.
+	ErrUnauthorized = errors.New("not authorized")
+	// ErrPairingRequired is the ErrUnauthorized of a server that wants this
+	// controller to pair first (see Pair).
+	ErrPairingRequired = fmt.Errorf("%w: %s", ErrUnauthorized, pairingRequiredMessage)
+)
 
 // NewClient builds a control client. base is the server's URL; token/account are
 // the credentials (send whichever the server requires; empty ones are omitted).
 func NewClient(base, token, account string) *Client {
 	return &Client{
 		base: base, token: token, account: account,
-		http: &http.Client{Timeout: 15 * time.Second},
+		http: &http.Client{
+			Timeout: 15 * time.Second,
+			// The control API never redirects. Following one would hand the
+			// credential headers to whatever host it names.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 	}
+}
+
+// SetSession sends a token from an earlier Pair with every request. A session the
+// server no longer accepts is dropped, onExpired (optional) is called, and the
+// request is repeated with the client's other credentials.
+func (c *Client) SetSession(token string, onExpired func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.session, c.onExpired = token, onExpired
+}
+
+func (c *Client) currentSession() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.session
+}
+
+// dropSession forgets token unless a newer one replaced it meanwhile.
+func (c *Client) dropSession(token string) {
+	c.mu.Lock()
+	var notify func()
+	if c.session == token {
+		c.session, notify, c.onExpired = "", c.onExpired, nil
+	}
+	c.mu.Unlock()
+	if notify != nil {
+		notify()
+	}
+}
+
+// Pair exchanges the 6-digit code shown on the host for a session token. It does
+// not start using it: see SetSession.
+func (c *Client) Pair(code string) (string, error) {
+	body, err := json.Marshal(map[string]string{"code": strings.TrimSpace(code)})
+	if err != nil {
+		return "", err
+	}
+	// The code is the only credential here.
+	req, err := http.NewRequest(http.MethodPost, c.base+"/pair", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	b, err := c.rawRequest(req)
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		return "", err
+	}
+	if r.Token == "" {
+		return "", errors.New("control: the device returned no session")
+	}
+	return r.Token, nil
+}
+
+// NeedsPairing reports whether err, returned by this client, means the host wants
+// it to pair. Hosts older than 4.0 answer a plain 401, so it may ask /whoami.
+func (c *Client) NeedsPairing(err error) bool {
+	if errors.Is(err, ErrPairingRequired) {
+		return true
+	}
+	if !errors.Is(err, ErrUnauthorized) {
+		return false
+	}
+	who, werr := c.Whoami()
+	return werr == nil && who.Auth == "session"
 }
 
 func (c *Client) req(method, path string) (*http.Request, error) {
@@ -60,18 +153,57 @@ func (c *Client) reqBody(method, path string, body io.Reader) (*http.Request, er
 	if err != nil {
 		return nil, err
 	}
+	if path == "/whoami" {
+		return r, nil // served without authentication: a mere probe must not leak credentials
+	}
 	if c.token != "" {
 		r.Header.Set("X-OpenDeezer-Token", c.token)
 	}
 	if c.account != "" {
 		r.Header.Set("X-OpenDeezer-Account", c.account)
 	}
+	if s := c.currentSession(); s != "" {
+		r.Header.Set("X-OpenDeezer-Session", s)
+	}
 	return r, nil
+}
+
+// do sends req on hc. A server checks a session before anything else and never
+// falls through, so an expired one is retried without it.
+func (c *Client) do(hc *http.Client, req *http.Request) (*http.Response, error) {
+	resp, err := hc.Do(req)
+	sent := req.Header.Get("X-OpenDeezer-Session")
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || sent == "" {
+		return resp, err
+	}
+	_ = resp.Body.Close()
+	c.dropSession(sent)
+	retry := req.Clone(req.Context())
+	retry.Header.Del("X-OpenDeezer-Session")
+	if req.GetBody != nil {
+		if retry.Body, err = req.GetBody(); err != nil {
+			return nil, err
+		}
+	}
+	return hc.Do(retry)
+}
+
+// statusError describes a non-2xx answer. It never includes request headers.
+func statusError(method, uri string, resp *http.Response, body []byte) error {
+	err := fmt.Errorf("control %s %s: %s: %s", method, uri, resp.Status, string(body))
+	if resp.StatusCode != http.StatusUnauthorized {
+		return err
+	}
+	kind := ErrUnauthorized
+	if bytes.Contains(body, []byte(pairingRequiredMessage)) {
+		kind = ErrPairingRequired
+	}
+	return fmt.Errorf("%w (%w)", err, kind)
 }
 
 // rawRequest issues req and returns the response body, erroring on non-2xx.
 func (c *Client) rawRequest(req *http.Request) ([]byte, error) {
-	resp, err := c.http.Do(req)
+	resp, err := c.do(c.http, req)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +211,7 @@ func (c *Client) rawRequest(req *http.Request) ([]byte, error) {
 	// Cap the response so a malicious/compromised peer can't exhaust memory.
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxControlResponseBytes))
 	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("control %s %s: %s: %s", req.Method, req.URL.RequestURI(), resp.Status, string(b))
+		return nil, statusError(req.Method, req.URL.RequestURI(), resp, b)
 	}
 	return b, nil
 }
@@ -147,14 +279,14 @@ func (c *Client) EventsTyped(ctx context.Context) (<-chan Event, error) {
 		CheckRedirect: c.http.CheckRedirect,
 		Jar:           c.http.Jar,
 	}
-	resp, err := streamClient.Do(req)
+	resp, err := c.do(streamClient, req)
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
 		defer resp.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, maxControlResponseBytes))
-		return nil, fmt.Errorf("control %s %s: %s: %s", http.MethodGet, "/events", resp.Status, string(b))
+		return nil, statusError(http.MethodGet, "/events", resp, b)
 	}
 
 	events := make(chan Event, 16)

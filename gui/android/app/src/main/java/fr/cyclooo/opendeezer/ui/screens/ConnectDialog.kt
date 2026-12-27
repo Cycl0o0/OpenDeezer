@@ -45,9 +45,11 @@ fun ConnectDialog(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var devices by remember { mutableStateOf<List<ConnectDevice>?>(null) }
     var connected by remember { mutableStateOf(Engine.connectedDevice()) }
+    var pairingRequired by remember { mutableStateOf(false) }
 
     fun refresh() {
         devices = null
+        pairingRequired = false
         scope.launch {
             devices = Engine.discoverDevices(700L)
             connected = Engine.connectedDevice()
@@ -82,6 +84,14 @@ fun ConnectDialog(onDismiss: () -> Unit) {
                     },
                 )
                 Spacer(Modifier.size(4.dp))
+                if (pairingRequired) {
+                    Text(
+                        stringResource(R.string.connect_needs_pairing),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(8.dp),
+                    )
+                }
                 when (val list = devices) {
                     null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
@@ -106,9 +116,12 @@ fun ConnectDialog(onDismiss: () -> Unit) {
                                     selected = connected == d.addr,
                                     onClick = {
                                         scope.launch {
+                                            pairingRequired = false
                                             if (Engine.connectDevice(d.addr)) {
                                                 connected = Engine.connectedDevice()
                                                 onDismiss()
+                                            } else if (Engine.connectNeedsPairing()) {
+                                                pairingRequired = true
                                             }
                                         }
                                     },

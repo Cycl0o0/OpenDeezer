@@ -68,6 +68,10 @@
         <source>Login failed — the session was invalid or expired. Please try again.</source>
         <translation>Не удалось войти — сессия недействительна или истекла. Повторите попытку.</translation>
     </message>
+    <message>
+        <source>ARL token</source>
+        <translation>Токен ARL</translation>
+    </message>
 </context>
 <context>
     <name>LoginHelper</name>
@@ -1161,6 +1165,102 @@
         <source>Requires a paid Deezer plan</source>
         <translation>Требуется платная подписка Deezer</translation>
     </message>
+    <message>
+        <source>Switch &amp;profile…</source>
+        <translation>Сменить &amp;профиль…</translation>
+    </message>
+    <message>
+        <source>Resume listening</source>
+        <translation>Продолжить прослушивание</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Продолжить</translation>
+    </message>
+    <message>
+        <source>Restore your saved queue and playback position</source>
+        <translation>Восстановить сохранённую очередь и позицию воспроизведения</translation>
+    </message>
+    <message>
+        <source>Resuming session…</source>
+        <translation>Возобновление сеанса…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t resume session</source>
+        <translation>Не удалось возобновить сеанс</translation>
+    </message>
+    <message>
+        <source>Session resumed</source>
+        <translation>Сеанс возобновлён</translation>
+    </message>
+    <message>
+        <source>Loading profiles…</source>
+        <translation>Загрузка профилей…</translation>
+    </message>
+    <message>
+        <source>Switch profile</source>
+        <translation>Сменить профиль</translation>
+    </message>
+    <message>
+        <source>No other Family profiles are available on this account.</source>
+        <translation>В этом аккаунте нет других семейных профилей.</translation>
+    </message>
+    <message>
+        <source>Who&apos;s listening?</source>
+        <translation>Кто слушает?</translation>
+    </message>
+    <message>
+        <source>Choose a Family profile:</source>
+        <translation>Выберите семейный профиль:</translation>
+    </message>
+    <message>
+        <source>Family profiles</source>
+        <translation>Семейные профили</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Текущий</translation>
+    </message>
+    <message>
+        <source>Kids</source>
+        <translation>Детский</translation>
+    </message>
+    <message>
+        <source>Admin</source>
+        <translation>Администратор</translation>
+    </message>
+    <message>
+        <source>Switch to selected profile</source>
+        <translation>Переключиться на выбранный профиль</translation>
+    </message>
+    <message>
+        <source>Cancel profile switch</source>
+        <translation>Отменить смену профиля</translation>
+    </message>
+    <message>
+        <source>Switching profile…</source>
+        <translation>Переключение профиля…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t switch profile</source>
+        <translation>Не удалось сменить профиль</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t switch to %1.</source>
+        <translation>Не удалось переключиться на %1.</translation>
+    </message>
+    <message>
+        <source>Switched profile, but couldn&apos;t remember it for next launch.</source>
+        <translation>Профиль переключён, но не удалось сохранить выбор для следующего запуска.</translation>
+    </message>
+    <message>
+        <source>%1 requires pairing</source>
+        <translation>%1 требует сопряжения</translation>
+    </message>
+    <message>
+        <source>%1 requires pairing before it can be controlled over the network. Pair it from the terminal client, or turn off strict pairing on that device.</source>
+        <translation>Для управления %1 по сети требуется сопряжение. Выполните сопряжение из консольного клиента или отключите строгий режим сопряжения на этом устройстве.</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -1447,6 +1547,70 @@
         <location filename="../src/settingsdialog.cpp" line="316"/>
         <source>Deezer Free is ad-supported. Reporting your plays — like the official app — credits artists and drives the ads. Disabling this removes ads but stops reporting your plays, which denies artists their play count and breaks Deezer&apos;s terms of use. Use at your own risk.</source>
         <translation>Deezer Free существует за счёт рекламы. Передача данных о ваших прослушиваниях — как в официальном приложении — приносит доход артистам и обеспечивает показ рекламы. Отключение этой опции убирает рекламу, но прекращает передачу данных о ваших прослушиваниях, что лишает артистов их счётчика прослушиваний и нарушает условия использования Deezer. Используйте на свой страх и риск.</translation>
+    </message>
+    <message>
+        <source>Stream cache size in megabytes</source>
+        <translation>Размер потокового кэша в мегабайтах</translation>
+    </message>
+    <message>
+        <source>Offline cache</source>
+        <translation>Автономный кэш</translation>
+    </message>
+    <message>
+        <source>Offline cache summary</source>
+        <translation>Сводка автономного кэша</translation>
+    </message>
+    <message>
+        <source>Cached tracks</source>
+        <translation>Кэшированные треки</translation>
+    </message>
+    <message>
+        <source>Remove selected</source>
+        <translation>Удалить выбранное</translation>
+    </message>
+    <message>
+        <source>Remove selected cached track</source>
+        <translation>Удалить выбранный кэшированный трек</translation>
+    </message>
+    <message>
+        <source>Clear cache</source>
+        <translation>Очистить кэш</translation>
+    </message>
+    <message>
+        <source>Clear offline cache</source>
+        <translation>Очистить автономный кэш</translation>
+    </message>
+    <message>
+        <source>Stream cache is off. Set a size above and restart to enable.</source>
+        <translation>Потоковый кэш отключён. Задайте размер выше и перезапустите приложение, чтобы включить его.</translation>
+    </message>
+    <message>
+        <source>Cache disabled</source>
+        <translation>Кэш отключён</translation>
+    </message>
+    <message>
+        <source>No cached tracks (%1 used)</source>
+        <translation>Нет кэшированных треков (занято %1)</translation>
+    </message>
+    <message>
+        <source>No cached tracks</source>
+        <translation>Нет кэшированных треков</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cached track(s) · %1</source>
+        <translation>
+            <numerusform>%n кэшированный трек · %1</numerusform>
+            <numerusform>%n кэшированных трека · %1</numerusform>
+            <numerusform>%n кэшированных треков · %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Track %1</source>
+        <translation>Трек %1</translation>
+    </message>
+    <message>
+        <source>Remove all cached offline tracks from disk?</source>
+        <translation>Удалить с диска все кэшированные автономные треки?</translation>
     </message>
 </context>
 </TS>

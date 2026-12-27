@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 )
 
 // Kind values for Entry.Kind. A song carries "" (the zero value, which is also
@@ -42,6 +42,19 @@ type Entry struct {
 	Kind              string `json:"kind,omitempty"`    // "" / "track" = song, "episode" = podcast
 	StartedAt         int64  `json:"startedAt"`         // unix seconds
 	DurationPlayedSec int64  `json:"durationPlayedSec"` // seconds actually listened
+	Owner             string `json:"owner,omitempty"`   // listener key; empty on lines written before 4.0
+}
+
+// PublicEntries copies entries for a frontend or the control API. The listener
+// key stays on disk: a remote controller does not need to know which local
+// profile played the track.
+func PublicEntries(es []Entry) []Entry {
+	out := make([]Entry, len(es))
+	for i, e := range es {
+		e.Owner = ""
+		out[i] = e
+	}
+	return out
 }
 
 // isEpisode reports whether this entry is a podcast episode rather than a song.
@@ -77,6 +90,34 @@ type Store struct {
 	mu      sync.RWMutex
 	loaded  bool
 	entries []Entry // oldest -> newest
+	owner   string  // current listener; used only when scoped
+	scoped  bool    // true after SetOwner: reads and writes stay with that listener
+}
+
+// SetOwner scopes the store to one listener. An empty owner is nobody: nothing
+// is recorded, and reads return no entries. Lines written before 4.0 carry no
+// owner, so they stay on disk and are not shown.
+func (s *Store) SetOwner(owner string) {
+	s.mu.Lock()
+	s.owner = owner
+	s.scoped = true
+	s.mu.Unlock()
+}
+
+// Current returns the listener Record will stamp, and whether the store is
+// scoped. Callers that record later, off this goroutine, capture this first so
+// a profile switch cannot attribute the play to the next person.
+func (s *Store) Current() (owner string, scoped bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.owner, s.scoped
+}
+
+func (s *Store) visibleLocked(e Entry) bool {
+	if !s.scoped {
+		return true
+	}
+	return s.owner != "" && e.Owner == s.owner
 }
 
 // New returns a store backed by the given JSONL file. The file (and its
@@ -103,15 +144,40 @@ func (s *Store) Path() string { return s.path }
 // rewritten atomically (temp file + rename), matching the config package's
 // crash-safe write pattern.
 func (s *Store) Record(e Entry) error {
+	return s.record(e, false)
+}
+
+// RecordFor appends one entry for the listener who was current when the play
+// ended. An empty owner on a scoped store records nothing.
+func (s *Store) RecordFor(owner string, e Entry) error {
+	e.Owner = owner
+	return s.record(e, true)
+}
+
+func (s *Store) record(e Entry, pinned bool) error {
 	if e.StartedAt == 0 {
 		e.StartedAt = time.Now().Unix()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.scoped {
+		if pinned {
+			if e.Owner == "" {
+				return nil
+			}
+		} else {
+			if s.owner == "" {
+				return nil
+			}
+			e.Owner = s.owner
+		}
+	} else {
+		e.Owner = ""
 	}
 	line, err := json.Marshal(e)
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err := s.ensureLoadedLocked(); err != nil {
 		return err
 	}
@@ -250,13 +316,15 @@ func (s *Store) Recent(n int) ([]Entry, error) {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	total := len(s.entries)
-	if n <= 0 || n > total {
-		n = total
-	}
-	out := make([]Entry, 0, n)
-	for i := total - 1; i >= total-n; i-- {
+	out := make([]Entry, 0)
+	for i := len(s.entries) - 1; i >= 0; i-- {
+		if !s.visibleLocked(s.entries[i]) {
+			continue
+		}
 		out = append(out, s.entries[i])
+		if n > 0 && len(out) == n {
+			break
+		}
 	}
 	return out, nil
 }
@@ -272,7 +340,7 @@ func (s *Store) TopTracks(since time.Time, n int) ([]TrackStat, error) {
 	cut := sinceUnix(since)
 	byKey := map[string]*TrackStat{}
 	for _, e := range s.entries {
-		if e.StartedAt < cut || e.isEpisode() {
+		if !s.visibleLocked(e) || e.StartedAt < cut || e.isEpisode() {
 			continue
 		}
 		key := e.TrackID
@@ -319,7 +387,7 @@ func (s *Store) TopArtists(since time.Time, n int) ([]ArtistStat, error) {
 	cut := sinceUnix(since)
 	byArtist := map[string]*ArtistStat{}
 	for _, e := range s.entries {
-		if e.StartedAt < cut || e.Artist == "" || e.isEpisode() {
+		if !s.visibleLocked(e) || e.StartedAt < cut || e.Artist == "" || e.isEpisode() {
 			continue
 		}
 		st, ok := byArtist[e.Artist]
@@ -362,7 +430,7 @@ func (s *Store) TotalListenedSec(since time.Time) (int64, error) {
 	cut := sinceUnix(since)
 	var total int64
 	for _, e := range s.entries {
-		if e.StartedAt >= cut {
+		if s.visibleLocked(e) && e.StartedAt >= cut {
 			total += e.DurationPlayedSec
 		}
 	}

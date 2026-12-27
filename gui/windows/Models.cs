@@ -11,6 +11,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -64,6 +66,13 @@ internal sealed class HomeData { public List<Track> TopTracks = new(); public Li
 
 // DZCheckUpdateJSON -> {"current","latest","hasUpdate","url","notes"}.
 internal sealed class UpdateInfo { public string Current = "", Latest = "", Url = "", Notes = ""; public bool HasUpdate; }
+
+// DZSessionJSON -> {"tracks":[T],"index":I,"positionMs":N} or {}.
+internal sealed class SavedSession { public List<Track> Tracks = new(); public int Index; public long PositionMs; }
+
+// DZCacheJSON -> {"enabled":bool,"bytes":N,"tracks":[{id,format,bytes,title,artist}]}.
+internal sealed class CachedTrack { public string Id = "", Format = "", Title = "", Artist = ""; public long Bytes; }
+internal sealed class CacheInfo { public bool Enabled; public long Bytes; public List<CachedTrack> Tracks = new(); }
 
 // Listening-history stats (DZHistoryStatsJSON). TrackStat/ArtistStat aggregate a
 // track/artist over the window; TotalSeconds is total time listened in it.
@@ -153,6 +162,17 @@ internal static class Wire
         return $"{s / 60}:{s % 60:D2}";
     }
 
+    public static string ByteText(long n)
+    {
+        if (n < 0) n = 0;
+        if (n < 1024) return n.ToString(CultureInfo.CurrentCulture) + " B";
+        double kb = n / 1024.0;
+        if (kb < 1024) return kb.ToString("0.#", CultureInfo.CurrentCulture) + " KB";
+        double mb = kb / 1024.0;
+        if (mb < 1024) return mb.ToString("0.#", CultureInfo.CurrentCulture) + " MB";
+        return (mb / 1024.0).ToString("0.#", CultureInfo.CurrentCulture) + " GB";
+    }
+
     // "1,234,567 fans" (thousands-grouped, localized + pluralized); empty when unknown.
     public static string FansText(long n)
     {
@@ -238,6 +258,40 @@ internal static class Wire
         if (arr.ValueKind == JsonValueKind.Array)
             foreach (var v in arr.EnumerateArray()) outl.Add(TrackFromObj(v));
         return outl;
+    }
+
+    public static SavedSession ParseSession(string json)
+    {
+        var s = new SavedSession();
+        using var doc = TryParse(json);
+        if (doc == null || doc.RootElement.ValueKind != JsonValueKind.Object) return s;
+        var arr = doc.RootElement.Arr("tracks");
+        if (arr.ValueKind == JsonValueKind.Array)
+            foreach (var v in arr.EnumerateArray()) s.Tracks.Add(TrackFromObj(v));
+        s.Index = (int)doc.RootElement.Num("index");
+        s.PositionMs = (long)doc.RootElement.Num("positionMs");
+        return s;
+    }
+
+    public static CacheInfo ParseCache(string json)
+    {
+        var c = new CacheInfo();
+        using var doc = TryParse(json);
+        if (doc == null || doc.RootElement.ValueKind != JsonValueKind.Object) return c;
+        c.Enabled = doc.RootElement.Bool("enabled");
+        c.Bytes = (long)doc.RootElement.Num("bytes");
+        var arr = doc.RootElement.Arr("tracks");
+        if (arr.ValueKind == JsonValueKind.Array)
+            foreach (var v in arr.EnumerateArray())
+                c.Tracks.Add(new CachedTrack
+                {
+                    Id = v.Str("id"),
+                    Format = v.Str("format"),
+                    Bytes = (long)v.Num("bytes"),
+                    Title = v.Str("title"),
+                    Artist = v.Str("artist"),
+                });
+        return c;
     }
 
     // DZProfilesJSON is a bare array (an error envelope parses to an empty list).
@@ -600,9 +654,75 @@ internal static class Config
         return string.IsNullOrEmpty(d) ? "" : Path.Combine(d, "settings.json");
     }
 
+    // Restrict the config directory, arl.txt and session files to the current
+    // Windows user. Go's chmod is a no-op here, so this is the Windows half of
+    // item 7. ACL edits do not open or read the credential.
+    public static void TightenPrivate()
+    {
+        var d = ConfigDir();
+        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) return;
+        RestrictDir(d);
+        RestrictFile(Path.Combine(d, "arl.txt"));
+        RestrictFile(Path.Combine(d, "control-token.txt"));
+        RestrictFile(Path.Combine(d, "peer-sessions.json"));
+        RestrictFile(Path.Combine(d, "history.jsonl"));
+        RestrictFile(Path.Combine(d, "resume.json"));
+        var mc = Path.Combine(d, "mediacache");
+        if (Directory.Exists(mc))
+        {
+            RestrictDir(mc);
+            try { foreach (var p in Directory.GetFiles(mc)) RestrictFile(p); } catch { }
+        }
+        try
+        {
+            foreach (var p in Directory.GetFiles(d, "session-*.json")) RestrictFile(p);
+        }
+        catch { }
+    }
+
+    private static void RestrictDir(string path)
+    {
+        try
+        {
+            var id = WindowsIdentity.GetCurrent().User;
+            if (id == null) return;
+            var info = new DirectoryInfo(path);
+            if ((info.Attributes & FileAttributes.ReparsePoint) != 0) return;
+            var acl = info.GetAccessControl();
+            acl.SetAccessRuleProtection(true, false);
+            foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+                acl.RemoveAccessRule(rule);
+            acl.AddAccessRule(new FileSystemAccessRule(id, FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None, AccessControlType.Allow));
+            info.SetAccessControl(acl);
+        }
+        catch { }
+    }
+
+    private static void RestrictFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            var id = WindowsIdentity.GetCurrent().User;
+            if (id == null) return;
+            var info = new FileInfo(path);
+            if ((info.Attributes & FileAttributes.ReparsePoint) != 0) return;
+            var acl = info.GetAccessControl();
+            acl.SetAccessRuleProtection(true, false);
+            foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+                acl.RemoveAccessRule(rule);
+            acl.AddAccessRule(new FileSystemAccessRule(id, FileSystemRights.FullControl, AccessControlType.Allow));
+            info.SetAccessControl(acl);
+        }
+        catch { }
+    }
+
     // ARL: %DEEZER_ARL% first, then %APPDATA%\opendeezer\arl.txt.
     public static string LoadArl()
     {
+        TightenPrivate(); // modes/ACL only; does not open arl.txt
         var env = Environment.GetEnvironmentVariable("DEEZER_ARL");
         if (!string.IsNullOrWhiteSpace(env)) return env.Trim();
         try
@@ -622,7 +742,9 @@ internal static class Config
         try
         {
             Directory.CreateDirectory(d);
+            RestrictDir(d); // restrict directory first so new arl.txt inherits owner-only ACL
             File.WriteAllText(Path.Combine(d, "arl.txt"), arl, new UTF8Encoding(false)); // no BOM
+            TightenPrivate();
         }
         catch { }
     }

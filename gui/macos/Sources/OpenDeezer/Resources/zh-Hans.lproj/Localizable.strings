@@ -251,3 +251,28 @@
 "Up Next" = "接下来播放";
 "“%@” available offline" = "“%@”已可离线播放";
 "“%@” is available offline" = "“%@”已可离线播放";
+
+/* 4.0 */
+"Resume" = "继续播放";
+"Resume %@" = "继续播放 %@";
+"Couldn't resume" = "无法继续播放";
+"The saved session couldn't be started." = "无法启动已保存的会话。";
+"Who's listening?" = "谁在听？";
+"Kids" = "儿童";
+"Admin" = "管理员";
+"Current" = "当前";
+"Switch profile…" = "切换个人资料…";
+"Couldn't switch profile" = "无法切换个人资料";
+"Deezer didn't let OpenDeezer open this profile. Check your connection and try again." = "Deezer 未允许打开此个人资料。请检查网络连接后重试。";
+"Profile not saved" = "未保存个人资料";
+"You're now on this profile, but OpenDeezer couldn't save the choice. The next launch will open your previous profile." = "你已切换到此个人资料，但 OpenDeezer 无法保存该选择。下次启动时将打开之前的个人资料。";
+"Remove from playlist" = "从播放列表中移除";
+"Couldn't remove" = "无法移除";
+"The track stayed in the playlist." = "这首歌仍留在播放列表中。";
+"Cached tracks" = "已缓存的歌曲";
+"Nothing is cached." = "缓存为空。";
+"%@ stored" = "已存储 %@";
+"Remove" = "移除";
+"Clear cache" = "清除缓存";
+"Pairing required" = "需要配对";
+"This device requires pairing. This computer cannot enter a pairing code." = "此设备需要配对。这台电脑无法输入配对码。";

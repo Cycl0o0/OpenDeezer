@@ -203,3 +203,23 @@ func TestSetProfileID_RejectsNonNumeric(t *testing.T) {
 		t.Fatalf("err=%v id=%q", err, c.ProfileID())
 	}
 }
+
+// Everything stored per listener depends on knowing the account behind a profile.
+func TestIdentityKeepsTheRootAccount(t *testing.T) {
+	c := newFakeFamily().client(t)
+	check := func(root, profile string) {
+		t.Helper()
+		if r, p := c.Identity(); r != root || p != profile {
+			t.Fatalf("Identity = %q, %q; want %q, %q", r, p, root, profile)
+		}
+	}
+	check("", "")
+	if err := c.Login(); err != nil {
+		t.Fatal(err)
+	}
+	check("1", "1")
+	if err := c.SwitchProfile("2"); err != nil {
+		t.Fatal(err)
+	}
+	check("1", "2")
+}

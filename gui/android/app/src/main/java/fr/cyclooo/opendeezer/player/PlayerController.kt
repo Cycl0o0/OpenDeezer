@@ -148,9 +148,8 @@ class PlayerController(
     private val _favoriteFailures = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     val favoriteFailures: SharedFlow<Unit> = _favoriteFailures.asSharedFlow()
 
-    // Track ids populated into the offline media cache this session, so lists can
-    // render a "downloaded" badge. Accumulated from successful downloadForOffline
-    // results (the engine has no lookup for cached ids).
+    // Track ids in the offline media cache, so lists can render a "downloaded"
+    // badge. Seeded from the engine on start so the marks survive a restart.
     private val _offlineIds = MutableStateFlow<Set<String>>(emptySet())
     val offlineIds: StateFlow<Set<String>> = _offlineIds.asStateFlow()
 
@@ -158,6 +157,7 @@ class PlayerController(
         if (pollJob?.isActive == true) return
         lastFinished = Engine.finishedCount()
         refreshLikedIds()
+        refreshOfflineIds()
         pollJob = scope.launch {
             while (isActive) {
                 poll()
@@ -415,6 +415,41 @@ class PlayerController(
         control { Engine.stop() }
         scope.launch { Engine.clearPreload() }
         pushImmediate()
+    }
+
+    // Drops the previous listener's queue, likes and offline marks after a
+    // Family profile switch. The engine has already emptied its own queue.
+    fun resetForProfileSwitch() {
+        stopPlayback()
+        _likedIds.value = emptySet()
+        _offlineIds.value = emptySet()
+        refreshLikedIds()
+        refreshOfflineIds()
+    }
+
+    fun refreshOfflineIds() {
+        scope.launch {
+            _offlineIds.value = Engine.cacheInfo().tracks.map { it.id }.toSet()
+        }
+    }
+
+    // Loads the saved session into the engine and adopts that queue. Resume is
+    // always an explicit action; this never runs on launch.
+    fun resumeSavedSession(onDone: (Boolean) -> Unit) {
+        scope.launch {
+            val saved = Engine.savedSession()
+            val ok = saved != null && Engine.resumeSession()
+            if (ok && saved != null) {
+                queue = saved.tracks
+                index = saved.index
+                syncedQueueRef = queue
+                syncedIndex = index
+                lastEngineQueueVersion = Engine.queueVersion()
+                preloadedId = null
+                pushImmediate()
+            }
+            onDone(ok)
+        }
     }
 
     // B4: set repeat mode locally and forward to the engine (which forwards to

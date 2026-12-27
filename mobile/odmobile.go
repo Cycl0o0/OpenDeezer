@@ -12,10 +12,9 @@ package odmobile
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net"
-	"net/http"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -26,18 +25,21 @@ import (
 
 	qrcode "github.com/skip2/go-qrcode"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/bridge"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/config"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/discovery"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/history"
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/mediacache"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/queue"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/update"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/version"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/bridge"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/peers"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/queue"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/update"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/version"
 )
 
 // Version is the engine/app version (single source: internal/version).
@@ -293,10 +295,36 @@ func SetDataDir(dir string) {
 	}
 }
 
+// attachMediaCache opens the opt-in on-disk raw-stream cache (media.json:
+// mediaCacheMB > 0) and hands it to both users: the player, which streams through
+// it, and the engine, which plans offline plays from it. Call it once, before any
+// playback (as SetStreamCache requires), with mu held. Best-effort: on failure
+// playback simply runs uncached. EnsureMedia writes a default media.json on first
+// launch so the setting is visible.
+func attachMediaCache(p interface{ SetStreamCache(audio.StreamCache) }) {
+	mb := config.EnsureMedia().MediaCacheMB
+	if mb <= 0 {
+		return
+	}
+	dir, err := config.Dir()
+	if err != nil {
+		return
+	}
+	mc, err := mediacache.New(filepath.Join(dir, "mediacache"), int64(mb)<<20)
+	if err != nil {
+		odlog.Warn("media cache: %v", err)
+		return
+	}
+	p.SetStreamCache(mc)
+	mediaCache = mc
+	odlog.Info("media cache on (%d MB)", mb)
+}
+
 // Init logs in with the ARL and starts the engine. Returns true on success.
 func Init(arl string) bool {
 	mu.Lock()
 	debug.SetGCPercent(400)
+	config.TightenPermissions()
 	if player == nil {
 		p, err := audio.NewPlayer()
 		if err != nil {
@@ -305,35 +333,45 @@ func Init(arl string) bool {
 			return false
 		}
 		player = p
-		// Opt-in on-disk raw-stream cache (media.json: mediaCacheMB > 0), attached
-		// once here — before any playback, as SetStreamCache requires. Best-effort:
-		// a cache failure only logs; playback simply runs uncached. EnsureMedia
-		// writes a default media.json on first launch so the setting is visible.
-		if mb := config.EnsureMedia().MediaCacheMB; mb > 0 {
-			if dir, err := config.Dir(); err == nil {
-				if mc, err := mediacache.New(filepath.Join(dir, "mediacache"), int64(mb)<<20); err == nil {
-					player.SetStreamCache(mc)
-					odlog.Info("media cache on (%d MB)", mb)
-				} else {
-					odlog.Warn("media cache: %v", err)
-				}
-			}
-		}
+		attachMediaCache(player)
 		player.SetOnFinish(onFinish)
 	}
 	mu.Unlock()
 
 	c := deezer.New(arl)
-	if err := c.Login(); err != nil {
+	// Re-enter the Family profile chosen last time (no-op for "" / non-Family).
+	if err := c.SetProfileID(config.LoadProfileID()); err != nil {
+		odlog.Warn("profile: %v", err)
+	}
+	err := c.Login()
+	if errors.Is(err, deezer.ErrProfileUnavailable) {
+		// Logged in as the default profile; forget the stale selection.
+		odlog.Warn("login: %v", err)
+		_ = config.SaveProfileID("")
+		err = nil
+	}
+	if err != nil {
 		atomic.StoreInt32(&lastLoginKind, loginKind(err))
 		odlog.Warn("login failed: %v", err)
 		return false
 	}
 	atomic.StoreInt32(&lastLoginKind, 0)
 	c.SetAdsDisabled(config.LoadAdsDisabled()) // free-tier ads opt-out (persisted)
+	if old := curClient(); old != nil && session.OwnerOf(old) != session.OwnerOf(c) {
+		if err := saveSession(old); err != nil {
+			odlog.Warn("save session: %v", err)
+		}
+		dropPlayback()
+		if oldRoot, _ := old.Identity(); oldRoot != "" {
+			if newRoot, _ := c.Identity(); newRoot != "" && newRoot != oldRoot {
+				peers.ForgetAll()
+			}
+		}
+	}
 	mu.Lock()
 	client = c
 	mu.Unlock()
+	bindHistoryOwner(c)
 	startServices(c)
 	refreshControlServer(c)
 	return true
@@ -916,14 +954,11 @@ func DownloadDir() string { return config.LoadDownloadDir() }
 // SetDownloadDir persists the download folder ("" resets to the default).
 func SetDownloadDir(path string) bool { return ok(config.SaveDownloadDir(path)) }
 
-// DownloadForOffline fetches the raw ciphertext for id into the media cache
-// (if not already present) and ensures the plan meta is stored via PutMeta so
-// subsequent plays can use PrepareStreamCached with zero network (cache-only
-// plan). Returns JSON status {"status":"...","key":"...","trackID":"..."} or
-// {"error":"..."}. When plan.CDNURL=="" (meta hit) it checks for the body and
-// short-circuits cleanly without network if present; otherwise forces a resolve
-// to obtain a URL for the body fetch. Call off the UI thread. Requires cache
-// enabled (MediaCacheMB>0) at startup.
+// DownloadForOffline stores id's complete ciphertext and stream metadata in the
+// media cache, so it plays later with zero network. Returns JSON status
+// {"status":"cached"|"already_cached","key":"...","trackID":"..."} or
+// {"error":"..."}; previews and unencrypted streams are refused. Call off the UI
+// thread. Requires the cache enabled (MediaCacheMB>0) at startup.
 func DownloadForOffline(id string) string {
 	c := curClient()
 	mc := curMediaCache()
@@ -933,84 +968,15 @@ func DownloadForOffline(id string) string {
 	if mc == nil {
 		return jstr(nil, fmt.Errorf("media cache disabled"))
 	}
-	plan, err := c.PrepareStreamCached(id, mc)
+	key, fetched, err := c.CacheTrack(id, mc)
 	if err != nil {
 		return jstr(nil, err)
 	}
-	key := plan.TrackID + "." + plan.Format
-	if key == "." {
-		key = id + "."
+	status := "already_cached"
+	if fetched {
+		status = "cached"
 	}
-	if plan.CDNURL == "" {
-		// meta hit from GetMetaForTrack: cache-only plan. If body already
-		// present we are done (clean no-net case).
-		if rc, _, ok := mc.Get(key); ok {
-			_ = rc.Close() // Get hands back an open file; close it or Windows can't unlink the cache dir
-			return jstr(map[string]any{"status": "already_cached", "key": key, "trackID": id}, nil)
-		}
-		// meta without body (uncommon): force a network resolve to obtain CDNURL
-		// so we can populate the ciphertext. PrepareStreamCached would have
-		// hidden the URL.
-		plan, err = c.PrepareStream(id)
-		if err != nil {
-			return jstr(nil, err)
-		}
-		if plan.CDNURL == "" {
-			// still no URL (very odd); report cleanly
-			return jstr(map[string]any{"status": "cache_only", "key": key, "trackID": id}, nil)
-		}
-		key = plan.TrackID + "." + plan.Format
-	}
-	// ensure body present (fetch raw ciphertext if missing)
-	if rc, _, ok := mc.Get(key); ok {
-		_ = rc.Close() // Get hands back an open file; close it or Windows can't unlink the cache dir
-	} else if ferr := fetchCipherToCache(mc, plan); ferr != nil {
-		return jstr(nil, ferr)
-	}
-	// store/refresh meta so PrepareStreamCached hits even if this was a body-only populate
-	m := mediacache.StreamMeta{
-		Format:    plan.Format,
-		Encrypted: plan.Encrypted,
-		GainDB:    plan.GainDB,
-		Preview:   plan.Preview,
-	}
-	_ = mc.PutMeta(key, m)
-	return jstr(map[string]any{"status": "cached", "key": key, "trackID": id}, nil)
-}
-
-// fetchCipherToCache performs a direct CDN GET of the raw (cipher/plain) body
-// and writes it via mc.Put so the cache owns the full ciphertext. Used only by
-// DownloadForOffline (normal first-play uses the audio layer's TeeReader).
-func fetchCipherToCache(mc *mediacache.Cache, plan *deezer.StreamPlan) error {
-	if plan == nil || plan.CDNURL == "" {
-		return fmt.Errorf("no CDN URL for cache population")
-	}
-	key := plan.TrackID + "." + plan.Format
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, plan.CDNURL, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 OpenDeezer/0.1")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
-		return fmt.Errorf("CDN status %s", resp.Status)
-	}
-	wc, err := mc.Put(key)
-	if err != nil {
-		return err
-	}
-	_, cerr := io.Copy(wc, resp.Body)
-	cerr2 := wc.Close()
-	if cerr != nil {
-		return cerr
-	}
-	return cerr2
+	return jstr(map[string]any{"status": status, "key": key, "trackID": id}, nil)
 }
 
 // MediaCacheMB returns the on-disk raw-stream cache budget in megabytes
@@ -1318,7 +1284,7 @@ func queueTrackFromJSON(js string) (deezer.Track, error) {
 	if w.ID == "" {
 		return deezer.Track{}, fmt.Errorf("track JSON has no id")
 	}
-	return trackFromWire(w), nil
+	return bridge.ToTrack(w), nil
 }
 
 // queueTracksFromJSON decodes an app queue payload: a JSON array of tracks in
@@ -1338,26 +1304,9 @@ func queueTracksFromJSON(js string) ([]deezer.Track, error) {
 		if w.ID == "" {
 			continue
 		}
-		ts = append(ts, trackFromWire(w))
+		ts = append(ts, bridge.ToTrack(w))
 	}
 	return ts, nil
-}
-
-// trackFromWire converts a wire track (bridge.Track) back to a deezer.Track.
-// When the artists array is absent it falls back to artistLine/artistId so the
-// queue still shows an artist on /status.
-func trackFromWire(w bridge.Track) deezer.Track {
-	t := deezer.Track{
-		ID: w.ID, Name: w.Name, DurationMS: w.DurationMS,
-		AlbumName: w.AlbumName, ArtworkURL: w.ArtworkURL, Explicit: w.Explicit,
-	}
-	for _, a := range w.Artists {
-		t.Artists = append(t.Artists, deezer.Artist{ID: a.ID, Name: a.Name})
-	}
-	if len(t.Artists) == 0 && (w.ArtistID != "" || w.ArtistLine != "") {
-		t.Artists = []deezer.Artist{{ID: w.ArtistID, Name: w.ArtistLine}}
-	}
-	return t
 }
 
 // syncQueueOnGaplessPromote runs from the player's onFinish callback. When the
@@ -1474,22 +1423,13 @@ func engineToggleShuffle() {
 
 // ---- network helper (cover art) ----
 
-// Fetch downloads raw bytes (e.g. cover art) using a browser User-Agent.
+// Fetch downloads raw bytes (e.g. cover art) over http(s). It returns nil on any
+// error, including a body over 8 MiB.
 func Fetch(url string) []byte {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	b, err := fetch.Bytes(context.Background(), url, fetch.MaxImage)
 	if err != nil {
 		return nil
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 OpenDeezer")
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
-	if err != nil {
-		return nil
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil
-	}
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	return b
 }
 
@@ -1521,7 +1461,7 @@ func startServices(c *deezer.Client) {
 		if !cfg.Enabled {
 			return
 		}
-		ccfg := control.Config{Addr: cfg.Addr, Token: cfg.Token, SameAccountOnly: cfg.SameAccount}
+		ccfg := control.Config{Addr: cfg.Addr, Token: cfg.Token, SameAccountOnly: cfg.SameAccount, RequirePairing: cfg.RequirePairing}
 		startControlServer(ccfg, c, !config.IsLoopbackAddr(cfg.Addr))
 	})
 }
@@ -1784,7 +1724,11 @@ func engineCommands() control.Commands {
 			}
 			Play(id, durationMS)
 		},
-		PlayPlaylist: func(id string) {},
+		PlayPlaylist: func(id string) {
+			if err := enginePlayPlaylist(id); err != nil {
+				odlog.Warn("play playlist %s: %v", id, err)
+			}
+		},
 		// Phase 4 Connect v2: SetQueue lets a remote controller atomically
 		// replace the host queue (and point the cursor). We parse the app's
 		// wire JSON and Set on engineQ (mirrors SetQueueJSON but honors the
@@ -1996,6 +1940,24 @@ func enginePlayAlbum(id string) error {
 	return enginePlayFetched("album", ts, err)
 }
 
+// enginePlayPlaylist backs POST /play/playlist: replace the engine queue with the
+// playlist's tracks and play the first.
+func enginePlayPlaylist(id string) error {
+	if rc := routedRemote(); rc != nil {
+		st, err := rc.PlayPlaylist(id)
+		if err == nil {
+			setRemoteState(st)
+		}
+		return err
+	}
+	c := curClient()
+	if c == nil {
+		return fmt.Errorf("not logged in")
+	}
+	ts, err := c.PlaylistTracks(id)
+	return enginePlayFetched("playlist", ts, err)
+}
+
 // enginePlayMixTrack backs POST /play/mix/track ("song radio", seed kept as
 // the first entry).
 func enginePlayMixTrack(id string) error {
@@ -2043,7 +2005,7 @@ func engineHistoryRecent(n int) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := json.Marshal(entries)
+	b, err := json.Marshal(history.PublicEntries(entries))
 	if err != nil {
 		return nil, err
 	}
@@ -2067,10 +2029,19 @@ func historyStore() *history.Store {
 	if !histInited {
 		histInited = true
 		if s, err := history.Default(); err == nil {
+			s.SetOwner("") // nobody until login names the listener
 			histStore = s
 		}
 	}
 	return histStore
+}
+
+// bindHistoryOwner scopes local listening history to the person logged in now.
+// A nil client is nobody: stats and /history/recent then show nothing.
+func bindHistoryOwner(c *deezer.Client) {
+	if st := historyStore(); st != nil {
+		st.SetOwner(session.OwnerOf(c).Key())
+	}
 }
 
 // setHistoryStore overrides the history store (tests only).
@@ -2097,7 +2068,7 @@ func HistoryRecentJSON(n int) string {
 	if err != nil {
 		return "[]"
 	}
-	return jstr(entries, nil)
+	return jstr(history.PublicEntries(entries), nil)
 }
 
 // HistoryStatsJSON returns local listening stats over the last sinceDays
@@ -2191,11 +2162,20 @@ func recordListen(prev deezer.Track, kind string, playedMS int64) {
 	if !ok {
 		return
 	}
+	st := historyStore()
+	if st == nil {
+		return
+	}
+	owner, scoped := st.Current()
 	go func() {
-		if st := historyStore(); st != nil {
-			if err := st.Record(e); err != nil {
-				odlog.Debug("history: %v", err)
-			}
+		var err error
+		if scoped {
+			err = st.RecordFor(owner, e)
+		} else {
+			err = st.Record(e)
+		}
+		if err != nil {
+			odlog.Debug("history: %v", err)
 		}
 	}()
 }
@@ -2250,6 +2230,7 @@ func noteTrackFinished() {
 	// zero network on future plays (and across restarts).
 	if mc := curMediaCache(); mc != nil && prev.ID != "" {
 		if m, ok := takePendingMeta(prev.ID); ok {
+			m.Title, m.Artist, m.DurationMS = prev.Name, prev.ArtistLine(), prev.DurationMS
 			key := prev.ID + "." + m.Format
 			_ = mc.PutMeta(key, m)
 		}
@@ -2336,6 +2317,15 @@ var (
 	remoteStop chan struct{}
 )
 
+// remoteTrack converts the track a Connect device reports to the engine's shape.
+func remoteTrack(t *control.Track) deezer.Track {
+	return deezer.Track{
+		ID: t.ID, Name: t.Title, DurationMS: t.DurationMS,
+		Artists:   []deezer.Artist{{ID: t.ArtistID, Name: t.Artist}},
+		AlbumName: t.Album, Explicit: t.Explicit, ArtworkURL: t.ArtworkURL,
+	}
+}
+
 func routedRemote() *control.Client { mu.Lock(); defer mu.Unlock(); return remoteCli }
 func remoteSnapshot() control.State { mu.Lock(); defer mu.Unlock(); return remoteSt }
 func setRemoteState(st control.State) {
@@ -2404,8 +2394,8 @@ func DiscoverDevices(timeoutMS int) string {
 }
 
 func mergeConfiguredPeers(devs []discovery.Device) []discovery.Device {
-	peers := config.LoadPeers()
-	if len(peers) == 0 {
+	configured := config.LoadPeers()
+	if len(configured) == 0 {
 		return devs
 	}
 	seen := map[string]bool{}
@@ -2413,7 +2403,7 @@ func mergeConfiguredPeers(devs []discovery.Device) []discovery.Device {
 		seen[d.Addr] = true
 	}
 	uid := UserID()
-	for _, p := range peers {
+	for _, p := range configured {
 		base, hp := config.NormalizePeer(p)
 		if base == "" || seen[hp] {
 			continue
@@ -2431,6 +2421,46 @@ func mergeConfiguredPeers(devs []discovery.Device) []discovery.Device {
 	return devs
 }
 
+// connectNeedsPairing is whether the last ConnectDevice failed because the host
+// only accepts paired devices.
+var connectNeedsPairing atomic.Bool
+
+// ConnectNeedsPairing reports whether the last ConnectDevice call failed because
+// that device requires pairing, so the app can say so instead of showing a
+// generic failure.
+func ConnectNeedsPairing() bool { return connectNeedsPairing.Load() }
+
+// PairDevice trades the 6-digit code shown on the device at addr (host:port) for
+// a session, stored for later ConnectDevice calls. Call it off the UI thread.
+func PairDevice(addr, code string) bool {
+	if err := peers.Pair(addr, code); err != nil {
+		odlog.Warn("pair %s: %v", addr, err)
+		return false
+	}
+	return true
+}
+
+// RequirePairing reports whether other devices must pair with a code (or send the
+// control token) before they can control this one. Off by default.
+func RequirePairing() bool { return config.LoadControl().RequirePairing }
+
+// SetRequirePairing persists that setting and applies it to the running server.
+// While off, any device on the network that knows the Deezer account id can
+// control this one.
+func SetRequirePairing(on bool) bool {
+	if err := config.SaveRequirePairing(on); err != nil {
+		odlog.Warn("save pairing setting: %v", err)
+		return false
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	ctrlCfg.RequirePairing = on // a rebuild for another account keeps it
+	if ctrlSrv != nil {
+		ctrlSrv.SetRequirePairing(on)
+	}
+	return true
+}
+
 // ConnectDevice routes playback to the device at addr (host:port). Stops local
 // playback (audio moves to the device). Returns true on success.
 func ConnectDevice(addr string) bool {
@@ -2439,14 +2469,20 @@ func ConnectDevice(addr string) bool {
 	if base == "" || c == nil {
 		return false
 	}
-	rc := control.NewClient(base, "", c.UserID())
+	rc := peers.Client(hp, "", c.UserID())
 	// /whoami is served unauthenticated by design, so it can't prove the peer is
 	// controllable. Require an authed /status to succeed BEFORE stopping local
 	// playback: a token-protected or different-account peer would otherwise 401
 	// every command, leaving the user with dead audio and a "connected" UI.
 	st, err := rc.Status()
+	connectNeedsPairing.Store(rc.NeedsPairing(err))
 	if err != nil {
+		odlog.Warn("connect %s: %v", hp, err)
 		return false
+	}
+	// Nothing is saved while a device plays, so keep the local position now.
+	if err := saveSession(c); err != nil {
+		odlog.Warn("save session: %v", err)
 	}
 	if p := curPlayer(); p != nil {
 		p.Stop()
@@ -2455,12 +2491,7 @@ func ConnectDevice(addr string) bool {
 	// Sync the engine's current-track with what's playing on the remote,
 	// so now-playing / lyrics reflect the remote immediately.
 	if st.Track != nil {
-		setCurrentTrack(deezer.Track{
-			ID: st.Track.ID, Name: st.Track.Title, DurationMS: st.Track.DurationMS,
-			Artists:   []deezer.Artist{{ID: st.Track.ArtistID, Name: st.Track.Artist}},
-			AlbumName: st.Track.Album, Explicit: st.Track.Explicit,
-			ArtworkURL: st.Track.ArtworkURL,
-		})
+		setCurrentTrack(remoteTrack(st.Track))
 	}
 
 	mu.Lock()
@@ -2499,6 +2530,7 @@ func DisconnectDevice() {
 	remoteAddr = ""
 	mu.Unlock()
 	if rc != nil {
+		forgetRemoteTrack()
 		_, _ = rc.Stop() // halt the remote; ignore error (fire-and-forget)
 	}
 }
@@ -2597,12 +2629,7 @@ func remotePoller(rc *control.Client, stop chan struct{}) {
 			mu.Unlock()
 			// Sync current-track outside the lock (setCurrentTrack uses its own mutex).
 			if active && st.Track != nil {
-				setCurrentTrack(deezer.Track{
-					ID: st.Track.ID, Name: st.Track.Title, DurationMS: st.Track.DurationMS,
-					Artists:   []deezer.Artist{{ID: st.Track.ArtistID, Name: st.Track.Artist}},
-					AlbumName: st.Track.Album, Explicit: st.Track.Explicit,
-					ArtworkURL: st.Track.ArtworkURL,
-				})
+				setCurrentTrack(remoteTrack(st.Track))
 			}
 		}
 	}
@@ -2683,7 +2710,8 @@ func mobileStartServer(addr string) *control.Server {
 	// token-protected control API would be silently downgraded to token-less
 	// (same-account only) auth when the phone remote / Connect host rebinds it onto
 	// all interfaces. SameAccountOnly stays on so same-account devices still pair.
-	cfg := control.Config{Addr: addr, Token: config.LoadControl().Token, SameAccountOnly: true}
+	lc := config.LoadControl()
+	cfg := control.Config{Addr: addr, Token: lc.Token, SameAccountOnly: true, RequirePairing: lc.RequirePairing}
 	c := curClient()
 	s := control.New(cfg, engineState, engineAccount, engineCommands(), c)
 	s.SetVersion(Version)
@@ -2964,9 +2992,13 @@ func Logout() {
 	// to the old device under the next account. DisconnectDevice also halts the
 	// remote device (it shouldn't keep playing unattended after logout).
 	DisconnectDevice()
-	if p := curPlayer(); p != nil {
-		p.Stop()
+	if err := saveSession(curClient()); err != nil {
+		odlog.Warn("save session: %v", err)
 	}
+	dropPlayback()
+	// Pairings and the profile choice belong to the person who logged out.
+	peers.ForgetAll()
+	_ = config.SaveProfileID("")
 	mu.Lock()
 	srv := ctrlSrv
 	adv := hostAdv
@@ -2975,6 +3007,7 @@ func Logout() {
 	client = nil
 	servicesOnce = sync.Once{} // allow startServices on the next Init
 	mu.Unlock()
+	bindHistoryOwner(nil)
 	if adv != nil {
 		adv.Close()
 	}

@@ -1,4 +1,4 @@
-module github.com/Cycl0o0/OpenDeezer/v3
+module github.com/Cycl0o0/OpenDeezer/v4
 
 go 1.26.12
 

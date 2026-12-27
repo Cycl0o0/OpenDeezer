@@ -1,13 +1,19 @@
 package ui
 
 import (
+	"bytes"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -161,5 +167,80 @@ func TestPlaybackKeysRouteToPeerWhenRemote(t *testing.T) {
 		if cmd == nil {
 			t.Fatalf("key %q while driving a peer returned no cmd (routed locally?)", k.String())
 		}
+	}
+}
+
+// A host that wants pairing opens the code prompt; the typed code then connects.
+func TestRemotePairPrompt(t *testing.T) {
+	config.SetBaseDir(t.TempDir())
+	t.Cleanup(func() { config.SetBaseDir("") })
+	host := control.New(control.Config{Addr: "127.0.0.1:0", WebRemote: true},
+		func() control.State { return control.State{State: "playing"} },
+		func() control.Account { return control.Account{UserID: "42", Name: "Den"} }, control.Commands{}, nil)
+	if err := host.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+
+	m := interactionModel(screenRemote)
+	m.client = deezer.New("dummy")
+	m.Update(m.remoteConnectCmd(host.Addr(), false)())
+	if m.screen != screenRemotePair || m.remote != nil {
+		t.Fatalf("screen = %v, connected = %v; want the code prompt", m.screen, m.remote != nil)
+	}
+	if !strings.Contains(m.remotePairView(20), "Den") {
+		t.Error("the prompt does not name the device")
+	}
+	enter := tea.KeyMsg{Type: tea.KeyEnter}
+	if _, cmd := m.Update(enter); cmd != nil {
+		t.Fatal("an empty code must not be sent")
+	}
+
+	code := host.EnablePairing()
+	m.search.SetValue("not it")
+	_, cmd := m.Update(enter)
+	m.Update(cmd())
+	if m.screen != screenRemotePair || m.status == "" || m.loading {
+		t.Fatalf("after a wrong code: screen=%v status=%q loading=%v", m.screen, m.status, m.loading)
+	}
+	m.search.SetValue(code)
+	_, cmd = m.Update(enter)
+	m.Update(cmd())
+	if m.screen != screenRemoteCtl || m.remote == nil {
+		t.Fatalf("after the right code: screen=%v status=%q", m.screen, m.status)
+	}
+}
+
+// /whoami answers anyone, so it must not be enough to count as connected.
+func TestRemoteConnectNeedsWorkingCredentials(t *testing.T) {
+	config.SetBaseDir(t.TempDir())
+	t.Cleanup(func() { config.SetBaseDir("") })
+	host := control.New(control.Config{Addr: "127.0.0.1:0", Token: "secret"},
+		func() control.State { return control.State{} }, nil, control.Commands{}, nil)
+	if err := host.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	m := interactionModel(screenRemote)
+	m.client = deezer.New("dummy")
+	m.Update(m.remoteConnectCmd(host.Addr(), false)())
+	if m.remote != nil || m.screen != screenRemote || m.status == "" {
+		t.Fatalf("connected=%v screen=%v status=%q", m.remote != nil, m.screen, m.status)
+	}
+}
+
+func TestFetchCoverRefusesHugeCanvas(t *testing.T) {
+	var small, huge bytes.Buffer
+	_ = png.Encode(&small, image.NewGray(image.Rect(0, 0, 4, 4)))
+	_ = png.Encode(&huge, image.NewGray(image.Rect(0, 0, maxCoverSide+1, 1)))
+	body := small.Bytes()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
+	defer srv.Close()
+	if _, err := fetchCover(srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	body = huge.Bytes()
+	if _, err := fetchCover(srv.URL); err == nil {
+		t.Fatal("want an error")
 	}
 }

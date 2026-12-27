@@ -294,6 +294,40 @@ object Engine {
         io { runCatching { Odmobile.addToPlaylist(playlistId, trackId) }.getOrDefault(false) }
     suspend fun removeFromPlaylist(playlistId: String, trackId: String): Boolean =
         io { runCatching { Odmobile.removeFromPlaylist(playlistId, trackId) }.getOrDefault(false) }
+
+    // ---- session restore (on demand; never reads legacy resume.json) ----
+
+    suspend fun saveSession(): Boolean =
+        io { runCatching { Odmobile.saveSession() }.getOrDefault(false) }
+
+    suspend fun savedSession(): SavedSession? =
+        io { Json.savedSession(runCatching { Odmobile.sessionJSON() }.getOrNull()) }
+
+    suspend fun resumeSession(): Boolean =
+        io { runCatching { Odmobile.resumeSession() }.getOrDefault(false) }
+
+    // ---- Deezer Family ----
+
+    suspend fun profiles(): List<Listener> =
+        io { Json.profiles(runCatching { Odmobile.profiles() }.getOrNull()) }
+
+    // 0 failed, 1 switched, 2 switched but not remembered for the next launch.
+    suspend fun switchProfile(userId: String): Int =
+        io { runCatching { Odmobile.switchProfile(userId).toInt() }.getOrDefault(0) }
+
+    // ---- offline cache inspection ----
+
+    suspend fun cacheInfo(): CacheInfo =
+        io { Json.cacheInfo(runCatching { Odmobile.cacheJSON() }.getOrNull()) }
+
+    suspend fun removeCachedTrack(id: String): Boolean =
+        io { runCatching { Odmobile.removeCachedTrack(id) }.getOrDefault(false) }
+
+    suspend fun clearMediaCache(): Boolean =
+        io { runCatching { Odmobile.clearMediaCache() }.getOrDefault(false) }
+
+    fun connectNeedsPairing(): Boolean =
+        runCatching { Odmobile.connectNeedsPairing() }.getOrDefault(false)
     suspend fun createPlaylist(title: String): String? = io { Json.playlistId(Odmobile.createPlaylist(title)) }
     suspend fun renamePlaylist(id: String, title: String): Boolean =
         io { runCatching { Odmobile.renamePlaylist(id, title) }.getOrDefault(false) }

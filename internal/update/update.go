@@ -7,10 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
 )
 
 // Repo is the GitHub owner/name that publishes releases.
@@ -49,7 +53,8 @@ func Check(current string) (Info, error) {
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "OpenDeezer-update-check")
 
-	resp, err := http.DefaultClient.Do(req)
+	client := &http.Client{CheckRedirect: fetch.HTTPSRedirect}
+	resp, err := client.Do(req)
 	if err != nil {
 		return info, err
 	}
@@ -58,7 +63,7 @@ func Check(current string) (Info, error) {
 		return info, fmt.Errorf("update check: HTTP %d", resp.StatusCode)
 	}
 	var rel ghRelease
-	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rel); err != nil {
 		return info, err
 	}
 	if rel.Draft || rel.Prerel {
@@ -66,13 +71,25 @@ func Check(current string) (Info, error) {
 	}
 
 	info.Latest = strings.TrimPrefix(strings.TrimSpace(rel.TagName), "v")
-	info.URL = rel.HTMLURL
+	info.URL = safeReleaseURL(rel.HTMLURL)
 	info.Notes = strings.TrimSpace(rel.Body)
 	if len(info.Notes) > 2000 {
 		info.Notes = info.Notes[:2000]
 	}
 	info.HasUpdate = newer(info.Latest, info.Current)
 	return info, nil
+}
+
+func safeReleaseURL(raw string) string {
+	fallback := "https://github.com/" + Repo + "/releases/latest"
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, "github.com") || u.User != nil {
+		return fallback
+	}
+	if !strings.HasPrefix(u.Path, "/"+Repo+"/") {
+		return fallback
+	}
+	return u.String()
 }
 
 // newer reports whether version a is strictly greater than b (dotted numeric,

@@ -15,7 +15,9 @@
 //     (backward compat) and from LAN peers (for token-less same-account Connect
 //     and the LAN-trust tradeoff); the plaintext id is accepted on non-loopback
 //     binds. Pairing via short-TTL single-use 6-digit code may still be used to
-//     obtain a per-device session token (X-OpenDeezer-Session) instead.
+//     obtain a per-device session token (X-OpenDeezer-Session) instead. This is
+//     home-network grade: anyone who learns the id controls playback. With
+//     Config.RequirePairing the bare id only works from this machine.
 //   - Session (web remote): a phone pairs with a 6-digit code minted at enable
 //     time; on success it receives a short-lived session token sent as
 //     X-OpenDeezer-Session. The code is now single-use + time-limited; failed
@@ -33,8 +35,10 @@ package control
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	_ "embed"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -48,10 +52,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/bridge"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/bridge"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
 )
 
 // Track is a now-playing / queue entry in the API.
@@ -64,6 +70,26 @@ type Track struct {
 	Explicit   bool   `json:"explicit"`
 	DurationMS int64  `json:"durationMs"`
 	ArtworkURL string `json:"artworkUrl,omitempty"`
+}
+
+// UnmarshalJSON drops an artwork URL a controller must not load. The URL comes
+// from another device, and frontends hand it straight to an image loader.
+func (t *Track) UnmarshalJSON(b []byte) error {
+	type plain Track
+	if err := json.Unmarshal(b, (*plain)(t)); err != nil {
+		return err
+	}
+	t.ArtworkURL = safeArtworkURL(t.ArtworkURL)
+	return nil
+}
+
+// safeArtworkURL returns raw if it is an https URL off the local network, else "".
+func safeArtworkURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" || fetch.IsLocalHost(u.Hostname()) {
+		return ""
+	}
+	return raw
 }
 
 // State is the playback snapshot returned by GET /status.
@@ -214,6 +240,7 @@ type Config struct {
 	Token           string // bearer token; "" disables token auth
 	SameAccountOnly bool   // when Token=="", require a matching Deezer account id
 	WebRemote       bool   // allow LAN bind with session (pairing) as the sole auth
+	RequirePairing  bool   // off this machine, refuse the bare account id: token or paired session only
 }
 
 // Account is the controlled client's Deezer identity, supplied by a snapshot
@@ -262,6 +289,7 @@ const (
 	eventSubscriberBuffer    = 1
 	finishedSubscriberBuffer = 16
 	maxQueueSetRequestBytes  = 8 << 20
+	maxEventSubscribers      = 32 // concurrent /events streams, each a goroutine
 
 	pairSourceAttemptLimit = 5
 	pairSourceLockout      = 15 * time.Minute
@@ -376,6 +404,7 @@ type Server struct {
 	pairGlobalAttempts       int
 	pairGlobalReset          time.Time
 	pairGlobalLockoutUntil   time.Time
+	requirePairing           atomic.Bool
 	pairedAccount            string // account UserID sessions were created for; switch revokes all
 
 	// Test seam for the otherwise non-deterministic crypto/rand failure path.
@@ -386,11 +415,25 @@ type Server struct {
 //go:embed webui/remote.html
 var remoteHTML []byte
 
+// remoteCSP lets the page run its own script and nothing else. It loads covers
+// over https and talks only to the server it came from.
+var remoteCSP = "default-src 'none'; script-src '" + inlineScriptHash(remoteHTML) + "'; " +
+	"style-src 'unsafe-inline'; img-src https:; connect-src 'self'; " +
+	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+// inlineScriptHash is the CSP source of the page's single inline script.
+func inlineScriptHash(page []byte) string {
+	_, rest, _ := bytes.Cut(page, []byte("<script>"))
+	script, _, _ := bytes.Cut(rest, []byte("</script>"))
+	sum := sha256.Sum256(script)
+	return "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
+}
+
 // New builds a control server from cfg. status + account are snapshot providers
 // (called from the HTTP goroutine, so they must be race-free reads); client
 // supplies the browse endpoints (search/playlists).
 func New(cfg Config, status func() State, account func() Account, cmds Commands, client *deezer.Client) *Server {
-	return &Server{
+	s := &Server{
 		status: status, account: account, cmds: cmds, client: client,
 		token: cfg.Token, sameAccount: cfg.SameAccountOnly,
 		addr:             cfg.Addr,
@@ -402,6 +445,18 @@ func New(cfg Config, status func() State, account func() Account, cmds Commands,
 		eventSubscribers: make(map[*eventSubscriber]struct{}),
 		eventNotify:      make(chan struct{}, 1),
 	}
+	s.requirePairing.Store(cfg.RequirePairing)
+	return s
+}
+
+// SetRequirePairing turns strict mode (see Config.RequirePairing) on or off on a
+// running server.
+func (s *Server) SetRequirePairing(on bool) { s.requirePairing.Store(on) }
+
+// needsPairing reports whether r may not authenticate with the account id alone.
+// The account id is only semi-secret, so strict mode limits it to this machine.
+func (s *Server) needsPairing(r *http.Request) bool {
+	return s.token == "" && s.sameAccount && s.requirePairing.Load() && !isLoopbackAddr(r.RemoteAddr)
 }
 
 // SetVersion records the app version reported by /whoami.
@@ -746,14 +801,19 @@ func (s *Server) signalEventSubscribers() {
 	}
 }
 
+// subscribeEvents returns nil when the server already streams to its maximum
+// number of subscribers.
 func (s *Server) subscribeEvents() *eventSubscriber {
 	subscriber := &eventSubscriber{
 		state:    make(chan struct{}, eventSubscriberBuffer),
 		finished: make(chan FinishedEvent, finishedSubscriberBuffer),
 	}
 	s.eventsMu.Lock()
+	defer s.eventsMu.Unlock()
+	if len(s.eventSubscribers) >= maxEventSubscribers {
+		return nil
+	}
 	s.eventSubscribers[subscriber] = struct{}{}
-	s.eventsMu.Unlock()
 	return subscriber
 }
 
@@ -821,6 +881,9 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return
 			}
+		case s.needsPairing(r):
+			writeJSONError(w, http.StatusUnauthorized, pairingRequiredMessage)
+			return
 		case s.sameAccount:
 			// Accept the X-OpenDeezer-Account header for same-account auth from
 			// both loopback and LAN clients. We preserve account auth for
@@ -840,7 +903,7 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 			// reject — never fall through to open "none" mode. Without this a
 			// non-browser LAN client (no Origin header, so noBrowser lets it pass)
 			// could drive playback and read private playlists without ever pairing.
-			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			writeJSONError(w, http.StatusUnauthorized, pairingRequiredMessage)
 			return
 		}
 		h(w, r)
@@ -905,7 +968,12 @@ func (s *Server) handleRemote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set("Content-Security-Policy", remoteCSP)
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
 	_, _ = w.Write(remoteHTML)
 }
 
@@ -913,6 +981,10 @@ func (s *Server) handleRemote(w http.ResponseWriter, r *http.Request) {
 // issues a per-device session token (and id). The code is single-use and
 // time-limited (5min TTL). Failed attempts are rate-limited with lockout.
 func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		writeJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
+		return
+	}
 	// Read the code from the JSON body only. The pairing code is a credential that
 	// mints a 12h session token, so it must never travel in the query string (which
 	// leaks into proxy/access logs, browser history and Referer) — matching this
@@ -982,6 +1054,21 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 	s.pairCodeExpiry = time.Time{}
 
 	writeJSON(w, map[string]string{"token": tok, "id": sid})
+}
+
+// sameOrigin accepts native controllers, which send no Origin, and the page this
+// server itself serves. Any other web page or non-HTTP scheme must not get to
+// guess codes.
+func sameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	return err == nil &&
+		(u.Scheme == "http" || u.Scheme == "https") &&
+		u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == "" &&
+		u.Host != "" && strings.EqualFold(u.Host, r.Host)
 }
 
 func pairSourceIP(remoteAddr string) string {
@@ -1214,8 +1301,12 @@ func (s *Server) commandCapabilities() []string {
 }
 
 func (s *Server) handleWhoami(w http.ResponseWriter, r *http.Request) {
+	mode := s.authMode()
+	if s.needsPairing(r) {
+		mode = "session"
+	}
 	who := Whoami{
-		Auth: s.authMode(), Version: s.version, Client: s.clientID, Device: s.device,
+		Auth: mode, Version: s.version, Client: s.clientID, Device: s.device,
 		Commands: s.commandCapabilities(),
 	}
 	if s.account != nil {
@@ -1247,6 +1338,11 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) { writeJSO
 // suppress them.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	subscriber := s.subscribeEvents()
+	if subscriber == nil {
+		w.Header().Set("Retry-After", "5")
+		writeJSONError(w, http.StatusServiceUnavailable, "too many event streams")
+		return
+	}
 	defer s.unsubscribeEvents(subscriber)
 
 	initial, err := s.stateEventPayload()
@@ -1352,6 +1448,9 @@ func (s *Server) handleEQGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.eq.State())
 }
 
+// finite rejects the NaN and Inf spellings strconv.ParseFloat accepts.
+func finite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
+
 // handleEQSet handles POST /eq. Query params (each optional, applied in this
 // order): preset=name, band=N&db=X, on=0|1, mono=0|1, preamp=dB.
 func (s *Server) handleEQSet(w http.ResponseWriter, r *http.Request) {
@@ -1372,7 +1471,7 @@ func (s *Server) handleEQSet(w http.ResponseWriter, r *http.Request) {
 		touched = true
 		band, err1 := strconv.Atoi(v)
 		db, err2 := strconv.ParseFloat(q.Get("db"), 64)
-		if err1 != nil || err2 != nil {
+		if err1 != nil || err2 != nil || !finite(db) {
 			http.Error(w, `{"error":"band (int) and db (number) required"}`, http.StatusBadRequest)
 			return
 		}
@@ -1400,7 +1499,7 @@ func (s *Server) handleEQSet(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("preamp"); v != "" {
 		touched = true
 		db, err := strconv.ParseFloat(v, 64)
-		if err != nil {
+		if err != nil || !finite(db) {
 			http.Error(w, `{"error":"preamp must be a number"}`, http.StatusBadRequest)
 			return
 		}

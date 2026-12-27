@@ -3,6 +3,7 @@ package deezer
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 )
 
 // ---- shared REST DTOs ----
@@ -45,7 +46,7 @@ func (c *Client) Charts(genreID string) (*Chart, error) {
 	if genreID == "" {
 		genreID = "0"
 	}
-	b, err := c.restGet("/chart/" + genreID + "?limit=50")
+	b, err := c.restGet("/chart/" + url.PathEscape(genreID) + "?limit=50")
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +88,7 @@ func (c *Client) Charts(genreID string) (*Chart, error) {
 
 // ArtistTop lists an artist's most popular tracks (public REST).
 func (c *Client) ArtistTop(id string) ([]Track, error) {
-	b, err := c.restGet("/artist/" + id + "/top?limit=50")
+	b, err := c.restGet("/artist/" + url.PathEscape(id) + "/top?limit=50")
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +109,7 @@ func (c *Client) ArtistTop(id string) ([]Track, error) {
 // artists in one call (all public REST). A failure on any sub-list is tolerated
 // so a partial profile still renders.
 func (c *Client) ArtistProfile(id string) (*ArtistPage, error) {
-	b, err := c.restGet("/artist/" + id)
+	b, err := c.restGet("/artist/" + url.PathEscape(id))
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +121,7 @@ func (c *Client) ArtistProfile(id string) (*ArtistPage, error) {
 
 	page.Top, _ = c.ArtistTop(id)
 
-	if ab, err := c.restGet("/artist/" + id + "/albums?limit=50"); err == nil {
+	if ab, err := c.restGet("/artist/" + url.PathEscape(id) + "/albums?limit=50"); err == nil {
 		var r struct {
 			Data []restAlbumDTO `json:"data"`
 		}
@@ -130,7 +131,7 @@ func (c *Client) ArtistProfile(id string) (*ArtistPage, error) {
 			}
 		}
 	}
-	if rb, err := c.restGet("/artist/" + id + "/related?limit=20"); err == nil {
+	if rb, err := c.restGet("/artist/" + url.PathEscape(id) + "/related?limit=20"); err == nil {
 		var r struct {
 			Data []restArtistDTO `json:"data"`
 		}

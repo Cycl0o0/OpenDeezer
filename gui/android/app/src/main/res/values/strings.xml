@@ -311,4 +311,23 @@
     <string name="offline_needs_cache">Enable the stream cache in Settings to download for offline</string>
     <string name="settings_material_you">Material You</string>
     <string name="settings_material_you_hint">Match your system colors</string>
+
+    <!-- Session restore, Family profiles, cache inspection, playlist removal -->
+    <string name="action_resume">Resume</string>
+    <string name="resume_named">Resume %1$s</string>
+    <string name="resume_failed">Couldn\'t resume the saved session</string>
+    <string name="action_remove_from_playlist">Remove from playlist</string>
+    <string name="settings_cached_tracks">Cached tracks</string>
+    <string name="cache_empty">Nothing is cached.</string>
+    <string name="cache_clear">Clear cache</string>
+    <string name="cache_clear_confirm">Clear cache?</string>
+    <string name="cache_clear_body">Tracks saved for offline listening will be deleted from this device.</string>
+    <string name="cache_remove_named">Remove %1$s from the cache</string>
+    <string name="settings_family">Family profiles</string>
+    <string name="family_who">Who\'s listening?</string>
+    <string name="family_switch">Switch to this profile</string>
+    <string name="profile_kids">Kids</string>
+    <string name="profile_current">Current</string>
+    <string name="connect_needs_pairing">That device requires pairing, which this app can\'t do yet</string>
+    <string name="profile_switch_failed">Could not switch profiles.</string>
 </resources>

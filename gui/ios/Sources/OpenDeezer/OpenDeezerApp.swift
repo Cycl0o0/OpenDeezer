@@ -7,9 +7,16 @@ struct OpenDeezerApp: App {
         configureAudioSession()
     }
 
+    @Environment(\.scenePhase) private var phase
+
     var body: some Scene {
         WindowGroup {
             RootView()
+                .onChange(of: phase) { _, next in
+                    if next == .background && PlayerController.shared.current != nil {
+                        Task { await Engine.savePlayback() }
+                    }
+                }
         }
     }
 

@@ -251,3 +251,28 @@
 "Up Next" = "التالي";
 "“%@” available offline" = "“%@” متوفّر دون اتصال";
 "“%@” is available offline" = "“%@” متوفّر دون اتصال";
+
+/* 4.0 */
+"Resume" = "استئناف";
+"Resume %@" = "استئناف %@";
+"Couldn't resume" = "تعذّر الاستئناف";
+"The saved session couldn't be started." = "تعذّر بدء الجلسة المحفوظة.";
+"Who's listening?" = "من يستمع؟";
+"Kids" = "أطفال";
+"Admin" = "مسؤول";
+"Current" = "الحالي";
+"Switch profile…" = "تبديل الملف الشخصي…";
+"Couldn't switch profile" = "تعذّر تبديل الملف الشخصي";
+"Deezer didn't let OpenDeezer open this profile. Check your connection and try again." = "لم يسمح Deezer بفتح هذا الملف الشخصي. تحقّق من اتصالك وحاول مرة أخرى.";
+"Profile not saved" = "لم يتم حفظ الملف الشخصي";
+"You're now on this profile, but OpenDeezer couldn't save the choice. The next launch will open your previous profile." = "أنت الآن على هذا الملف الشخصي، لكن تعذّر على OpenDeezer حفظ هذا الاختيار. سيُفتح ملفك الشخصي السابق عند التشغيل التالي.";
+"Remove from playlist" = "إزالة من قائمة التشغيل";
+"Couldn't remove" = "تعذّرت الإزالة";
+"The track stayed in the playlist." = "بقي المقطع في قائمة التشغيل.";
+"Cached tracks" = "المقاطع المخزّنة مؤقتًا";
+"Nothing is cached." = "لا يوجد شيء في الذاكرة المؤقتة.";
+"%@ stored" = "%@ مخزّنة";
+"Remove" = "إزالة";
+"Clear cache" = "مسح الذاكرة المؤقتة";
+"Pairing required" = "الاقتران مطلوب";
+"This device requires pairing. This computer cannot enter a pairing code." = "يتطلب هذا الجهاز الاقتران. لا يستطيع هذا الحاسوب إدخال رمز الاقتران.";

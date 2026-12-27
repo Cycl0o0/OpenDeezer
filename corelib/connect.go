@@ -14,14 +14,16 @@ import "C"
 import (
 	"net"
 	"strconv"
+	"sync/atomic"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/config"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/discovery"
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/peers"
 )
 
 // selfControlPort is this instance's control API port (0 if disabled), used to
@@ -80,6 +82,15 @@ func DZSetClientInfo(client, device *C.char) {
 	mu.Unlock()
 }
 
+// remoteTrack converts the track a Connect device reports to the engine's shape.
+func remoteTrack(t *control.Track) deezer.Track {
+	return deezer.Track{
+		ID: t.ID, Name: t.Title, DurationMS: t.DurationMS,
+		Artists:   []deezer.Artist{{ID: t.ArtistID, Name: t.Artist}},
+		AlbumName: t.Album, Explicit: t.Explicit, ArtworkURL: t.ArtworkURL,
+	}
+}
+
 // DZNowPlayingJSON returns the track actually playing right now as a jTrack:
 // when routed to a device it is the remote's current track (so the controller's
 // now-playing stays in sync); otherwise the local current track (which also
@@ -89,10 +100,7 @@ func DZSetClientInfo(client, device *C.char) {
 func DZNowPlayingJSON() *C.char {
 	if routedRemote() != nil {
 		if t := remoteSnapshot().Track; t != nil {
-			return jsonStr(jTrack{
-				ID: t.ID, Name: t.Title, ArtistLine: t.Artist, ArtistID: t.ArtistID,
-				AlbumName: t.Album, Explicit: t.Explicit, DurationMS: t.DurationMS,
-			}, nil)
+			return jsonStr(toJTrack(remoteTrack(t)), nil)
 		}
 		return jsonStr(map[string]any{}, nil)
 	}
@@ -136,8 +144,8 @@ func DZDiscoverDevices(timeoutMS C.int) *C.char {
 // don't answer in time are still listed by address (without metadata) so the
 // user can connect anyway — DZConnectDevice does its own Whoami before routing.
 func mergeConfiguredPeers(devs []discovery.Device, timeout time.Duration) []discovery.Device {
-	peers := config.LoadPeers()
-	if len(peers) == 0 {
+	configured := config.LoadPeers()
+	if len(configured) == 0 {
 		return devs
 	}
 	seen := map[string]bool{}
@@ -151,7 +159,7 @@ func mergeConfiguredPeers(devs []discovery.Device, timeout time.Duration) []disc
 	// Collect the peers still to probe (dedup against discovery and each other).
 	type probe struct{ base, hp string }
 	var todo []probe
-	for _, p := range peers {
+	for _, p := range configured {
 		base, hp := config.NormalizePeer(p)
 		if base == "" || seen[hp] {
 			continue
@@ -202,6 +210,36 @@ collect:
 	return devs
 }
 
+// connectNeedsPairing is whether the last DZConnectDevice failed because the
+// host only accepts paired devices.
+var connectNeedsPairing atomic.Bool
+
+// DZConnectNeedsPairing returns 1 when the last DZConnectDevice call failed
+// because that device requires pairing, so a GUI can say so instead of showing a
+// generic failure.
+//
+//export DZConnectNeedsPairing
+func DZConnectNeedsPairing() C.int {
+	if connectNeedsPairing.Load() {
+		return 1
+	}
+	return 0
+}
+
+// DZPairDevice trades the 6-digit code shown on the device at addr (host:port)
+// for a session, stored for later DZConnectDevice calls. Returns 1 on success.
+// Blocking: call it off the UI thread.
+//
+//export DZPairDevice
+func DZPairDevice(addr, code *C.char) C.int {
+	a := C.GoString(addr)
+	if err := peers.Pair(a, C.GoString(code)); err != nil {
+		odlog.Warn("pair %s: %v", a, err)
+		return 0
+	}
+	return 1
+}
+
 // DZConnectDevice routes playback to the device at addr (host:port). Local
 // playback is stopped (audio moves to the device). Returns 1 on success.
 //
@@ -215,16 +253,23 @@ func DZConnectDevice(addr *C.char) C.int {
 	// Authenticate to discovered devices with the (non-secret) account id only —
 	// never the control token: a discovery reply is unauthenticated and spoofable,
 	// so sending the shared token would leak it to an attacker's fake device.
-	rc := control.NewClient("http://"+a, "", c.UserID())
+	// A session from an earlier pairing is sent too: it only opens the device that
+	// issued it.
+	rc := peers.Client(a, "", c.UserID())
 	// /whoami is served unauthenticated by design, so it can't prove the peer is
 	// controllable. Require an AUTHENTICATED /status to succeed BEFORE stopping
 	// local playback (mirrors mobile/odmobile.go): a token-protected or
 	// different-account peer would otherwise 401 every command, leaving the user
 	// with dead local audio and a "connected" UI that drives nothing. (B6)
 	st, err := rc.Status()
+	connectNeedsPairing.Store(rc.NeedsPairing(err))
 	if err != nil {
 		odlog.Warn("connect %s: %v", a, err)
 		return 0
+	}
+	// Nothing is saved while a device plays, so keep the local position now.
+	if err := saveSession(c); err != nil {
+		odlog.Warn("save session: %v", err)
 	}
 	// Normalize the host's repeat: this controller keeps repeat locally and never
 	// forwards it (a Repeat-All would trap the host looping the single-item queue
@@ -240,11 +285,7 @@ func DZConnectDevice(addr *C.char) C.int {
 	// Sync the engine's current-track with what's actually playing on the remote,
 	// so now-playing / Discord RP / lyrics reflect the remote immediately.
 	if st.Track != nil {
-		setCurrentTrack(deezer.Track{
-			ID: st.Track.ID, Name: st.Track.Title, DurationMS: st.Track.DurationMS,
-			Artists:   []deezer.Artist{{ID: st.Track.ArtistID, Name: st.Track.Artist}},
-			AlbumName: st.Track.Album, Explicit: st.Track.Explicit,
-		})
+		setCurrentTrack(remoteTrack(st.Track))
 	}
 
 	mu.Lock()
@@ -288,6 +329,7 @@ func DZDisconnectDevice() {
 	remoteAddr = ""
 	mu.Unlock()
 	if rc != nil {
+		forgetRemoteTrack()
 		_, _ = rc.Stop() // halt the remote; ignore error (fire-and-forget)
 	}
 }
@@ -335,11 +377,7 @@ func remotePoller(rc *control.Client, stop chan struct{}) {
 			mu.Unlock()
 			// Sync current-track outside the lock (setCurrentTrack uses its own mutex).
 			if active && st.Track != nil {
-				setCurrentTrack(deezer.Track{
-					ID: st.Track.ID, Name: st.Track.Title, DurationMS: st.Track.DurationMS,
-					Artists:   []deezer.Artist{{ID: st.Track.ArtistID, Name: st.Track.Artist}},
-					AlbumName: st.Track.Album, Explicit: st.Track.Explicit,
-				})
+				setCurrentTrack(remoteTrack(st.Track))
 			}
 		}
 	}

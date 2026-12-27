@@ -26,20 +26,24 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import fr.cyclooo.opendeezer.R
+import fr.cyclooo.opendeezer.engine.Engine
 import fr.cyclooo.opendeezer.engine.Track
 import fr.cyclooo.opendeezer.player.PlayerController
 import fr.cyclooo.opendeezer.ui.components.CenteredMessage
 import fr.cyclooo.opendeezer.ui.components.TrackRow
+import kotlinx.coroutines.launch
 
 /**
  * A scrollable track list. When [onBulkDownload] + [bulkDownloadLabel] are set an
@@ -54,10 +58,12 @@ fun TrackListScreen(
     onBack: () -> Unit,
     onBulkDownload: (() -> Unit)? = null,
     bulkDownloadLabel: String? = null,
+    playlistId: String? = null,
     load: suspend () -> List<Track>,
 ) {
-    val tracks by produceState<List<Track>?>(initialValue = null, key1 = title) {
-        value = load()
+    var tracks by remember(title, playlistId) { mutableStateOf<List<Track>?>(null) }
+    LaunchedEffect(title, playlistId) {
+        tracks = load()
     }
 
     Scaffold(
@@ -91,13 +97,29 @@ fun TrackListScreen(
             }
         },
     ) { padding ->
-        TrackList(tracks, player, Modifier.fillMaxSize().padding(padding))
+        TrackList(
+            tracks,
+            player,
+            Modifier.fillMaxSize().padding(padding),
+            playlistId = playlistId,
+            onTracksChanged = { tracks = it },
+        )
     }
 }
 
 /** Track list body (spinner / empty message / rows), reusable in fold-aware layouts. */
 @Composable
-fun TrackList(tracks: List<Track>?, player: PlayerController, modifier: Modifier = Modifier) {
+fun TrackList(
+    tracks: List<Track>?,
+    player: PlayerController,
+    modifier: Modifier = Modifier,
+    playlistId: String? = null,
+    onTracksChanged: ((List<Track>) -> Unit)? = null,
+) {
+    val owned by produceState(false, playlistId) {
+        value = !playlistId.isNullOrBlank() && Engine.playlists().any { it.id == playlistId }
+    }
+    val scope = rememberCoroutineScope()
     Box(modifier) {
         when (val list = tracks) {
             null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -113,6 +135,17 @@ fun TrackList(tracks: List<Track>?, player: PlayerController, modifier: Modifier
                             player = player,
                             onClick = { player.playQueue(list, index) },
                             onStartRadio = if (track.isEpisode) null else { { player.startTrackRadio(track) } },
+                            onRemoveFromPlaylist = if (owned && playlistId != null && onTracksChanged != null) {
+                                {
+                                    scope.launch {
+                                        if (Engine.removeFromPlaylist(playlistId, track.id)) {
+                                            onTracksChanged(list.filterNot { it.id == track.id })
+                                        }
+                                    }
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
                     item { Spacer(Modifier.height(88.dp)) }

@@ -4,6 +4,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"net"
@@ -11,18 +12,18 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/config"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/control"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/discord"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/discovery"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/history"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/i18n"
-	odlog "github.com/Cycl0o0/OpenDeezer/v3/internal/log"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/mpris"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/queue"
-	"github.com/Cycl0o0/OpenDeezer/v3/internal/update"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/discord"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
+	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/mpris"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/queue"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/update"
 
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/list"
@@ -47,11 +48,13 @@ const (
 	screenDevices
 	screenRemote         // remote-control: device picker (discovered peers)
 	screenRemoteInput    // remote-control: type a peer address by hand
+	screenRemotePair     // remote-control: type the pairing code the peer shows
 	screenRemoteCtl      // remote-control: driving a connected peer
 	screenWebRemote      // phone web remote: QR + pairing code
 	screenNoInternet     // transport-level connectivity loss — offer retry, don't log out
 	screenPlaylistPick   // add-to-playlist picker (borrows m.list like the device picker)
 	screenPlaylistPrompt // playlist title input (create / rename)
+	screenProfiles       // Deezer Family profile picker (borrows m.list)
 )
 
 // plPromptKind says what the playlist-title prompt (screenPlaylistPrompt) is for.
@@ -89,6 +92,7 @@ type Model struct {
 	// playback queue (shared model, see internal/queue)
 	q       *queue.Queue
 	playing bool // a track is loaded/playing
+	played  bool // something of the queue has played, so it is worth resuming
 
 	// browse holds the tracks of the list currently being browsed (album, liked
 	// songs, search results, episodes). It is committed to the play queue only on
@@ -117,6 +121,7 @@ type Model struct {
 	// library write-ops state (like toggle, add-to-playlist, playlist CRUD)
 	likedIDs     map[string]bool // liked-track ids: seeded at login, refreshed by Liked Songs, toggled optimistically
 	ownPlaylists bool            // current screenList shows the user's own playlists (enables N/R/X)
+	openPlaylist deezer.Playlist // non-empty when screenList shows tracks of an owned playlist (enables track removal)
 	pickTrack    deezer.Track    // track pending add-to-playlist
 	plPrompt     plPromptKind    // what the playlist-title prompt is for
 	plTarget     deezer.Playlist // rename/delete target
@@ -172,6 +177,7 @@ type Model struct {
 	remote        *control.Client
 	remoteState   control.State
 	remoteName    string               // peer's account name (from /whoami)
+	pairTrusted   bool                 // screenRemotePair: remoteAddr was typed by hand
 	remoteAddr    string               // peer host:port currently connected/connecting
 	remoteClient  string               // peer device type/client (from /whoami)
 	remoteVersion string               // peer OpenDeezer version (from /whoami)
@@ -198,6 +204,10 @@ type remoteConnMsg struct {
 	version    string
 	state      control.State
 	err        error
+
+	// needsPairing: err is the peer asking for its pairing code first.
+	needsPairing bool
+	trusted      bool // the address was typed by hand (see remoteConnectCmd)
 }
 
 // remoteStateMsg carries a polled/post-command status from the connected peer.
@@ -342,7 +352,7 @@ func (m *Model) StartControl(send func(tea.Msg)) error {
 		return control.Account{}
 	}
 	m.ctrl = control.New(
-		control.Config{Addr: cfg.Addr, Token: cfg.Token, SameAccountOnly: cfg.SameAccount},
+		control.Config{Addr: cfg.Addr, Token: cfg.Token, SameAccountOnly: cfg.SameAccount, RequirePairing: cfg.RequirePairing},
 		status, account, cmds, m.client,
 	)
 	m.ctrl.SetVersion(Version)
@@ -596,7 +606,12 @@ func New(client *deezer.Client, player *audio.Player) *Model {
 	}
 	// Local listening history (stats screen + control /history/recent).
 	// Best-effort: without a config dir, recording is simply disabled.
+	// Nobody is logged in yet, and the control API can start before login, so
+	// the store shows and records nothing until loginDoneMsg names the listener.
 	m.hist, _ = history.Default()
+	if m.hist != nil {
+		m.hist.SetOwner("")
+	}
 	player.SetOnFinish(func() {
 		// Capture whether this is a gapless swap (still Playing) or a stop, at the
 		// instant of the signal — the UI must not re-sample the live state later,
@@ -624,7 +639,8 @@ type loginDoneMsg struct{ err error }
 type tracksMsg struct {
 	title     string
 	tracks    []deezer.Track
-	favorites bool // this is the Liked Songs list — refresh the liked-ids cache
+	favorites bool            // this is the Liked Songs list — refresh the liked-ids cache
+	playlist  deezer.Playlist // non-empty when opened from the user's own playlists
 }
 type playlistsMsg struct {
 	title     string
@@ -656,6 +672,26 @@ type playlistPickMsg struct {
 type playlistOpMsg struct {
 	status  string
 	refresh bool // reload the playlists list when it is on screen
+	err     error
+}
+
+// removeTrackMsg reports removing one track from an owned playlist.
+type removeTrackMsg struct {
+	playlist  deezer.Playlist
+	trackID   string
+	trackName string
+	err       error
+}
+
+// profilesMsg carries the Deezer Family profiles for the picker.
+type profilesMsg struct {
+	profiles []deezer.Profile
+	err      error
+}
+
+// profileSwitchedMsg reports switching the live session to another Family profile.
+type profileSwitchedMsg struct {
+	profile deezer.Profile
 	err     error
 }
 type searchMsg struct{ results *deezer.SearchResults }
@@ -729,7 +765,12 @@ func (m *Model) waitFinish() tea.Cmd {
 
 func (m *Model) loginCmd() tea.Cmd {
 	return func() tea.Msg {
-		return loginDoneMsg{err: m.client.Login()}
+		err := m.client.Login()
+		if errors.Is(err, deezer.ErrProfileUnavailable) {
+			_ = config.SaveProfileID("")
+			err = nil
+		}
+		return loginDoneMsg{err: err}
 	}
 }
 
@@ -786,13 +827,41 @@ func (m *Model) playlistsCmd() tea.Cmd {
 	}
 }
 
-func (m *Model) playlistTracksCmd(p deezer.Playlist) tea.Cmd {
+func (m *Model) playlistTracksCmd(p deezer.Playlist, own bool) tea.Cmd {
 	return func() tea.Msg {
 		ts, err := m.client.PlaylistTracks(p.ID)
 		if err != nil {
 			return errMsg{err}
 		}
-		return tracksMsg{title: p.Name, tracks: ts}
+		var owned deezer.Playlist
+		if own {
+			owned = p
+		}
+		return tracksMsg{title: p.Name, tracks: ts, playlist: owned}
+	}
+}
+
+func (m *Model) removeFromPlaylistCmd(p deezer.Playlist, t deezer.Track) tea.Cmd {
+	return func() tea.Msg {
+		err := m.client.RemoveFromPlaylist(p.ID, t.ID)
+		return removeTrackMsg{playlist: p, trackID: t.ID, trackName: t.Name, err: err}
+	}
+}
+
+func (m *Model) profilesCmd() tea.Cmd {
+	return func() tea.Msg {
+		ps, err := m.client.Profiles()
+		return profilesMsg{profiles: ps, err: err}
+	}
+}
+
+func (m *Model) switchProfileCmd(p deezer.Profile) tea.Cmd {
+	return func() tea.Msg {
+		if err := m.client.SwitchProfile(p.UserID); err != nil {
+			return profileSwitchedMsg{profile: p, err: err}
+		}
+		_ = config.SaveProfileID(p.UserID)
+		return profileSwitchedMsg{profile: p}
 	}
 }
 

@@ -165,7 +165,9 @@ type StreamMeta struct {
 	Encrypted  bool
 	GainDB     float64
 	Preview    bool
-	DurationMS int64 // milliseconds; 0 if unknown (playback callers often supply separately)
+	DurationMS int64  // milliseconds; 0 if unknown (playback callers often supply separately)
+	Title      string `json:",omitempty"` // for listing the cache; "" if unknown
+	Artist     string `json:",omitempty"`
 }
 
 // New creates or opens the cache in dir. maxBytes is the soft limit (entries
@@ -178,8 +180,14 @@ func New(dir string, maxBytes int64) (*Cache, error) {
 	if maxBytes < 0 {
 		return nil, errors.New("mediacache: maxBytes must be >= 0")
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
+	}
+	// Versions before 4.0 created the directory world-readable. Tightening it is
+	// best-effort and skips symlinks: a filesystem without modes must not disable
+	// the cache.
+	if fi, err := os.Lstat(dir); err == nil && fi.Mode().Type() == os.ModeDir {
+		_ = os.Chmod(dir, 0o700)
 	}
 	c := &Cache{
 		dir:     dir,
@@ -301,9 +309,15 @@ func (c *Cache) loadIndexLocked() (ents map[string]entry, metas map[string]Strea
 		if k == "" || ie.File == "" {
 			continue
 		}
+		// index.json is plain data on disk: only accept the names this package
+		// generates for that very key, so an edited index can't point an entry
+		// (and later its eviction) at a file outside the cache directory.
+		if fk, _, pok := parseFileName(ie.File); !pok || fk != k {
+			continue
+		}
 		pth := filepath.Join(c.dir, ie.File)
-		fi, serr := os.Stat(pth)
-		if serr != nil || fi.Size() != ie.Size {
+		fi, serr := os.Lstat(pth)
+		if serr != nil || !fi.Mode().IsRegular() || fi.Size() != ie.Size {
 			// Missing or size-mismatched: drop the entry. The (possibly
 			// corrupt) file is now unreferenced and reclaimOrphansLocked
 			// deletes it.
@@ -366,9 +380,9 @@ func (c *Cache) rebuildFromFSLocked() {
 			c.fileSeq = seq
 		}
 		pth := filepath.Join(c.dir, name)
-		fi, serr := os.Stat(pth)
-		if serr != nil || fi.Size() == 0 {
-			continue // zero-length/partial; leave for reclaimOrphansLocked
+		fi, serr := os.Lstat(pth)
+		if serr != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
+			continue // symlink, zero-length, or partial; leave for reclaimOrphansLocked
 		}
 		if ex, seen := best[key]; !seen || seq > ex.seq {
 			best[key] = cand{
@@ -475,8 +489,9 @@ func (c *Cache) Get(key string) (io.ReadCloser, int64, bool) {
 // to a temporary file. Only when Close returns nil is the entry atomically
 // renamed into place, added to the index, and made visible to Get. The caller
 // is responsible for calling Close. If Close is never called (or returns an
-// error) no partial entry is left.
-func (c *Cache) Put(key string) (io.WriteCloser, error) {
+// error) no partial entry is left. A caller whose source failed midway must
+// call Abort instead of Close: Close commits whatever was written.
+func (c *Cache) Put(key string) (Writer, error) {
 	if key == "" {
 		return nil, errors.New("mediacache: empty key")
 	}
@@ -509,6 +524,38 @@ func (c *Cache) Put(key string) (io.WriteCloser, error) {
 	}, nil
 }
 
+// Writer receives one entry's raw bytes (see Put). Finish it with exactly one of
+// Close, which commits the entry, or Abort, which discards it. Aborting after
+// Close is a no-op, so "defer w.Abort()" is a safe cleanup.
+type Writer interface {
+	io.WriteCloser
+	Abort()
+}
+
+// ErrTooLarge is returned by Fill for a body that can never fit the budget.
+var ErrTooLarge = errors.New("mediacache: track is larger than the whole cache")
+
+// Fill stores everything r yields under key. Unlike a bare Put it is all or
+// nothing: a read error, a write error, an empty body or one larger than the
+// cache commits nothing, and a previous entry for key survives.
+func (c *Cache) Fill(key string, r io.Reader) error {
+	w, err := c.Put(key)
+	if err != nil {
+		return err
+	}
+	defer w.Abort()
+	n, err := io.Copy(w, io.LimitReader(r, c.max+1))
+	switch {
+	case err != nil:
+		return err
+	case n == 0:
+		return errors.New("mediacache: empty body")
+	case n > c.max:
+		return ErrTooLarge
+	}
+	return w.Close()
+}
+
 type putWriter struct {
 	c       *Cache
 	key     string
@@ -527,6 +574,14 @@ func (w *putWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+func (w *putWriter) Abort() {
+	if w.closed {
+		return
+	}
+	w.abort = true
+	_ = w.Close()
+}
+
 func (w *putWriter) Close() error {
 	if w.closed {
 		return nil
@@ -535,11 +590,15 @@ func (w *putWriter) Close() error {
 	defer w.c.unmarkWriting(w.key)
 
 	name := w.tmp.Name()
-	_ = w.tmp.Close()
+	cerr := w.tmp.Close()
 
 	if w.abort || w.written == 0 {
 		_ = os.Remove(name)
 		return nil
+	}
+	if cerr != nil { // a deferred write error (disk full): the file may be short
+		_ = os.Remove(name)
+		return cerr
 	}
 
 	// Atomic install onto a BRAND-NEW unique name. Because final never names an
@@ -606,7 +665,7 @@ func (c *Cache) TeeReader(key string, src io.Reader) io.Reader {
 
 type teeReader struct {
 	src io.Reader
-	wc  io.WriteCloser
+	wc  Writer
 	err error
 }
 
@@ -619,13 +678,11 @@ func (t *teeReader) Read(p []byte) (int, error) {
 	}
 	if rerr != nil {
 		// decide commit vs discard
-		doCommit := (rerr == io.EOF && t.err == nil)
-		if pw, ok := t.wc.(*putWriter); ok {
-			if !doCommit {
-				pw.abort = true
-			}
+		if rerr == io.EOF && t.err == nil {
+			_ = t.wc.Close()
+		} else {
+			t.wc.Abort()
 		}
-		_ = t.wc.Close()
 		return n, rerr
 	}
 	return n, nil
@@ -728,6 +785,79 @@ func (c *Cache) PutMeta(key string, m StreamMeta) error {
 	c.saveIndexLocked()
 	c.mu.Unlock()
 	return nil
+}
+
+// CachedTrack is a track that plays with zero network: its complete body and its
+// stream metadata are both present.
+type CachedTrack struct {
+	ID     string `json:"id"`
+	Format string `json:"format"`
+	Bytes  int64  `json:"bytes"`
+	Title  string `json:"title"` // "" for entries cached before 4.0
+	Artist string `json:"artist"`
+}
+
+// Tracks lists the tracks playable from the cache alone, most recently used
+// first. A body without metadata is left out: it still needs Deezer to resolve.
+func (c *Cache) Tracks() []CachedTrack {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	keys := make([]string, 0, len(c.entries))
+	for k := range c.entries {
+		if _, ok := c.metas[k]; ok {
+			keys = append(keys, k)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		return c.entries[keys[i]].accessSeq > c.entries[keys[j]].accessSeq
+	})
+	out := make([]CachedTrack, 0, len(keys))
+	for _, k := range keys {
+		id, format, ok := strings.Cut(k, ".")
+		if !ok {
+			continue
+		}
+		out = append(out, CachedTrack{
+			ID: id, Format: format, Bytes: c.entries[k].size,
+			Title: c.metas[k].Title, Artist: c.metas[k].Artist,
+		})
+	}
+	return out
+}
+
+// RemoveTrack deletes every cached format of trackID and reports whether there
+// was one. The index forgets the track even when the file itself can't be
+// deleted yet (open on Windows); the next New reclaims it.
+func (c *Cache) RemoveTrack(trackID string) bool {
+	if trackID == "" {
+		return false
+	}
+	pref := trackID + "."
+	var paths []string
+	found := false
+	c.mu.Lock()
+	for k, e := range c.entries {
+		if strings.HasPrefix(k, pref) {
+			paths = append(paths, e.path)
+			c.total -= e.size
+			delete(c.entries, k)
+			found = true
+		}
+	}
+	for k := range c.metas {
+		if strings.HasPrefix(k, pref) {
+			delete(c.metas, k)
+			found = true
+		}
+	}
+	if found {
+		c.saveIndexLocked()
+	}
+	c.mu.Unlock()
+	for _, p := range paths {
+		_ = removeFile(p)
+	}
+	return found
 }
 
 // GetMeta returns stored metadata for the key and whether it was present.

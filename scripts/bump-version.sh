@@ -8,12 +8,16 @@
 #
 # Single source of truth is internal/version/version.go (all Go surfaces —
 # TUI, corelib, gomobile, MCP — read it). This script updates that plus every
-# per-client build file and packaging manifest, and increments the platform
-# build numbers (CFBundleVersion, versionCode, CURRENT_PROJECT_VERSION).
+# per-client build file, and increments the platform build numbers
+# (CFBundleVersion, versionCode, CURRENT_PROJECT_VERSION). A new major version
+# also moves the Go module path (/v3 -> /v4) everywhere it is written.
 #
 # It is idempotent: re-running with the same target only fixes stragglers.
-# NOTE: winget's `ManifestVersion:` is the manifest SCHEMA version — never
-# touched here (only PackageVersion / URLs are).
+# It runs on macOS (BSD sed) and Linux (GNU sed).
+# NOTE: packaging manifests that carry a checksum (AUR, Homebrew, winget, Scoop,
+# Snap, F-Droid) are not touched: a new version next to an old checksum is a
+# broken package. The release workflow updates both together, after the tag, with
+# scripts/update-package-manifests.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -35,7 +39,8 @@ echo "bump: $CUR -> $NEW"
 sub() {
   local f=$1; shift
   [[ -f "$f" ]] || { echo "  ! missing: $f (skipped)" >&2; return 0; }
-  sed -i '' "$@" "$f"
+  sed -i.bak "$@" "$f" # an attached suffix is the one form BSD and GNU share
+  rm -f "$f.bak"
   echo "  · $f"
 }
 
@@ -43,12 +48,24 @@ sub() {
 bumpnum() {
   local f=$1 pat=$2
   [[ -f "$f" ]] || { echo "  ! missing: $f (skipped)" >&2; return 0; }
-  perl -0pi -e "s/$pat/\$1 . (\$2 + 1)/e" "$f"
+  [[ "$CUR" != "$NEW" ]] || return 0 # a re-run must not count twice
+  perl -0pi -e "s/$pat/\$1 . (\$2 + 1)/ge" "$f"
   echo "  · $f (build number +1)"
 }
 
 # ---- single source of truth (all Go binaries) ----
 sub "$VERSION_GO" "s/^const Number = \".*\"/const Number = \"$NEW\"/"
+
+# ---- Go module path (major version) ----
+MODULE=$(sed -n 's/^module //p' go.mod)
+NEW_MODULE="${MODULE%/v*}/v${NEW%%.*}"
+if [[ "$MODULE" != "$NEW_MODULE" ]]; then
+  # The changelog keeps the path each release really had.
+  git ls-files -co --exclude-standard -z -- . ':!CHANGELOG.md' ':!scripts' |
+    { xargs -0 grep -IlsF "$MODULE" || true; } | # non-zero when any batch has no match
+    OLD="$MODULE" NEW="$NEW_MODULE" xargs perl -pi -e 's/\Q$ENV{OLD}\E(?![0-9])/$ENV{NEW}/g'
+  echo "  · module path: $NEW_MODULE"
+fi
 
 # ---- macOS ----
 # CFBundleShortVersionString = NEW; CFBundleVersion += 1.
@@ -77,24 +94,13 @@ sub gui/windows/app.manifest "s/\(name=\"OpenDeezer.app\" version=\"\)[0-9.]*\"/
 sub gui/android/app/build.gradle.kts "s/versionName = \"[0-9.]*\"/versionName = \"$NEW\"/"
 bumpnum gui/android/app/build.gradle.kts '(versionCode = )(\d+)'
 
-# ---- iOS (project.yml + the checked-in pbxproj) ----
+# ---- iOS (project.yml; the pbxproj only exists once xcodegen has run) ----
 sub gui/ios/project.yml "s/MARKETING_VERSION: \"[0-9.]*\"/MARKETING_VERSION: \"$NEW\"/"
 bumpnum gui/ios/project.yml '(CURRENT_PROJECT_VERSION: ")(\d+)'
 sub gui/ios/OpenDeezer.xcodeproj/project.pbxproj "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = $NEW;/g"
-perl -0pi -e 's/(CURRENT_PROJECT_VERSION = )(\d+)(;)/$1 . ($2 + 1) . $3/ge' gui/ios/OpenDeezer.xcodeproj/project.pbxproj
-echo "  · gui/ios/OpenDeezer.xcodeproj/project.pbxproj"
+bumpnum gui/ios/OpenDeezer.xcodeproj/project.pbxproj '(CURRENT_PROJECT_VERSION = )(\d+)'
 
-# ---- packaging manifests (checksums are filled at release time) ----
-sub packaging/aur/PKGBUILD "s/^pkgver=.*/pkgver=$NEW/"
-# The tag URL ends in "v<ver>.tar.gz" (a dot, not a trailing slash), so the old
-# "/v$CUR/" pattern never matched and the source URL froze a release behind.
-# Match the tag path value-agnostically instead.
-sub packaging/aur/.SRCINFO -e "s/pkgver = .*/pkgver = $NEW/" -e "s|/refs/tags/v[0-9.]*\.tar\.gz|/refs/tags/v$NEW.tar.gz|g" -e "s/opendeezer-[0-9.]*\.tar\.gz/opendeezer-$NEW.tar.gz/g"
-sub packaging/homebrew/opendeezer.rb "s/$CUR/$NEW/g"
-for f in packaging/winget/*.yaml; do
-  # PackageVersion + tag URLs only — ManifestVersion is the SCHEMA version.
-  sub "$f" -e "s/^PackageVersion: .*/PackageVersion: $NEW/" -e "s|/v$CUR/|/v$NEW/|g" -e "s/ReleaseNotesUrl: \(.*\)v$CUR/ReleaseNotesUrl: \1v$NEW/"
-done
+# ---- Flatpak (built from the tag, no checksum) ----
 for f in packaging/flatpak/*.yaml; do
   sub "$f" "s/tag: v[0-9.]*/tag: v$NEW/"
 done
@@ -105,6 +111,6 @@ echo "leftover occurrences of $CUR (excluding CHANGELOG/history — review manua
 grep -rn --exclude-dir=.git --exclude=CHANGELOG.md --exclude-dir=scripts -F "$CUR" \
   internal/version gui/macos/Info.plist gui/gnome/meson.build gui/gnome/po gui/kde/src/mainwindow.cpp \
   gui/windows/app.manifest gui/android/app/build.gradle.kts gui/ios/project.yml \
-  packaging 2>/dev/null || echo "  (none)"
+  packaging/flatpak 2>/dev/null || echo "  (none)"
 echo
-echo "done: $NEW — remember to add a CHANGELOG.md entry and run: go build ./..."
+printf '%b\n' "done: $NEW — remember to add a CHANGELOG.md entry and a\n      fastlane changelog named after the new versionCode, then run: go build ./..."

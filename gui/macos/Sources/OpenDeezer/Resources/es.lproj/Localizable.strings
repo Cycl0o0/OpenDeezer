@@ -251,3 +251,28 @@
 "Up Next" = "A continuación";
 "“%@” available offline" = "“%@” disponible sin conexión";
 "“%@” is available offline" = "“%@” está disponible sin conexión";
+
+/* 4.0 */
+"Resume" = "Reanudar";
+"Resume %@" = "Reanudar %@";
+"Couldn't resume" = "No se pudo reanudar";
+"The saved session couldn't be started." = "No se pudo iniciar la sesión guardada.";
+"Who's listening?" = "¿Quién escucha?";
+"Kids" = "Infantil";
+"Admin" = "Admin";
+"Current" = "Actual";
+"Switch profile…" = "Cambiar de perfil…";
+"Couldn't switch profile" = "No se pudo cambiar de perfil";
+"Deezer didn't let OpenDeezer open this profile. Check your connection and try again." = "Deezer no permitió abrir este perfil. Comprueba tu conexión e inténtalo de nuevo.";
+"Profile not saved" = "Perfil no guardado";
+"You're now on this profile, but OpenDeezer couldn't save the choice. The next launch will open your previous profile." = "Ahora estás en este perfil, pero OpenDeezer no pudo guardar la elección. La próxima vez se abrirá tu perfil anterior.";
+"Remove from playlist" = "Quitar de la lista";
+"Couldn't remove" = "No se pudo quitar";
+"The track stayed in the playlist." = "La canción sigue en la lista.";
+"Cached tracks" = "Canciones en caché";
+"Nothing is cached." = "No hay nada en caché.";
+"%@ stored" = "%@ almacenados";
+"Remove" = "Quitar";
+"Clear cache" = "Vaciar caché";
+"Pairing required" = "Emparejamiento obligatorio";
+"This device requires pairing. This computer cannot enter a pairing code." = "Este dispositivo exige emparejamiento. Este ordenador no puede introducir un código.";

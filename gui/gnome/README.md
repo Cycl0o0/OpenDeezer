@@ -16,6 +16,10 @@ decode, ALSA playback) is the Go core compiled to a C static archive
   three rows and the sidebar folds into its own page (back button in the
   header), so the window shrinks to 360 × 294 — see `setup_adaptive_layout`.
 - **Search** lives in the content header bar — press Enter to search Deezer.
+- **Resume:** Home offers the queue and position you left off at. It is saved per
+  account and Family profile, and never starts by itself.
+- **Family profiles:** *Switch profile…* in the menu lists the plan's members.
+- **Cached tracks:** Settings → Audio lists, removes and clears what plays offline.
 - **Theme:** Deezer "Electric Violet" `#A238FF` accent via a `GtkCssProvider`
   (libadwaita 1.6 accent variables with a pre-1.6 named-color fallback), forced
   dark color scheme.

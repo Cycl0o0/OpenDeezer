@@ -264,3 +264,28 @@
 "“%@” available offline" = "“%@” available offline";
 "“%@” is available offline" = "“%@” is available offline";
 "Offline download failed." = "Offline download failed.";
+
+/* 4.0 session, profiles, cache, pairing */
+"Resume" = "Resume";
+"Resume %@" = "Resume %@";
+"Couldn't resume" = "Couldn't resume";
+"The saved session couldn't be started." = "The saved session couldn't be started.";
+"Who's listening?" = "Who's listening?";
+"Kids" = "Kids";
+"Admin" = "Admin";
+"Current" = "Current";
+"Switch profile…" = "Switch profile…";
+"Couldn't switch profile" = "Couldn't switch profile";
+"Deezer didn't let OpenDeezer open this profile. Check your connection and try again." = "Deezer didn't let OpenDeezer open this profile. Check your connection and try again.";
+"Profile not saved" = "Profile not saved";
+"You're now on this profile, but OpenDeezer couldn't save the choice. The next launch will open your previous profile." = "You're now on this profile, but OpenDeezer couldn't save the choice. The next launch will open your previous profile.";
+"Remove from playlist" = "Remove from playlist";
+"Couldn't remove" = "Couldn't remove";
+"The track stayed in the playlist." = "The track stayed in the playlist.";
+"Cached tracks" = "Cached tracks";
+"Nothing is cached." = "Nothing is cached.";
+"%@ stored" = "%@ stored";
+"Remove" = "Remove";
+"Clear cache" = "Clear cache";
+"Pairing required" = "Pairing required";
+"This device requires pairing. This computer cannot enter a pairing code." = "This device requires pairing. This computer cannot enter a pairing code.";

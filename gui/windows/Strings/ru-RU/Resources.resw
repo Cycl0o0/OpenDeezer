@@ -790,4 +790,49 @@
   <data name="Dialog_ProfileNotSavedBody" xml:space="preserve">
     <value>Вы переключились на этот профиль, но OpenDeezer не удалось сохранить выбор. При следующем запуске откроется ваш прежний профиль.</value>
   </data>
+  <data name="Profile_Kids" xml:space="preserve">
+    <value>Детский</value>
+  </data>
+  <data name="Home_Resume" xml:space="preserve">
+    <value>Продолжить</value>
+  </data>
+  <data name="Home_ResumeFormat" xml:space="preserve">
+    <value>Продолжить {0}</value>
+  </data>
+  <data name="Dialog_ResumeFailTitle" xml:space="preserve">
+    <value>Не удалось продолжить</value>
+  </data>
+  <data name="Dialog_ResumeFailBody" xml:space="preserve">
+    <value>Не удалось запустить сохранённый сеанс.</value>
+  </data>
+  <data name="Menu_RemoveFromPlaylist" xml:space="preserve">
+    <value>Удалить из плейлиста</value>
+  </data>
+  <data name="Dialog_RemoveFailTitle" xml:space="preserve">
+    <value>Не удалось удалить</value>
+  </data>
+  <data name="Dialog_RemoveFailBody" xml:space="preserve">
+    <value>Трек остался в плейлисте.</value>
+  </data>
+  <data name="Settings_CacheContents" xml:space="preserve">
+    <value>Треки в кэше</value>
+  </data>
+  <data name="Settings_CacheEmpty" xml:space="preserve">
+    <value>Кэш пуст.</value>
+  </data>
+  <data name="Settings_CacheBytesFormat" xml:space="preserve">
+    <value>Сохранено {0}</value>
+  </data>
+  <data name="Settings_CacheRemove" xml:space="preserve">
+    <value>Удалить</value>
+  </data>
+  <data name="Settings_CacheClear" xml:space="preserve">
+    <value>Очистить кэш</value>
+  </data>
+  <data name="Dialog_ConnectNeedsPairingTitle" xml:space="preserve">
+    <value>Требуется сопряжение</value>
+  </data>
+  <data name="Dialog_ConnectNeedsPairingBody" xml:space="preserve">
+    <value>Это устройство требует сопряжения. Этот компьютер не может ввести код сопряжения.</value>
+  </data>
 </root>

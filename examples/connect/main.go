@@ -13,8 +13,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/Cycl0o0/OpenDeezer/v3/sdk/connect"
-	dz "github.com/Cycl0o0/OpenDeezer/v3/sdk/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/sdk/connect"
+	dz "github.com/Cycl0o0/OpenDeezer/v4/sdk/deezer"
 )
 
 func main() {

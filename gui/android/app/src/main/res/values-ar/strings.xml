@@ -297,4 +297,22 @@
     <string name="update_notes_title">OpenDeezer %1$s</string>
     <string name="settings_material_you">Material You</string>
     <string name="settings_material_you_hint">طابق ألوان نظامك</string>
+
+    <string name="action_resume">استئناف</string>
+    <string name="resume_named">استئناف %1$s</string>
+    <string name="resume_failed">تعذّر استئناف الجلسة المحفوظة</string>
+    <string name="action_remove_from_playlist">إزالة من قائمة التشغيل</string>
+    <string name="settings_cached_tracks">المقاطع المخزّنة مؤقتًا</string>
+    <string name="cache_empty">لا يوجد شيء في الذاكرة المؤقتة.</string>
+    <string name="cache_clear">مسح الذاكرة المؤقتة</string>
+    <string name="cache_clear_confirm">هل تريد مسح الذاكرة المؤقتة؟</string>
+    <string name="cache_clear_body">ستُحذف المقاطع المحفوظة للاستماع دون اتصال من هذا الجهاز.</string>
+    <string name="cache_remove_named">إزالة %1$s من الذاكرة المؤقتة</string>
+    <string name="settings_family">الملفات الشخصية العائلية</string>
+    <string name="family_who">من يستمع؟</string>
+    <string name="family_switch">التبديل إلى هذا الملف الشخصي</string>
+    <string name="profile_kids">أطفال</string>
+    <string name="profile_current">الحالي</string>
+    <string name="connect_needs_pairing">يتطلب ذلك الجهاز الاقتران، وهو ما لا يدعمه هذا التطبيق بعد</string>
+    <string name="profile_switch_failed">تعذّر تبديل الملف الشخصي.</string>
 </resources>

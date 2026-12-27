@@ -62,7 +62,7 @@ Native everywhere, and free in both senses:
   falls back to Deezer's 30-second preview, marked as such.
 - Sign-in: the GUIs embed Deezer's login page and capture the ARL (session
   cookie) automatically; pasting an ARL by hand also works. The TUI uses an ARL.
-- Distribution (v3.2.1, December 2026): GitHub Releases assets for every client
+- Distribution (v4.0.0, December 2026): GitHub Releases assets for every client
   (TUI binaries for linux/darwin amd64+arm64 and windows amd64; macOS universal
   zip, notarized; GNOME, KDE and unified Linux for x86_64 + aarch64; Windows x64
   zip; Android phone + TV APKs, universal and per-ABI; unsigned iOS IPA), plus

@@ -18,11 +18,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.cyclooo.opendeezer.data.Prefs
+import fr.cyclooo.opendeezer.engine.Engine
 import fr.cyclooo.opendeezer.ui.LocalFoldState
 import fr.cyclooo.opendeezer.ui.rememberFoldState
 import fr.cyclooo.opendeezer.ui.theme.LocalMaterialYou
 import fr.cyclooo.opendeezer.ui.theme.MaterialYouState
 import fr.cyclooo.opendeezer.ui.theme.OpenDeezerTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +62,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Persist the current listener's queue when the app leaves the
+        // foreground. The engine keeps the previous session if nothing played.
+        if (runCatching { Engine.loggedIn() }.getOrDefault(false)) {
+            CoroutineScope(Dispatchers.IO).launch { Engine.saveSession() }
         }
     }
 }

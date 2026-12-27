@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import AppKit
+import Darwin
 
 // Section is the sidebar selection.
 enum Section: Hashable {
@@ -80,6 +81,9 @@ final class AppState: ObservableObject {
     // Cleared (nil) for Liked / Flow / Charts / radio.
     @Published var listDownloadKind: ListKind?
     @Published var listDownloadID = ""
+    // True only when the open track list is a playlist this listener owns.
+    // Removal is offered there and nowhere else. Default false.
+    @Published var listPlaylistOwned = false
     @Published var playlists: [Playlist] = []
     @Published var searchTracks: [Track] = []
     @Published var searchAlbums: [Album] = []
@@ -126,6 +130,13 @@ final class AppState: ObservableObject {
     @Published var currentAudioDeviceID = ""
 
     // OpenDeezer Connect (device picker): discovered devices + connected target.
+    @Published var showProfiles = false
+    @Published var profiles: [FamilyProfile] = []
+    @Published var profilesLoading = false
+    // On-demand resume offer. Never started by itself, and never read from resume.json.
+    @Published var resumeOffer: SavedSession?
+    @Published var noticeTitle: String?
+    @Published var noticeBody = ""
     @Published var showDevicePicker = false
     @Published var devices: [Device] = []
     @Published var devicesLoading = false
@@ -177,11 +188,16 @@ final class AppState: ObservableObject {
     // Track ids cached for zero-network playback (DZDownloadForOffline). Populated
     // from a successful offline download; drives the "available offline" badge.
     @Published var offlineIDs: Set<String> = []
+    @Published var cacheSnapshot: CacheSnapshot?
     // True once the queue has been mirrored into the engine (DZQueueSet). While
     // set, the engine owns auto-advance for natural finishes (DZFinishedCount
     // stops bumping for those) and tick() follows the engine's now-playing track
     // back into queueIndex. Stays false until the first play(_:in:), so an app
     // that never plays keeps the original app-owned advance behavior.
+    // Set only once playback has actually started. Opening a list must not become
+    // a session: this client mirrors a queue into the engine on play, not on browse,
+    // and a quit before the first play does not call DZSessionSave.
+    private var hasPlayed = false
     private var queueSynced = false
     private var lastFinished = 0
     private var lastState: PlayerState = .stopped
@@ -201,6 +217,7 @@ final class AppState: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+        Self.tightenConfig()
         checkForUpdates() // silent, backgrounded — never blocks startup
         guard let arl = Self.loadARL(), !arl.isEmpty else {
             return // no saved ARL — LoginGate offers the login options
@@ -309,7 +326,11 @@ final class AppState: ObservableObject {
         tray.closeToTray = settings.closeToTray
         tray.attach(app: self)
         startTimer()
+        // A new login must not keep the previous listener's queue on screen.
+        isolateListenerUI()
         loadHome()
+        refreshResumeOffer()
+        refreshOfflineIDs()
         // Seed the truthful heart state from the account's favorites up front, so
         // the like button is accurate on every track — even ones played from
         // Search / Charts / a shared link before the Liked view is ever opened.
@@ -335,13 +356,92 @@ final class AppState: ObservableObject {
     }
 
     // Persist the ARL to the SAME file loadARL() reads first (~/.config/opendeezer
-    // /arl.txt) so the next launch auto-logs-in without the webview.
+    // /arl.txt) so the next launch auto-logs-in without the webview. Written
+    // atomically via mkstemp (0600 from creation) inside a 0700 directory so the
+    // session cookie is never world-readable, even briefly.
     static func saveARL(_ arl: String) {
         let dir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".config/opendeezer", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("arl.txt")
-        try? arl.write(to: url, atomically: true, encoding: .utf8)
+        try? FileManager.default.createDirectory(
+            at: dir, withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        tightenConfig()
+        var template = Array((dir.path + "/arl.txt.tmp.XXXXXX").utf8CString)
+        let fd = template.withUnsafeMutableBufferPointer { ptr -> Int32 in
+            guard let base = ptr.baseAddress else { return -1 }
+            return mkstemp(base)
+        }
+        guard fd >= 0 else { return }
+        _ = fchmod(fd, mode_t(0o600))
+        let payload = Data((arl.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8)
+        var ok = true
+        payload.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            var off = 0
+            while off < raw.count {
+                let n = write(fd, base.advanced(by: off), raw.count - off)
+                if n <= 0 {
+                    if n < 0 && errno == EINTR { continue }
+                    ok = false
+                    break
+                }
+                off += n
+            }
+        }
+        if ok && fsync(fd) != 0 { ok = false }
+        if close(fd) != 0 { ok = false }
+        let tmpPath = String(cString: template)
+        let destPath = dir.appendingPathComponent("arl.txt").path
+        if ok {
+            let moved = tmpPath.withCString { src in
+                destPath.withCString { dst in rename(src, dst) == 0 }
+            }
+            if !moved { _ = tmpPath.withCString { unlink($0) } }
+        } else {
+            _ = tmpPath.withCString { unlink($0) }
+        }
+        tightenConfig()
+    }
+
+    // Owner-only modes for the config directories, credentials, and session files.
+    // Lists names only and skips symlinks (lstat). Does not open any credential.
+    static func tightenConfig() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let secrets = ["arl.txt", "control-token.txt", "peer-sessions.json", "history.jsonl", "resume.json"]
+        for sub in ["opendeezer", "deezertui"] {
+            let dir = home.appendingPathComponent(".config/\(sub)", isDirectory: true)
+            guard restrictPath(dir.path, mode: 0o700, isDir: true) else { continue }
+            for name in secrets {
+                _ = restrictPath(dir.appendingPathComponent(name).path, mode: 0o600, isDir: false)
+            }
+            let mc = dir.appendingPathComponent("mediacache", isDirectory: true)
+            if restrictPath(mc.path, mode: 0o700, isDir: true),
+               let mcNames = try? FileManager.default.contentsOfDirectory(atPath: mc.path) {
+                for name in mcNames {
+                    _ = restrictPath((mc.path as NSString).appendingPathComponent(name), mode: 0o600, isDir: false)
+                }
+            }
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { continue }
+            for name in names where name.hasPrefix("session-") && name.hasSuffix(".json") {
+                _ = restrictPath((dir.path as NSString).appendingPathComponent(name), mode: 0o600, isDir: false)
+            }
+        }
+    }
+
+    @discardableResult
+    private static func restrictPath(_ path: String, mode: mode_t, isDir: Bool) -> Bool {
+        var st = stat()
+        let ok = path.withCString { lstat($0, &st) == 0 }
+        guard ok else { return false }
+        let wantType: mode_t = isDir ? S_IFDIR : S_IFREG
+        guard (st.st_mode & S_IFMT) == wantType else { return false }
+        let current = st.st_mode & 0o7777
+        let tight = current & mode
+        if tight != current {
+            path.withCString { _ = chmod($0, tight) }
+        }
+        return true
     }
 
     // MARK: update check
@@ -427,6 +527,7 @@ final class AppState: ObservableObject {
         listIsLiked = true
         listHeroSymbol = "heart.fill"
         listDownloadKind = nil          // Liked isn't a single downloadable entity
+        listPlaylistOwned = false
         busy = true
         Task.detached {
             let ts = Core.favorites()
@@ -449,7 +550,7 @@ final class AppState: ObservableObject {
             await MainActor.run { self.playlists = ps; self.busy = false }
         }
     }
-    func openPlaylist(_ p: Playlist) {
+    func openPlaylist(_ p: Playlist, owned: Bool = false) {
         section = .playlists
         listTitle = p.name
         listArtwork = p.artworkUrl
@@ -457,6 +558,8 @@ final class AppState: ObservableObject {
         listSubtitle = p.owner.isEmpty ? L("Playlist") : Lf("Playlist · %@", p.owner)
         listDownloadKind = .playlist    // enables the hero's "Download playlist"
         listDownloadID = p.id
+        // Default is not owned. Callers that know the list is this listener's pass true.
+        listPlaylistOwned = owned
         runList { Core.playlistTracks(p.id) }
     }
     // Global charts: tracks drive the shared hero/track-list; albums, artists and
@@ -467,6 +570,7 @@ final class AppState: ObservableObject {
         listIsLiked = false
         listSubtitle = L("Top worldwide")
         listDownloadKind = nil
+        listPlaylistOwned = false
         busy = true
         Task.detached {
             let c = Core.charts()
@@ -490,6 +594,7 @@ final class AppState: ObservableObject {
         listHeroSymbol = "infinity"
         listSubtitle = ""
         listDownloadKind = nil        // Flow is an endless stream, not downloadable
+        listPlaylistOwned = false
         busy = true
         Task.detached {
             let ts = Core.flow()
@@ -513,6 +618,7 @@ final class AppState: ObservableObject {
         listSubtitle = a.artistLine.isEmpty ? L("Album") : Lf("Album · %@", a.artistLine)
         listDownloadKind = .album       // enables the hero's "Download album"
         listDownloadID = a.id
+        listPlaylistOwned = false
         runList { Core.albumTracks(a.id) }
     }
 
@@ -543,6 +649,7 @@ final class AppState: ObservableObject {
         listHeroSymbol = symbol
         listSubtitle = ""
         listDownloadKind = nil
+        listPlaylistOwned = false
         busy = true
         Task.detached {
             let ts = fetch()
@@ -564,6 +671,7 @@ final class AppState: ObservableObject {
     func loadHistory() {
         section = .history
         listDownloadKind = nil
+        listPlaylistOwned = false
         historyLoading = true
         Task.detached {
             let recent = Core.historyRecent(100)
@@ -1033,9 +1141,16 @@ final class AppState: ObservableObject {
         let addr = d.addr
         Task.detached {
             let ok = Core.connectDevice(addr)
+            let needsPair = !ok && Core.connectNeedsPairing()
             let cur = Core.connectedDevice
             await MainActor.run {
-                if ok { self.connectedDeviceAddr = cur }
+                if ok {
+                    self.connectedDeviceAddr = cur
+                } else if needsPair {
+                    self.showNotice(
+                        L("Pairing required"),
+                        L("This device requires pairing. This computer cannot enter a pairing code."))
+                }
                 self.showDevicePicker = false
             }
         }
@@ -1045,6 +1160,175 @@ final class AppState: ObservableObject {
         connectedDeviceAddr = ""
         showDevicePicker = false
         Task.detached { Core.disconnectDevice() }
+    }
+
+    func showNotice(_ title: String, _ body: String) {
+        noticeTitle = title
+        noticeBody = body
+    }
+
+    // Quit, hide-to-tray, and terminate. A browse that never played does not write.
+    func saveSessionIfPlayed() {
+        guard loggedIn, hasPlayed else { return }
+        _ = Core.sessionSave()
+    }
+
+    func refreshResumeOffer() {
+        Task.detached {
+            let offer = Core.sessionJSON()
+            await MainActor.run { self.resumeOffer = offer }
+        }
+    }
+
+    func resumeSavedSession() {
+        guard !busy else { return }
+        busy = true
+        Task.detached {
+            let ok = Core.sessionResume()
+            let snap = ok ? Core.queueJSON() : nil
+            await MainActor.run {
+                self.busy = false
+                guard ok, let snap, !snap.tracks.isEmpty else {
+                    self.showNotice(L("Couldn't resume"),
+                                    L("The saved session couldn't be started."))
+                    return
+                }
+                self.adoptResumedQueue(snap)
+            }
+        }
+    }
+
+    private func adoptResumedQueue(_ snap: Core.QueueSnapshot) {
+        queue = snap.tracks
+        queueIndex = min(max(snap.index, 0), max(snap.tracks.count - 1, 0))
+        queueSynced = true
+        hasPlayed = true
+        if queueIndex < queue.count {
+            current = queue[queueIndex]
+            durationMs = current?.durationMs ?? 0
+        }
+        positionMs = resumeOffer?.positionMs ?? 0
+        resumeOffer = nil
+    }
+
+    func loadProfiles() {
+        profilesLoading = true
+        showProfiles = true
+        Task.detached {
+            let ps = Core.profiles()
+            await MainActor.run {
+                self.profiles = ps
+                self.profilesLoading = false
+            }
+        }
+    }
+
+    func switchProfile(_ id: String) {
+        guard !busy, !id.isEmpty else { return }
+        busy = true
+        let played = hasPlayed
+        Task.detached {
+            if played { _ = Core.sessionSave() }
+            let code = Core.switchProfile(id)
+            let newUID = code != 0 ? Core.userID : ""
+            let newAcct = code != 0 ? Core.account() : nil
+            let offer = code != 0 ? Core.sessionJSON() : nil
+            let cache = code != 0 ? Core.cacheJSON() : nil
+            await MainActor.run {
+                self.busy = false
+                if code == 0 {
+                    self.showNotice(
+                        L("Couldn't switch profile"),
+                        L("Deezer didn't let OpenDeezer open this profile. Check your connection and try again."))
+                    return
+                }
+                self.isolateListenerUI()
+                self.userID = newUID
+                self.account = newAcct
+                self.resumeOffer = offer
+                self.applyCache(cache)
+                self.showProfiles = false
+                self.section = .home
+                self.loadHome()
+                Task.detached {
+                    let ids = Core.favoriteIDs()
+                    await MainActor.run { self.likedIDs = Set(ids) }
+                }
+                if code == 2 {
+                    self.showNotice(
+                        L("Profile not saved"),
+                        L("You're now on this profile, but OpenDeezer couldn't save the choice. The next launch will open your previous profile."))
+                }
+            }
+        }
+    }
+
+    func removeFromOpenPlaylist(_ track: Track) {
+        guard listPlaylistOwned, listDownloadKind == .playlist, !listDownloadID.isEmpty else { return }
+        let pid = listDownloadID
+        let tid = track.id
+        Task.detached {
+            let ok = Core.removeFromPlaylist(pid, tid)
+            await MainActor.run {
+                guard ok else {
+                    self.showNotice(L("Couldn't remove"), L("The track stayed in the playlist."))
+                    return
+                }
+                self.tracks.removeAll { $0.id == tid }
+            }
+        }
+    }
+
+    func refreshOfflineIDs() {
+        Task.detached {
+            let cache = Core.cacheJSON()
+            await MainActor.run { self.applyCache(cache) }
+        }
+    }
+
+    func removeCached(_ id: String) {
+        Task.detached {
+            _ = Core.cacheRemove(id)
+            let cache = Core.cacheJSON()
+            await MainActor.run { self.applyCache(cache) }
+        }
+    }
+
+    func clearCache() {
+        Task.detached {
+            _ = Core.cacheClear()
+            let cache = Core.cacheJSON()
+            await MainActor.run { self.applyCache(cache) }
+        }
+    }
+
+    private func applyCache(_ cache: CacheSnapshot?) {
+        cacheSnapshot = cache
+        offlineIDs = Set(cache?.tracks.map(\.id) ?? [])
+    }
+
+    // Drop the previous listener's visible queue, likes, and resume. Does not
+    // push that queue into the engine, and does not touch resume.json.
+    private func isolateListenerUI() {
+        queue = []
+        queueIndex = 0
+        queueSynced = false
+        hasPlayed = false
+        current = nil
+        state = .stopped
+        positionMs = 0
+        durationMs = 0
+        playingEpisode = false
+        tracks = []
+        likedIDs = []
+        playlists = []
+        homeData = nil
+        resumeOffer = nil
+        offlineIDs = []
+        cacheSnapshot = nil
+        listPlaylistOwned = false
+        listDownloadKind = nil
+        listDownloadID = ""
     }
 
     // MARK: gapless / crossfade (persisted + applied to the engine)
@@ -1121,6 +1405,7 @@ final class AppState: ObservableObject {
 
     private func playCurrent() {
         guard queueIndex >= 0, queueIndex < queue.count else { return }
+        hasPlayed = true
         playingEpisode = false
         let t = queue[queueIndex]
         current = t
