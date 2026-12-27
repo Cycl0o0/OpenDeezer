@@ -1,13 +1,13 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
 PackageIdentifier: Cycl0o0.OpenDeezer
-PackageVersion: 3.2.1
+PackageVersion: 4.0.0
 InstallerType: portable
 Commands:
   - opendeezer
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/Cycl0o0/OpenDeezer/releases/download/v3.2.1/opendeezer-tui-windows-amd64.exe
-    InstallerSha256: 67bdda5c6efd1fae4e98d235a8ec7a15a5f528d40c2d902d9772cbcec362feb7
-ReleaseDate: "2026-12-13"
+    InstallerUrl: https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.0.0/opendeezer-tui-windows-amd64.exe
+    InstallerSha256: fab666fba139a257412270acbbe53a5d822ef7d094d30ee248a1f5e3cfb09e27
+ReleaseDate: "2026-12-27"
 ManifestType: installer
 ManifestVersion: 1.12.0
