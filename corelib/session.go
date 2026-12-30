@@ -153,6 +153,7 @@ func replaceListener(swap func()) {
 		defer held.Unlock()
 		clearPlayback()
 		swap()
+		stopSaves() // after swap: until then a new one is still for the last listener
 	})
 	if stop {
 		// The device must not play on unattended, but it may take seconds to answer
@@ -236,7 +237,8 @@ func clearPlayback() {
 // Then it stops serving them: the control API and its LAN responder are closed,
 // the devices paired for them are forgotten and the engine lets go of the
 // logged-in client, so nothing answers for this account until someone logs in.
-// A request already under way keeps the client it started with and finishes. A login
+// A request already under way keeps the client it started with and finishes; a song
+// being saved offline stops. A login
 // still under way is dropped (its DZInit returns 0); one that begins afterwards waits
 // for the end of the logout and is not affected.
 func logout() {
