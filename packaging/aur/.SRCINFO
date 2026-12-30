@@ -1,6 +1,6 @@
 pkgbase = opendeezer
 	pkgdesc = Native terminal client for browsing and streaming a Deezer library
-	pkgver = 4.0.0
+	pkgver = 4.1.0
 	pkgrel = 1
 	url = https://github.com/Cycl0o0/OpenDeezer
 	arch = x86_64
@@ -9,7 +9,7 @@ pkgbase = opendeezer
 	makedepends = git
 	depends = alsa-lib
 	options = !lto
-	source = opendeezer-4.0.0.tar.gz::https://github.com/Cycl0o0/OpenDeezer/archive/refs/tags/v4.0.0.tar.gz
-	sha256sums = bb6aa26a0564d9b444c2e1002f79bc506b041851fa2c95bcfb1406c6e46ea653
+	source = opendeezer-4.1.0.tar.gz::https://github.com/Cycl0o0/OpenDeezer/archive/refs/tags/v4.1.0.tar.gz
+	sha256sums = 9651a613e58754977c8c46dd00f42b350dbe7abad787f777ba3d57e55d5e58a9
 
 pkgname = opendeezer

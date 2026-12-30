@@ -12,12 +12,12 @@ class Opendeezer < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.0.0/opendeezer-tui-darwin-arm64"
-      sha256 "f0cd1d824fd1f9a3fa8359cc43f8b5d4cc23ad5acd978dadc02cba67c9d803e8"
+      url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.1.0/opendeezer-tui-darwin-arm64"
+      sha256 "3385aaeda528dc081cb4b9128345ed36c76693aefa2e219a58ed1bc11636f5c8"
     end
     on_intel do
-      url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.0.0/opendeezer-tui-darwin-amd64"
-      sha256 "50d2bfcb2a399eca54f2403924460fed3cb12e80e708a68782f0fc178413eac0"
+      url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.1.0/opendeezer-tui-darwin-amd64"
+      sha256 "bdd055816253a2fc74420360b2c0bb322bdb7f53c4f5c08696da661c4dbb3617"
     end
   end
 
@@ -25,12 +25,12 @@ class Opendeezer < Formula
     depends_on "alsa-lib"
 
     on_arm do
-      url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.0.0/opendeezer-tui-linux-arm64"
-      sha256 "fc860421061752dafbb8ed3bdf50dbd9319555274de744a9e0644d07f202abc0"
+      url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.1.0/opendeezer-tui-linux-arm64"
+      sha256 "c8022ca1cc9cc9509601fe7e745ed3c4817ee1c47e0afc008399afba16dd612c"
     end
     on_intel do
-      url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.0.0/opendeezer-tui-linux-amd64"
-      sha256 "dd17d7fc304f67e2120726a3257a803fd698a10f56ab48d2c2201eb12852a5ff"
+      url "https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.1.0/opendeezer-tui-linux-amd64"
+      sha256 "5add2e6996757ac28ed3faf9786b8406633fa358217df39f5ff6c7b46fdc12d8"
     end
   end
 
