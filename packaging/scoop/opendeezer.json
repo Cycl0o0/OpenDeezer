@@ -1,5 +1,5 @@
 {
-    "version": "4.1.1",
+    "version": "4.1.2",
     "description": "Terminal Deezer client with local playback, library browsing, search, lyrics, and downloads",
     "homepage": "https://github.com/Cycl0o0/OpenDeezer",
     "license": {
@@ -8,8 +8,8 @@
     },
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.1.1/opendeezer-tui-windows-amd64.exe#/opendeezer.exe",
-            "hash": "ddab6a50e5b49bbad4e073e467feee7f746582763439909a1142bda47296c17a"
+            "url": "https://github.com/Cycl0o0/OpenDeezer/releases/download/v4.1.2/opendeezer-tui-windows-amd64.exe#/opendeezer.exe",
+            "hash": "6c0e8700f69ceb7c391d86641d05636b32b83e98616537c80a362b906b538e7b"
         }
     },
     "bin": "opendeezer.exe",

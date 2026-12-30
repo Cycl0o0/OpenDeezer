@@ -24,9 +24,9 @@ Repo: https://github.com/Cycl0o0/OpenDeezer.git
 Binaries: https://github.com/Cycl0o0/OpenDeezer/releases/download/v%v/OpenDeezer-android-fdroid-%v-%c.apk
 
 Builds:
-  - versionName: 4.1.1
-    versionCode: 311
-    commit: 3b4035ab963e55107f8a3fcd419d98034e81bc67
+  - versionName: 4.1.2
+    versionCode: 321
+    commit: 5ee7434d320e108aeac64cf598c2abd5d8a86d48
     subdir: gui/android/app
     sudo:
       - apt-get update
@@ -58,9 +58,9 @@ Builds:
       - upstreamUpdates=false
       - fdroidAbi=armeabi-v7a
 
-  - versionName: 4.1.1
-    versionCode: 312
-    commit: 3b4035ab963e55107f8a3fcd419d98034e81bc67
+  - versionName: 4.1.2
+    versionCode: 322
+    commit: 5ee7434d320e108aeac64cf598c2abd5d8a86d48
     subdir: gui/android/app
     sudo:
       - apt-get update
@@ -92,9 +92,9 @@ Builds:
       - upstreamUpdates=false
       - fdroidAbi=arm64-v8a
 
-  - versionName: 4.1.1
-    versionCode: 313
-    commit: 3b4035ab963e55107f8a3fcd419d98034e81bc67
+  - versionName: 4.1.2
+    versionCode: 323
+    commit: 5ee7434d320e108aeac64cf598c2abd5d8a86d48
     subdir: gui/android/app
     sudo:
       - apt-get update
@@ -126,9 +126,9 @@ Builds:
       - upstreamUpdates=false
       - fdroidAbi=x86
 
-  - versionName: 4.1.1
-    versionCode: 314
-    commit: 3b4035ab963e55107f8a3fcd419d98034e81bc67
+  - versionName: 4.1.2
+    versionCode: 324
+    commit: 5ee7434d320e108aeac64cf598c2abd5d8a86d48
     subdir: gui/android/app
     sudo:
       - apt-get update
@@ -169,5 +169,5 @@ VercodeOperation:
   - 10 * %c + 2
   - 10 * %c + 3
   - 10 * %c + 4
-CurrentVersion: 4.1.1
-CurrentVersionCode: 314
+CurrentVersion: 4.1.2
+CurrentVersionCode: 324
