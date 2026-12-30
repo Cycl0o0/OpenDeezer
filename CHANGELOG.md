@@ -7,6 +7,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Playback speed for podcast episodes, from 0.5× to 2×.** The voice keeps its pitch, a
+  new speed is heard at once and the app remembers it. Music always plays at its own speed.
+  While an episode plays, the button takes the place of the heart, or of shuffle on iPhone.
+  On macOS and KDE it is also in the Playback menu. In the terminal client press `S`, or
+  use Settings. The times shown, the place you stopped at and the progress bar stay those
+  of the episode. The speed is set where the episode plays: it can't be changed from
+  another device yet, but `/status` of the control API names it (`speed`, left out at 1×).
 - **Album and song details on Android TV.** An album shows its type, year, length, date,
   genres and label. An artist's page shows every release: albums, EPs, singles and
   compilations. The new button on a song and on the player bar shows its album, artists,
@@ -38,6 +45,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on songs and covers of the page below that nobody could see.
 
 ### Know before you update
+- **The playback speed has not been tested with a real account.** Its sound was measured
+  on recorded voices, next to the tempo filter of ffmpeg, but has not been judged by ear
+  on real episodes.
 - **Moving a song in a long playlist has not been tested with a real account.** It sends
   what Deezer's own web player sends, and that was only recorded with lists of up to 160
   songs.
