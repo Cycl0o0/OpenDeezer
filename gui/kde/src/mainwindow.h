@@ -226,9 +226,10 @@ private:
     void showArtist(const QString &artistId); // without a way back
 
     // ---- details (details.cpp) ----
-    // "Go to Album" and "Song Details" in the menu of a song.
+    // "Go to Artist", "Go to Album" and "Song Details" in the menu of a song.
     void addDetailActions(QMenu &menu, const Track &t, bool toAlbum = true);
     void goToAlbum(const QString &trackId);
+    void openAlbumForCurrent();
     void loadReleases(const QString &artistId);
     void setReleases(int type, const QVector<Album> &releases);
     void fillReleases();

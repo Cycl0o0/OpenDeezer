@@ -4273,8 +4273,6 @@ void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
                     return;
                 }
                 QMenu menu(this);
-                QAction *goArtist = menu.addAction(tr("Go to Artist"));
-                goArtist->setEnabled(!t.artistId.isEmpty());
                 addDetailActions(menu, t, table != m_trackTable || m_currentAlbumId.isEmpty());
                 QAction *showLy = menu.addAction(tr("Show Lyrics"));
                 QAction *radio  = menu.addAction(tr("Start radio"));
@@ -4324,9 +4322,7 @@ void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
                 QAction *copy = addCopyAction(&menu, QStringLiteral("track"), t.id);
                 QAction *chosen = menu.exec(table->viewport()->mapToGlobal(pos));
                 if (!chosen || listener != m_listenerGen || m_profileSwitching) return;
-                if (chosen == goArtist)
-                    openArtist(t.artistId);
-                else if (chosen == showLy)
+                if (chosen == showLy)
                     openLyricsFor(t.id, t.name + QStringLiteral("   ·   ") + t.artistLine);
                 else if (chosen == radio)
                     startTrackRadio(t.id);
@@ -5399,6 +5395,19 @@ void MainWindow::openArtistForCurrent() {
         return;
     }
     openArtist(m_current.artistId);
+}
+
+// The one that plays, here or on the connected device.
+void MainWindow::openAlbumForCurrent() {
+    Track t;
+    if (castingNow())
+        t = parseTrack(QJsonDocument::fromJson(takeJson(DZNowPlayingJSON())).object());
+    else if (m_hasCurrent)
+        t = m_current;
+    if (t.id.isEmpty())
+        statusBar()->showMessage(tr("Nothing is playing"), 3000);
+    else
+        goToAlbum(t.id);
 }
 
 void MainWindow::openArtist(const QString &artistId) {
