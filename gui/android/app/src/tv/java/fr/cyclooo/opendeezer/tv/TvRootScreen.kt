@@ -67,6 +67,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -230,10 +231,12 @@ fun TvRootScreen(vm: AppViewModel) {
 
     Box(Modifier.fillMaxSize().background(TvPalette.Ground)) {
         val modalOpen = vm.unsavedProfileId != null
+        // Below, canFocus is never set to true: that would reach the groups inside too, the
+        // side menu for one, and they would take the focus in place of their entries.
         Row(
             Modifier
                 .fillMaxSize()
-                .focusProperties { canFocus = !modalOpen }
+                .focusProperties { if (modalOpen) canFocus = false }
                 .padding(bottom = if (playerState.current != null) 108.dp else 0.dp),
         ) {
             TvNavRail(
@@ -241,9 +244,17 @@ fun TvRootScreen(vm: AppViewModel) {
                 onSelect = { nav = it; detail = null },
             )
             Box(Modifier.weight(1f).fillMaxSize()) {
-                // Underlying content — made unfocusable while the overlay is up so
-                // D-pad focus can't leak onto hidden cards behind the detail sheet.
-                Box(Modifier.fillMaxSize().focusProperties { canFocus = detail == null }) {
+                // The page under the details keeps what it has loaded, but it is not placed:
+                // focusProperties stops at its lists, and the D-pad went on to the hidden
+                // cards inside them.
+                Box(
+                    Modifier.fillMaxSize().layout { page, room ->
+                        val it = page.measure(room)
+                        layout(it.width, it.height) {
+                            if (detail == null && detailRetry == null) it.place(0, 0)
+                        }
+                    },
+                ) {
                     when (nav) {
                         TvNav.Home -> TvBrowse(
                             player = player,
@@ -356,7 +367,7 @@ fun TvRootScreen(vm: AppViewModel) {
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .focusProperties { canFocus = !modalOpen },
+                    .focusProperties { if (modalOpen) canFocus = false },
             )
         }
 
@@ -1037,35 +1048,45 @@ internal fun TvTrackRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
-            Artwork(track.artworkUrl, Modifier.fillMaxSize(), corner = 8)
+        // Only the song itself plays. The D-pad cannot reach a button inside something that
+        // has the focus, so the buttons are beside it.
+        Row(
+            Modifier
+                .weight(1f)
+                .onFocusChanged { focused = it.isFocused }
+                // The whole row shows the focus.
+                .clickable(interactionSource = null, indication = null, onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
+                Artwork(track.artworkUrl, Modifier.fillMaxSize(), corner = 8)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    track.artistLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TvPalette.TextDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (focused) Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.action_play), tint = TvPalette.Accent)
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                track.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                track.artistLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = TvPalette.TextDim,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (focused) Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.action_play), tint = TvPalette.Accent)
         if (exports != null && !track.isEpisode && exports.premium) {
             TvPill(stringResource(R.string.action_download), onClick = { exports.track(track) }, leadingIcon = Icons.Filled.Download)
         }
