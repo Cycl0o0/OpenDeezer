@@ -336,6 +336,7 @@ func TestPlaylistMoveElsewhere(t *testing.T) {
 		"in the list":    func(ids []string) { ids[2], ids[3] = ids[3], ids[2] },
 		"after the list": func(ids []string) { ids[150], ids[151] = ids[151], ids[150] },
 		"not moved":      func(ids []string) { copy(ids, numbered(len(ids))) },
+		"a song twice":   func(ids []string) { ids[3] = ids[2] },
 	} {
 		p := &longPlaylist{ids: numbered(206), spoil: spoil}
 		got, err := p.client(t).PlaylistEditor().MoveTrack("900", numbered(206), 0, 6, nil)

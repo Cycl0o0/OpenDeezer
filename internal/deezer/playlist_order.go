@@ -94,6 +94,9 @@ func (e PlaylistEditor) MoveTrack(id string, displayed []string, from, to int, a
 			continue
 		}
 		actual, readErr := e.readOrder(id, false)
+		if errors.Is(readErr, ErrPlaylistDuplicates) {
+			readErr = nil // not the order that was sent, which has every song once
+		}
 		if !current() {
 			return nil, errListenerChanged
 		}
@@ -173,7 +176,7 @@ func (e PlaylistEditor) readOrder(id string, checkRights bool) ([]string, error)
 		}
 	}
 	if repeatedTracks(nil, ids) > 0 {
-		return nil, ErrPlaylistDuplicates
+		return ids, ErrPlaylistDuplicates
 	}
 	return ids, nil
 }
