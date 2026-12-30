@@ -482,6 +482,7 @@
 "Couldn’t update podcasts" = "无法更新播客";
 "Back 15 seconds" = "后退 15 秒";
 "Forward 30 seconds" = "前进 30 秒";
+"Playback speed" = "播放速度";
 
 /* Downloads */
 "Preview only" = "仅可试听";

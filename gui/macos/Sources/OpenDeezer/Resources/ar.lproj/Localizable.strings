@@ -482,6 +482,7 @@
 "Couldn’t update podcasts" = "تعذّر تحديث البودكاست";
 "Back 15 seconds" = "الرجوع 15 ثانية";
 "Forward 30 seconds" = "التقدّم 30 ثانية";
+"Playback speed" = "سرعة التشغيل";
 
 /* Downloads */
 "Preview only" = "معاينة فقط";

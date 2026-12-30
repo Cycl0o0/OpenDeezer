@@ -40,6 +40,7 @@ struct PlaybackMenu: View {
             Text(L("All")).tag(RepeatMode.all)
             Text(L("One")).tag(RepeatMode.one)
         }
+        EpisodeSpeedPicker().disabled(!app.hasEpisodeSpeed)
 
         Divider()
         Button(L("Increase Volume")) { app.changeVolume(by: 0.05) }

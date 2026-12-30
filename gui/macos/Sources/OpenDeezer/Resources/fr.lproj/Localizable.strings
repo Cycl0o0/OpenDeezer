@@ -482,6 +482,7 @@
 "Couldn’t update podcasts" = "Impossible de mettre à jour les podcasts";
 "Back 15 seconds" = "Reculer de 15 secondes";
 "Forward 30 seconds" = "Avancer de 30 secondes";
+"Playback speed" = "Vitesse de lecture";
 
 /* Downloads */
 "Preview only" = "Extrait uniquement";

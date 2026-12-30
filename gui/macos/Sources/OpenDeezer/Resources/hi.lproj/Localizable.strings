@@ -482,6 +482,7 @@
 "Couldn’t update podcasts" = "पॉडकास्ट अपडेट नहीं हो सके";
 "Back 15 seconds" = "15 सेकंड पीछे जाएँ";
 "Forward 30 seconds" = "30 सेकंड आगे जाएँ";
+"Playback speed" = "प्लेबैक की गति";
 
 /* Downloads */
 "Preview only" = "केवल प्रीव्यू";

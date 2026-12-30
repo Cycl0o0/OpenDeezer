@@ -495,6 +495,7 @@
 "Couldn’t update podcasts" = "Couldn’t update podcasts";
 "Back 15 seconds" = "Back 15 seconds";
 "Forward 30 seconds" = "Forward 30 seconds";
+"Playback speed" = "Playback speed";
 
 /* Downloads */
 "Preview only" = "Preview only";
