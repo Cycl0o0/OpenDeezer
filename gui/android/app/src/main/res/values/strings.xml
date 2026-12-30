@@ -399,6 +399,7 @@
     <string name="playlist_added">Tracks saved.</string>
     <string name="playlist_partial">Playlist created. Check its tracks before adding them again.</string>
     <string name="playlist_selection_changed">The playlist changed. Check its tracks and choose again.</string>
+    <string name="playlist_move_differs">The order on Deezer may differ from the one you chose. This is the order there now.</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">New Flow</string>

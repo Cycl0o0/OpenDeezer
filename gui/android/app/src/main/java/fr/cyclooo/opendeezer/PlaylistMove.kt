@@ -58,12 +58,12 @@ internal class PlaylistMove(
         val verified = reply?.opt("id") == playlist && !reply.has("error") &&
             order != null && order.length() == expected.size &&
             expected.indices.all { order.opt(it) == expected[it] } &&
-            fresh != null && eligible(fresh) && fresh.map { it.id } == expected
-        return Result(fresh, if (verified) "ok" else "unconfirmed")
+            fresh != null && eligible(fresh)
+        return Result(fresh, if (!verified) "unconfirmed" else if (fresh?.map { it.id } == expected) "ok" else "differs")
     }
 
     companion object {
-        fun eligible(rows: List<Track>): Boolean = rows.size in 2..40 && rows.all {
+        fun eligible(rows: List<Track>): Boolean = rows.size > 1 && rows.all {
             !it.isEpisode && it.id.toULongOrNull()?.let { n -> n > 0uL && n.toString() == it.id } == true
         }
         fun repeated(rows: List<Track>) = rows.distinctBy { it.id }.size != rows.size

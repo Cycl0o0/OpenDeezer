@@ -364,6 +364,7 @@
     <string name="playlist_added">गाने सेव हो गए।</string>
     <string name="playlist_partial">प्लेलिस्ट बन गई। गाने दोबारा जोड़ने से पहले उसकी जाँच करें।</string>
     <string name="playlist_selection_changed">प्लेलिस्ट बदल गई है। गाने जाँचें और फिर से चुनें।</string>
+    <string name="playlist_move_differs">Deezer पर क्रम आपके चुने हुए क्रम से अलग हो सकता है। अभी वहाँ यही क्रम है।</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">नया Flow</string>

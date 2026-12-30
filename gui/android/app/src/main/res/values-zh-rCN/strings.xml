@@ -360,6 +360,7 @@
     <string name="playlist_added">歌曲已保存。</string>
     <string name="playlist_partial">歌单已创建。请先检查歌单中的歌曲，再决定是否重新添加。</string>
     <string name="playlist_selection_changed">歌单已更改。请检查其中的歌曲并重新选择。</string>
+    <string name="playlist_move_differs">Deezer 上的顺序可能与你选择的不同。这是目前的顺序。</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">新建 Flow</string>

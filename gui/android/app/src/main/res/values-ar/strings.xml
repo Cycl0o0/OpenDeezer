@@ -384,6 +384,7 @@
     <string name="playlist_added">تم حفظ المقاطع.</string>
     <string name="playlist_partial">تم إنشاء قائمة التشغيل. تحقّق من محتواها قبل إضافة المقاطع مجددًا.</string>
     <string name="playlist_selection_changed">تغيّرت قائمة التشغيل. تحقّق من محتواها واختر مجددًا.</string>
+    <string name="playlist_move_differs">قد يختلف الترتيب على Deezer عن الترتيب الذي اخترته. هذا هو الترتيب الحالي.</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">Flow جديد</string>

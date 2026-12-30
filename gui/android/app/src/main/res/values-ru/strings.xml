@@ -374,6 +374,7 @@
     <string name="playlist_added">Треки сохранены.</string>
     <string name="playlist_partial">Плейлист создан. Проверьте его содержимое перед повторным добавлением треков.</string>
     <string name="playlist_selection_changed">Плейлист изменился. Проверьте его содержимое и выберите снова.</string>
+    <string name="playlist_move_differs">Порядок в Deezer может отличаться от выбранного вами. Сейчас он такой.</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">Новый Flow</string>

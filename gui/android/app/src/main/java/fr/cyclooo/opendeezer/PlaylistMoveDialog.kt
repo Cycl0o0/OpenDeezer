@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -64,10 +66,14 @@ internal fun playlistMoveAction(
 ): ((Int) -> Unit)? {
     val listener = LocalPlaylistListener.current ?: return null
     val library = LocalLibrary.current
-    if (playlist == null || rows == null || !PlaylistMove.eligible(rows)) return null
+    if (playlist == null || rows == null) return null
+    val page = PlaylistPage(rows)
+    val eligible = remember(page) { PlaylistMove.eligible(rows) }
+    val repeated = remember(page) { PlaylistMove.repeated(rows) }
+    if (!eligible) return null
     val info = library.rows?.playlists?.firstOrNull { it.id == playlist }
     if (library.loading || info?.canEdit != true || info.trackCount != rows.size) return null
-    if (PlaylistMove.repeated(rows)) {
+    if (repeated) {
         Text(
             stringResource(R.string.playlist_move_repeated),
             Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -75,7 +81,7 @@ internal fun playlistMoveAction(
         )
         return null
     }
-    return key(listener, playlist, PlaylistPage(rows)) {
+    return key(listener, playlist, page) {
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
         var draft by remember { mutableStateOf<PlaylistMove?>(null) }
@@ -123,6 +129,7 @@ internal fun playlistMoveAction(
                         "ok" -> null
                         "repeated" -> R.string.playlist_move_repeated
                         "changed", "limit" -> R.string.playlist_selection_changed
+                        "differs" -> if (result.rows != null) R.string.playlist_move_differs else R.string.playlist_unconfirmed
                         "readonly" -> R.string.playlist_move_denied
                         else -> R.string.playlist_unconfirmed
                     }
@@ -154,11 +161,14 @@ internal fun playlistMoveAction(
                                 enabled = !saving && destination < last,
                             ) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.cd_move_down)) }
                         }
+                        // In a long playlist the slider goes near the place and the arrows to it.
+                        val ticks = if (last > 40) Color.Transparent else Color.Unspecified
                         Slider(
                             value = destination.toFloat(),
                             onValueChange = { destination = kotlin.math.round(it).toInt().coerceIn(0, last) },
                             valueRange = 0f..last.toFloat(),
-                            steps = last - 1,
+                            steps = if (last > 200) 0 else last - 1,
+                            colors = SliderDefaults.colors(activeTickColor = ticks, inactiveTickColor = ticks),
                             enabled = !saving,
                             modifier = Modifier.focusRequester(focus),
                         )

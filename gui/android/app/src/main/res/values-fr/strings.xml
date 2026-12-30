@@ -369,6 +369,7 @@
     <string name="playlist_added">Titres enregistrés.</string>
     <string name="playlist_partial">Playlist créée. Vérifiez son contenu avant de rajouter les titres.</string>
     <string name="playlist_selection_changed">La playlist a changé. Vérifiez son contenu et choisissez à nouveau.</string>
+    <string name="playlist_move_differs">L’ordre sur Deezer peut différer de celui que vous avez choisi. Voici l’ordre actuel.</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">Nouveau Flow</string>
