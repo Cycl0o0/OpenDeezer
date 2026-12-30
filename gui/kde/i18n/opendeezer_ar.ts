@@ -1318,6 +1318,10 @@
         <translation>التقدّم 30 ثانية</translation>
     </message>
     <message>
+        <source>Playback speed</source>
+        <translation>سرعة التشغيل</translation>
+    </message>
+    <message>
         <source>Play</source>
         <translation>تشغيل</translation>
     </message>

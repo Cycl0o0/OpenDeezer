@@ -1273,6 +1273,10 @@
         <translation>前进 30 秒</translation>
     </message>
     <message>
+        <source>Playback speed</source>
+        <translation>播放速度</translation>
+    </message>
+    <message>
         <source>Play</source>
         <translation>播放</translation>
     </message>

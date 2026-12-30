@@ -91,6 +91,8 @@ void MainWindow::buildPlaybackMenu() {
         });
     }
 
+    menu->addMenu(speedMenu());
+
     menu->addSeparator();
     QAction *up = add(theme::icon({"audio-volume-high"}), tr("Increase volume"),
                       Qt::CTRL | Qt::Key_Up,

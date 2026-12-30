@@ -1282,6 +1282,10 @@
         <translation>Avanzar 30 segundos</translation>
     </message>
     <message>
+        <source>Playback speed</source>
+        <translation>Velocidad de reproducción</translation>
+    </message>
+    <message>
         <source>Play</source>
         <translation>Reproducir</translation>
     </message>

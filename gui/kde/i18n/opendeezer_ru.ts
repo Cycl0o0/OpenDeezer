@@ -1291,6 +1291,10 @@
         <translation>Вперёд на 30 секунд</translation>
     </message>
     <message>
+        <source>Playback speed</source>
+        <translation>Скорость воспроизведения</translation>
+    </message>
+    <message>
         <source>Play</source>
         <translation>Воспроизвести</translation>
     </message>

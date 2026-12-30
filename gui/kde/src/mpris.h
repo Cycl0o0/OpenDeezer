@@ -80,10 +80,10 @@ public:
     QString     playbackStatus() const;
     QVariantMap metadata() const;
     qlonglong   position() const;     // µs
-    double      rate() const { return 1.0; }
-    void        setRate(double) {}
-    double      minimumRate() const { return 1.0; }
-    double      maximumRate() const { return 1.0; }
+    double      rate() const;
+    void        setRate(double v);
+    double      minimumRate() const { return 0.5; }
+    double      maximumRate() const { return 2.0; }
     double      volume() const;
     void        setVolume(double v);
     bool        canGoNext() const { return true; }
@@ -128,6 +128,7 @@ public:
     void updateStatus(const QString &status);   // "Playing"/"Paused"/"Stopped"
     void updatePosition(qint64 ms);             // no signal (per spec)
     void updateVolume(double v);                // 0..1
+    void updateRate(double v);                  // the speed of a podcast episode, else 1
     void notifySeeked(qint64 ms);               // discontinuous jump -> Seeked
 
     // ---- reads used by the adaptors --------------------------------------
@@ -135,6 +136,7 @@ public:
     QVariantMap metadata() const;
     qint64      positionUs() const { return m_positionMs * 1000; }
     double      volume() const { return m_volume; }
+    double      rate() const { return m_rate; }
     bool        onBus() const { return m_onBus; }
 
 signals:
@@ -151,6 +153,7 @@ signals:
     void seekRequested(qlonglong offsetUs);
     void setPositionRequested(qlonglong posUs);
     void volumeChangeRequested(double v);
+    void rateChangeRequested(double v);
 
 private:
     void emitPlayerProps(const QVariantMap &changed);
@@ -161,4 +164,5 @@ private:
     qint64  m_lengthMs = 0;
     qint64  m_positionMs = 0;
     double  m_volume = 1.0;
+    double  m_rate = 1.0;
 };

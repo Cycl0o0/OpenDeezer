@@ -52,6 +52,7 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QListWidget>
+#include <QActionGroup>
 #include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
@@ -119,6 +120,8 @@ extern "C" void  DZSetGapless(int on);
 extern "C" int   DZGapless(void);
 extern "C" void  DZSetCrossfadeMS(int ms);
 extern "C" int   DZCrossfadeMS(void);
+extern "C" double DZEpisodeSpeed(void);
+extern "C" void  DZSetEpisodeSpeed(double speed);
 extern "C" void  DZPreload(char *trackID, long long durationMs);
 
 // DZDownloadDir returns the configured download folder (malloc'd — free with DZFree);
@@ -802,6 +805,11 @@ void MainWindow::setupMpris() {
     });
     connect(m_mpris, &MprisController::volumeChangeRequested, this, [this](double v) {
         m_vol->setValue(static_cast<int>(qRound(qBound(0.0, v, 1.0) * 100)));
+    });
+    connect(m_mpris, &MprisController::rateChangeRequested, this, [this](double v) {
+        if (episodeHere()) // a song has no other speed
+            DZSetEpisodeSpeed(v);
+        syncSpeed(episodeHere());
     });
     connect(m_mpris, &MprisController::raiseRequested, this, [this] {
         showNormal();
@@ -1869,6 +1877,13 @@ QWidget *MainWindow::buildTransport() {
     connect(m_likeBtn, &QToolButton::clicked, this, &MainWindow::toggleLikeCurrent);
     setLikeButton(false);
     h->addWidget(m_likeBtn);
+
+    m_speedBtn = iconButton({}, tr("Playback speed"));
+    m_speedBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_speedBtn->setPopupMode(QToolButton::InstantPopup);
+    m_speedBtn->setMenu(speedMenu());
+    m_speedBtn->hide();
+    h->addWidget(m_speedBtn);
 
     m_prevBtn = iconButton(style()->standardIcon(QStyle::SP_MediaSkipBackward), tr("Previous"));
     m_playBtn = iconButton(style()->standardIcon(QStyle::SP_MediaPlay), tr("Play"));
@@ -6634,6 +6649,47 @@ void MainWindow::refreshConnectButton() {
     }
 }
 
+// ---- the speed of podcast episodes ----------------------------------------
+
+bool MainWindow::episodeHere() const { return m_currentIsEpisode && !castingNow(); }
+
+static QString speedText(double speed) { return QLocale().toString(speed, 'g', 3) + QStringLiteral("×"); }
+
+QMenu *MainWindow::speedMenu() {
+    if (m_speedMenu)
+        return m_speedMenu;
+    m_speedMenu = new QMenu(tr("Playback speed"), this);
+    m_speedMenu->setEnabled(false);
+    auto *group = new QActionGroup(m_speedMenu);
+    for (const double speed : {0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0}) {
+        QAction *a = group->addAction(m_speedMenu->addAction(speedText(speed)));
+        a->setCheckable(true);
+        a->setData(speed);
+        connect(a, &QAction::triggered, this, [this, speed] {
+            DZSetEpisodeSpeed(speed);
+            syncSpeed(episodeHere());
+        });
+    }
+    return m_speedMenu;
+}
+
+void MainWindow::syncSpeed(bool episode) {
+    const double speed = DZEpisodeSpeed();
+    const QString text = speedText(speed);
+    if (m_speedMenu->isEnabled() != episode)
+        m_speedMenu->setEnabled(episode);
+    m_speedBtn->setVisible(episode);
+    m_likeBtn->setVisible(!episode);
+    if (m_speedBtn->text() != text) {
+        m_speedBtn->setText(text);
+        m_speedBtn->setAccessibleName(tr("Playback speed") + QStringLiteral(": ") + text);
+        for (QAction *a : m_speedMenu->actions())
+            a->setChecked(a->data().toDouble() == speed);
+    }
+    if (m_mpris)
+        m_mpris->updateRate(episode ? speed : 1.0);
+}
+
 // ---- poll loop ------------------------------------------------------------
 
 void MainWindow::tick() {
@@ -6649,7 +6705,8 @@ void MainWindow::tick() {
     const int   st  = DZState();
     const qint64 pos = DZPositionMS();
     const qint64 dur = DZDurationMS();
-    const bool episode = m_currentIsEpisode && !castingNow();
+    const bool episode = episodeHere();
+    syncSpeed(episode);
     if (m_prevBtn->property("episode").toBool() != episode) {
         m_prevBtn->setProperty("episode", episode);
         m_prevBtn->setToolTip(episode ? tr("Back 15 seconds") : tr("Previous"));

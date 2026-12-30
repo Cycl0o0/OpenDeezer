@@ -1282,6 +1282,10 @@
         <translation>30 सेकंड आगे जाएँ</translation>
     </message>
     <message>
+        <source>Playback speed</source>
+        <translation>प्लेबैक की गति</translation>
+    </message>
+    <message>
         <source>Play</source>
         <translation>चलाएँ</translation>
     </message>

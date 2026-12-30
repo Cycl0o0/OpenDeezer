@@ -34,6 +34,8 @@ QVariantMap MprisPlayer::metadata() const       { return m_c->metadata(); }
 qlonglong   MprisPlayer::position() const        { return m_c->positionUs(); }
 double      MprisPlayer::volume() const          { return m_c->volume(); }
 void        MprisPlayer::setVolume(double v)      { emit m_c->volumeChangeRequested(v); }
+double      MprisPlayer::rate() const             { return m_c->rate(); }
+void        MprisPlayer::setRate(double v)        { emit m_c->rateChangeRequested(v); }
 
 void MprisPlayer::PlayPause() { emit m_c->playPauseRequested(); }
 void MprisPlayer::Play()      { emit m_c->playRequested(); }
@@ -117,6 +119,13 @@ void MprisController::updateVolume(double v) {
         return;
     m_volume = v;
     emitPlayerProps({{QStringLiteral("Volume"), m_volume}});
+}
+
+void MprisController::updateRate(double v) {
+    if (v == m_rate)
+        return;
+    m_rate = v;
+    emitPlayerProps({{QStringLiteral("Rate"), m_rate}});
 }
 
 void MprisController::notifySeeked(qint64 ms) {
