@@ -466,6 +466,10 @@ object Engine {
     fun setCrossfadeMs(ms: Int) = runCatching { Odmobile.setCrossfadeMS(ms.toLong()) }.let {}
     fun crossfadeMs(): Int = runCatching { Odmobile.crossfadeMS().toInt() }.getOrDefault(0)
 
+    /** How fast podcast episodes are played, 0.5 to 2. Songs always play at 1. */
+    fun setEpisodeSpeed(speed: Double) = runCatching { Odmobile.setEpisodeSpeed(speed) }.let {}
+    fun episodeSpeed(): Double = runCatching { Odmobile.episodeSpeed() }.getOrDefault(1.0)
+
     // Raw-stream on-disk cache budget in MB (0 = off, the default). media.json is
     // the source of truth. setMediaCacheMB saves it and applies it immediately.
     fun mediaCacheMB(): Int = runCatching { Odmobile.mediaCacheMB().toInt() }.getOrDefault(0)

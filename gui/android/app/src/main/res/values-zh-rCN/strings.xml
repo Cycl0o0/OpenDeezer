@@ -512,6 +512,7 @@
     <string name="pod_unplay">标为未听</string>
     <string name="pod_back">后退 15 秒</string>
     <string name="pod_forward">前进 30 秒</string>
+    <string name="playback_speed">播放速度</string>
     <string name="share_privacy">收听隐私</string>
     <string name="share_private">私密收听</string>
     <string name="share_private_hint">暂停两项服务，继续记录本地历史。</string>

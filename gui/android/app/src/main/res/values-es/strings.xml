@@ -520,6 +520,7 @@
     <string name="pod_unplay">Marcar como no reproducido</string>
     <string name="pod_back">Retroceder 15 segundos</string>
     <string name="pod_forward">Avanzar 30 segundos</string>
+    <string name="playback_speed">Velocidad de reproducción</string>
     <string name="share_privacy">Privacidad de escucha</string>
     <string name="share_private">Escucha privada</string>
     <string name="share_private_hint">Pausa ambos servicios. El historial local sigue activo.</string>

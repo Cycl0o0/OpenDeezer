@@ -536,6 +536,7 @@
     <string name="pod_unplay">تحديد كحلقة لم تُسمع</string>
     <string name="pod_back">الرجوع 15 ثانية</string>
     <string name="pod_forward">التقدّم 30 ثانية</string>
+    <string name="playback_speed">سرعة التشغيل</string>
     <string name="share_privacy">خصوصية الاستماع</string>
     <string name="share_private">الاستماع الخاص</string>
     <string name="share_private_hint">إيقاف الخدمتين مؤقتًا مع استمرار السجل المحلي.</string>

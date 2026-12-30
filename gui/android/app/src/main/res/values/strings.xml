@@ -551,6 +551,7 @@
     <string name="pod_unplay">Mark as unplayed</string>
     <string name="pod_back">Back 15 seconds</string>
     <string name="pod_forward">Forward 30 seconds</string>
+    <string name="playback_speed">Playback speed</string>
     <string name="share_privacy">Listening privacy</string>
     <string name="share_private">Private listening</string>
     <string name="share_private_hint">Pause both services. Local history stays on.</string>

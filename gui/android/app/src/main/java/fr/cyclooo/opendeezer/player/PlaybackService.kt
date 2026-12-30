@@ -371,7 +371,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         s.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setActions(ACTIONS)
-                .setState(playbackState, st.positionMs, 1f)
+                .setState(playbackState, st.positionMs, if (st.hasEpisodeSpeed) st.episodeSpeed.toFloat() else 1f)
                 .build(),
         )
 

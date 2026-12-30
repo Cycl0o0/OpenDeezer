@@ -516,6 +516,7 @@
     <string name="pod_unplay">अनसुना के रूप में चिह्नित करें</string>
     <string name="pod_back">15 सेकंड पीछे जाएँ</string>
     <string name="pod_forward">30 सेकंड आगे जाएँ</string>
+    <string name="playback_speed">प्लेबैक की गति</string>
     <string name="share_privacy">सुनने की गोपनीयता</string>
     <string name="share_private">निजी रूप से सुनें</string>
     <string name="share_private_hint">दोनों सेवाएँ रोकें। स्थानीय इतिहास चालू रहेगा।</string>

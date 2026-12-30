@@ -84,6 +84,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,10 +120,12 @@ import fr.cyclooo.opendeezer.rememberLibrary
 import fr.cyclooo.opendeezer.ui.components.Artwork
 import fr.cyclooo.opendeezer.ui.components.LeftToRight
 import fr.cyclooo.opendeezer.ui.components.withPage
+import fr.cyclooo.opendeezer.ui.nextEpisodeSpeed
 import fr.cyclooo.opendeezer.ui.screens.albumKind
 import fr.cyclooo.opendeezer.ui.screens.albumLength
 import fr.cyclooo.opendeezer.ui.screens.albumNotes
 import fr.cyclooo.opendeezer.ui.screens.ofType
+import fr.cyclooo.opendeezer.ui.speedText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -444,6 +448,8 @@ fun TvRootScreen(vm: AppViewModel) {
                     else player.prev()
                 },
                 onDetails = { songShown = cur },
+                speed = playerState.episodeSpeed.takeIf { playerState.hasEpisodeSpeed },
+                onSpeed = { player.setEpisodeSpeed(nextEpisodeSpeed(playerState.episodeSpeed)) },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .focusProperties { if (modalOpen) canFocus = false },
@@ -1309,6 +1315,9 @@ internal fun TvNowPlayingBar(
     episodeSkip: Boolean = false,
     episodeSeekEnabled: Boolean = false,
     onDetails: (() -> Unit)? = null,
+    // The speed of an episode, or null for a song. Each press takes the next one.
+    speed: Double? = null,
+    onSpeed: () -> Unit = {},
     modifier: Modifier = Modifier,
     errored: Boolean = false,
 ) {
@@ -1363,6 +1372,10 @@ internal fun TvNowPlayingBar(
                         TvPill("", onClick = onNext, leadingIcon = Icons.Filled.SkipNext, description = stringResource(R.string.action_next))
                     }
                 }
+            }
+            if (speed != null) {
+                val label = stringResource(R.string.playback_speed)
+                TvPill(speedText(speed), onClick = onSpeed, modifier = Modifier.semantics { contentDescription = label })
             }
             if (onDetails != null && !track.isEpisode) {
                 TvPill("", onClick = onDetails, leadingIcon = Icons.Filled.Info, description = stringResource(R.string.song_details))

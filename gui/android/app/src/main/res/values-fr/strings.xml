@@ -521,6 +521,7 @@
     <string name="pod_unplay">Marquer comme non écouté</string>
     <string name="pod_back">Reculer de 15 secondes</string>
     <string name="pod_forward">Avancer de 30 secondes</string>
+    <string name="playback_speed">Vitesse de lecture</string>
     <string name="share_privacy">Confidentialité des écoutes</string>
     <string name="share_private">Écoute privée</string>
     <string name="share_private_hint">Suspend les deux services. L’historique local reste actif.</string>
