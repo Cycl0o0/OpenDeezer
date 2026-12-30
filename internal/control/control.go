@@ -49,6 +49,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"math/big"
 	"net"
@@ -800,7 +801,7 @@ func (s *Server) eventSourceSession(h http.HandlerFunc) http.HandlerFunc {
 // get wraps a read handler: GET only, optionally authenticated.
 func (s *Server) get(h http.HandlerFunc, authed bool) http.HandlerFunc {
 	if authed {
-		h = s.auth(h)
+		h = s.answer(h)
 	}
 	return s.requireMethod(http.MethodGet, h)
 }
@@ -811,7 +812,7 @@ func (s *Server) get(h http.HandlerFunc, authed bool) http.HandlerFunc {
 // a command round and round, and each waits for the next one's answer. The timeout of
 // the first request does not end that: every hop is a new request. The limit does.
 func (s *Server) post(h http.HandlerFunc) http.HandlerFunc {
-	return s.requireMethod(http.MethodPost, s.noBrowser(s.auth(func(w http.ResponseWriter, r *http.Request) {
+	return s.requireMethod(http.MethodPost, s.noBrowser(s.answer(func(w http.ResponseWriter, r *http.Request) {
 		defer s.running.Add(-1)
 		if s.running.Add(1) > maxRunningCommands {
 			writeJSONError(w, http.StatusServiceUnavailable, "too many commands at once")
@@ -996,6 +997,33 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 		h(w, r)
 	}
 }
+
+// answer is auth for everything but event streams. It holds the reply back until h is
+// done and drops it when r is not allowed in any more: a phone paired with the last
+// listener was let in before a profile switch, and h read what the next one plays.
+func (s *Server) answer(h http.HandlerFunc) http.HandlerFunc {
+	return s.auth(func(w http.ResponseWriter, r *http.Request) {
+		reply := &heldReply{header: http.Header{}, status: http.StatusOK}
+		h(reply, r)
+		if why := s.refusal(r); why != "" {
+			writeJSONError(w, http.StatusUnauthorized, why)
+			return
+		}
+		maps.Copy(w.Header(), reply.header)
+		w.WriteHeader(reply.status)
+		_, _ = w.Write(reply.body.Bytes())
+	})
+}
+
+type heldReply struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (h *heldReply) Header() http.Header         { return h.header }
+func (h *heldReply) WriteHeader(status int)      { h.status = status }
+func (h *heldReply) Write(b []byte) (int, error) { return h.body.Write(b) }
 
 // refusal returns why r is not allowed in, or "" when it is. An open event stream
 // asks again as long as it lasts, since the answer can change.
@@ -1909,6 +1937,11 @@ func (s *Server) handleQueueSet(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotImplemented, "not available")
 		return
 	}
+	// The listener may have changed while the body was on its way.
+	if why := s.refusal(r); why != "" {
+		writeJSONError(w, http.StatusUnauthorized, why)
+		return
+	}
 	if err := s.cmds.SetQueue(string(rawTracks), index); err != nil {
 		writeJSONError(w, http.StatusConflict, err.Error())
 		return
@@ -2027,6 +2060,11 @@ func (s *Server) handlePlayLink(w http.ResponseWriter, r *http.Request) {
 	link, err := deezer.ResolveLink(r.Context(), raw)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, deezer.LinkCode(err))
+		return
+	}
+	// The listener may have changed during the lookup.
+	if why := s.refusal(r); why != "" {
+		writeJSONError(w, http.StatusUnauthorized, why)
 		return
 	}
 	switch link.Kind {
