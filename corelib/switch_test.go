@@ -236,8 +236,10 @@ func TestLateSaveAfterAnotherLogin(t *testing.T) {
 // The connect must not save their queue as the previous listener's.
 func TestConnectAnsweredAfterAnotherLogin(t *testing.T) {
 	_, parent, kid := twoListeners(t)
+	var dev *fakeDevice
 	pick := func() (*heldTrack, <-chan bool) {
-		dev, connected := newFakeDevice(t), make(chan bool, 1)
+		connected := make(chan bool, 1)
+		dev = newFakeDevice(t)
 		status := dev.hold("/status")
 		go func() { connected <- connectDevice(dev.addr) }()
 		status.waitAsked(t)
@@ -253,6 +255,9 @@ func TestConnectAnsweredAfterAnotherLogin(t *testing.T) {
 	if <-connected {
 		t.Fatal("connected for another profile")
 	}
+	if n := dev.count(); n != 0 {
+		t.Errorf("another profile: the device got %d commands", n)
+	}
 	wantSaved(t, "another profile", parent, parentTracks)
 	wantSaved(t, "another profile", kid, kidTracks[:2])
 
@@ -263,8 +268,17 @@ func TestConnectAnsweredAfterAnotherLogin(t *testing.T) {
 	if <-connected {
 		t.Fatal("connected for another account")
 	}
+	if n := dev.count(); n != 0 {
+		t.Errorf("another account: the device got %d commands", n)
+	}
 	wantSaved(t, "another account", kid, kidTracks[:2])
 	wantQueue(t, "another account", parentTracks)
+
+	t.Cleanup(func() { detachRemote() })
+	dev = newFakeDevice(t)
+	if !connectDevice(dev.addr) || !dev.asked("/repeat") {
+		t.Error("a device that is connected still repeats")
+	}
 }
 
 // A second switch is asked for before the first has ended: to a third profile, or back to

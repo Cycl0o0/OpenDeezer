@@ -341,16 +341,7 @@ func connectDevice(a string) bool {
 	if err := saveSession(c); err != nil {
 		odlog.Warn("save session: %v", err)
 	}
-	// Normalize the host's repeat: this controller keeps repeat locally and never
-	// forwards it (a Repeat-All would trap the host looping the single-item queue
-	// we stream it). Send SetRepeat("off") once so a previously-set host repeat
-	// can't strand playback. Best-effort. (B2)
 	ownMusic := !takesSongs(rc, a)
-	if ownMusic {
-		odlog.Info("connect %s: it plays its own music", a)
-	} else if _, e := rc.SetRepeat("off"); e != nil {
-		odlog.Debug("connect %s: normalize repeat: %v", a, e)
-	}
 	// Audio moves to the device: stop local playback (only now that the peer is
 	// proven controllable) and route to it in one step, so that a local play still
 	// resolving can neither start later nor slip in between.
@@ -396,6 +387,16 @@ func connectDevice(a string) bool {
 	}
 
 	go remotePoller(rc, stop)
+	// Normalize the host's repeat: this controller keeps repeat locally and never
+	// forwards it (a Repeat-All would trap the host looping the single-item queue
+	// we stream it). Send SetRepeat("off") once so a previously-set host repeat
+	// can't strand playback. Best-effort, and only now: a device that was not
+	// connected in the end keeps its setting. (B2)
+	if ownMusic {
+		odlog.Info("connect %s: it plays its own music", a)
+	} else if _, e := rc.SetRepeat("off"); e != nil {
+		odlog.Debug("connect %s: normalize repeat: %v", a, e)
+	}
 	odlog.Info("connected to device %s", a)
 	return true
 }
