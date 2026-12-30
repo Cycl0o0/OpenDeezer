@@ -1472,6 +1472,9 @@
   <data name="Pod_Forward" xml:space="preserve">
     <value>Avancer de 30 secondes</value>
   </data>
+  <data name="Tooltip_Speed" xml:space="preserve">
+    <value>Vitesse de lecture</value>
+  </data>
   <data name="Files_Title" xml:space="preserve">
     <value>Téléchargements</value>
   </data>

@@ -1472,6 +1472,9 @@
   <data name="Pod_Forward" xml:space="preserve">
     <value>30 सेकंड आगे जाएँ</value>
   </data>
+  <data name="Tooltip_Speed" xml:space="preserve">
+    <value>प्लेबैक की गति</value>
+  </data>
   <data name="Files_Title" xml:space="preserve">
     <value>डाउनलोड</value>
   </data>

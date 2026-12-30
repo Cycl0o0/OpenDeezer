@@ -1472,6 +1472,9 @@
   <data name="Pod_Forward" xml:space="preserve">
     <value>前进 30 秒</value>
   </data>
+  <data name="Tooltip_Speed" xml:space="preserve">
+    <value>播放速度</value>
+  </data>
   <data name="Files_Title" xml:space="preserve">
     <value>下载</value>
   </data>

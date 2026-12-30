@@ -718,7 +718,7 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(_downloadBtn, Loc.S("Tooltip_DownloadOffline"));
         AutomationProperties.SetName(_downloadBtn, Loc.S("Tooltip_DownloadOffline"));
         _downloadBtn.Click += OnDownloadCurrentOffline;
-        leftBtns.Children.Add(_likeBtn); leftBtns.Children.Add(_addBtn); leftBtns.Children.Add(_downloadBtn);
+        leftBtns.Children.Add(_likeBtn); leftBtns.Children.Add(SpeedButton()); leftBtns.Children.Add(_addBtn); leftBtns.Children.Add(_downloadBtn);
         Grid.SetColumn(leftBtns, 2); left.Children.Add(leftBtns);
         var nowMenu = new MenuFlyout();
         AddNowPlayingItems(nowMenu, toArtist: true);
@@ -4416,6 +4416,7 @@ public sealed partial class MainWindow : Window
             SeedOfflineIds();
         int st = DeezerCore.DZState();
         EpisodeTransport(_nowIsEpisode && st is (1 or 2 or 3) && !Casting());
+        ShowSpeed();
         if (ReferenceEquals(_nav.Content, _podcastPage)) _refreshProgress?.Invoke();
         long pos = DeezerCore.DZPositionMS(), dur = DeezerCore.DZDurationMS();
         if (dur > 0)
