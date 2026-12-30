@@ -1500,6 +1500,25 @@ func DZCrossfadeMS() C.int {
 	return C.int(v)
 }
 
+// DZEpisodeSpeed returns how fast podcast episodes are played, from 0.5 to 2 (1 is
+// normal). The voice keeps its pitch, and music always plays at 1. Positions and
+// durations stay in the episode's own time.
+//
+//export DZEpisodeSpeed
+func DZEpisodeSpeed() C.double {
+	v := 1.0
+	withPlayer(func(p *audio.Player) { v = p.EpisodeSpeed() })
+	return C.double(v)
+}
+
+// DZSetEpisodeSpeed changes the speed of the current episode and of later ones, and
+// saves it. A value outside 0.5 to 2 is moved to the nearest end.
+//
+//export DZSetEpisodeSpeed
+func DZSetEpisodeSpeed(speed C.double) {
+	withPlayerNotify(func(p *audio.Player) { p.SetEpisodeSpeed(float64(speed)) })
+}
+
 // DZSetSleepTimer arms the sleep timer: pause after `minutes` (with a fade-out),
 // or when the current track ends if endOfTrack != 0 (minutes ignored). Pass
 // minutes <= 0 with endOfTrack == 0 to cancel.

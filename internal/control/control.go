@@ -101,7 +101,10 @@ type State struct {
 	Repeat     string  `json:"repeat"` // off | all | one
 	Shuffle    bool    `json:"shuffle"`
 	Format     string  `json:"format,omitempty"`
-	Queue      []Track `json:"queue,omitempty"`
+	// Speed is how fast PositionMS moves while playing. It is there only for a podcast
+	// episode that plays faster or slower; without it the speed is 1.
+	Speed float64 `json:"speed,omitempty"`
+	Queue []Track `json:"queue,omitempty"`
 
 	// Sleep timer (0/false when not armed).
 	SleepActive      bool  `json:"sleepActive,omitempty"`

@@ -361,7 +361,7 @@ func (m *Model) publishMedia() {
 		s.ArtURL = t.ArtworkURL
 		s.LengthUS = t.DurationMS * 1000
 	}
-	s.PositionUS = m.player.PositionMS() * 1000
+	s.PositionUS, s.Rate = m.player.PositionMS()*1000, m.player.Speed()
 	m.media.Update(s)
 }
 
@@ -386,7 +386,7 @@ func (m *Model) publishDiscord() {
 		ds.Album = t.AlbumName
 		ds.DurationMS = t.DurationMS
 	}
-	ds.PositionMS = m.player.PositionMS()
+	ds.PositionMS, ds.Speed = m.player.PositionMS(), m.player.Speed()
 	m.discord.Update(ds)
 }
 
@@ -504,6 +504,9 @@ func (m *Model) publishControl() {
 	}
 	st.Shuffle = m.q.Shuffle()
 	st.Format = m.player.Format()
+	if v := m.player.Speed(); v != 1 {
+		st.Speed = v
+	}
 	st.SleepActive = m.player.SleepActive()
 	st.SleepEndOfTrack = m.player.SleepEndOfTrack()
 	st.SleepRemainingMS = m.player.SleepRemainingMS()
@@ -525,7 +528,7 @@ func controlStateChanged(prev, cur *control.State) bool {
 	}
 	if prev.State != cur.State || prev.Repeat != cur.Repeat ||
 		prev.Shuffle != cur.Shuffle || prev.Volume != cur.Volume ||
-		prev.SleepActive != cur.SleepActive {
+		prev.SleepActive != cur.SleepActive || prev.Speed != cur.Speed {
 		return true
 	}
 	var pid, cid string
@@ -538,10 +541,10 @@ func controlStateChanged(prev, cur *control.State) bool {
 	if pid != cid {
 		return true
 	}
-	// Ticks advance the position by ~1s; anything backwards or well past that
-	// is a seek/restart worth publishing immediately.
+	// Ticks advance the position by ~1s (2s for an episode at double speed); anything
+	// backwards or well past that is a seek/restart worth publishing immediately.
 	d := cur.PositionMS - prev.PositionMS
-	return d < 0 || d > 3000
+	return d < 0 || float64(d) > 3000*max(1, cur.Speed)
 }
 
 // ctrlQueueSnapshot returns the control-API view of the play queue, rebuilding

@@ -31,6 +31,15 @@ type State struct {
 	Album      string
 	PositionMS int64
 	DurationMS int64
+	Speed      float64 // how fast the position moves; 0 means 1
+}
+
+// inRealTime turns a length of the track into the time it takes to play it.
+func (s State) inRealTime(ms int64) int64 {
+	if s.Speed <= 0 || s.Speed == 1 {
+		return ms
+	}
+	return int64(float64(ms) / s.Speed)
 }
 
 // Presence publishes State to Discord and is closed on shutdown.
@@ -176,7 +185,7 @@ func (r *richPresence) push(s State) {
 // throttleKey identifies a presence-visible state; timestamps are excluded.
 func throttleKey(s State) string {
 	return s.Status + "|" + s.Title + "|" + s.Artist + "|" + s.Album + "|" +
-		strconv.FormatInt(s.DurationMS, 10)
+		strconv.FormatInt(s.DurationMS, 10) + "|" + strconv.FormatInt(s.inRealTime(1000), 10)
 }
 
 // positionJumped reports whether the reported position has drifted from where
@@ -187,7 +196,7 @@ func (r *richPresence) positionJumped(s State) bool {
 		return false
 	}
 	expectedMS := (time.Now().Unix() - r.lastStart) * 1000
-	diff := s.PositionMS - expectedMS
+	diff := s.inRealTime(s.PositionMS) - expectedMS
 	if diff < 0 {
 		diff = -diff
 	}
@@ -316,9 +325,9 @@ func (r *richPresence) activityFrame(s State) []byte {
 	}
 	switch {
 	case s.Status == "playing" && s.DurationMS > 0:
-		start := time.Now().Unix() - s.PositionMS/1000
+		start := time.Now().Unix() - s.inRealTime(s.PositionMS)/1000
 		r.lastStart = start
-		act["timestamps"] = map[string]any{"start": start, "end": start + s.DurationMS/1000}
+		act["timestamps"] = map[string]any{"start": start, "end": start + s.inRealTime(s.DurationMS)/1000}
 	case s.Status == "paused":
 		// Discord rejects a 1-char state; avoid the doubled "Paused · paused".
 		if v := asStr(act["state"]); v != "" {

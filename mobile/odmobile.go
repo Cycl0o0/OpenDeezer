@@ -538,6 +538,22 @@ func SetCrossfadeMS(ms int) {
 	}
 }
 
+// EpisodeSpeed returns how fast podcast episodes are played, from 0.5 to 2 (1 is
+// normal). The voice keeps its pitch, and music always plays at 1. Positions and
+// durations stay in the episode's own time.
+func EpisodeSpeed() float64 {
+	if p := curPlayer(); p != nil {
+		return p.EpisodeSpeed()
+	}
+	return 1
+}
+
+// SetEpisodeSpeed changes the speed of the current episode and of later ones, and
+// saves it. A value outside 0.5 to 2 is moved to the nearest end.
+func SetEpisodeSpeed(speed float64) {
+	withPlayerNotify(func(p *audio.Player) { p.SetEpisodeSpeed(speed) })
+}
+
 // SetSleepTimer arms the sleep timer: pause after `minutes` (with a fade-out), or
 // when the current track ends if endOfTrack != 0 (minutes ignored). minutes <= 0
 // with endOfTrack == 0 cancels it.
@@ -1946,6 +1962,9 @@ func engineState() control.State {
 	st.Volume, st.Format = p.Volume(), p.Format()
 	st.SleepActive, st.SleepEndOfTrack = p.SleepActive(), p.SleepEndOfTrack()
 	st.SleepRemainingMS = p.SleepRemainingMS()
+	if v := p.Speed(); v != 1 {
+		st.Speed = v
+	}
 	switch p.State() {
 	case audio.Playing:
 		st.State = "playing"

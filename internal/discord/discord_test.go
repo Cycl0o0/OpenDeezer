@@ -107,3 +107,30 @@ func TestB19CloseBounded(t *testing.T) {
 		t.Errorf("Close took too long: %v, want close to %v", elapsed, closeTimeout)
 	}
 }
+
+func TestActivityFrameSpeed(t *testing.T) {
+	r := &richPresence{appID: "x", pid: 1}
+	s := State{Status: "playing", Title: "Episode", PositionMS: 600_000, DurationMS: 1_800_000, Speed: 1.5}
+	var p struct {
+		Args struct {
+			Activity struct {
+				Timestamps struct{ Start, End int64 } `json:"timestamps"`
+			} `json:"activity"`
+		} `json:"args"`
+	}
+	if err := json.Unmarshal(r.activityFrame(s), &p); err != nil {
+		t.Fatal(err)
+	}
+	at, now := p.Args.Activity.Timestamps, time.Now().Unix()
+	if at.End-at.Start != 1200 || at.Start < now-402 || at.Start > now-398 {
+		t.Errorf("half an hour at 1.5: %+v, now %d", at, now)
+	}
+	if r.positionJumped(s) {
+		t.Error("the same position is no jump")
+	}
+	faster := s
+	faster.Speed = 2
+	if throttleKey(faster) == throttleKey(s) {
+		t.Error("a new speed must be sent")
+	}
+}

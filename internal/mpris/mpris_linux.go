@@ -63,6 +63,7 @@ type linuxController struct {
 	trackID     dbus.ObjectPath // current mpris:trackid; SetPosition ignores stale ids
 	lastPosUS   int64           // last reported position, for Seeked discontinuity detection
 	lastPosTime time.Time       // wall clock at lastPosUS
+	lastRate    float64         // last published Rate; 0 means 1
 }
 
 func (c *linuxController) spec() map[string]map[string]*prop.Prop {
@@ -84,9 +85,9 @@ func (c *linuxController) spec() map[string]map[string]*prop.Prop {
 			"PlaybackStatus": em("Stopped"),
 			"Metadata":       em(map[string]dbus.Variant{}),
 			"Position":       ro(int64(0)),
-			"Rate":           ro(1.0),
-			"MinimumRate":    ro(1.0),
-			"MaximumRate":    ro(1.0),
+			"Rate":           em(1.0),
+			"MinimumRate":    ro(0.5),
+			"MaximumRate":    ro(2.0),
 			"Volume":         ro(1.0),
 			"CanGoNext":      ro(true),
 			"CanGoPrevious":  ro(true),
@@ -140,6 +141,17 @@ func (c *linuxController) Update(s State) {
 	if status != c.lastStatus {
 		c.setProp(playIff, "PlaybackStatus", status)
 	}
+	rate, prevRate := s.Rate, c.lastRate
+	if rate <= 0 {
+		rate = 1
+	}
+	if prevRate <= 0 {
+		prevRate = 1
+	}
+	if rate != prevRate {
+		c.setProp(playIff, "Rate", rate)
+	}
+	c.lastRate = rate
 	prevStatus := c.lastStatus
 	c.lastStatus = status
 	c.trackID = trackID
@@ -150,7 +162,7 @@ func (c *linuxController) Update(s State) {
 	now := time.Now()
 	expected := c.lastPosUS
 	if prevStatus == "Playing" {
-		expected += int64(now.Sub(c.lastPosTime) / time.Microsecond)
+		expected += int64(float64(now.Sub(c.lastPosTime)/time.Microsecond) * prevRate)
 	}
 	c.setProp(playIff, "Position", s.PositionUS)
 	if !c.dead {

@@ -159,6 +159,22 @@ func (pl *Player) SetCrossfadeMS(ms int) { pl.p.SetCrossfadeMS(ms) }
 // CrossfadeMS returns the current crossfade duration in milliseconds.
 func (pl *Player) CrossfadeMS() int { return pl.p.CrossfadeMS() }
 
+// ---- episode speed ----
+
+// EpisodeSpeeds are the steps that apps offer for podcast episodes, from 0.5 to 2.
+func EpisodeSpeeds() []float64 { return internalaudio.EpisodeSpeeds() }
+
+// SetEpisodeSpeed changes how fast podcast episodes are played, the current one
+// included, and saves it. The voice keeps its pitch. Music always plays at 1.
+func (pl *Player) SetEpisodeSpeed(speed float64) { pl.p.SetEpisodeSpeed(speed) }
+
+// EpisodeSpeed returns the speed for podcast episodes, whatever is playing now.
+func (pl *Player) EpisodeSpeed() float64 { return pl.p.EpisodeSpeed() }
+
+// Speed returns how fast the position moves now: the episode speed during an episode,
+// else 1.
+func (pl *Player) Speed() float64 { return pl.p.Speed() }
+
 // ---- sleep timer ----
 
 // SetSleepTimer arms the sleep timer. With endOfTrack true, playback pauses when
