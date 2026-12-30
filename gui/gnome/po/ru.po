@@ -2144,6 +2144,9 @@ msgid "The playlist changed. Reopen it to check the order."
 msgstr ""
 "Плейлист изменился. Откройте его заново, чтобы проверить порядок песен."
 
+msgid "The order on Deezer may differ from the one you chose. This is the order there now."
+msgstr "Порядок в Deezer может отличаться от выбранного вами. Сейчас он такой."
+
 #: src/playlist_move.inc:259
 msgid "Move song"
 msgstr "Переместить песню"
@@ -2152,6 +2155,9 @@ msgstr "Переместить песню"
 #, c-format
 msgid "Select the new position for “%s”."
 msgstr "Выберите новую позицию для песни «%s»."
+
+msgid "New position"
+msgstr "Новая позиция"
 
 #: src/exports.inc:74
 msgid "Preview only"

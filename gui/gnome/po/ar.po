@@ -2132,6 +2132,9 @@ msgstr "لا يمكنك تعديل قائمة التشغيل هذه."
 msgid "The playlist changed. Reopen it to check the order."
 msgstr "تغيّرت قائمة التشغيل. افتحها من جديد للتحقق من الترتيب."
 
+msgid "The order on Deezer may differ from the one you chose. This is the order there now."
+msgstr "قد يختلف الترتيب على Deezer عن الترتيب الذي اخترته. هذا هو الترتيب الحالي."
+
 #: src/playlist_move.inc:259
 msgid "Move song"
 msgstr "نقل الأغنية"
@@ -2140,6 +2143,9 @@ msgstr "نقل الأغنية"
 #, c-format
 msgid "Select the new position for “%s”."
 msgstr "اختر الموضع الجديد لأغنية «%s»."
+
+msgid "New position"
+msgstr "الموضع الجديد"
 
 #: src/exports.inc:74
 msgid "Preview only"

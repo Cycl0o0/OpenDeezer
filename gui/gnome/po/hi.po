@@ -2113,6 +2113,9 @@ msgstr "आप इस प्लेलिस्ट में बदलाव न�
 msgid "The playlist changed. Reopen it to check the order."
 msgstr "प्लेलिस्ट बदल गई है। क्रम जाँचने के लिए इसे फिर से खोलें।"
 
+msgid "The order on Deezer may differ from the one you chose. This is the order there now."
+msgstr "Deezer पर क्रम आपके चुने हुए क्रम से अलग हो सकता है। अभी वहाँ यही क्रम है।"
+
 #: src/playlist_move.inc:259
 msgid "Move song"
 msgstr "गाने की जगह बदलें"
@@ -2121,6 +2124,9 @@ msgstr "गाने की जगह बदलें"
 #, c-format
 msgid "Select the new position for “%s”."
 msgstr "“%s” के लिए नई जगह चुनें।"
+
+msgid "New position"
+msgstr "नई जगह"
 
 #: src/exports.inc:74
 msgid "Preview only"

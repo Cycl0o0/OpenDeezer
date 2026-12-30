@@ -785,7 +785,6 @@ static void read_shelves(App *a);
 static void library_changed(App *a);
 static void show_library(App *a);
 static gboolean queue_edit_full(App *a, int op, int from, int to, const char *js);
-#define ORDER_LIMIT 40
 static void order_retire(App *a, ListPage *l);
 static void move_dismiss(App *a);
 static void order_rows_changed(GListModel *store, guint at, guint removed, guint added, gpointer data);
@@ -1996,7 +1995,7 @@ static void playlists_done(GObject *src, GAsyncResult *res, gpointer data) {
           char *art = jstr(pl, "artworkUrl");
           playlist_cover_remember(id, art);
           g_free(art);
-          if (tc > 1 && tc <= ORDER_LIMIT)
+          if (tc > 1 && tc <= G_MAXINT)
             g_object_set_data(G_OBJECT(row), "order-count", GUINT_TO_POINTER((guint)tc));
           gtk_list_box_append(APP->sidebar, row);
           g_free(name); g_free(owner); g_free(id); g_free(sub);

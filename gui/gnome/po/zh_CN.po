@@ -2097,6 +2097,9 @@ msgstr "你无法编辑此歌单。"
 msgid "The playlist changed. Reopen it to check the order."
 msgstr "歌单已更改。请重新打开歌单以查看顺序。"
 
+msgid "The order on Deezer may differ from the one you chose. This is the order there now."
+msgstr "Deezer 上的顺序可能与你选择的不同。这是目前的顺序。"
+
 #: src/playlist_move.inc:259
 msgid "Move song"
 msgstr "移动歌曲"
@@ -2105,6 +2108,9 @@ msgstr "移动歌曲"
 #, c-format
 msgid "Select the new position for “%s”."
 msgstr "请选择“%s”的新位置。"
+
+msgid "New position"
+msgstr "新位置"
 
 #: src/exports.inc:74
 msgid "Preview only"

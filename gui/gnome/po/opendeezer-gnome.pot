@@ -2083,6 +2083,9 @@ msgstr ""
 msgid "The playlist changed. Reopen it to check the order."
 msgstr ""
 
+msgid "The order on Deezer may differ from the one you chose. This is the order there now."
+msgstr ""
+
 #: src/playlist_move.inc:259
 msgid "Move song"
 msgstr ""
@@ -2090,6 +2093,9 @@ msgstr ""
 #: src/playlist_move.inc:277
 #, c-format
 msgid "Select the new position for “%s”."
+msgstr ""
+
+msgid "New position"
 msgstr ""
 
 #: src/exports.inc:74
