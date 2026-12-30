@@ -597,3 +597,46 @@ func TestQueuedWorkStaysWithItsListener(t *testing.T) {
 		t.Error("something is kept for nobody")
 	}
 }
+
+// A song asked for by a phone is looked up while the listener changes. It is not put
+// into the next one's queue.
+func TestQueueAddAcrossASwitch(t *testing.T) {
+	twoListeners(t)
+	add := func() (*heldTrack, <-chan error) {
+		h := &heldTrack{asked: make(chan struct{}), release: make(chan struct{})}
+		var once sync.Once
+		hook := func() { once.Do(func() { close(h.asked); <-h.release }) }
+		onTrack.Store(&hook)
+		done := run(func() error { return engineQueueAdd("55", true) })
+		h.waitAsked(t)
+		return h, done
+	}
+	t.Cleanup(func() { onTrack.Store(nil) })
+
+	h, done := add()
+	close(h.release)
+	if err := wait(t, done); err != nil {
+		t.Fatal(err)
+	}
+	wantQueue(t, "nobody left", []deezer.Track{{ID: "1"}, {ID: "2"}, {ID: "55"}})
+
+	h, done = add()
+	if _, err := switchProfile("101"); err != nil {
+		t.Fatal(err)
+	}
+	playing(kidTracks, 0)
+	close(h.release)
+	if err := wait(t, done); err != errOtherListener {
+		t.Errorf("another profile: %v", err)
+	}
+	wantQueue(t, "another profile", kidTracks)
+
+	h, done = add()
+	adoptClient(fakeMobileClient(t, "200"))
+	playing(parentTracks, 1)
+	close(h.release)
+	if err := wait(t, done); err != errOtherListener {
+		t.Errorf("another account: %v", err)
+	}
+	wantQueue(t, "another account", parentTracks)
+}

@@ -8,6 +8,7 @@ import (
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -27,6 +28,19 @@ type controlQueueEditMsg struct {
 // controlReplyTimeout bounds how long a control HTTP handler waits for the
 // update loop to apply a queue edit (the loop normally answers within a tick).
 const controlReplyTimeout = 5 * time.Second
+
+// sameListener runs lookup, which takes a request to Deezer, and fails when somebody
+// else listens by its end: the phone that asked was paired with the last listener.
+func sameListener(client *deezer.Client, lookup func() error) error {
+	owner := session.OwnerOf(client)
+	if err := lookup(); err != nil {
+		return err
+	}
+	if session.OwnerOf(client) != owner {
+		return errors.New("another listener is logged in")
+	}
+	return nil
+}
 
 // buildControlCommands assembles the control-API callback set shared by the
 // main control server and the web-remote server. Thread-safety contract:
@@ -59,7 +73,8 @@ func buildControlCommands(send func(tea.Msg), client *deezer.Client, hist *histo
 		if client == nil {
 			return errors.New("not available")
 		}
-		ts, err := fetch()
+		var ts []deezer.Track
+		err := sameListener(client, func() (err error) { ts, err = fetch(); return err })
 		if err != nil {
 			return err
 		}
@@ -95,7 +110,8 @@ func buildControlCommands(send func(tea.Msg), client *deezer.Client, hist *histo
 			if client == nil {
 				return errors.New("not available")
 			}
-			t, err := client.Track(id)
+			var t deezer.Track
+			err := sameListener(client, func() (err error) { t, err = client.Track(id); return err })
 			if err != nil {
 				return err
 			}

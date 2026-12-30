@@ -2135,15 +2135,31 @@ func engineCommands() control.Commands {
 // after the current track (next=true) or append it to the end. A preloaded
 // next stream is discarded — the upcoming track may have changed.
 func engineQueueInsert(t deezer.Track, next bool) {
-	queueMu.Lock()
-	if next {
-		engineQ.InsertAfterCurrent(t)
-	} else {
-		engineQ.Append(t)
+	engineQueueInsertIf(func() bool { return true }, t, next)
+}
+
+// engineQueueInsertIf is engineQueueInsert in one step with the check of still. It
+// reports whether t was inserted.
+func engineQueueInsertIf(still func() bool, t deezer.Track, next bool) (inserted bool) {
+	guard.ChangeNextIf(func() bool {
+		if !still() {
+			return false
+		}
+		queueMu.Lock()
+		if next {
+			engineQ.InsertAfterCurrent(t)
+		} else {
+			engineQ.Append(t)
+		}
+		queueMu.Unlock()
+		dropPreload()
+		inserted = true
+		return true
+	})
+	if inserted {
+		notifyControlState()
 	}
-	queueMu.Unlock()
-	clearEnginePreload()
-	notifyControlState()
+	return inserted
 }
 
 // engineQueueAdd backs POST /queue/add: resolve full track metadata (so
@@ -2161,6 +2177,7 @@ func engineQueueAdd(id string, next bool) error {
 	if c == nil {
 		return fmt.Errorf("not logged in")
 	}
+	owner := session.OwnerOf(c)
 	t, err := c.Track(id)
 	if err != nil {
 		return err
@@ -2168,7 +2185,10 @@ func engineQueueAdd(id string, next bool) error {
 	if t.ID == "" {
 		return fmt.Errorf("track %s not found", id)
 	}
-	engineQueueInsert(t, next)
+	// Whoever asked may have left during the lookup: the queue is the next listener's.
+	if !engineQueueInsertIf(func() bool { return curClient() == c && session.OwnerOf(c) == owner }, t, next) {
+		return errOtherListener
+	}
 	return nil
 }
 

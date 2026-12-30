@@ -201,3 +201,55 @@ func TestControlCommandsRunHere(t *testing.T) {
 		})
 	}
 }
+
+// A phone asks for a song or an album, and the profile changes while Deezer looks it
+// up. Neither reaches the next listener's queue.
+func TestControlLookupAcrossASwitch(t *testing.T) {
+	leave := false
+	var client *deezer.Client
+	client = fakeFamilyClient(t, "100", func(_, method, _ string) string {
+		if method != "song.getData" && method != "" { // "" is the album, over REST
+			return ""
+		}
+		if leave {
+			if err := client.SwitchProfile("1001"); err != nil {
+				t.Error(err)
+			}
+		}
+		if method == "song.getData" {
+			return `{"error":[],"results":{"SNG_ID":"7","SNG_TITLE":"Late"}}`
+		}
+		return `{"data":[{"id":7,"title":"Late"}],"total":1}`
+	})
+	sent := 0
+	cmds := buildControlCommands(func(msg tea.Msg) {
+		sent++
+		if edit, ok := msg.(controlQueueEditMsg); ok {
+			edit.reply <- nil
+		}
+	}, client, nil)
+	ask := map[string]func() error{
+		"a song":   func() error { return cmds.QueueAdd("7", true) },
+		"an album": func() error { return cmds.PlayAlbum("3") },
+	}
+	for what, fn := range ask {
+		if err := fn(); err != nil {
+			t.Errorf("%s, nobody left: %v", what, err)
+		}
+	}
+	if sent != 2 {
+		t.Fatalf("%d of 2 reached the player", sent)
+	}
+	leave = true
+	for what, fn := range ask {
+		if err := client.SwitchProfile("100"); err != nil {
+			t.Fatal(err)
+		}
+		if err := fn(); err == nil {
+			t.Errorf("%s was accepted for the next listener", what)
+		}
+	}
+	if sent != 2 {
+		t.Errorf("%d reached the next listener's player", sent-2)
+	}
+}

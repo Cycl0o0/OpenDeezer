@@ -29,6 +29,9 @@ const refusedProfile = "999"
 // onUserData, when set, runs before Deezer answers whose session it is.
 var onUserData atomic.Pointer[func(userID string)]
 
+// onTrack, when set, runs before Deezer answers a track lookup, which then finds a song.
+var onTrack atomic.Pointer[func()]
+
 func fakeMobileClient(t *testing.T, rootID string) *deezer.Client {
 	t.Helper()
 	sidUser := map[string]string{}
@@ -47,7 +50,14 @@ func fakeMobileClient(t *testing.T, rootID string) *deezer.Client {
 		h := make(http.Header)
 		h.Set("Content-Type", "application/json")
 		q := r.URL.RawQuery
+		looked := onTrack.Load()
 		switch {
+		case looked != nil && strings.Contains(q, "method=song.getData"):
+			(*looked)()
+			return &http.Response{
+				StatusCode: 200, Status: "200 OK", Header: h,
+				Body: io.NopCloser(strings.NewReader(`{"error":{},"results":{"SNG_ID":"55","SNG_TITLE":"Late"}}`)),
+			}, nil
 		case strings.Contains(q, "method=deezer.getUserData"):
 			if sid == "" {
 				sid = "ms" + rootID
