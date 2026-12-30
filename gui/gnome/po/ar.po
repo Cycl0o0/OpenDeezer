@@ -4,7 +4,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: opendeezer-gnome 4.1.1\n"
+"Project-Id-Version: opendeezer-gnome 4.1.2\n"
 "Report-Msgid-Bugs-To: https://github.com/Cycl0o0/OpenDeezer/issues\n"
 "POT-Creation-Date: 2026-12-29 20:29+0000\n"
 "PO-Revision-Date: 2026-07-02 22:00+0000\n"

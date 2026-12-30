@@ -1,0 +1,6 @@
+Podcast episodes play from 0.5x to 2x, and the voice keeps its pitch.
+Move a song in a playlist of any length; it stopped at 40 songs.
+"Go to artist" in a song's menu.
+Android TV: album and song details, all of an artist's releases, and the remote now
+reaches the buttons on a song.
+The new Android TV pages have not been tested on a television.

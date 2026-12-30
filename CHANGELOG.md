@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.1.2]
+
 ### Added
 - **Playback speed for podcast episodes, from 0.5× to 2×.** The voice keeps its pitch, a
   new speed is heard at once and the app remembers it. Music always plays at its own speed.
@@ -45,12 +47,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on songs and covers of the page below that nobody could see.
 
 ### Know before you update
-- **The playback speed has not been tested with a real account.** Its sound was measured
-  on recorded voices, next to the tempo filter of ffmpeg, but has not been judged by ear
-  on real episodes.
-- **Moving a song in a long playlist has not been tested with a real account.** It sends
-  what Deezer's own web player sends, and that was only recorded with lists of up to 160
-  songs.
+- **The playback speed and moving a song in a long playlist were tried with a real
+  account on macOS only.** A move sends what Deezer's own web player sends, and that was
+  recorded with lists of up to 160 songs.
+- **Nobody has run the Windows app of this version.** It has only been compiled.
 - **The new pages of Android TV have not been tested on a television** or with a real
   account, only in an emulator with a made-up library.
 
