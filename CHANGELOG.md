@@ -150,7 +150,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   song whose audio is missing plays from the network, and Android says why one can't be
   kept.
 - **File downloads** that stall go on after 30 seconds, a full disk is reported, and FLAC
-  files get FLAC tags.
+  files get FLAC tags. On Windows, a song whose tags can't be written no longer stays a
+  `.part` file.
 - **The listening history counts what you heard.** A song that broke off, or a 30-second
   preview, could be recorded in full.
 - **Playlist exports** stop with an error when songs are missing, and a wrong `-format` no

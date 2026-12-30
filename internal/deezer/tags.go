@@ -95,8 +95,15 @@ func tagFile(ctx context.Context, path string, t fileTags, artworkURL string, fe
 }
 
 func tagMP3(path string, t fileTags, art []byte) (err error) {
-	tag, err := id3v2.Open(path, id3v2.Options{Parse: false})
+	f, err := os.Open(path)
 	if err != nil {
+		return fmt.Errorf("id3v2 open: %w", err)
+	}
+	tag, err := id3v2.ParseReader(f, id3v2.Options{Parse: false})
+	if err != nil {
+		// The library keeps the file when it cannot read the header. Windows neither
+		// renames nor removes a file that is open, so the download would stay a .part.
+		_ = f.Close()
 		return fmt.Errorf("id3v2 open: %w", err)
 	}
 	// Close closes the underlying file, flushing the write done by Save. If Save
