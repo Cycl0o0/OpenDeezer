@@ -60,6 +60,8 @@ struct PlaybackMenu: View {
             .disabled(!song && app.panel != .lyrics)
         Button(L("Go to Artist")) { app.openArtistForCurrent() }
             .disabled(app.current?.artists.first == nil)
+        Button(L("Go to Album")) { if let song = app.current { app.openAlbum(of: song) } }
+            .disabled(!song)
 
         Divider()
         // Also reachable from the player bar's buttons.
