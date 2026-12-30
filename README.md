@@ -57,7 +57,7 @@ Prebuilt binaries for everything are on the [Releases](../../releases) page.
   thing in RAM, and your listening history keeps podcasts out of the music
   top-tracks/artists stats.
 
-Android TV has no Explore, no album or song details, no lyrics and no podcasts in search.
+Android TV has no Explore, no lyrics and no podcasts in search.
 
 **Library editing**
 - **Like / unlike** tracks; **save** albums and **follow** artists and playlists; **add

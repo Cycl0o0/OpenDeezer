@@ -6,7 +6,20 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Album and song details on Android TV.** An album shows its type, year, length, date,
+  genres and label. An artist's page shows every release: albums, EPs, singles and
+  compilations. The new button on a song and on the player bar shows its album, artists,
+  date, track number and credits. In the queue, choose the song itself. Back returns from
+  an album to the artist you came from.
+- **"Go to artist", "Go to album" and "Song details" where they were missing:** in Up Next
+  on macOS, Windows, GNOME and KDE, on the player bar and an artist's top songs on GNOME,
+  on the player bar on Windows and KDE, in the Playback menu on macOS and KDE, and in the
+  song menus on iPhone and Android.
+
 ### Changed
+- On Android TV, "Download", "Add to playlist" and "Remove from playlist" on a song are
+  icons, so that its title has room.
 - **Move a song in a playlist of any length.** It stopped at 40 songs. For a place far
   away, type its number on macOS, iPhone, GNOME and KDE, pick it from the list on Windows,
   use the slider and the arrows on Android and Android TV, or Page Up, Page Down, Home and
@@ -14,10 +27,21 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Deezer then has another order than the one you chose, the app shows that order and says
   so. A playlist that holds a song twice still can't be changed this way.
 
+### Fixed
+- **On Android TV the remote reaches the buttons on a song.** In 4.1.1, nothing you pressed
+  got to "Download", "Add to playlist", "Move song" or "Remove from playlist" in the list
+  of an album or a playlist.
+- **On Android TV the side menu shows where you are at once.** In 4.1.1, Left went to the
+  menu, but no entry was marked until you had pressed OK.
+- **On Android TV the remote no longer gets lost behind an open album, artist or playlist,**
+  on songs and covers of the page below that nobody could see.
+
 ### Know before you update
 - **Moving a song in a long playlist has not been tested with a real account.** It sends
   what Deezer's own web player sends, and that was only recorded with lists of up to 160
   songs.
+- **The new pages of Android TV have not been tested on a television** or with a real
+  account, only in an emulator with a made-up library.
 
 ## [4.1.1]
 
