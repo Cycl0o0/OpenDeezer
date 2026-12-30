@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.1.1]
+
 ### Fixed
 - **The filter for AI-generated content, Tune my recommendations, the Flow settings, a
   playlist's visibility and the lists of saved albums, followed artists and playlists

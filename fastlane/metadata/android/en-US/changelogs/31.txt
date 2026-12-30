@@ -1,0 +1,5 @@
+Tune my recommendations, the filter for AI-generated content, the Flow settings and the
+lists of saved albums, followed artists and playlists load again. They failed in 4.1.0.
+After a long pause the app no longer stops at "Invalid API token".
+A paired phone no longer reaches the next listener when you switch profile.
+Android Auto has still not been tested on a phone or in a car.
