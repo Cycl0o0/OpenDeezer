@@ -2090,18 +2090,27 @@ func engineCommands() control.Commands {
 		// wire JSON and Set on engineQ (mirrors SetQueueJSON but honors the
 		// index the host supplied).
 		SetQueue: func(tracksJSON string, index int) error {
+			stays, changed := listenerStays(), false
 			ts, err := queueTracksFromJSON(tracksJSON)
 			if err != nil {
 				return err
 			}
-			guard.ChangeNext(func() {
+			guard.ChangeNextIf(func() bool {
+				if !stays() {
+					return false
+				}
 				queueMu.Lock()
 				flowSessions.EndQueue()
 				engineQ.Set(ts, index)
 				queueMu.Unlock()
 				queuesReplaced.Add(1)
 				dropPreload() // upcoming track may have changed
+				changed = true
+				return true
 			})
+			if !changed {
+				return errOtherListener
+			}
 			notifyControlState()
 			return nil
 		},
@@ -2173,11 +2182,10 @@ func engineQueueAdd(id string, next bool) error {
 		}
 		return err
 	}
-	c := curClient()
+	stays, c := listenerStays(), curClient()
 	if c == nil {
 		return fmt.Errorf("not logged in")
 	}
-	owner := session.OwnerOf(c)
 	t, err := c.Track(id)
 	if err != nil {
 		return err
@@ -2186,7 +2194,7 @@ func engineQueueAdd(id string, next bool) error {
 		return fmt.Errorf("track %s not found", id)
 	}
 	// Whoever asked may have left during the lookup: the queue is the next listener's.
-	if !engineQueueInsertIf(func() bool { return curClient() == c && session.OwnerOf(c) == owner }, t, next) {
+	if !engineQueueInsertIf(stays, t, next) {
 		return errOtherListener
 	}
 	return nil
@@ -2294,7 +2302,10 @@ func engineQueueMove(from, to int) error {
 // PlayMixArtist). The request counts from before the fetch, so that a Stop or
 // another pick made while the list loads wins.
 func enginePlayFetched(what string, fetch func() ([]deezer.Track, error)) error {
-	req := beginPlay()
+	req := beginPlayAt(listenerStays())
+	if req == nil {
+		return errOtherListener
+	}
 	defer req.End()
 	ts, err := fetch()
 	if err != nil {
@@ -2318,7 +2329,10 @@ func enginePlayTrack(id string) error {
 	// Fetch the real duration first: playing with 0 leaves /status durationMs at 0,
 	// and controllers' end-of-track detectors require DurationMS > 0, so auto-advance
 	// would stall after the first track. The request counts from before that lookup.
-	req := beginPlay()
+	req := beginPlayAt(listenerStays())
+	if req == nil {
+		return errOtherListener
+	}
 	defer req.End()
 	var durationMS int64
 	if c := curClient(); c != nil {

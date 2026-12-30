@@ -640,3 +640,58 @@ func TestQueueAddAcrossASwitch(t *testing.T) {
 	}
 	wantQueue(t, "another account", parentTracks)
 }
+
+// A command of a phone waits for the guard while a switch empties the queue. It is not
+// carried out for the next listener.
+func TestCommandWaitsForASwitch(t *testing.T) {
+	found := func() {}
+	onTrack.Store(&found)
+	t.Cleanup(func() { onTrack.Store(nil) })
+	cmds := engineCommands()
+	for name, ask := range map[string]func() error{
+		"a queue":      func() error { return cmds.SetQueue(`[{"id":"55"}]`, 0) },
+		"a song":       func() error { return cmds.StartTrack("55") },
+		"an album":     func() error { return cmds.PlayAlbum("3") },
+		"another song": func() error { return cmds.QueueAdd("55", true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _, _ := twoListeners(t)
+			entering, release := make(chan struct{}), make(chan struct{})
+			switched := run(func() error {
+				return c.SwitchProfileIn("101", func(_, _ string, enter func()) error {
+					replaceListener(func() { close(entering); <-release; enter() })
+					return nil
+				})
+			})
+			select {
+			case <-entering:
+			case err := <-switched:
+				t.Fatalf("no switch: %v", err)
+			}
+			done := run(ask)
+			waitForGuard(t)
+			close(release)
+			if err := wait(t, switched); err != nil {
+				t.Fatal(err)
+			}
+			if err := wait(t, done); err != errOtherListener {
+				t.Errorf("the phone hears %v", err)
+			}
+			wantQueue(t, "after the switch", nil)
+		})
+	}
+}
+
+// waitForGuard waits until a command has got as far as the lock of guard.
+func waitForGuard(t *testing.T) {
+	t.Helper()
+	buf := make([]byte, 1<<20)
+	for range 3000 {
+		stacks := string(buf[:runtime.Stack(buf, true)])
+		if strings.Contains(stacks, "(*Guard).ChangeNextIf(") || strings.Contains(stacks, "(*Guard).BeginWith(") {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("no command waits for the guard")
+}
