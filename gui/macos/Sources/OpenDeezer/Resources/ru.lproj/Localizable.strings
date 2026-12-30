@@ -275,6 +275,7 @@
 "New position" = "Новая позиция";
 "You can’t move songs in a playlist with repeated tracks." = "В плейлисте с повторяющимися треками нельзя менять порядок песен.";
 "The playlist changed. Review the order before moving a song." = "Плейлист изменился. Проверьте порядок треков перед перемещением.";
+"The order on Deezer may differ from the one you chose. This is the order there now." = "Порядок в Deezer может отличаться от выбранного вами. Сейчас он такой.";
 "You can’t edit this playlist." = "Вы не можете редактировать этот плейлист.";
 "Couldn't delete the saved session" = "Не удалось удалить сохранённый сеанс";
 "Who's listening?" = "Кто слушает?";

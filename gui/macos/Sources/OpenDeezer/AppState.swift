@@ -1595,7 +1595,7 @@ final class AppState: ObservableObject {
                 // A later edit can supersede even a verified gateway move.
                 let expected = draft.preview(destination).map(\.id)
                 guard reply?.id == id, reply?.order == expected else { return ("unconfirmed", nil, rows) }
-                guard rows?.map(\.id) == expected else { return ("changed", nil, rows) }
+                guard rows?.map(\.id) == expected else { return ("differs", nil, rows) }
             }
             return (reply?.status ?? "unconfirmed", reply?.order, rows)
         }.value
@@ -1621,6 +1621,8 @@ final class AppState: ObservableObject {
         switch status {
         case "ok": return
         case "changed": message = L("The playlist changed. Review the order before moving a song.")
+        case "differs" where fresh != nil:
+            message = L("The order on Deezer may differ from the one you chose. This is the order there now.")
         case "readonly": message = L("You can’t edit this playlist.")
         case "repeated": message = L("You can’t move songs in a playlist with repeated tracks.")
         default: message = L("Check Playlists before trying again. Deezer didn’t confirm the change.")

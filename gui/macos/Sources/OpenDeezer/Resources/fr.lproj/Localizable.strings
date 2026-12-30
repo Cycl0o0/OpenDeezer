@@ -275,6 +275,7 @@
 "New position" = "Nouvelle position";
 "You can’t move songs in a playlist with repeated tracks." = "Impossible de déplacer un morceau dans une playlist qui contient des doublons.";
 "The playlist changed. Review the order before moving a song." = "La playlist a changé. Vérifiez l’ordre des morceaux avant d’en déplacer un.";
+"The order on Deezer may differ from the one you chose. This is the order there now." = "L’ordre sur Deezer peut différer de celui que vous avez choisi. Voici l’ordre actuel.";
 "You can’t edit this playlist." = "Vous ne pouvez pas modifier cette playlist.";
 "Couldn't delete the saved session" = "Impossible de supprimer la session enregistrée";
 "Who's listening?" = "Qui écoute ?";

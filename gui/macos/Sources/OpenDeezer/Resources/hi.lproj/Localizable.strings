@@ -275,6 +275,7 @@
 "New position" = "नई जगह";
 "You can’t move songs in a playlist with repeated tracks." = "जिस प्लेलिस्ट में कोई गाना एक से ज़्यादा बार है, उसमें गानों की जगह नहीं बदली जा सकती।";
 "The playlist changed. Review the order before moving a song." = "प्लेलिस्ट बदल गई है। गाना खिसकाने से पहले क्रम जाँच लें।";
+"The order on Deezer may differ from the one you chose. This is the order there now." = "Deezer पर क्रम आपके चुने हुए क्रम से अलग हो सकता है। अभी वहाँ यही क्रम है।";
 "You can’t edit this playlist." = "आप इस प्लेलिस्ट में बदलाव नहीं कर सकते।";
 "Couldn't delete the saved session" = "सहेजा गया सत्र हटाया नहीं जा सका";
 "Who's listening?" = "कौन सुन रहा है?";

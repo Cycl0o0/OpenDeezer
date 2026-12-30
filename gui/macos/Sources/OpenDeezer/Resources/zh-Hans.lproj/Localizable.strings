@@ -275,6 +275,7 @@
 "New position" = "新位置";
 "You can’t move songs in a playlist with repeated tracks." = "歌单中有重复歌曲，无法调整歌曲顺序。";
 "The playlist changed. Review the order before moving a song." = "歌单已更改。移动歌曲前，请先检查歌曲顺序。";
+"The order on Deezer may differ from the one you chose. This is the order there now." = "Deezer 上的顺序可能与你选择的不同。这是目前的顺序。";
 "You can’t edit this playlist." = "你无法编辑此歌单。";
 "Couldn't delete the saved session" = "无法删除已保存的会话";
 "Who's listening?" = "谁在听？";

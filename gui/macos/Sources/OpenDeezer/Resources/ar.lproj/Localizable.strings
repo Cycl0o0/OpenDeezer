@@ -275,6 +275,7 @@
 "New position" = "الموضع الجديد";
 "You can’t move songs in a playlist with repeated tracks." = "لا يمكنك نقل الأغاني في قائمة تشغيل تحتوي على أغانٍ مكررة.";
 "The playlist changed. Review the order before moving a song." = "تغيّرت قائمة التشغيل. راجع الترتيب قبل نقل أغنية.";
+"The order on Deezer may differ from the one you chose. This is the order there now." = "قد يختلف الترتيب على Deezer عن الترتيب الذي اخترته. هذا هو الترتيب الحالي.";
 "You can’t edit this playlist." = "لا يمكنك تعديل قائمة التشغيل هذه.";
 "Couldn't delete the saved session" = "تعذّر حذف الجلسة المحفوظة";
 "Who's listening?" = "من يستمع؟";

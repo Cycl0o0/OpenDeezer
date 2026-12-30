@@ -288,6 +288,7 @@
 "New position" = "New position";
 "You can’t move songs in a playlist with repeated tracks." = "You can’t move songs in a playlist with repeated tracks.";
 "The playlist changed. Review the order before moving a song." = "The playlist changed. Review the order before moving a song.";
+"The order on Deezer may differ from the one you chose. This is the order there now." = "The order on Deezer may differ from the one you chose. This is the order there now.";
 "You can’t edit this playlist." = "You can’t edit this playlist.";
 "Couldn't delete the saved session" = "Couldn't delete the saved session";
 "Who's listening?" = "Who's listening?";
