@@ -1680,6 +1680,9 @@ msgstr "السابق"
 msgid "Forward 30 seconds"
 msgstr "التقدّم 30 ثانية"
 
+msgid "Playback speed"
+msgstr "سرعة التشغيل"
+
 #: src/main.c:11015
 msgid "Pause"
 msgstr "إيقاف مؤقت"

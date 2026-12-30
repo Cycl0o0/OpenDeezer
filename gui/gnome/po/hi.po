@@ -1663,6 +1663,9 @@ msgstr "पिछला"
 msgid "Forward 30 seconds"
 msgstr "30 सेकंड आगे जाएँ"
 
+msgid "Playback speed"
+msgstr "प्लेबैक की गति"
+
 #: src/main.c:11015
 msgid "Pause"
 msgstr "रोकें"

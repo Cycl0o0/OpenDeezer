@@ -1650,6 +1650,9 @@ msgstr "上一首"
 msgid "Forward 30 seconds"
 msgstr "前进 30 秒"
 
+msgid "Playback speed"
+msgstr "播放速度"
+
 #: src/main.c:11015
 msgid "Pause"
 msgstr "暂停"

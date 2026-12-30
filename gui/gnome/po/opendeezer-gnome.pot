@@ -1641,6 +1641,9 @@ msgstr ""
 msgid "Forward 30 seconds"
 msgstr ""
 
+msgid "Playback speed"
+msgstr ""
+
 #: src/main.c:11015
 msgid "Pause"
 msgstr ""

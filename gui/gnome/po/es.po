@@ -1685,6 +1685,9 @@ msgstr "Anterior"
 msgid "Forward 30 seconds"
 msgstr "Avanzar 30 segundos"
 
+msgid "Playback speed"
+msgstr "Velocidad de reproducción"
+
 #: src/main.c:11015
 msgid "Pause"
 msgstr "Pausar"

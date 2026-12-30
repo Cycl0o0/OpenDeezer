@@ -525,6 +525,9 @@ typedef struct {
   char                 *np_art;        /* artwork URL last loaded into np_cover (refetch guard) */
 
   GtkButton            *like_btn;      /* heart toggle on the now-playing bar */
+  GtkWidget            *speed_btn;     /* in its place during a podcast episode */
+  GSimpleAction        *speed_action;  /* the speed of episodes, as the engine has it */
+  double                mpris_rate;    /* last published Rate; 0 = none yet */
   GtkWidget            *np_link_btn;   /* Copy link for the episode that is playing */
   GtkWidget            *np_menu_btn;   /* the menu of the song that is playing */
   GtkWidget            *np_more;       /* holds the two */
@@ -816,6 +819,7 @@ static DzTrack *mpris_current_track(App *a);
 static void mpris_notify_track(App *a);
 static void mpris_notify_status(App *a, const char *status);
 static void mpris_notify_volume(App *a, double vol);
+static void speed_refresh(App *a);
 static void mpris_emit_seeked(App *a, gint64 pos_ms);
 static void mpris_setup(App *a);
 
@@ -7192,9 +7196,9 @@ static GVariant *mpris_get_prop(GDBusConnection *c, const char *sender, const ch
     if (!g_strcmp0(prop, "PlaybackStatus")) return g_variant_new_string(mpris_status_str(DZState()));
     if (!g_strcmp0(prop, "Metadata"))       return mpris_metadata(a);
     if (!g_strcmp0(prop, "Position"))       return g_variant_new_int64(DZPositionMS() * 1000);
-    if (!g_strcmp0(prop, "Rate"))           return g_variant_new_double(1.0);
-    if (!g_strcmp0(prop, "MinimumRate"))    return g_variant_new_double(1.0);
-    if (!g_strcmp0(prop, "MaximumRate"))    return g_variant_new_double(1.0);
+    if (!g_strcmp0(prop, "Rate"))           return g_variant_new_double(a->mpris_rate ? a->mpris_rate : 1.0);
+    if (!g_strcmp0(prop, "MinimumRate"))    return g_variant_new_double(0.5);
+    if (!g_strcmp0(prop, "MaximumRate"))    return g_variant_new_double(2.0);
     if (!g_strcmp0(prop, "Volume"))         return g_variant_new_double(DZVolume());
     if (!g_strcmp0(prop, "CanGoNext"))      return g_variant_new_boolean(TRUE);
     if (!g_strcmp0(prop, "CanGoPrevious"))  return g_variant_new_boolean(TRUE);
@@ -7219,7 +7223,12 @@ static gboolean mpris_set_prop(GDBusConnection *c, const char *sender, const cha
     mpris_notify_volume(a, v);
     return TRUE;
   }
-  if (!g_strcmp0(prop, "Rate")) return TRUE; /* fixed at 1.0, accept silently */
+  if (!g_strcmp0(prop, "Rate")) {
+    /* only an episode has a speed; for a song it stays at 1.0, accept silently */
+    if (a->episode_controls) DZSetEpisodeSpeed(g_variant_get_double(value));
+    speed_refresh(a);
+    return TRUE;
+  }
   return FALSE;
 }
 
@@ -7316,6 +7325,16 @@ static void mpris_notify_volume(App *a, double vol) {
   GVariantBuilder b;
   g_variant_builder_init(&b, G_VARIANT_TYPE("a{sv}"));
   g_variant_builder_add(&b, "{sv}", "Volume", g_variant_new_double(vol));
+  g_dbus_connection_emit_signal(
+      a->bus, NULL, MPRIS_OBJ_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+      g_variant_new("(sa{sv}as)", MPRIS_PLAYER_IFC, &b, NULL), NULL);
+}
+
+static void mpris_notify_rate(App *a) {
+  if (!a->bus) return;
+  GVariantBuilder b;
+  g_variant_builder_init(&b, G_VARIANT_TYPE("a{sv}"));
+  g_variant_builder_add(&b, "{sv}", "Rate", g_variant_new_double(a->mpris_rate));
   g_dbus_connection_emit_signal(
       a->bus, NULL, MPRIS_OBJ_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
       g_variant_new("(sa{sv}as)", MPRIS_PLAYER_IFC, &b, NULL), NULL);
@@ -11061,6 +11080,60 @@ static void flow_open(App *a) {
  * 300 ms poll: scrubber position, transport icon, natural-finish auto-advance
  * ------------------------------------------------------------------------- */
 
+/* The speed of podcast episodes: shown while one plays here, kept by the engine. */
+static void speed_refresh(App *a) {
+  if (!a->speed_btn) return;
+  double speed = DZEpisodeSpeed();
+  gtk_widget_set_visible(a->speed_btn, a->episode_controls);
+  gtk_widget_set_visible(GTK_WIDGET(a->like_btn), !a->episode_controls);
+  char *text = g_strdup_printf("%g×", speed);
+  if (g_strcmp0(gtk_menu_button_get_label(GTK_MENU_BUTTON(a->speed_btn)), text)) {
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(a->speed_btn), text);
+    g_simple_action_set_state(a->speed_action, g_variant_new_double(speed));
+    char *name = g_strdup_printf("%s: %s", _("Playback speed"), text);
+    set_accessible_name(a->speed_btn, name);
+    g_free(name);
+  }
+  g_free(text);
+  double rate = a->episode_controls ? speed : 1.0;
+  if (rate != a->mpris_rate) {
+    a->mpris_rate = rate;
+    mpris_notify_rate(a);
+  }
+}
+
+static void on_episode_speed(GSimpleAction *act, GVariant *speed, gpointer data) {
+  (void)act;
+  DZSetEpisodeSpeed(g_variant_get_double(speed));
+  speed_refresh(data);
+}
+
+static GtkWidget *build_speed_button(App *a) {
+  a->speed_action = g_simple_action_new_stateful("episode-speed", G_VARIANT_TYPE_DOUBLE,
+                                                 g_variant_new_double(1.0));
+  g_signal_connect(a->speed_action, "activate", G_CALLBACK(on_episode_speed), a);
+  g_action_map_add_action(G_ACTION_MAP(a->app), G_ACTION(a->speed_action));
+  static const double speeds[] = {0.5, 0.75, 1, 1.25, 1.5, 1.75, 2};
+  GMenu *menu = g_menu_new();
+  for (guint i = 0; i < G_N_ELEMENTS(speeds); i++) {
+    char *text = g_strdup_printf("%g×", speeds[i]);
+    GMenuItem *item = g_menu_item_new(text, NULL);
+    g_menu_item_set_action_and_target(item, "app.episode-speed", "d", speeds[i]);
+    g_menu_append_item(menu, item);
+    g_object_unref(item);
+    g_free(text);
+  }
+  GtkWidget *b = gtk_menu_button_new();
+  gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(b), G_MENU_MODEL(menu));
+  g_object_unref(menu);
+  gtk_widget_add_css_class(b, "flat");
+  gtk_widget_add_css_class(b, "numeric");
+  gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+  gtk_widget_set_tooltip_text(b, _("Playback speed"));
+  gtk_widget_set_visible(b, FALSE);
+  return a->speed_btn = b;
+}
+
 static gboolean tick(gpointer data) {
   App *a = data;
   /* A job may finish after the dialog is dismissed. Sample the version
@@ -11084,6 +11157,7 @@ static gboolean tick(gpointer data) {
     set_hint(GTK_WIDGET(a->prev_btn), prev);
     set_hint(GTK_WIDGET(a->next_btn), next);
   }
+  speed_refresh(a);
   if (state == 4) show_play_error(a);
   else if (state == 2 || state == 3) a->play_error_shown = FALSE;
   if ((state == 2) != a->shows_pause) {
@@ -12781,6 +12855,7 @@ static GtkWidget *build_now_playing(App *a) {
   set_hint(GTK_WIDGET(a->like_btn), _("Like"));
   g_signal_connect(a->like_btn, "clicked", G_CALLBACK(on_like_clicked), a);
   gtk_box_append(GTK_BOX(info), GTK_WIDGET(a->like_btn));
+  gtk_box_append(GTK_BOX(info), build_speed_button(a));
 
   /* "Download for offline" — Premium-gated; the icon flips to a check once the
    * current track is saved (update_offline_button, driven by update_now_playing_ui) */

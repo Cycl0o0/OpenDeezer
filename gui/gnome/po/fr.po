@@ -1690,6 +1690,9 @@ msgstr "Précédent"
 msgid "Forward 30 seconds"
 msgstr "Avancer de 30 secondes"
 
+msgid "Playback speed"
+msgstr "Vitesse de lecture"
+
 #: src/main.c:11015
 msgid "Pause"
 msgstr "Pause"
