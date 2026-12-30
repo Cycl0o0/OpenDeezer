@@ -1477,6 +1477,7 @@ type StreamPlan struct {
 	GainDB    float64 // track ReplayGain in dB (0 if unknown)
 	Encrypted bool    // false for plain CDN streams (e.g. podcast episodes)
 	Preview   bool    // true when this is Deezer's public 30-second preview
+	Episode   bool    // true for a podcast episode: only these have a playback speed
 
 	// Refresh re-resolves this plan's CDN URL when the current one expires
 	// mid-stream (the CDN answers 403/410 because the signed media URL's token

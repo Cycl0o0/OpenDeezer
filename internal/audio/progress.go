@@ -100,7 +100,7 @@ func (p *Player) advance(cur, next *source, end Finish) bool {
 	if cur.progress != nil {
 		p.progressMu.Lock()
 		defer p.progressMu.Unlock()
-		if p.cur.Load() != cur || cur.seekTo.Load() >= 0 || !cur.eof.Load() || cur.ring.buffered() != 0 {
+		if p.cur.Load() != cur || cur.seekTo.Load() >= 0 || !cur.drained() {
 			return false
 		}
 		p.endProgress(cur, end.Err == "")
