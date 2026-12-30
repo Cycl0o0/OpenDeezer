@@ -168,7 +168,8 @@ func (c *Client) Pair(code string) (token string, err error) { return c.c.Pair(c
 // SetSession authenticates with a token from an earlier Pair, next to the
 // credentials given at construction. When the host no longer accepts it (it
 // restarted, 12 hours passed, or the session was revoked) the client drops it,
-// calls onExpired if that is not nil, and retries with the other credentials.
+// calls onExpired if supplied, and may retry legacy playback commands with
+// the other credentials. Library reads require a fresh session after expiry.
 func (c *Client) SetSession(token string, onExpired func()) { c.c.SetSession(token, onExpired) }
 
 // NeedsPairing reports whether err, returned by this client, means the host only
@@ -208,7 +209,7 @@ func (c *Client) Stop() (State, error) { return c.c.Stop() }
 func (c *Client) Restart() (State, error) { return c.c.Restart() }
 
 // SeekMS seeks to ms milliseconds from the start of the current track.
-func (c *Client) SeekMS(ms int64) (State, error) { return c.c.Seek(ms) }
+func (c *Client) SeekMS(ms int64) (State, error) { return c.c.SeekMS(ms) }
 
 // SetVolume sets the volume (0.0 = silent, 1.0 = full).
 func (c *Client) SetVolume(v float64) (State, error) { return c.c.SetVolume(v) }
@@ -234,6 +235,9 @@ func (c *Client) PlayPlaylist(id string) (State, error) { return c.c.PlayPlaylis
 // PlayAlbum instructs the server to play the album with the given Deezer id
 // from its first track (replacing the queue).
 func (c *Client) PlayAlbum(id string) (State, error) { return c.c.PlayAlbum(id) }
+
+// PlayLink asks the peer to play a track, album, or playlist named by a Deezer link.
+func (c *Client) PlayLink(raw string) (State, error) { return c.c.PlayLink(raw) }
 
 // PlayMixTrack starts a Deezer mix (radio) seeded by the track with the given id.
 func (c *Client) PlayMixTrack(id string) (State, error) { return c.c.PlayMixTrack(id) }
@@ -277,6 +281,18 @@ func (c *Client) SetEQ(params url.Values) (EQState, error) { return c.c.SetEQ(pa
 // Search returns the server's raw search-results JSON for query q
 // (GET /search). Errors when the server was built without a Deezer client.
 func (c *Client) Search(q string) (json.RawMessage, error) { return c.c.Search(q) }
+
+// FavoriteTracks returns the active listener’s liked tracks as raw JSON (GET /library/tracks).
+func (c *Client) FavoriteTracks() (json.RawMessage, error) { return c.c.FavoriteTracks() }
+
+// FavoriteAlbums returns the active listener’s saved albums as raw JSON (GET /library/albums).
+func (c *Client) FavoriteAlbums() (json.RawMessage, error) { return c.c.FavoriteAlbums() }
+
+// FavoriteArtists returns the active listener’s followed artists as raw JSON (GET /library/artists).
+func (c *Client) FavoriteArtists() (json.RawMessage, error) { return c.c.FavoriteArtists() }
+
+// LibraryPlaylists returns the active listener’s saved playlists as raw JSON (GET /library/playlists).
+func (c *Client) LibraryPlaylists() (json.RawMessage, error) { return c.c.LibraryPlaylists() }
 
 // Playlists returns the server account's raw playlists JSON (GET /playlists).
 // Errors when the server was built without a Deezer client.

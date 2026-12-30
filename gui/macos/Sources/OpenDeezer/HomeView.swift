@@ -2,8 +2,9 @@ import SwiftUI
 
 // HomeView — "Discovery Home" landing page shown after login.
 // Displays a time-based greeting, four quick-pick shortcut cards, and
-// horizontal rails of Top Tracks, Top Albums, and Your Playlists populated
-// from DZHomeJSON. All navigation reuses the existing AppState actions.
+// horizontal rails: what Deezer picks for the listener, or Top Tracks and Top
+// Albums when it sends nothing, then Your Playlists. All navigation reuses the
+// existing AppState actions.
 struct HomeView: View {
     @EnvironmentObject var app: AppState
 
@@ -39,51 +40,73 @@ struct HomeView: View {
                 .padding(.bottom, 26)
 
                 if let offer = app.resumeOffer, let track = offer.current {
-                    Button {
-                        app.resumeSavedSession()
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "play.fill")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L("Resume"))
-                                    .font(.system(size: 13, weight: .semibold))
-                                Text(Lf("Resume %@", track.name))
-                                    .font(.caption)
-                                    .foregroundStyle(DZ.textSec)
-                                    .lineLimit(1)
+                    HStack(spacing: 0) {
+                        Button {
+                            app.resumeSavedSession()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "play.fill")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L("Resume"))
+                                        .font(.system(size: 13, weight: .semibold))
+                                    Text(Lf("Resume %@", track.name))
+                                        .font(.caption)
+                                        .foregroundStyle(DZ.textSec)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
                             }
-                            Spacer()
+                            .padding(14)
+                            .contentShape(Rectangle())
                         }
-                        .padding(14)
-                        .background(DZ.panelBG, in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityLabel(Lf("Resume %@", track.name))
+                        Button {
+                            app.dismissSavedSession()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .foregroundStyle(DZ.textSec)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .help(L("Dismiss"))
+                        .accessibilityLabel(L("Dismiss"))
+                        .padding(.trailing, 10)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(Lf("Resume %@", track.name))
+                    .background(DZ.panelBG, in: RoundedRectangle(cornerRadius: 12))
                     .padding(.horizontal, 24)
                     .padding(.bottom, 18)
                     .disabled(app.busy)
                 }
 
                 // MARK: Home content
-                if app.homeLoading {
+                ForEach(Array((app.homeSections ?? []).enumerated()), id: \.offset) { _, section in
+                    HomeRow(section: section)
+                }
+                if app.homeSections == nil || (app.homeLoading && app.homeData == nil) {
                     HStack {
                         Spacer()
-                        ProgressView().controlSize(.large).tint(DZ.accent)
+                        ProgressView().controlSize(.large).tint(DZ.fill)
                             .padding(.top, 48)
                         Spacer()
                     }
-                } else if let data = app.homeData {
-                    if !data.topTracks.isEmpty {
+                }
+                if app.homeFailed && !app.homeLoading {
+                    ListFailedNote { app.loadHome() }
+                }
+                if let data = app.homeData {
+                    let charts = app.homeSections?.isEmpty == true
+                    if charts && !data.topTracks.isEmpty {
                         railHeader(L("Top Tracks"))
                         trackRail(data.topTracks)
                     }
-                    if !data.topAlbums.isEmpty {
+                    if charts && !data.topAlbums.isEmpty {
                         railHeader(L("Top Albums"))
                         rail {
                             ForEach(data.topAlbums) { a in
                                 TileCard(url: a.artworkUrl, title: a.name,
-                                         sub: a.artistLine) {
-                                    app.openAlbumFromChart(a)
+                                         sub: a.artistLine, linkKind: "album", linkId: a.id) {
+                                    app.openAlbum(a)
                                 }
                             }
                         }
@@ -93,15 +116,16 @@ struct HomeView: View {
                         rail {
                             ForEach(data.playlists) { p in
                                 TileCard(url: p.artworkUrl, title: p.name,
-                                         sub: Lp("%d tracks", p.trackCount)) {
-                                    app.openPlaylist(p, owned: true)
+                                         sub: Lp("%d tracks", p.trackCount),
+                                         linkKind: "playlist", linkId: p.id) {
+                                    app.openPlaylist(p, owned: p.canEdit == true || p.ownerId == app.userID)
                                 }
                             }
                         }
                     }
                 }
 
-                Spacer().frame(height: 96) // clear the floating player bar
+                Spacer().frame(height: 24)
             }
         }
         .scrollContentBackground(.hidden)
@@ -189,12 +213,13 @@ private struct QuickPickCard: View {
 // MARK: - HomeTrackCard
 
 // HomeTrackCard — compact vertical tile (album art + title + artist) for the
-// Top Tracks horizontal rail. Tapping plays via the same app.play(_:in:) path
+// horizontal rails. Tapping plays via the same app.play(_:in:) path
 // used by TrackRowView throughout the app. Context menu mirrors TrackRowView.
-private struct HomeTrackCard: View {
+struct HomeTrackCard: View {
     @EnvironmentObject var app: AppState
     let track: Track
     let isCurrent: Bool
+    var size: CGFloat = 130
     let onPlay: () -> Void
     @State private var hover = false
 
@@ -202,10 +227,10 @@ private struct HomeTrackCard: View {
         Button(action: onPlay) {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .bottomTrailing) {
-                    Artwork(url: track.artworkUrl, size: 130, radius: 8)
+                    Artwork(url: track.artworkUrl, size: size, radius: 8)
                         .shadow(radius: 6, y: 4)
                     if hover || isCurrent {
-                        Circle().fill(DZ.accent).frame(width: 36, height: 36)
+                        Circle().fill(DZ.fill).frame(width: 36, height: 36)
                             .overlay(
                                 Image(systemName: isCurrent ? "waveform" : "play.fill")
                                     .foregroundStyle(.white)
@@ -228,7 +253,7 @@ private struct HomeTrackCard: View {
                         .lineLimit(1)
                 }
             }
-            .frame(width: 130, alignment: .leading)
+            .frame(width: size, alignment: .leading)
         }
         .buttonStyle(.plain)
         .scaleEffect(hover ? 1.03 : 1)
@@ -247,7 +272,7 @@ private struct HomeTrackCard: View {
             }
             // Downloads are premium-only. Disabled (not hidden) so free-plan
             // users see why via the help tooltip.
-            Button { app.download(track) } label: {
+            Button { [session = app.exportSession] in app.download(track, session: session) } label: {
                 Label(L("Download"), systemImage: "arrow.down.circle")
             }
             .disabled(!app.isPremium)
@@ -257,6 +282,9 @@ private struct HomeTrackCard: View {
                     Label(L("Go to Artist"), systemImage: "music.mic")
                 }
             }
+            SongPlaceItems(track: track)
+            Divider()
+            deezerLinkMenuItems(kind: "track", id: track.id, app: app)
         }
     }
 }

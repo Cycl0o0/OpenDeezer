@@ -227,16 +227,15 @@ Adding a locale (example: `pt_BR`):
    the correct plural-form count):
 
    ```sh
-   lupdate src/mainwindow.cpp src/settingsdialog.cpp src/logindialog.cpp \
+   lupdate src/mainwindow.cpp src/playbackmenu.cpp src/settingsdialog.cpp src/logindialog.cpp \
            src/loginhelper.cpp src/main.cpp -ts i18n/opendeezer_pt_BR.ts
    ```
 
    Or copy an existing `i18n/opendeezer_fr.ts` and change the
    `<TS language="…">` attribute.
 2. Open it in Qt Linguist (or edit the XML) and fill every `<translation>`,
-   including all `<numerusform>` children for the seven `%n` plural messages
-   (`%n track(s)`, `Liked Songs — %n track(s)`, `Charts — %n track(s)`,
-   `%n playlist(s)`, `%n episode(s)`, `%n podcast(s)`, `%n fan(s)`). Remove all
+   including all `<numerusform>` children of the plural messages, the ones with
+   `%n` (`%n track(s)`, `Charts — %n track(s)`, `%n episode(s)`…). Remove all
    `type="unfinished"`. Keep `%1`/`%2`/`%n` placeholders and brand tokens verbatim;
    keep the `&` mnemonic in menu strings.
 3. Register it in `CMakeLists.txt`: add

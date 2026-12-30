@@ -13,8 +13,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,7 +30,9 @@ import fr.cyclooo.opendeezer.engine.Playlist
 import fr.cyclooo.opendeezer.engine.SearchResults
 import fr.cyclooo.opendeezer.player.PlayerController
 import fr.cyclooo.opendeezer.ui.components.CenteredMessage
+import fr.cyclooo.opendeezer.ui.components.LoadError
 
+/** The charts, or those of a genre with its [title] and [load]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChartsScreen(
@@ -35,12 +41,28 @@ fun ChartsScreen(
     onAlbum: (Album) -> Unit,
     onArtist: (ArtistInfo) -> Unit,
     onPlaylist: (Playlist) -> Unit,
+    title: String = stringResource(R.string.charts_title),
+    load: suspend () -> SearchResults? = Engine::chartsOrNull,
 ) {
-    val charts by produceState<SearchResults?>(initialValue = null) { value = Engine.charts() }
+    var attempt by remember { mutableIntStateOf(0) }
+    var charts by remember { mutableStateOf<SearchResults?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(attempt) {
+        loading = true
+        val loaded = load()
+        if (loaded == null) {
+            failed = true
+        } else {
+            failed = false
+            charts = loaded
+        }
+        loading = false
+    }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.charts_title)) },
+                title = { Text(title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
@@ -50,22 +72,21 @@ fun ChartsScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (val c = charts) {
-                null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val c = charts
+            when {
+                loading && c == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                else -> if (c.isEmpty) {
-                    CenteredMessage(stringResource(R.string.charts_unavailable))
-                } else {
-                    SearchResultsList(
-                        results = c,
-                        player = player,
-                        onAlbum = onAlbum,
-                        onArtist = onArtist,
-                        onPlaylist = onPlaylist,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                failed && c == null -> LoadError(onRetry = { attempt++ })
+                c == null || c.isEmpty -> CenteredMessage(stringResource(R.string.charts_unavailable))
+                else -> SearchResultsList(
+                    results = c,
+                    player = player,
+                    onAlbum = onAlbum,
+                    onArtist = onArtist,
+                    onPlaylist = onPlaylist,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }

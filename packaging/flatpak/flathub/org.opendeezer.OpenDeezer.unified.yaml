@@ -21,6 +21,7 @@ finish-args:
   - --socket=pulseaudio
   - --device=dri
   - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
   - --own-name=org.mpris.MediaPlayer2.OpenDeezer
 build-options:
   append-path: /usr/lib/sdk/golang/bin

@@ -2,7 +2,7 @@ import SwiftUI
 
 // RecentlyPlayedView — the "Recently played" screen reachable from the sidebar.
 // It pairs the machine-local play history (DZHistoryRecentJSON) with a small
-// 30-day listening-stats panel (DZHistoryStatsJSON: top tracks, top artists,
+// listening-stats panel (DZHistoryStatsJSON: top tracks, top artists,
 // total listening time). Recent rows and top-track rows play on tap by track id
 // through the shared AppState playback path.
 struct RecentlyPlayedView: View {
@@ -17,7 +17,7 @@ struct RecentlyPlayedView: View {
 
                 if app.historyLoading {
                     HStack { Spacer()
-                        ProgressView().controlSize(.large).tint(DZ.accent).padding(.top, 48)
+                        ProgressView().controlSize(.large).tint(DZ.fill).padding(.top, 48)
                         Spacer() }
                 } else if app.historyEntries.isEmpty
                             && (app.historyStats?.topTracks.isEmpty ?? true) {
@@ -40,25 +40,20 @@ struct RecentlyPlayedView: View {
                     }
                 }
 
-                Spacer().frame(height: 96) // clear the floating player bar
+                Spacer().frame(height: 24)
             }
         }
         .scrollContentBackground(.hidden)
         .background(DZ.windowBG)
     }
 
-    // MARK: stats panel (30 days)
+    // MARK: stats panel
 
     @ViewBuilder private func statsPanel(_ stats: HistoryStats) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(L("Last 30 days"))
-                    .font(.system(size: 11, weight: .bold)).textCase(.uppercase)
-                    .foregroundStyle(DZ.textSec)
-                Spacer()
-            }
+            HistoryPeriodBar()
             HStack(spacing: 10) {
-                Image(systemName: "clock.fill").font(.system(size: 20)).foregroundStyle(DZ.accent)
+                Image(systemName: "clock.fill").font(.system(size: 20)).foregroundStyle(DZ.accent).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(totalTimeText(stats.totalSeconds))
                         .font(.system(size: 26, weight: .bold)).foregroundStyle(DZ.textPri)
@@ -94,7 +89,7 @@ struct RecentlyPlayedView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
+        .background(DZ.panelBG, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 24).padding(.bottom, 8)
     }
 
@@ -149,6 +144,14 @@ private struct StatRow: View {
     @State private var hover = false
 
     var body: some View {
+        if tappable {
+            row.rowButton(action: onTap).onHover { hover = $0 }
+        } else {
+            row.accessibilityElement(children: .combine)
+        }
+    }
+
+    private var row: some View {
         HStack(spacing: 8) {
             Text("\(rank)").font(.system(size: 11)).monospacedDigit()
                 .foregroundStyle(DZ.textSec).frame(width: 16, alignment: .trailing)
@@ -156,19 +159,17 @@ private struct StatRow: View {
                 Text(title).font(.system(size: 12, weight: .medium))
                     .foregroundStyle(DZ.textPri).lineLimit(1)
                 if let sub, !sub.isEmpty {
-                    Text(sub).font(.system(size: 10)).foregroundStyle(DZ.textSec).lineLimit(1)
+                    Text(sub).font(.system(size: 11)).foregroundStyle(DZ.textSec).lineLimit(1)
                 }
             }
             Spacer(minLength: 6)
-            Text(trailing).font(.system(size: 10)).foregroundStyle(DZ.textSec)
+            Text(trailing).font(.system(size: 11)).foregroundStyle(DZ.textSec)
                 .lineLimit(1).fixedSize()
         }
         .padding(.vertical, 3).padding(.horizontal, 6)
-        .background(hover && tappable ? Color.white.opacity(0.05) : .clear,
+        .background(hover ? DZ.hover : .clear,
                     in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
-        .onTapGesture { if tappable { onTap() } }
-        .onHover { h in if tappable { hover = h } }
     }
 }
 
@@ -193,6 +194,7 @@ private struct HistoryRowView: View {
                 }
             }
             .frame(width: 28)
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.title).lineLimit(1)
@@ -208,9 +210,9 @@ private struct HistoryRowView: View {
         }
         .font(.system(size: 13))
         .padding(.horizontal, 24).padding(.vertical, 8)
-        .background(isCurrent ? DZ.nowTint : (hover ? Color.white.opacity(0.05) : .clear))
+        .background(isCurrent ? DZ.nowTint : (hover ? DZ.hover : .clear))
         .contentShape(Rectangle())
-        .onTapGesture(perform: onPlay)
+        .rowButton(isCurrent: isCurrent, action: onPlay)
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
     }
 

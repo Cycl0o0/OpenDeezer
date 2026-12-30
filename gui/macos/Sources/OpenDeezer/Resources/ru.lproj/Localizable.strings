@@ -13,7 +13,14 @@
 "About OpenDeezer" = "Об OpenDeezer";
 "Settings…" = "Настройки…";
 "Log in / Switch account…" = "Войти / Сменить аккаунт…";
-"Settings" = "Настройки";
+"Sign Out…" = "Выйти…";
+"Sign out of OpenDeezer?" = "Выйти из OpenDeezer?";
+"Playback stops and this Mac forgets your Deezer login. You will need to log in again to listen." = "Воспроизведение остановится, и этот Mac забудет ваш вход в Deezer. Чтобы слушать, нужно будет войти снова.";
+"Sign Out" = "Выйти";
+"Your login is still saved" = "Данные входа всё ещё сохранены";
+"OpenDeezer couldn't delete your saved login, so it will sign in again the next time it opens. Delete this file to stay signed out: %@" = "OpenDeezer не удалось удалить сохранённые данные входа, поэтому при следующем запуске вход будет выполнен снова. Чтобы этого не произошло, удалите этот файл: %@";
+"Your login is still set" = "Данные входа всё ещё заданы";
+"OpenDeezer was started with a login in the DEEZER_ARL environment variable, so it will sign in again the next time it opens. Remove that variable to stay signed out." = "OpenDeezer был запущен с данными входа в переменной окружения DEEZER_ARL, поэтому при следующем запуске вход будет выполнен снова. Чтобы этого не произошло, удалите эту переменную.";
 
 /* Update banner */
 "OpenDeezer %@ is available" = "Доступна версия OpenDeezer %@";
@@ -68,15 +75,11 @@
 /* Playlist grid + create/rename/delete */
 "New Playlist" = "Новый плейлист";
 "Open" = "Открыть";
-"Rename…" = "Переименовать…";
 "Delete…" = "Удалить…";
 "Playlist name" = "Название плейлиста";
 "Create" = "Создать";
 "Cancel" = "Отмена";
-"Name your new playlist." = "Дайте название новому плейлисту.";
-"Rename Playlist" = "Переименовать плейлист";
 "Save" = "Сохранить";
-"Enter a new name." = "Введите новое название.";
 "Delete “%@”?" = "Удалить «%@»?";
 "Delete" = "Удалить";
 "This can't be undone." = "Это действие нельзя отменить.";
@@ -93,7 +96,6 @@
 "Normal · MP3 128" = "Обычное · MP3 128";
 "High · MP3 320" = "Высокое · MP3 320";
 "HiFi · FLAC lossless" = "HiFi · FLAC без потерь";
-"Applied immediately and on next launch." = "Применяется сразу и при следующем запуске.";
 "Output Device" = "Устройство вывода";
 "System Default" = "Как в системе";
 "%@ (System Default)" = "%@ (как в системе)";
@@ -119,13 +121,11 @@
 /* Settings — remote control */
 "Remote control" = "Удалённое управление";
 "Lets other devices control playback over the network." = "Позволяет другим устройствам управлять воспроизведением по сети.";
-"Enable" = "Включить";
 "Allow on local network (LAN)" = "Разрешить в локальной сети (LAN)";
 "Access token" = "Токен доступа";
 "None" = "Нет";
 "Phone Remote" = "Пульт на телефоне";
 "Scan with your phone (same Wi-Fi), then enter the code." = "Отсканируйте телефоном (та же Wi-Fi), затем введите код.";
-"Stored in %@" = "Хранится в %@";
 
 /* Settings — sleep timer captions */
 "Playback pauses when the current track ends." = "Воспроизведение остановится по окончании текущего трека.";
@@ -186,6 +186,7 @@
 
 /* AppState — status / errors / list subtitles */
 "Login failed — invalid or expired ARL." = "Не удалось войти — ARL недействителен или устарел.";
+"Your saved login could not be read: the system's keychain may be locked." = "Не удалось прочитать сохранённый вход: возможно, связка ключей системы заблокирована.";
 "OpenDeezer %@ is available." = "Доступна версия OpenDeezer %@.";
 "You're up to date." = "У вас последняя версия.";
 "plan" = "тариф";
@@ -201,6 +202,9 @@
 "No Internet Connection" = "Нет подключения к Интернету";
 "Check your connection and try again." = "Проверьте подключение и повторите попытку.";
 "Retry" = "Повторить";
+"Couldn't play this track" = "Не удалось воспроизвести этот трек";
+"Couldn't update the queue" = "Не удалось обновить очередь";
+"Couldn't load this list" = "Не удалось загрузить этот список";
 
 /* Downloads + preview + free tier */
 "Downloads" = "Загрузки";
@@ -209,7 +213,6 @@
 "Choose…" = "Выбрать…";
 "Choose" = "Выбрать";
 "Requires a paid Deezer plan" = "Требуется платная подписка Deezer";
-"Downloading “%@”…" = "Загрузка «%@»…";
 "Saved “%@”" = "Сохранено «%@»";
 "Download failed." = "Не удалось загрузить.";
 "Preview" = "Фрагмент";
@@ -230,11 +233,17 @@
 "Download playlist" = "Скачать плейлист";
 "History" = "История";
 "Last 30 days" = "Последние 30 дней";
+"Last 7 days" = "Последние 7 дней";
+"All time" = "За всё время";
+"Period" = "Период";
+"Export…" = "Экспорт…";
+"Export failed" = "Не удалось экспортировать";
+"Couldn't save to %@" = "Не удалось сохранить в %@";
 "No listening history yet" = "Истории прослушивания пока нет";
 "Nothing in the queue" = "В очереди ничего нет";
 "Offline download failed." = "Не удалось скачать для офлайна.";
 "On" = "Вкл.";
-"On-disk cache for streamed audio (0 = off). Applies at next launch." = "Кэш на диске для потокового аудио (0 — выкл.). Применяется при следующем запуске.";
+"On-disk cache for streamed audio (0 = off). Applies immediately." = "Кэш на диске для потокового аудио (0 — выкл.). Применяется сразу.";
 "One" = "Один трек";
 "Play a track and it'll show up here." = "Включите трек, и он появится здесь.";
 "Play next" = "Воспроизвести следующим";
@@ -243,7 +252,6 @@
 "Recently played" = "Недавно прослушанные";
 "Remove from queue" = "Удалить из очереди";
 "Repeat" = "Повтор";
-"Saved %1$d, %2$d failed" = "Сохранено %1$d, не удалось %2$d";
 "Saving “%@” for offline…" = "Сохранение «%@» для офлайна…";
 "Start radio" = "Запустить радио";
 "Stream cache" = "Кэш потока";
@@ -257,6 +265,18 @@
 "Resume %@" = "Продолжить %@";
 "Couldn't resume" = "Не удалось продолжить";
 "The saved session couldn't be started." = "Не удалось запустить сохранённый сеанс.";
+"Dismiss" = "Закрыть";
+"Remove from List" = "Убрать из списка";
+"Keep the files and remove this entry." = "Убрать запись из списка и сохранить файлы.";
+
+/* Playlist order */
+"Move song" = "Переместить трек";
+"Move song…" = "Переместить трек…";
+"New position" = "Новая позиция";
+"You can’t move songs in a playlist with repeated tracks." = "В плейлисте с повторяющимися треками нельзя менять порядок песен.";
+"The playlist changed. Review the order before moving a song." = "Плейлист изменился. Проверьте порядок треков перед перемещением.";
+"You can’t edit this playlist." = "Вы не можете редактировать этот плейлист.";
+"Couldn't delete the saved session" = "Не удалось удалить сохранённый сеанс";
 "Who's listening?" = "Кто слушает?";
 "Kids" = "Детский";
 "Admin" = "Админ";
@@ -274,5 +294,287 @@
 "%@ stored" = "Сохранено %@";
 "Remove" = "Удалить";
 "Clear cache" = "Очистить кэш";
+"Clear cache?" = "Очистить кэш?";
+"Cached tracks and offline collections will be deleted for every profile on this Mac." = "Треки в кэше и офлайн-коллекции будут удалены для всех профилей на этом Mac.";
 "Pairing required" = "Требуется сопряжение";
-"This device requires pairing. This computer cannot enter a pairing code." = "Это устройство требует сопряжения. Этот компьютер не может ввести код сопряжения.";
+
+"Couldn't confirm the change." = "Не удалось подтвердить изменение.";
+"No saved albums, artists or playlists." = "Нет сохранённых альбомов, исполнителей или плейлистов.";
+
+/* Playlist settings */
+"Edit Playlist…" = "Изменить плейлист…";
+"Edit Playlist" = "Изменить плейлист";
+"Description" = "Описание";
+"Visibility" = "Доступ";
+"Private" = "Личный";
+"Public" = "Общедоступный";
+"Collaborative" = "Совместный";
+"Reload" = "Обновить";
+"Couldn’t load playlist settings." = "Не удалось загрузить настройки плейлиста.";
+"Only the owner can edit this playlist." = "Только владелец может изменить этот плейлист.";
+"This playlist changed. Reload to replace your draft with the latest settings." = "Плейлист изменился. Обновите его, чтобы заменить черновик актуальными настройками.";
+"Check Playlists before trying again. Deezer didn’t confirm the change." = "Deezer не подтвердил изменение. Проверьте плейлисты перед повторной попыткой.";
+
+/* Save music and review repeated tracks */
+"Playlist created" = "Плейлист создан";
+"Added to playlist" = "Добавлено в плейлист";
+"Playlist created. Check its tracks before adding them again." = "Плейлист создан. Перед повторным добавлением проверьте его содержимое.";
+"The selection or playlist changed. Open the picker again." = "Выбор или плейлист изменился. Откройте список плейлистов заново.";
+"You can’t add tracks to this playlist." = "Вы не можете добавлять треки в этот плейлист.";
+"Couldn’t read the complete selection." = "Не удалось прочитать все выбранные треки.";
+"Save queue as playlist" = "Сохранить очередь как плейлист";
+
+/* Names read by VoiceOver */
+"Pause" = "Пауза";
+"Volume" = "Громкость";
+"Playback position" = "Позиция воспроизведения";
+"%@ of %@" = "%@ из %@";
+"Account" = "Аккаунт";
+"QR code with the address of the remote" = "QR-код с адресом пульта";
+"Back" = "Назад";
+"Saving…" = "Сохранение…";
+"Repeated tracks: %d" = "Повторов: %d";
+"Some tracks are already in the playlist or appear more than once in your selection. Add every occurrence in order?" = "Некоторые треки уже есть в плейлисте или повторяются в вашей подборке. Добавить все треки по порядку, включая повторы?";
+"Keep repeats" = "Оставить повторы";
+"Editable playlists" = "Доступные для редактирования плейлисты";
+"Couldn’t load your playlists." = "Не удалось загрузить ваши плейлисты.";
+"No editable playlists." = "Нет плейлистов, которые вы можете изменять.";
+"Add album to playlist…" = "Добавить альбом в плейлист…";
+"Save queue…" = "Сохранить очередь…";
+
+/* Flow */
+"Flow preferences saved." = "Настройки Flow сохранены.";
+"Could not confirm the Flow change." = "Изменение Flow не подтверждено.";
+"Could not load Flow settings." = "Не удалось загрузить настройки Flow.";
+"This mix has no adjustable groups." = "В этом миксе нет настраиваемых групп.";
+"Edited" = "Изменено";
+"Used by Flow" = "Учитывается в Flow";
+"Outside this mix" = "Вне этого микса";
+"Block this track from recommendations?" = "Исключить трек из рекомендаций?";
+"Reset all group changes for this mix?" = "Сбросить все настройки групп этого микса?";
+"Allow this track in recommendations again?" = "Снова разрешить этот трек в рекомендациях?";
+"No mix available" = "No mix available";
+"Flow mixes" = "Миксы Flow";
+"Flow settings…" = "Настройки Flow…";
+"New Flow" = "Новый Flow";
+"Reset groups" = "Сбросить группы";
+"Block track" = "Исключить трек";
+"Allow track" = "Разрешить трек";
+"Block from recommendations…" = "Исключить из рекомендаций…";
+"Allow in recommendations…" = "Разрешить в рекомендациях…";
+"The queue changed. Open Flow again." = "Очередь изменилась. Откройте Flow снова.";
+"Play Flow on this Mac to keep the mix going." = "Чтобы микс продолжался, слушайте Flow на этом Mac.";
+"Reset groups…" = "Сбросить группы…";
+
+"This device requires pairing. Turn on the phone remote there and type its 6-digit code:" = "Это устройство требует сопряжения. Включите на нём пульт для телефона и введите его 6-значный код:";
+"That code was not accepted. Check that the phone remote is on there and type the code it shows now." = "Этот код не принят. Убедитесь, что на том устройстве включён пульт для телефона, и введите код, который он показывает сейчас.";
+"Require pairing" = "Требовать сопряжение";
+"Other devices need the 6-digit code from the phone remote before they can control this one. A pairing lasts 12 hours and ends when this app restarts." = "Другим устройствам нужен 6-значный код пульта для телефона, прежде чем они смогут управлять этим. Сопряжение действует 12 часов и прекращается при перезапуске приложения.";
+"These songs are kept on this device and play without a connection." = "Эти треки сохранены на этом устройстве и воспроизводятся без подключения.";
+"Autoplay" = "Автовоспроизведение";
+"Keep playing similar tracks when the queue ends." = "Продолжать похожими треками, когда очередь закончится.";
+"The queue ended" = "Очередь закончилась";
+"Play similar tracks?" = "Воспроизвести похожие треки?";
+"Not now" = "Не сейчас";
+"Couldn't find similar tracks" = "Похожие треки не найдены";
+"Copy link" = "Копировать ссылку";
+"Share" = "Поделиться";
+"Link copied" = "Ссылка скопирована";
+"That link could not be opened" = "Не удалось открыть ссылку";
+
+/* Library files */
+"Library files" = "Файлы медиатеки";
+"Export liked songs" = "Экспорт любимых треков";
+"Save them as CSV, M3U, or JSON" = "Сохранить их как CSV, M3U или JSON";
+"Back up the library" = "Резервная копия медиатеки";
+"Liked songs and playlists in one file" = "Любимые треки и плейлисты в одном файле";
+"Import a playlist" = "Импорт плейлиста";
+"Preview the file, then save it" = "Сначала показать файл, потом сохранить";
+"Restore a backup" = "Восстановить копию";
+"Preview the file, then write it" = "Сначала показать файл, потом записать";
+"Export format" = "Формат экспорта";
+"Matching %1$lld of %2$lld" = "Сопоставление %1$lld из %2$lld";
+"Matched: %lld" = "Совпало: %lld";
+"Not matched: %lld" = "Не совпало: %lld";
+"Playlists: %lld" = "Плейлисты: %lld";
+"Liked songs: %lld" = "Любимые треки: %lld";
+"%1$@ (%2$lld)" = "%1$@ (%2$lld)";
+"That file could not be read." = "Не удалось прочитать этот файл.";
+"That format is not CSV, M3U, or JSON." = "Этот формат не CSV, M3U или JSON.";
+"Nothing matched." = "Ничего не совпало.";
+"Not logged in." = "Вход не выполнен.";
+"The account changed. Nothing more was written." = "Аккаунт сменился. Дальше ничего не записано.";
+"Canceled." = "Отменено.";
+"That could not be written." = "Не удалось записать.";
+"Nothing is written until you confirm." = "Ничего не записывается, пока вы не подтвердите.";
+"What was already written stays. Retry continues from the item that failed." = "Уже записанное остаётся. Повтор продолжается с элемента, на котором произошёл сбой.";
+"Saved the playlist." = "Плейлист сохранён.";
+"Restored liked songs and playlists." = "Любимые треки и плейлисты восстановлены.";
+"Nothing to write." = "Нечего записывать.";
+"Exported %lld liked songs." = "Экспортировано любимых треков: %lld.";
+"Backed up liked songs and playlists." = "Резервная копия медиатеки сохранена.";
+"Restore" = "Восстановить";
+"Writing…" = "Запись…";
+"Reading the file." = "Чтение файла.";
+"Close" = "Закрыть";
+"Unknown" = "Неизвестно";
+
+/* Offline collections */
+"%@ needed · %@ available" = "Нужно %@ · доступно %@";
+"%d of %d tracks · %@" = "Треков: %d из %d · %@";
+"%d rows · %d cached · %d missing" = "Строк: %d · в кеше: %d · отсутствует: %d";
+"Another download is running." = "Уже идёт другая загрузка.";
+"Checking download size…" = "Расчёт размера…";
+"Could not verify the download size." = "Не удалось определить размер загрузки.";
+"Download cancelled" = "Загрузка отменена";
+"Download failed. Refresh to retry." = "Ошибка загрузки. Обновите список для повтора.";
+"Download finished" = "Загрузка завершена";
+"Downloading…" = "Загрузка…";
+"No saved collections" = "Нет сохранённых подборок";
+"Not enough cache space" = "Недостаточно места в кеше";
+"Offline collections" = "Офлайн-коллекции";
+"Pending" = "В ожидании";
+"Remove saved list?" = "Удалить сохранённый список?";
+"Save offline…" = "Сохранить офлайн…";
+"Shared tracks stay available." = "Общие треки останутся доступны.";
+"Sign in to access saved lists" = "Войдите, чтобы открыть сохранённые списки";
+"Skipped: %d" = "Пропущено: %d";
+"This estimate expired. Check again." = "Расчёт устарел. Повторите проверку.";
+"Turn on the stream cache in Settings." = "Включите кеш потокового аудио в настройках.";
+"Choose Save offline on an album, playlist or Liked Songs." = "Выберите «Сохранить офлайн» в альбоме, плейлисте или любимых треках.";
+"Unavailable offline" = "Недоступно офлайн";
+
+/* Flow recommendations */
+"Allow artist" = "Разрешить исполнителя";
+"Allow this artist in recommendations again?" = "Снова разрешить этого исполнителя в рекомендациях?";
+"Block artist" = "Заблокировать исполнителя";
+"Block this artist from recommendations?" = "Исключить исполнителя из рекомендаций?";
+"Change unconfirmed. Check the list again." = "Изменение не подтверждено. Проверьте список ещё раз.";
+"Could not load recommendations." = "Не удалось загрузить рекомендации.";
+"Excluded artists" = "Исключённые исполнители";
+"Excluded tracks" = "Исключённые треки";
+"Included artists" = "Включённые исполнители";
+"Row %d" = "Строка %d";
+"Tune my recommendations" = "Настроить рекомендации";
+"Recommendation settings saved." = "Настройки рекомендаций сохранены.";
+
+/* Deezer account filter */
+"Filter AI-generated content" = "Фильтровать контент, созданный ИИ";
+"Loading filter setting…" = "Загрузка настройки фильтра…";
+"This filter applies to your Deezer account." = "Фильтр действует для вашей учётной записи Deezer.";
+"Deezer returned a different setting. The switch shows the current value." = "Deezer вернул другое значение. Переключатель показывает текущее состояние.";
+"Couldn’t load the filter setting." = "Не удалось загрузить настройку фильтра.";
+"Deezer rejected this change. Refresh to check the setting." = "Deezer отклонил изменение. Обновите данные, чтобы проверить настройку.";
+"The change may have gone through. Refresh to check the setting." = "Возможно, изменение применилось. Обновите данные, чтобы проверить настройку.";
+
+// Podcasts
+"My podcasts" = "Мои подкасты";
+"Latest episodes" = "Новые выпуски";
+"Follow a show to see new episodes on this Mac." = "Подпишитесь на подкаст, чтобы видеть новые выпуски на этом Mac.";
+"Some shows couldn’t load. Refresh to try again." = "Не удалось загрузить некоторые подкасты. Обновите список, чтобы повторить попытку.";
+"No episodes yet" = "Пока нет выпусков";
+"Follow" = "Подписаться";
+"Unfollow" = "Отписаться";
+"Played" = "Прослушано";
+"Mark as unplayed" = "Отметить как непрослушанное";
+"Mark as played" = "Отметить как прослушанное";
+"Couldn’t update podcasts" = "Не удалось обновить подкасты";
+"Back 15 seconds" = "Назад на 15 секунд";
+"Forward 30 seconds" = "Вперёд на 30 секунд";
+
+/* Downloads */
+"Preview only" = "Только фрагмент";
+"Choose a writable download folder in Settings." = "В настройках выберите папку для загрузок с правом записи.";
+"The profile changed. Sign in again to see downloads." = "Профиль изменился. Войдите снова, чтобы увидеть загрузки.";
+"The queue is full. Remove finished downloads from the list to make space." = "Очередь заполнена. Уберите завершённые загрузки из списка.";
+"Check Downloads before trying again." = "Проверьте раздел «Загрузки» перед повторной попыткой.";
+"Refresh to see the latest progress." = "Обновите список, чтобы увидеть ход загрузки.";
+"Download quality" = "Качество загрузки";
+"Download folder" = "Папка загрузок";
+"Loading…" = "Загрузка…";
+"File name" = "Имя файла";
+"Artist and title" = "Исполнитель и название";
+"Artist / Album / Number and title" = "Исполнитель / Альбом / Номер и название";
+"Fetch extra tags" = "Загрузить дополнительные теги";
+"Embed lyrics" = "Встроить текст песни";
+"Replace existing files" = "Заменить существующие файлы";
+"Matching files will be overwritten." = "Совпадающие файлы будут перезаписаны.";
+"Existing files keep their current quality and tags." = "Существующие файлы сохранят своё качество и теги.";
+"Track %@" = "Трек %@";
+"No downloads" = "Нет загрузок";
+"Choose Download on a track, album or playlist." = "Выберите «Скачать» для трека, альбома или плейлиста.";
+"%d of %d tracks" = "Треки: %d из %d";
+"%d failed" = "Ошибок: %d";
+"Show in Finder" = "Показать в Finder";
+"Cancel download" = "Отменить загрузку";
+"Playback" = "Воспроизведение";
+"Forward 10 Seconds" = "Вперёд на 10 секунд";
+"Back 10 Seconds" = "Назад на 10 секунд";
+"Increase Volume" = "Увеличить громкость";
+"Decrease Volume" = "Уменьшить громкость";
+"Mute" = "Без звука";
+"Move Up" = "Переместить вверх";
+"Move Down" = "Переместить вниз";
+"General" = "Основные";
+"Preset" = "Пресет";
+"Reset" = "Сбросить";
+
+/* Albums and songs in detail */
+"EP" = "Мини-альбом";
+"Single" = "Сингл";
+"Compilation" = "Сборник";
+"EPs" = "Мини-альбомы";
+"Singles" = "Синглы";
+"Compilations" = "Сборники";
+"Go to Album" = "Перейти к альбому";
+"Song Details" = "Сведения о треке";
+"Release date" = "Дата выхода";
+"Track number" = "Номер трека";
+"Credits" = "Участники записи";
+"Composer" = "Композитор";
+"Lyricist" = "Автор текста";
+"Producer" = "Продюсер";
+"Lead vocals" = "Основной вокал";
+"Mixing" = "Сведение";
+"Mastering" = "Мастеринг";
+"Couldn't load the details." = "Не удалось загрузить сведения.";
+"Couldn't open the album" = "Не удалось открыть альбом";
+
+/* Explore */
+"Explore" = "Обзор";
+"Picked by Deezer" = "Выбор Deezer";
+"Genres" = "Жанры";
+"Radios" = "Радио";
+"Nothing to explore right now." = "Сейчас здесь ничего нет.";
+"Show All" = "Показать все";
+"Recent Searches" = "Недавние запросы";
+"Nothing found." = "Ничего не найдено.";
+"Couldn't search." = "Не удалось выполнить поиск.";
+
+/* Settings: listening privacy, pairing */
+"Listening privacy" = "Конфиденциальность прослушивания";
+"Private listening" = "Приватное прослушивание";
+"Private listening pauses Last.fm, ListenBrainz and Discord. Local history stays on." = "В приватном режиме отправка данных в Last.fm, ListenBrainz и Discord приостанавливается. История на устройстве сохраняется.";
+"Set up Last.fm in the terminal app first." = "Сначала настройте Last.fm в терминальном приложении.";
+"More" = "Ещё";
+"Connect" = "Подключить";
+"ListenBrainz user token" = "Токен пользователя ListenBrainz";
+"Couldn't save this. Check your account and settings." = "Не удалось сохранить. Проверьте аккаунт и настройки.";
+"Code for other devices: %@" = "Код для других устройств: %@";
+"Find devices" = "Поиск устройств";
+"With Tailscale, Connect lists the players below instead of searching your network." = "С Tailscale Connect показывает плееры из списка ниже и не ищет в вашей сети.";
+"On this network" = "В этой сети";
+"Address of a player" = "Адрес плеера";
+"Add" = "Добавить";
+"Type the full HTTPS address the player shows." = "Введите полный адрес HTTPS, который показывает плеер.";
+"Partly set by environment variables." = "Частично задано переменными окружения.";
+"Not reachable" = "Недоступен";
+"Paired" = "Сопряжено";
+"Asks for a pairing code" = "Запрашивает код сопряжения";
+"Players in your tailnet" = "Плееры в вашей сети tailnet";
+"No players yet. Add one in Settings, under Remote control." = "Плееров пока нет. Добавьте плеер в настройках, в разделе «Удалённое управление».";
+"Open pairing on the player and type its 6-digit code:" = "Откройте сопряжение на плеере и введите его 6-значный код:";
+"That code was not accepted. Open pairing on the player again and type the new code." = "Код не принят. Снова откройте сопряжение на плеере и введите новый код.";
+"Over Tailscale you control what a player is playing. Choose the songs on the player itself." = "Через Tailscale вы управляете тем, что играет на плеере. Песни выбирайте на самом плеере.";
+"Over Tailscale you control what a player is playing. Its settings decide whether you may also choose the songs." = "Через Tailscale вы управляете тем, что играет на плеере. Можно ли также выбирать песни, зависит от его настроек.";
+"This player chooses its own songs" = "Этот плеер сам выбирает песни";

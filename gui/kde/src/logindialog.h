@@ -9,9 +9,8 @@
 //      web-view crash can never take down the app.
 //   2. Manual ARL entry — the fallback for users who already have an ARL.
 //
-// Either way the ARL is verified with DZInit on a worker thread, persisted to
-// the file the frontend reads at startup (~/.config/opendeezer/arl.txt), and the
-// dialog accept()s with arl() set.
+// Either way the ARL is verified with DZInit on a worker thread, saved for the
+// next launch, and the dialog accept()s with arl() set.
 #pragma once
 
 #include <QDialog>
@@ -28,9 +27,10 @@ QT_END_NAMESPACE
 class LoginDialog : public QDialog {
     Q_OBJECT
 public:
-    explicit LoginDialog(QString arlPath, QWidget *parent = nullptr);
+    explicit LoginDialog(QWidget *parent = nullptr);
 
     QString arl() const { return m_arl; }
+    void showError(const QString &msg);
 
 protected:
     // Both are no-ops while a DZInit verify is running on a worker thread, so
@@ -43,10 +43,8 @@ private:
     void submitManual();             // "Use this ARL" button
     void tryArl(const QString &arl); // DZInit on a worker thread
     void setBusy(bool busy);
-    void showError(const QString &msg);
     QString helperPath() const; // locate the opendeezer-login executable
 
-    QString m_arlPath;
     QString m_arl;
     bool    m_verifying = false;
 

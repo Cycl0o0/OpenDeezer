@@ -4,8 +4,24 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
 	"github.com/charmbracelet/lipgloss"
 )
+
+func TestSpaceRetriesMatchesTheFooterSentence(t *testing.T) {
+	if !spaceRetries(audio.Errored, "", true) {
+		t.Fatal("an errored row should offer space")
+	}
+	if !spaceRetries(audio.Stopped, "device down", true) {
+		t.Fatal("a stopped row that still holds LastError should offer space")
+	}
+	if spaceRetries(audio.Stopped, "device down", false) {
+		t.Fatal("LastError with an empty queue must not promise space")
+	}
+	if spaceRetries(audio.Stopped, "", true) || spaceRetries(audio.Playing, "stale", true) || spaceRetries(audio.Paused, "stale", true) {
+		t.Fatal("space stays pause/resume while a row is playing or paused, and when nothing failed")
+	}
+}
 
 func TestAvailableBodyHeightTracksRenderedFooter(t *testing.T) {
 	tests := []struct {

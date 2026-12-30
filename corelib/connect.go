@@ -12,18 +12,20 @@ package main
 import "C"
 
 import (
+	"errors"
 	"net"
+	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
-	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
-	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
 	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/peers"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
 )
 
 // selfControlPort is this instance's control API port (0 if disabled), used to
@@ -47,11 +49,112 @@ func selfControlPort() int {
 }
 
 var (
-	remoteCli  *control.Client // non-nil => playback routed to a remote device
-	remoteSt   control.State
-	remoteAddr string
-	remoteStop chan struct{}
+	remoteCli      *control.Client // non-nil => playback routed to a remote device
+	remoteSt       control.State
+	remoteAddr     string
+	remoteStop     chan struct{}
+	remoteQueueVer uint64 // bumps when the remote queue's track ids change, not on a cursor move
+	// remoteOwnMusic: the device plays its own queue and takes no songs from here, as
+	// a player reached over Tailscale does. Its songs do not end for this queue to go
+	// on, and it plays on when this device lets go of it.
+	remoteOwnMusic bool
 )
+
+// playsOwnMusic reports whether the routed device chooses its songs itself.
+func playsOwnMusic() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return remoteCli != nil && remoteOwnMusic
+}
+
+// errOwnMusic refuses to send such a device a song.
+var errOwnMusic = errors.New("this device plays its own music")
+
+// DZConnectedOwnMusic returns 1 while the connected device plays its own queue and
+// takes no songs from here. Then a GUI's Next and Previous belong to DZDeviceNext and
+// DZDevicePrev, and its songs, repeat and queue cannot be sent.
+//
+//export DZConnectedOwnMusic
+func DZConnectedOwnMusic() C.int {
+	if playsOwnMusic() {
+		return 1
+	}
+	return 0
+}
+
+// DZDeviceNext and DZDevicePrev move the connected device through its own queue.
+// They do nothing when playing here. Blocking: call them off the UI thread.
+//
+//export DZDeviceNext
+func DZDeviceNext() {
+	if routedRemote() != nil {
+		engineNext()
+	}
+}
+
+//export DZDevicePrev
+func DZDevicePrev() {
+	if routedRemote() != nil {
+		enginePrev()
+	}
+}
+
+// sameControlQueue reports whether two status queues are the same sequence of
+// track ids. A cursor change (the current track) is not a content change.
+func sameControlQueue(a, b []control.Track) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID {
+			return false
+		}
+	}
+	return true
+}
+
+// assignRemoteState stores st and bumps remoteQueueVer only when the queue's
+// track ids changed. Caller holds mu.
+func assignRemoteState(st control.State) {
+	if !sameControlQueue(remoteSt.Queue, st.Queue) {
+		remoteQueueVer++
+	}
+	remoteSt = st
+}
+
+// indexInQueue is the first row whose id matches, or -1. The control status
+// has no queue index, so a duplicated id highlights the first copy.
+func indexInQueue(q []control.Track, id string) int {
+	if id == "" {
+		return -1
+	}
+	for i := range q {
+		if q[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// routedQueueSnapshot reports the connected device's queue. ok is false when
+// playback is local. Do not call this while holding mu.
+func routedQueueSnapshot() (ts []deezer.Track, index int, version uint64, ok bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	if remoteCli == nil {
+		return nil, 0, 0, false
+	}
+	ts = make([]deezer.Track, len(remoteSt.Queue))
+	for i, t := range remoteSt.Queue {
+		ct := t
+		ts[i] = remoteTrack(&ct)
+	}
+	id := ""
+	if remoteSt.Track != nil {
+		id = remoteSt.Track.ID
+	}
+	return ts, indexInQueue(remoteSt.Queue, id), remoteQueueVer, true
+}
 
 // routedRemote returns the connected device's client (nil if playing locally).
 func routedRemote() *control.Client {
@@ -110,104 +213,34 @@ func DZNowPlayingJSON() *C.char {
 	return jsonStr(map[string]any{}, nil)
 }
 
-// DZDiscoverDevices broadcasts a LAN probe and returns the OpenDeezer devices
-// found, as a JSON array of {name, addr}. timeoutMS bounds the wait (~600ms is a
-// good default).
+// DZDiscoverDevices retains the synchronous entry point for older clients.
 //
 //export DZDiscoverDevices
 func DZDiscoverDevices(timeoutMS C.int) *C.char {
-	ms := int(timeoutMS)
-	if ms <= 0 {
-		ms = 600
-	}
-	devs, err := discovery.Discover(time.Duration(ms)*time.Millisecond, selfControlPort(), config.PeerHostPorts()...)
-	if err != nil {
-		// A discovery error is expected/partial (e.g. no multicast on a VPN); don't
-		// discard the configured unicast peers merged in below by returning an error
-		// object — that would leave the picker empty despite reachable devices.
-		odlog.Debug("discover: %v", err)
-	}
-	if devs == nil {
-		devs = []discovery.Device{}
-	}
-	devs = mergeConfiguredPeers(devs, time.Duration(ms)*time.Millisecond)
-	return jsonStr(devs, nil)
+	return DZRunDeviceScan(DZNewDeviceScan(), timeoutMS)
 }
 
-// mergeConfiguredPeers adds manually-listed peers (config) not already found by
-// discovery — querying each /whoami for its name/type/version. Lets Connect work
-// over unicast-only networks (Tailscale/VPN) that carry no multicast/broadcast.
+// DZNewDeviceScan reserves a scan before scheduling the worker.
 //
-// The /whoami probes run concurrently and are bounded by timeout: on a VPN mesh
-// an offline peer silently drops packets, so a sequential probe would block the
-// whole call on the control client's 15s HTTP timeout per dead peer. Peers that
-// don't answer in time are still listed by address (without metadata) so the
-// user can connect anyway — DZConnectDevice does its own Whoami before routing.
-func mergeConfiguredPeers(devs []discovery.Device, timeout time.Duration) []discovery.Device {
-	configured := config.LoadPeers()
-	if len(configured) == 0 {
-		return devs
+//export DZNewDeviceScan
+func DZNewDeviceScan() C.int { return C.int(peers.NewScan()) }
+
+// DZCancelDeviceScan stops this picker's network activity, even before dispatch.
+//
+//export DZCancelDeviceScan
+func DZCancelDeviceScan(id C.int) { peers.CancelScan(int32(id)) }
+
+// DZRunDeviceScan returns device rows and releases the handle. addr is what
+// DZConnectDevice and DZPairDevice take. With Tailscale chosen in the settings, the
+// rows are the players of the tailnet and also have "provider", "reachable" and
+// "paired"; the search then takes up to three seconds.
+//
+//export DZRunDeviceScan
+func DZRunDeviceScan(id, timeoutMS C.int) *C.char {
+	if timeoutMS <= 0 {
+		timeoutMS = 600
 	}
-	seen := map[string]bool{}
-	for _, d := range devs {
-		seen[d.Addr] = true
-	}
-	uid := ""
-	if c := curClient(); c != nil {
-		uid = c.UserID()
-	}
-	// Collect the peers still to probe (dedup against discovery and each other).
-	type probe struct{ base, hp string }
-	var todo []probe
-	for _, p := range configured {
-		base, hp := config.NormalizePeer(p)
-		if base == "" || seen[hp] {
-			continue
-		}
-		seen[hp] = true
-		todo = append(todo, probe{base, hp})
-	}
-	if len(todo) == 0 {
-		return devs
-	}
-	// Probe concurrently; a buffered channel means a late responder never blocks
-	// its goroutine after we've stopped collecting.
-	type result struct {
-		hp, name, client, version string
-	}
-	results := make(chan result, len(todo))
-	for _, pr := range todo {
-		go func(pr probe) {
-			r := result{hp: pr.hp, name: pr.hp}
-			if who, err := control.NewClient(pr.base, "", uid).Whoami(); err == nil {
-				if who.Name != "" {
-					r.name = who.Name
-				}
-				r.client, r.version = who.Client, who.Version
-			}
-			results <- r
-		}(pr)
-	}
-	got := map[string]result{}
-	deadline := time.After(timeout)
-collect:
-	for range todo {
-		select {
-		case r := <-results:
-			got[r.hp] = r
-		case <-deadline:
-			break collect
-		}
-	}
-	// Append in the configured peer order; peers that didn't answer get addr-only.
-	for _, pr := range todo {
-		if r, ok := got[pr.hp]; ok {
-			devs = append(devs, discovery.Device{Name: r.name, Addr: r.hp, Client: r.client, Version: r.version})
-		} else {
-			devs = append(devs, discovery.Device{Name: pr.hp, Addr: pr.hp})
-		}
-	}
-	return devs
+	return jsonStr(scanDevices(int32(id), time.Duration(timeoutMS)*time.Millisecond), nil)
 }
 
 // connectNeedsPairing is whether the last DZConnectDevice failed because the
@@ -240,16 +273,53 @@ func DZPairDevice(addr, code *C.char) C.int {
 	return 1
 }
 
+// detachRemote releases the routed device and returns it with its address (nil and
+// "" when playing locally). stop is false for a device that plays its own music. Its poller stops, and a reply that arrives late changes
+// nothing anymore. It does not stop the device: that takes a network call.
+func detachRemote() (rc *control.Client, addr string, stop bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	return detachRemoteLocked()
+}
+
+// detachRemoteLocked is detachRemote with mu held.
+func detachRemoteLocked() (rc *control.Client, addr string, stop bool) {
+	rc, addr, stop = remoteCli, remoteAddr, remoteCli != nil && !remoteOwnMusic
+	if remoteStop != nil {
+		close(remoteStop)
+	}
+	remoteCli, remoteSt, remoteAddr, remoteStop, remoteOwnMusic = nil, control.State{}, "", nil, false
+	remoteQueueVer = 0
+	return rc, addr, stop
+}
+
 // DZConnectDevice routes playback to the device at addr (host:port). Local
 // playback is stopped (audio moves to the device). Returns 1 on success.
 //
 //export DZConnectDevice
 func DZConnectDevice(addr *C.char) C.int {
-	a := C.GoString(addr)
+	if connectDevice(C.GoString(addr)) {
+		return 1
+	}
+	return 0
+}
+
+// takesSongs asks a player reached over HTTPS whether this device may choose its
+// songs. Devices of the local network always could.
+func takesSongs(rc *control.Client, addr string) bool {
+	if !strings.HasPrefix(addr, "https://") {
+		return true
+	}
+	who, err := rc.Identity()
+	return err == nil && slices.Contains(who.Commands, "playTrack")
+}
+
+func connectDevice(a string) bool {
 	c := curClient()
 	if c == nil || a == "" {
-		return 0
+		return false
 	}
+	owner := session.OwnerOf(c)
 	// Authenticate to discovered devices with the (non-secret) account id only —
 	// never the control token: a discovery reply is unauthenticated and spoofable,
 	// so sending the shared token would leak it to an attacker's fake device.
@@ -261,11 +331,11 @@ func DZConnectDevice(addr *C.char) C.int {
 	// local playback (mirrors mobile/odmobile.go): a token-protected or
 	// different-account peer would otherwise 401 every command, leaving the user
 	// with dead local audio and a "connected" UI that drives nothing. (B6)
-	st, err := rc.Status()
+	st, err := rc.SelectedState()
 	connectNeedsPairing.Store(rc.NeedsPairing(err))
 	if err != nil {
 		odlog.Warn("connect %s: %v", a, err)
-		return 0
+		return false
 	}
 	// Nothing is saved while a device plays, so keep the local position now.
 	if err := saveSession(c); err != nil {
@@ -275,61 +345,73 @@ func DZConnectDevice(addr *C.char) C.int {
 	// forwards it (a Repeat-All would trap the host looping the single-item queue
 	// we stream it). Send SetRepeat("off") once so a previously-set host repeat
 	// can't strand playback. Best-effort. (B2)
-	if _, e := rc.SetRepeat("off"); e != nil {
+	ownMusic := !takesSongs(rc, a)
+	if ownMusic {
+		odlog.Info("connect %s: it plays its own music", a)
+	} else if _, e := rc.SetRepeat("off"); e != nil {
 		odlog.Debug("connect %s: normalize repeat: %v", a, e)
 	}
 	// Audio moves to the device: stop local playback (only now that the peer is
-	// proven controllable).
-	withPlayer(func(p *audio.Player) { p.Stop() })
+	// proven controllable) and route to it in one step, so that a local play still
+	// resolving can neither start later nor slip in between.
+	var oldRc *control.Client
+	var oldAddr string
+	var stopOld bool
+	var stop chan struct{}
+	if !guard.HaltIf(func() bool {
+		now := curClient()
+		return now == c && session.OwnerOf(now) == owner
+	}, func() {
+		withPlayer(func(p *audio.Player) { p.Stop() })
+		clearPreloadedTrack()
 
-	// Sync the engine's current-track with what's actually playing on the remote,
-	// so now-playing / Discord RP / lyrics reflect the remote immediately.
-	if st.Track != nil {
-		setCurrentTrack(remoteTrack(st.Track))
-	}
+		// Sync the engine's current-track with what's actually playing on the remote,
+		// so now-playing / Discord RP / lyrics reflect the remote immediately.
+		if st.Track != nil {
+			setCurrentTrack(remoteTrack(st.Track))
+		}
 
-	mu.Lock()
-	oldRc := remoteCli // switching A->B: capture A's client to stop it below
-	if remoteStop != nil {
-		close(remoteStop)
+		oldRc, oldAddr, stopOld = detachRemote() // switching A->B: A is stopped below
+		stop = make(chan struct{})
+		mu.Lock()
+		// A later detach must not revive a local refill sent before routing.
+		queueMu.Lock()
+		flowSessions.Clear()
+		queueMu.Unlock()
+		remoteCli, remoteAddr, remoteStop, remoteOwnMusic = rc, a, stop, ownMusic
+		assignRemoteState(st)
+		mu.Unlock()
+	}) {
+		// It was the previous listener who picked this device.
+		odlog.Info("connect %s: dropped, another listener took over", a)
+		return false
 	}
-	remoteStop = make(chan struct{})
-	stop := remoteStop
-	remoteCli = rc
-	remoteSt = st
-	remoteAddr = a
-	mu.Unlock()
 
 	// Switching devices A->B: stop the OLD device so it doesn't keep playing
 	// unattended. Fire-and-forget on its own goroutine (rc.Stop is a network
 	// round-trip bounded by the control client's own HTTP timeout) so the connect
-	// returns immediately. (B7)
-	if oldRc != nil && oldRc != rc {
+	// returns immediately. (B7) Picking the connected device again keeps it playing.
+	if stopOld && oldAddr != a {
 		go func() { _, _ = oldRc.Stop() }()
 	}
 
 	go remotePoller(rc, stop)
 	odlog.Info("connected to device %s", a)
-	return 1
+	return true
 }
 
 // DZDisconnectDevice returns control to local playback. It stops the remote
-// device (so it doesn't keep playing unattended) before clearing the connection.
+// device (so it doesn't keep playing unattended) before clearing the connection,
+// unless that device plays its own music.
 //
 //export DZDisconnectDevice
 func DZDisconnectDevice() {
-	mu.Lock()
-	rc := remoteCli // capture before clearing (rc.Stop is a network call — done outside lock)
-	if remoteStop != nil {
-		close(remoteStop)
-		remoteStop = nil
+	rc, _, stop := detachRemote()
+	if rc == nil {
+		return
 	}
-	remoteCli = nil
-	remoteSt = control.State{}
-	remoteAddr = ""
-	mu.Unlock()
-	if rc != nil {
-		forgetRemoteTrack()
+	forgetRemoteTrack()
+	if stop {
 		_, _ = rc.Stop() // halt the remote; ignore error (fire-and-forget)
 	}
 }
@@ -355,55 +437,66 @@ func remotePoller(rc *control.Client, stop chan struct{}) {
 		case <-stop:
 			return
 		case <-t.C:
-			st, err := rc.Status()
-			if err != nil {
-				continue
-			}
-			mu.Lock()
-			active := remoteCli == rc // still the active device?
-			if active {
-				// The remote renders single tracks we send it; it has no queue of
-				// its own — THIS device drives the queue. When the remote's track
-				// ends it goes playing -> stopped near the end, so bump the
-				// finished counter to fire this device's auto-advance, which then
-				// sends the next track (honoring repeat/shuffle). The position
-				// guard keeps a user-initiated mid-track stop from auto-advancing.
-				if remoteSt.State == "playing" && st.State == "stopped" &&
-					remoteSt.DurationMS > 0 && remoteSt.PositionMS >= remoteSt.DurationMS-2000 {
-					finished++
-				}
-				remoteSt = st
-			}
-			mu.Unlock()
-			// Sync current-track outside the lock (setCurrentTrack uses its own mutex).
-			if active && st.Track != nil {
-				setCurrentTrack(remoteTrack(st.Track))
+			if st, err := rc.Status(); err == nil {
+				applyRemoteState(rc, st, true)
 			}
 		}
 	}
 }
 
-// setRemoteState caches a status returned by a command issued to rc (so the UI
-// updates without waiting for the next poll). It applies ONLY when rc is still
-// the CURRENT remote client: a late in-flight response from a device we've
-// since disconnected from — or switched away from (A while B is now active) —
-// must not resurrect stale state or bump the finished counter for the wrong
-// device. (B7)
-func setRemoteState(rc *control.Client, st control.State) {
+// releaseSender detaches the Connect device when the command about to run comes from
+// that same machine: someone there has picked this one to play on, and the last pick
+// wins. Otherwise each would hand every command back to the other. The device is not
+// told to stop: it already did when it picked this one.
+func releaseSender(ip string) {
 	mu.Lock()
-	if remoteCli != nil && remoteCli == rc {
-		// A command's status response can be the first observer of the remote's
-		// track end (playing -> stopped near the end), so detect it here too — not
-		// only in remotePoller — and bump finished to fire this device's
-		// auto-advance. Otherwise the next poll sees stopped -> stopped and never
-		// advances. The position guard keeps a user-initiated stop from advancing.
-		if remoteSt.State == "playing" && st.State == "stopped" &&
+	ours := remoteCli != nil && control.AtHost(remoteAddr, ip)
+	if ours {
+		detachRemoteLocked()
+	}
+	mu.Unlock()
+	if ours {
+		forgetRemoteTrack()
+		odlog.Info("connect: %s now drives this device, playing here again", ip)
+	}
+}
+
+// setRemoteState caches a status returned by a command issued to rc (so the UI
+// updates without waiting for the next poll).
+func setRemoteState(rc *control.Client, st control.State) { applyRemoteState(rc, st, false) }
+
+// applyRemoteState records what rc reported and, with syncTrack, makes the track in
+// it the current one. It applies ONLY while rc is the routed device: a late reply
+// from a device we've since disconnected from, switched away from (A while B is now
+// active) or that belonged to the previous listener must not bring back its state
+// or its track, nor bump the finished counter for the wrong device. (B7)
+func applyRemoteState(rc *control.Client, st control.State, syncTrack bool) {
+	mu.Lock()
+	active := remoteCli != nil && remoteCli == rc
+	syncTrack = syncTrack && active && st.Track != nil
+	if active {
+		// The remote renders single tracks we send it; it has no queue of its own —
+		// THIS device drives the queue. When the remote's track ends it goes playing
+		// -> stopped near the end, so bump the finished counter to fire this device's
+		// auto-advance, which then sends the next track (honoring repeat/shuffle).
+		// Whichever reply sees it first counts, a command's or the poller's:
+		// otherwise the next poll sees stopped -> stopped and never advances. The
+		// position guard keeps a user-initiated mid-track stop from auto-advancing.
+		if !remoteOwnMusic && remoteSt.State == "playing" && st.State == "stopped" &&
 			remoteSt.DurationMS > 0 && remoteSt.PositionMS >= remoteSt.DurationMS-2000 {
 			finished++
 		}
-		remoteSt = st
+		assignRemoteState(st)
+	}
+	if syncTrack {
+		// Before mu is released, or the device could be detached and its track
+		// cleared in between, and the track would come back.
+		storeCurrentTrack(remoteTrack(st.Track), "")
 	}
 	mu.Unlock()
+	if syncTrack {
+		notifyControlState()
+	}
 }
 
 // remoteStateInt maps a control State string to the audio.State int the GUIs use.

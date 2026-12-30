@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widget. Widgets are drawn by the launcher from XML, so they
+         cannot read the Compose theme; these mirror its schemes (ui/theme/Theme.kt:
+         surface, onSurface, onSurfaceVariant). The dark half is in values-night.
+         The accent is @color/deezer_purple in both. -->
+    <color name="widget_surface">#FAFAFC</color>
+    <color name="widget_on_surface">#17171B</color>
+    <color name="widget_on_surface_variant">#55555F</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_ripple">#33000000</color>
+</resources>

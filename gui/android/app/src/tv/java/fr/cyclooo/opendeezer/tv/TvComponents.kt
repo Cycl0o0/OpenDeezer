@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,15 +50,18 @@ import androidx.compose.ui.unit.sp
 import fr.cyclooo.opendeezer.R
 import fr.cyclooo.opendeezer.ui.components.Artwork
 
-/** Shared 10-foot palette. Deezer purple over a deep, warm-black gradient. */
+/**
+ * Shared 10-foot palette: neutral dark surfaces, purple only as the accent.
+ * [Purple] is for fills and focus rings under white text; as text or an icon on
+ * these surfaces it is too dark (4.1:1), so those use [Accent] (7.5:1).
+ */
 object TvPalette {
     val Purple = Color(0xFFA238FF)
-    val PurpleDeep = Color(0xFF2A1840)
+    val Accent = Color(0xFFC08BFF)
+    val Ground = Color(0xFF121216)
     val Ink = Color(0xFF0B0B10)
     val CardIdle = Color(0xFF1B1B24)
     val TextDim = Color(0xFFB6B0C2)
-
-    val screen = Brush.verticalGradient(listOf(PurpleDeep, Ink))
 }
 
 /**
@@ -81,7 +86,7 @@ fun TvCard(
             .width(size.dp)
             .scale(scale)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
@@ -148,7 +153,9 @@ fun <T> TvRow(
 /**
  * A focusable pill button (Play, Search, transport…). Fills with Deezer purple
  * and scales while focused; an idle pill is a soft translucent chip. Optional
- * [leadingIcon] and [focusRequester] (to grab initial focus).
+ * [leadingIcon] and [focusRequester] (to grab initial focus). A pill with an
+ * empty [label] shows only its icon and must pass [description], which is what a
+ * screen reader says for it.
  */
 @Composable
 fun TvPill(
@@ -157,6 +164,8 @@ fun TvPill(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     leadingIcon: ImageVector? = null,
+    description: String? = null,
+    enabled: Boolean = true,
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, label = "pillScale")
@@ -167,6 +176,7 @@ fun TvPill(
         modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .scale(scale)
+            .alpha(if (enabled) 1f else 0.55f)
             .onFocusChanged { focused = it.isFocused }
             .clip(RoundedCornerShape(28.dp))
             .background(bg)
@@ -174,13 +184,13 @@ fun TvPill(
                 BorderStroke(1.dp, if (focused) TvPalette.Purple else Color.White.copy(alpha = 0.12f)),
                 RoundedCornerShape(28.dp),
             )
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (leadingIcon != null) {
-            Icon(leadingIcon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+            Icon(leadingIcon, contentDescription = description, tint = fg, modifier = Modifier.size(22.dp))
         }
         if (label.isNotEmpty()) {
             Text(label, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
@@ -221,18 +231,13 @@ fun TvHero(
                 ),
             ),
         )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Transparent, TvPalette.Ink.copy(alpha = 0.6f))),
-            ),
-        )
         Row(
             Modifier.fillMaxSize().padding(40.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(32.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(stringResource(R.string.tv_featured), style = MaterialTheme.typography.labelLarge, color = TvPalette.Purple, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.tv_featured), style = MaterialTheme.typography.labelLarge, color = TvPalette.Accent, fontWeight = FontWeight.Bold)
                 Text(
                     title,
                     style = MaterialTheme.typography.displaySmall,

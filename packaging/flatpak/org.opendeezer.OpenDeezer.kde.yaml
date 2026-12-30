@@ -21,6 +21,7 @@ finish-args:
   - --socket=pulseaudio
   - --device=dri
   - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
   - --talk-name=org.mpris.MediaPlayer2.OpenDeezer
 build-options:
   append-path: /usr/lib/sdk/golang/bin
@@ -43,4 +44,4 @@ modules:
     sources:
       - type: git
         url: https://github.com/Cycl0o0/OpenDeezer.git
-        tag: v4.0.0
+        tag: v4.1.0

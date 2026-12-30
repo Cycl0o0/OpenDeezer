@@ -3,72 +3,66 @@ import SwiftUI
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var session: SessionStore
-    @State private var showCreatePlaylist = false
-    @State private var newPlaylistTitle = ""
-    @State private var showCreateError = false
+    @State private var playlistForm: PlaylistForm?
     @State private var showSettings = false
-    @State private var playlistPendingDeletion: Playlist?
+    @State private var playlistPendingDeletion: PlaylistForm?
     @State private var showDeleteConfirm = false
     @State private var showDeleteError = false
 
     var body: some View {
         List {
             Section {
-                NavigationLink { LikedSongsView() } label: {
-                    Label {
-                        Text("Liked Songs")
-                    } icon: {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 6).fill(Palette.accent.gradient)
-                                .frame(width: 32, height: 32)
-                            Image(systemName: "heart.fill").foregroundStyle(.white).font(.system(size: 14))
-                        }
+                SavedListsButton()
+                if session.account?.premium == true {
+                    Button { DownloadStore.shared.openExports() } label: {
+                        Label("Downloads", systemImage: "arrow.down.to.line")
                     }
+                }
+                NavigationLink { LikedSongsView() } label: {
+                    Label("Liked Songs", systemImage: "heart.fill")
                 }
                 NavigationLink { FlowView() } label: {
-                    Label {
-                        Text("Flow")
-                    } icon: {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 6).fill(Color.pink.gradient)
-                                .frame(width: 32, height: 32)
-                            Image(systemName: "waveform").foregroundStyle(.white).font(.system(size: 14))
-                        }
-                    }
+                    Label("Flow", systemImage: "waveform")
+                }
+                NavigationLink { ExploreView() } label: {
+                    Label("Explore", systemImage: "square.grid.2x2.fill")
                 }
                 NavigationLink { ChartsView() } label: {
-                    Label {
-                        Text("Charts")
-                    } icon: {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 6).fill(Color.orange.gradient)
-                                .frame(width: 32, height: 32)
-                            Image(systemName: "chart.line.uptrend.xyaxis").foregroundStyle(.white).font(.system(size: 14))
-                        }
-                    }
+                    Label("Charts", systemImage: "chart.line.uptrend.xyaxis")
                 }
                 NavigationLink { PodcastsView() } label: {
-                    Label {
-                        Text("Podcasts")
-                    } icon: {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 6).fill(Color.teal.gradient)
-                                .frame(width: 32, height: 32)
-                            Image(systemName: "mic.fill").foregroundStyle(.white).font(.system(size: 14))
-                        }
-                    }
+                    Label("Podcasts", systemImage: "mic.fill")
                 }
                 NavigationLink { HistoryView() } label: {
-                    Label {
-                        Text("Recently Played")
-                    } icon: {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 6).fill(Color.indigo.gradient)
-                                .frame(width: 32, height: 32)
-                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(.white).font(.system(size: 14))
-                        }
-                    }
+                    Label("Recently Played", systemImage: "clock.arrow.circlepath")
                 }
+            }
+
+            Section {
+                NavigationLink {
+                    List {
+                        if let albums = library.shelves?.albums {
+                            if albums.isEmpty { Text("No saved albums").foregroundStyle(.secondary) }
+                            ForEach(albums) { album in LibraryAlbumRow(album: album) }
+                        } else { ShelfRetry() }
+                    }
+                    .navigationTitle("Albums")
+                    .opensPages()
+                    .refreshable { await library.refreshPlaylists() }
+                    .libraryEditAlert()
+                } label: { Label("Albums", systemImage: "square.stack") }
+                NavigationLink {
+                    List {
+                        if let artists = library.shelves?.artists {
+                            if artists.isEmpty { Text("No followed artists").foregroundStyle(.secondary) }
+                            ForEach(artists) { artist in LibraryArtistRow(artist: artist) }
+                        } else { ShelfRetry() }
+                    }
+                    .navigationTitle("Artists")
+                    .opensPages()
+                    .refreshable { await library.refreshPlaylists() }
+                    .libraryEditAlert()
+                } label: { Label("Artists", systemImage: "person.2") }
             }
 
             Section("Playlists") {
@@ -76,7 +70,19 @@ struct LibraryView: View {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .listRowSeparator(.hidden)
+                } else if library.playlistsFailed && library.playlists.isEmpty {
+                    Button {
+                        Task { await library.refreshPlaylists() }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Couldn't load this list")
+                            Text("Retry")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
+                if !library.isLoading && !library.playlists.isEmpty && library.shelves?.playlists == nil { ShelfRetry() }
                 ForEach(library.playlists) { playlist in
                     NavigationLink { PlaylistDetailView(playlist: playlist) } label: {
                         HStack {
@@ -88,24 +94,29 @@ struct LibraryView: View {
                             }
                         }
                     }
-                    .swipeActions {
-                        Button(role: .destructive) {
-                            playlistPendingDeletion = playlist
-                            showDeleteConfirm = true
-                        } label: {
-                            Label("Delete Playlist", systemImage: "trash")
+                    .libraryAction(.playlist, id: playlist.id)
+                    .swipeActions(allowsFullSwipe: false) {
+                        if library.owns(playlist) {
+                            Button(role: .destructive) {
+                                playlistPendingDeletion = PlaylistForm(playlistID: playlist.id)
+                                showDeleteConfirm = true
+                            } label: {
+                                Label("Delete Playlist", systemImage: "trash")
+                            }
                         }
                     }
                 }
 
                 Button {
-                    showCreatePlaylist = true
+                    playlistForm = PlaylistForm()
                 } label: {
                     Label("New Playlist", systemImage: "plus.circle.fill")
                 }
             }
         }
         .navigationTitle("Library")
+        .opensPages()
+        .libraryEditAlert()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showSettings = true } label: {
@@ -115,31 +126,15 @@ struct LibraryView: View {
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
-        .alert("New Playlist", isPresented: $showCreatePlaylist) {
-            TextField("Playlist name", text: $newPlaylistTitle)
-            Button("Cancel", role: .cancel) { newPlaylistTitle = "" }
-            Button("Create") {
-                let title = newPlaylistTitle
-                newPlaylistTitle = ""
-                let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
-                Task {
-                    if await library.createPlaylist(title: trimmed) == nil { showCreateError = true }
-                }
-            }
-            .disabled(newPlaylistTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        .alert("New Playlist", isPresented: $showCreateError) {
-            Button("Done", role: .cancel) {}
-        } message: {
-            Text("Try again later.")
+        .sheet(item: $playlistForm) { form in
+            PlaylistFormView(form: form)
         }
         .confirmationDialog("Delete this playlist?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button("Delete Playlist", role: .destructive) {
-                guard let playlist = playlistPendingDeletion else { return }
+                guard let form = playlistPendingDeletion, let id = form.playlistID else { return }
                 playlistPendingDeletion = nil
                 Task {
-                    if !(await library.deletePlaylist(playlist.id)) { showDeleteError = true }
+                    if !(await library.deletePlaylist(id, listener: form.listener)), form.isCurrent { showDeleteError = true }
                 }
             }
             Button("Cancel", role: .cancel) { playlistPendingDeletion = nil }
@@ -155,6 +150,7 @@ struct LibraryView: View {
 }
 
 struct LikedSongsView: View {
+    @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
     @State private var isLoading = true
@@ -163,6 +159,19 @@ struct LikedSongsView: View {
         Group {
             if isLoading && library.favorites.isEmpty {
                 ProgressView()
+            } else if library.favoritesFailed && library.favorites.isEmpty {
+                ContentUnavailableMessage(
+                    systemImage: "wifi.exclamationmark",
+                    title: "Couldn't load this list",
+                    message: "",
+                    retry: {
+                        Task {
+                            isLoading = true
+                            await library.refreshFavorites()
+                            isLoading = false
+                        }
+                    }
+                )
             } else if library.favorites.isEmpty {
                 ContentUnavailableMessage(
                     systemImage: "heart", title: "No liked songs",
@@ -178,6 +187,12 @@ struct LikedSongsView: View {
             }
         }
         .navigationTitle("Liked Songs")
+        .opensPages()
+        .toolbar {
+            if session.account?.premium == true {
+                SavedListsButton(source: SavedSource(kind: "liked", id: "", title: "", cover: ""))
+            }
+        }
         .task {
             await library.refreshFavorites()
             isLoading = false
@@ -192,16 +207,27 @@ struct TrackRow: View {
     let tracks: [Track]
     var showArtwork: Bool = true
     var indexLabel: Int? = nil
+    var isInItsAlbum = false
+    var onPlay: () -> Void = {}
+    /// Plays the row in place of the list, as Flow does with its own queue.
+    var playSelection: (() -> Void)? = nil
+    var recommendation: ((Bool) -> Void)? = nil
+    var moveSong: (() -> Void)? = nil
+    /// Owned-playlist removal. Kept in the same trailing swipe as Like, so a
+    /// second swipeActions on the caller cannot replace the heart.
+    var onRemove: (() -> Void)? = nil
 
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var downloads: DownloadStore
-    @State private var showAddToPlaylist = false
+    @State private var details: Track?
+    @State private var playlistPicker: PlaylistAddition?
+    @State private var linkCopied = false
 
     var body: some View {
         Button {
-            player.play(track, in: tracks)
+            playRow()
         } label: {
             HStack(spacing: 12) {
                 if let indexLabel {
@@ -248,7 +274,12 @@ struct TrackRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .swipeActions(edge: .trailing) {
+        .swipeActions(edge: .trailing, allowsFullSwipe: onRemove == nil) {
+            if let onRemove {
+                Button(role: .destructive, action: onRemove) {
+                    Label("Remove", systemImage: "minus.circle")
+                }
+            }
             Button {
                 library.toggleFavorite(track)
             } label: {
@@ -257,24 +288,39 @@ struct TrackRow: View {
                     systemImage: library.isFavorite(track.id) ? "heart.slash" : "heart"
                 )
             }
-            .tint(Palette.accent)
+            .tint(Palette.fill)
         }
         .swipeActions(edge: .leading) {
             Button {
-                showAddToPlaylist = true
+                playlistPicker = PlaylistAddition(source: .track(track.id), title: track.name)
             } label: {
                 Label("Add", systemImage: "plus")
             }
             .tint(.blue)
         }
-        .sheet(isPresented: $showAddToPlaylist) {
-            AddToPlaylistSheet(track: track)
+        .sheet(item: $playlistPicker) { AddToPlaylistSheet(picker: $0) }
+        .sheet(item: $details) { SongDetailsSheet(track: $0) }
+        .accessibilityActions {
+            if let moveSong { Button("Move song", action: moveSong) }
         }
         .contextMenu {
             Button {
-                player.play(track, in: tracks)
+                playRow()
             } label: {
                 Label("Play", systemImage: "play.fill")
+            }
+            if let moveSong {
+                Button(action: moveSong) {
+                    Label("Move song…", systemImage: "arrow.up.arrow.down")
+                }
+            }
+            if let recommendation {
+                Button { recommendation(true) } label: {
+                    Label("Block from recommendations…", systemImage: "hand.thumbsdown")
+                }
+                Button { recommendation(false) } label: {
+                    Label("Allow in recommendations…", systemImage: "arrow.uturn.backward")
+                }
             }
             Button {
                 player.playNext(track)
@@ -297,10 +343,11 @@ struct TrackRow: View {
                 Label(library.isFavorite(track.id) ? "Unlike" : "Like", systemImage: library.isFavorite(track.id) ? "heart.slash" : "heart")
             }
             Button {
-                showAddToPlaylist = true
+                playlistPicker = PlaylistAddition(source: .track(track.id), title: track.name)
             } label: {
                 Label("Add to Playlist", systemImage: "text.badge.plus")
             }
+            DeezerLinks.menuItems(kind: track.isEpisode ? "episode" : "track", id: track.id, copied: $linkCopied)
             // Downloads save the full track to disk — premium-only, so they're
             // shown only for paid accounts (Free streams but can't download).
             if session.account?.premium == true {
@@ -319,8 +366,120 @@ struct TrackRow: View {
                     Label("Download", systemImage: "square.and.arrow.down")
                 }
             }
+            SongPlaceItems(track: track, isInItsAlbum: isInItsAlbum, details: $details)
         }
+        .linkCopiedAlert($linkCopied)
+    }
+
+    private func playRow() {
+        onPlay()
+        if let playSelection { playSelection() }
+        else { player.play(track, in: tracks) }
     }
 
     private var isCurrent: Bool { player.current?.id == track.id }
+}
+
+private struct ShelfRetry: View {
+    @EnvironmentObject private var library: LibraryStore
+
+    var body: some View {
+        if library.isLoading {
+            ProgressView()
+        } else {
+            Button("Retry") { Task { await library.refreshPlaylists() } }
+        }
+    }
+}
+
+struct LibraryArtistRow: View {
+    let artist: ArtistInfo
+    var body: some View {
+        NavigationLink { ArtistView(artistID: artist.id, artistName: artist.name) } label: {
+            HStack {
+                RemoteArtwork(url: artist.artworkUrl, cornerRadius: 22)
+                    .frame(width: 44, height: 44)
+                    .clipShape(Circle())
+                Text(artist.name)
+            }
+        }
+        .libraryAction(.artist, id: artist.id)
+    }
+}
+
+struct LibraryAlbumRow: View {
+    let album: Album
+    var body: some View {
+        NavigationLink { AlbumDetailView(album: album) } label: {
+            HStack {
+                RemoteArtwork(url: album.artworkUrl, cornerRadius: 6)
+                    .frame(width: 44, height: 44)
+                VStack(alignment: .leading) {
+                    Text(album.name)
+                    Text(album.artistLine).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .libraryAction(.album, id: album.id)
+    }
+}
+
+enum ShelfKind: String { case album, artist, playlist }
+
+private struct LibraryAction: ViewModifier {
+    @EnvironmentObject private var library: LibraryStore
+    let kind: ShelfKind
+    let id: String
+
+    private var saved: Bool? {
+        guard let shelves = library.shelves else { return nil }
+        switch kind {
+        case .album: return shelves.albums?.contains { $0.id == id }
+        case .artist: return shelves.artists?.contains { $0.id == id }
+        case .playlist:
+            guard let lists = shelves.playlists else { return nil }
+            let match = lists.first { $0.id == id }
+            guard match.map({ library.owns($0) }) != true else { return nil }
+            return match != nil
+        }
+    }
+
+    func body(content: Content) -> some View {
+        HStack {
+            content
+            if let saved {
+                Button {
+                    library.setSaved(kind.rawValue, id: id, on: !saved)
+                } label: {
+                    Image(systemName: saved ? "heart.fill" : "heart")
+                        .foregroundStyle(Palette.accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(saved ? Text("Remove") : Text("Save"))
+                .disabled(library.updatingShelf)
+            }
+        }
+    }
+}
+
+extension View {
+    func libraryAction(_ kind: ShelfKind, id: String) -> some View {
+        modifier(LibraryAction(kind: kind, id: id))
+    }
+
+    func libraryEditAlert() -> some View {
+        modifier(LibraryEditAlert())
+    }
+}
+
+private struct LibraryEditAlert: ViewModifier {
+    @EnvironmentObject private var library: LibraryStore
+
+    func body(content: Content) -> some View {
+        content.alert("Couldn’t update library", isPresented: $library.editFailed) {
+            Button("Done", role: .cancel) {}
+        } message: { Text("Try again later.") }
+    }
 }

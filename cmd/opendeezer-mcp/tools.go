@@ -7,13 +7,13 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/peers/endpoint"
 )
 
 // tool is one MCP tool: a name + JSON-Schema for its arguments + a handler.
@@ -28,13 +28,16 @@ type tool struct {
 // They are surfaced with the readOnlyHint annotation when the negotiated
 // protocol revision supports tool annotations (2025-03-26+).
 var readOnlyTools = map[string]bool{
-	"get_status":     true,
-	"search":         true,
-	"list_playlists": true,
-	"history_recent": true,
-	"get_eq":         true,
-	"whoami":         true,
-	"list_devices":   true,
+	"get_status":        true,
+	"search":            true,
+	"list_playlists":    true,
+	"list_albums":       true,
+	"list_artists":      true,
+	"list_liked_tracks": true,
+	"history_recent":    true,
+	"get_eq":            true,
+	"whoami":            true,
+	"list_devices":      true,
 }
 
 // target holds the control client the tools currently drive. It starts on the
@@ -67,30 +70,51 @@ func (t *target) noteDevices(devices []discovery.Device) {
 // can be talked into sending requests anywhere, so only devices the user
 // configured or discovery reported are reachable.
 func (t *target) deviceBase(addr string) (string, error) {
-	if !strings.Contains(addr, "://") {
-		addr = "http://" + addr
+	base, address := config.NormalizePeer(addr)
+	if base == "" {
+		return "", fmt.Errorf("invalid device origin")
 	}
-	u, err := url.Parse(addr)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-		u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
-		return "", fmt.Errorf("not a device address: want host:port or http(s)://host:port")
-	}
-	_, hp := config.NormalizePeer(u.Host)
-	_, def := config.NormalizePeer(t.defBase)
+	def, _ := config.NormalizePeer(t.defBase)
 	t.mu.Lock()
-	known := hp == def || t.discovered[hp]
+	known := base == def || t.discovered[address]
 	t.mu.Unlock()
-	if !known && !slices.Contains(config.PeerHostPorts(), hp) {
-		return "", fmt.Errorf("%s is not a known device: run list_devices first, or add it to connect-peers.txt or $OPENDEEZER_CONNECT_PEERS", hp)
+	if known {
+		return base, nil
 	}
-	return u.Scheme + "://" + hp, nil
+	for _, p := range config.LoadPeers() {
+		if origin, _ := config.NormalizePeer(p); origin == base {
+			return base, nil
+		}
+	}
+	if isHTTPS(base) {
+		approved, _, err := approvedOrigins("")
+		if err != nil {
+			return "", err
+		}
+		if slices.Contains(approved, base) {
+			return base, nil
+		}
+		return "", fmt.Errorf("%s is not a player the user approved: only the user can add it, to the peers in tailnet.json", address)
+	}
+	return "", fmt.Errorf("%s is not a known device: run list_devices first, or add it to connect-peers.txt or $OPENDEEZER_CONNECT_PEERS", address)
 }
 
 func newTarget(base, token, account string) *target {
+	if e, err := endpoint.Parse(base); err == nil && e.Scheme == "https" {
+		base = e.Origin()
+	}
 	return &target{
-		c: control.NewClient(base, token, account), base: base,
+		c: newClient(base, token, account), base: base,
 		defBase: base, defToken: token, defAccount: account,
 	}
+}
+
+// identity asks a device who it is. An HTTPS player tells only a paired client.
+func identity(c *control.Client, base string) (control.Whoami, error) {
+	if isHTTPS(base) {
+		return c.Identity()
+	}
+	return c.Whoami()
 }
 
 // client returns the control client for the currently selected device.
@@ -304,7 +328,7 @@ func buildTools(tgt *target) []tool {
 				if err != nil {
 					return "", err
 				}
-				return stateText(tgt.client().Seek(int64(ms)))
+				return stateText(tgt.client().SeekMS(int64(ms)))
 			}},
 		{"play_track", "Play a specific Deezer track by id (replaces the queue).",
 			objSchema(map[string]any{"id": map[string]any{"type": "string", "description": "Deezer track id"}}, "id"),
@@ -426,6 +450,21 @@ func buildTools(tgt *target) []tool {
 				raw, err := tgt.client().Search(q)
 				return string(raw), err
 			}},
+		{"list_albums", "List the active listener's saved albums.", noArgs,
+			func(map[string]any) (string, error) {
+				raw, err := tgt.client().FavoriteAlbums()
+				return string(raw), err
+			}},
+		{"list_artists", "List artists followed by the active listener.", noArgs,
+			func(map[string]any) (string, error) {
+				raw, err := tgt.client().FavoriteArtists()
+				return string(raw), err
+			}},
+		{"list_liked_tracks", "List tracks liked by the active listener.", noArgs,
+			func(map[string]any) (string, error) {
+				raw, err := tgt.client().FavoriteTracks()
+				return string(raw), err
+			}},
 		{"list_playlists", "List the logged-in user's playlists.", noArgs,
 			func(map[string]any) (string, error) {
 				raw, err := tgt.client().Playlists()
@@ -454,7 +493,7 @@ func buildTools(tgt *target) []tool {
 			func(map[string]any) (string, error) { return stateText(tgt.client().CancelSleepTimer()) }},
 		{"whoami", "Get the controlled device's identity: account name, plan, auth mode, client id, device label and version. Also reports which server URL is currently targeted.", noArgs,
 			func(map[string]any) (string, error) {
-				w, err := tgt.client().Whoami()
+				w, err := identity(tgt.client(), tgt.current())
 				if err != nil {
 					return "", err
 				}
@@ -469,19 +508,33 @@ func buildTools(tgt *target) []tool {
 				b, _ := json.MarshalIndent(map[string]any{"target": tgt.current(), "whoami": w}, "", "  ")
 				return string(b), nil
 			}},
-		{"list_devices", "Discover OpenDeezer devices on the local network (2-second probe). Pass a result's addr to select_device to control it.", noArgs,
+		{"list_devices", "List OpenDeezer devices: those that answer on the local network (2-second probe) and the HTTPS players the user approved. An HTTPS player with \"paired\": false needs the user to pair it first. Pass a result's addr to select_device to control it.", noArgs,
 			func(map[string]any) (string, error) {
-				devices, err := discovery.Discover(2*time.Second, 0)
+				approved, cfg, err := approvedOrigins(tgt.defBase)
 				if err != nil {
 					return "", err
 				}
-				tgt.noteDevices(devices)
+				devices := listed(approved)
+				// Whoever chose Tailscale chose not to search the local network.
+				if cfg.Provider != "system" {
+					found, err := discovery.Discover(2*time.Second, 0)
+					if err != nil {
+						return "", err
+					}
+					tgt.noteDevices(found)
+					for _, d := range found {
+						devices = append(devices, listedDevice{Device: d})
+					}
+				}
+				if devices == nil {
+					devices = []listedDevice{}
+				}
 				b, _ := json.MarshalIndent(map[string]any{"count": len(devices), "devices": devices}, "", "  ")
 				return string(b), nil
 			}},
-		{"select_device", "Point all other tools at another OpenDeezer device. Give the device url (host:port from list_devices, or of a peer the user configured) plus credentials for its auth mode; the local account id from the environment is reused by default (same-account auth). Omit url to go back to the default local device.",
+		{"select_device", "Point all other tools at another OpenDeezer device. Give the device url (host:port from list_devices, or of a peer the user configured) plus credentials for its auth mode; the local account id from the environment is reused by default (same-account auth). An HTTPS player takes no credentials: the user pairs it. Omit url to go back to the default local device.",
 			objSchema(map[string]any{
-				"url":     map[string]any{"type": "string", "description": "Device control address: host:port or http://host:port. Omit to reselect the default device from the environment"},
+				"url":     map[string]any{"type": "string", "description": "Device control address: host:port or an HTTP(S) origin. Omit to reselect the default device from the environment"},
 				"token":   map[string]any{"type": "string", "description": "Bearer token when the device uses token auth"},
 				"account": map[string]any{"type": "string", "description": "Deezer user id when the device uses same-account auth (defaults to $OPENDEEZER_CONTROL_ACCOUNT)"},
 			}),
@@ -507,6 +560,9 @@ func buildTools(tgt *target) []tool {
 					// account id IS shared across devices (same-account auth).
 					tok = ""
 				}
+				if isHTTPS(base) && (token != "" || account != "") {
+					return "", fmt.Errorf("%s takes no token or account: the user pairs it on this computer", base)
+				}
 				if hasToken {
 					tok = token
 				}
@@ -515,10 +571,24 @@ func buildTools(tgt *target) []tool {
 				}
 				// Probe before switching so a typo'd address doesn't strand
 				// every other tool on an unreachable target.
-				next := control.NewClient(base, tok, acct)
+				next := newClient(base, tok, acct)
 				w, err := next.Whoami()
 				if err != nil {
 					return "", fmt.Errorf("device at %s not reachable: %w", base, err)
+				}
+				// Anyone may ask a device who it is. Only a request that needs the
+				// credentials tells whether it lets this client in.
+				_, err = next.Status()
+				if isHTTPS(base) && next.NeedsPairing(err) {
+					return "", needsPairing(base)
+				}
+				if err != nil {
+					return "", fmt.Errorf("device at %s refused the connection, still on %s: %w", base, tgt.current(), err)
+				}
+				if isHTTPS(base) {
+					if w, err = next.Identity(); err != nil {
+						return "", err
+					}
 				}
 				tgt.swap(next, base)
 				b, _ := json.MarshalIndent(map[string]any{"selected": base, "whoami": w}, "", "  ")

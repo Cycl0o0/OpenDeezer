@@ -4,9 +4,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: opendeezer-gnome 4.0.0\n"
+"Project-Id-Version: opendeezer-gnome 4.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/Cycl0o0/OpenDeezer/issues\n"
-"POT-Creation-Date: 2026-07-03 09:29+0200\n"
+"POT-Creation-Date: 2026-12-29 20:29+0000\n"
 "PO-Revision-Date: 2026-07-02 22:00+0000\n"
 "Last-Translator: OpenDeezer <contact@cyclooo.fr>\n"
 "Language-Team: ar\n"
@@ -17,36 +17,76 @@ msgstr ""
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 "
 "&& n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
 
-#: src/main.c:495
+#: src/main.c:1007
 msgid "Explicit content"
 msgstr "محتوى صريح"
 
-#: src/main.c:577
+#: src/main.c:1013 src/main.c:1040 src/main.c:9932
+msgid "Now playing"
+msgstr "قيد التشغيل"
+
+#: src/main.c:1014 src/main.c:1041 src/main.c:9266 src/main.c:12793
+#: src/collections.inc:277
+msgid "Liked Songs"
+msgstr "الأغاني المفضلة"
+
+#: src/main.c:1119
 msgid "Title"
 msgstr "العنوان"
 
-#: src/main.c:621
-#, c-format
-msgid "Couldn't parse response: %s"
-msgstr "تعذّر تحليل الاستجابة: %s"
+#: src/main.c:1443
+msgid "Link copied"
+msgstr "تم نسخ الرابط"
 
-#: src/main.c:631 src/main.c:3811
-#, c-format
-msgid "Deezer: %s"
-msgstr "Deezer: %s"
+#: src/main.c:1468 src/main.c:1469 src/main.c:1801 src/main.c:6333
+#: src/main.c:6843 src/main.c:12694 src/main.c:12695
+msgid "Copy link"
+msgstr "نسخ الرابط"
 
-#: src/main.c:642
-#, c-format
-msgid "%u track"
-msgid_plural "%u tracks"
-msgstr[0] "%u أغنية"
-msgstr[1] "%u أغنية"
-msgstr[2] "%u أغنيتان"
-msgstr[3] "%u أغانٍ"
-msgstr[4] "%u أغنية"
-msgstr[5] "%u أغنية"
+#: src/main.c:1587
+msgid "Download album"
+msgstr "تنزيل الألبوم"
 
-#: src/main.c:739 src/main.c:3935 src/main.c:4114
+#: src/main.c:1587
+msgid "Download playlist"
+msgstr "تنزيل قائمة التشغيل"
+
+#: src/main.c:1645 src/main.c:8639 src/main.c:8641 src/main.c:8739
+#: src/main.c:8741 src/main.c:8746 src/main.c:9305 src/main.c:9369
+msgid "Couldn't load results"
+msgstr "تعذّر تحميل النتائج"
+
+#: src/main.c:1659 src/main.c:7617 src/main.c:8114 src/main.c:12851
+#: src/main.c:13116 src/main.c:13126 src/details.c:89 src/details.c:228
+#: src/details.c:304 src/exports.inc:195
+msgid "Album"
+msgstr "ألبوم"
+
+#: src/main.c:1661 src/main.c:8959
+msgid "Nothing to show"
+msgstr "لا يوجد ما يُعرض"
+
+#: src/main.c:1712 src/main.c:1738 src/main.c:6643 src/main.c:8348
+#: src/main.c:8677 src/main.c:8727 src/main.c:9422 src/main.c:10247
+#: src/main.c:10487 src/main.c:10939 src/main.c:12030 src/main.c:13127
+#: src/details.c:352 src/collections.inc:573 src/podcasts.inc:76
+msgid "Loading…"
+msgstr "جارٍ التحميل…"
+
+#: src/main.c:1774 src/main.c:7726 src/main.c:12985
+msgid "Search"
+msgstr "البحث"
+
+#: src/main.c:1802
+msgid "Add album to playlist…"
+msgstr "إضافة الألبوم إلى قائمة تشغيل…"
+
+#: src/main.c:1803
+msgid "Save offline…"
+msgstr "حفظ للاستماع بلا اتصال…"
+
+#: src/main.c:1965 src/main.c:8921 src/main.c:9134 src/details.c:187
+#: src/details.c:212
 #, c-format
 msgid "%lld track"
 msgid_plural "%lld tracks"
@@ -57,932 +97,470 @@ msgstr[3] "%lld أغانٍ"
 msgstr[4] "%lld أغنية"
 msgstr[5] "%lld أغنية"
 
-#: src/main.c:865
+#: src/main.c:2109
+msgid "This player chooses its own songs"
+msgstr "هذا المشغّل يختار أغانيه بنفسه"
+
+#: src/main.c:2159
 msgid "Couldn't play that track"
 msgstr "تعذّر تشغيل هذه الأغنية"
 
-#: src/main.c:1094
-msgid "Normal (MP3 128)"
-msgstr "عادية (MP3 128)"
+#: src/main.c:2160 src/main.c:4668 src/main.c:7773 src/main.c:9309
+#: src/main.c:9373 src/main.c:11626 src/exports.inc:531 src/exports.inc:610
+msgid "Retry"
+msgstr "إعادة المحاولة"
 
-#: src/main.c:1094
-msgid "High (MP3 320)"
-msgstr "عالية (MP3 320)"
+#: src/main.c:2359 src/main.c:2369 src/main.c:2399 src/main.c:11199
+msgid "Couldn't find similar tracks"
+msgstr "لم يُعثر على مقاطع مشابهة"
 
-#: src/main.c:1094
-msgid "HiFi (FLAC)"
-msgstr "HiFi (FLAC)"
+#: src/main.c:2466 src/main.c:2476
+msgid "The queue ended"
+msgstr "انتهت قائمة الانتظار"
 
-#: src/main.c:1095
+#: src/main.c:2466 src/main.c:2476
+msgid "Play similar tracks?"
+msgstr "تشغيل مقاطع مشابهة؟"
+
+#: src/main.c:2467 src/main.c:2477
+msgid "Not now"
+msgstr "ليس الآن"
+
+#: src/main.c:2467 src/main.c:2477 src/main.c:11015 src/main.c:12708
+#: src/main.c:12980 src/details.c:145
+msgid "Play"
+msgstr "تشغيل"
+
+#: src/main.c:2690
+msgid "Clear cache?"
+msgstr "هل تريد مسح الذاكرة المؤقتة؟"
+
+#: src/main.c:2691
+msgid ""
+"Cached tracks and offline collections will be deleted for every profile on "
+"this computer."
+msgstr "ستُحذف المقاطع المخزّنة مؤقتًا والمجموعات بلا اتصال لكل الملفات الشخصية على هذا الكمبيوتر."
+
+#: src/main.c:2692 src/main.c:10028
+msgid "Clear"
+msgstr "مسح"
+
+#: src/main.c:2730
 #, c-format
-msgid "Audio quality: %s"
-msgstr "جودة الصوت: %s"
+msgid "Remove “%s” from the cache"
+msgstr "إزالة “%s” من الذاكرة المؤقتة"
 
-#: src/main.c:1111
-msgid "Loudness normalization enabled"
-msgstr "تم تفعيل توحيد مستوى الصوت"
-
-#: src/main.c:1111
-msgid "Loudness normalization disabled"
-msgstr "تم إيقاف توحيد مستوى الصوت"
-
-#: src/main.c:1121
-msgid "Gapless playback enabled"
-msgstr "تم تفعيل التشغيل دون فواصل"
-
-#: src/main.c:1121
-msgid "Gapless playback disabled"
-msgstr "تم إيقاف التشغيل دون فواصل"
-
-#: src/main.c:1135
+#: src/main.c:2749
 #, c-format
-msgid "Crossfade: %ds"
-msgstr "التلاشي المتقاطع: %d ثانية"
+msgid "%s stored"
+msgstr "%s مخزّنة"
 
-#: src/main.c:1136
-msgid "Crossfade off"
-msgstr "إيقاف التلاشي المتقاطع"
+#: src/main.c:2753
+msgid "Nothing is cached."
+msgstr "لا يوجد شيء في الذاكرة المؤقتة."
 
-#: src/main.c:1152
-msgid "Sleep timer off"
-msgstr "إيقاف مؤقت النوم"
+#: src/main.c:2761 src/main.c:11588
+msgid "Cached tracks"
+msgstr "المقاطع المخزّنة مؤقتًا"
 
-#: src/main.c:1155
-msgid "Sleep timer: end of track"
-msgstr "مؤقت النوم: عند نهاية الأغنية"
+#: src/main.c:2765
+msgid "Clear cache"
+msgstr "مسح الذاكرة المؤقتة"
 
-#: src/main.c:1158
+#: src/main.c:2811
 #, c-format
-msgid "Sleep timer: %d min"
-msgstr "مؤقت النوم: %d دقيقة"
+msgid "Pauses in %s"
+msgstr "يتوقف مؤقتًا خلال %s"
 
-#: src/main.c:1169
+#: src/main.c:2815
+msgid "Pause playback after a delay or when the track ends"
+msgstr "إيقاف التشغيل مؤقتًا بعد مدة أو عند انتهاء الأغنية"
+
+#: src/main.c:2844 src/main.c:3498 src/main.c:5515
+msgid "Off"
+msgstr "إيقاف"
+
+#: src/main.c:2844
+msgid "15 minutes"
+msgstr "15 دقيقة"
+
+#: src/main.c:2844
+msgid "30 minutes"
+msgstr "30 دقيقة"
+
+#: src/main.c:2845
+msgid "45 minutes"
+msgstr "45 دقيقة"
+
+#: src/main.c:2845
+msgid "60 minutes"
+msgstr "60 دقيقة"
+
+#: src/main.c:2845
+msgid "End of track"
+msgstr "نهاية الأغنية"
+
+#: src/main.c:2847
+msgid "Sleep timer"
+msgstr "مؤقت النوم"
+
+#: src/main.c:2853 src/main.c:3851
+msgid "Custom"
+msgstr "مخصّص"
+
+#: src/main.c:2861 src/main.c:5098 src/main.c:5832 src/main.c:5842
+#: src/main.c:5875 src/main.c:5884 src/main.c:6676 src/main.c:10520
+#: src/collections.inc:265 src/collections.inc:447
+msgid "Cancel"
+msgstr "إلغاء"
+
+#: src/main.c:2879
 msgid "Couldn't switch output device"
 msgstr "تعذّر تبديل جهاز الإخراج"
 
-#: src/main.c:1173
-msgid "Output device changed"
-msgstr "تم تغيير جهاز الإخراج"
-
-#: src/main.c:1181
+#: src/main.c:2890
 msgid "Output device"
 msgstr "جهاز الإخراج"
 
-#: src/main.c:1204
+#: src/main.c:2913
 #, c-format
 msgid "%s (default)"
 msgstr "%s (افتراضي)"
 
-#: src/main.c:1205 src/main.c:1220
+#: src/main.c:2914 src/main.c:2929
 msgid "System default"
 msgstr "افتراضي النظام"
 
-#: src/main.c:1261
+#: src/main.c:2993
 msgid "Remote control"
 msgstr "التحكم عن بُعد"
 
-#: src/main.c:1264 src/main.c:1516
+#: src/main.c:2996
 msgid "Enable"
 msgstr "تفعيل"
 
-#: src/main.c:1266
+#: src/main.c:2998
 msgid "Control playback from another device"
 msgstr "تحكّم في التشغيل من جهاز آخر"
 
-#: src/main.c:1269
+#: src/main.c:3001
 msgid "Allow on local network"
 msgstr "السماح على الشبكة المحلية"
 
-#: src/main.c:1271
+#: src/main.c:3003
 msgid "Off restricts connections to this computer only"
 msgstr "عند الإيقاف تقتصر الاتصالات على هذا الحاسوب فقط"
 
-#: src/main.c:1274
+#: src/main.c:3006
 msgid "Access token"
 msgstr "رمز الوصول"
 
-#: src/main.c:1440
-msgid "Equalizer enabled"
-msgstr "تم تفعيل موازن الصوت"
+#: src/main.c:3043
+msgid "Require pairing"
+msgstr "فرض الاقتران"
 
-#: src/main.c:1440
-msgid "Equalizer disabled"
-msgstr "تم إيقاف موازن الصوت"
+#: src/main.c:3045
+msgid ""
+"Other devices need the 6-digit code from the phone remote before they can "
+"control this one. A pairing lasts 12 hours and ends when this app restarts."
+msgstr ""
+"تحتاج الأجهزة الأخرى إلى الرمز المكوّن من 6 أرقام الذي يعرضه التحكم من الهاتف "
+"قبل أن تتحكم في هذا الجهاز. يستمر الاقتران 12 ساعة وينتهي عند إعادة تشغيل "
+"التطبيق."
 
-#: src/main.c:1449
-msgid "Mono audio enabled"
-msgstr "تم تفعيل الصوت الأحادي"
+#: src/main.c:3170
+msgid "Starting. The first certificate can take a minute."
+msgstr "جارٍ البدء. قد تستغرق الشهادة الأولى دقيقة."
 
-#: src/main.c:1449
-msgid "Mono audio disabled"
-msgstr "تم إيقاف الصوت الأحادي"
+#: src/main.c:3172
+msgid ""
+"Tailscale does not answer. Check that it is running and that you may use it."
+msgstr "لا يستجيب Tailscale. تأكد من أنه يعمل وأن لديك إذنًا باستخدامه."
 
-#: src/main.c:1460
+#: src/main.c:3174
+msgid "This computer is not connected to Tailscale."
+msgstr "هذا الكمبيوتر غير متصل بـ Tailscale."
+
+#: src/main.c:3176
+msgid ""
+"Tailscale gave no HTTPS certificate. Turn on MagicDNS and HTTPS certificates "
+"in your tailnet, and allow yourself to get them on this computer."
+msgstr ""
+"لم يقدّم Tailscale شهادة HTTPS. فعّل MagicDNS وشهادات HTTPS في شبكة tailnet "
+"الخاصة بك، واسمح لحسابك بالحصول عليها على هذا الكمبيوتر."
+
+#: src/main.c:3179
+msgid "OpenDeezer cannot use the Tailscale network interface."
+msgstr "لا يستطيع OpenDeezer استخدام واجهة شبكة Tailscale."
+
+#: src/main.c:3181
+msgid "Tailscale does not say who owns this computer."
+msgstr "لا يوضح Tailscale من يملك هذا الكمبيوتر."
+
+#: src/main.c:3183
+msgid "The name, address or owner of this computer in Tailscale has changed."
+msgstr "تغيّر اسم هذا الكمبيوتر أو عنوانه أو مالكه في Tailscale."
+
+#: src/main.c:3185
+msgid "First turn off the local network and the phone remote."
+msgstr "أوقف أولًا الشبكة المحلية والتحكم عبر الهاتف."
+
+#: src/main.c:3187
+msgid "This computer could not be made a player."
+msgstr "تعذّر جعل هذا الكمبيوتر مشغّلًا."
+
+#: src/main.c:3202 src/main.c:5779
+msgid "Not while this computer is controlled through Tailscale."
+msgstr "غير متاح ما دام التحكم في هذا الكمبيوتر يتم عبر Tailscale."
+
+#: src/main.c:3277
+msgid "Partly set by environment variables."
+msgstr "محدّد جزئيًا بمتغيرات البيئة."
+
+#: src/main.c:3292
+#, c-format
+msgid "Remove %s"
+msgstr "إزالة %s"
+
+#: src/main.c:3327
+msgid "Type the full HTTPS address the player shows."
+msgstr "أدخل عنوان HTTPS الكامل الذي يعرضه المشغّل."
+
+#: src/main.c:3328
+msgid "Couldn't save the setting"
+msgstr "تعذّر حفظ الإعداد"
+
+#: src/main.c:3409
+msgid "Every device has to pair again."
+msgstr "يجب إقران كل جهاز من جديد."
+
+#: src/main.c:3421
+msgid "This code was used or has expired."
+msgstr "استُخدم هذا الرمز أو انتهت صلاحيته."
+
+#: src/main.c:3446 src/main.c:5735
+msgid "QR code with the address of the remote"
+msgstr "رمز QR بعنوان جهاز التحكم"
+
+#: src/main.c:3463
+msgid ""
+"Open this address on the phone and type the code. It works once, for five "
+"minutes."
+msgstr ""
+"افتح هذا العنوان على الهاتف وأدخل الرمز. يصلح مرة واحدة ولمدة خمس دقائق."
+
+#: src/main.c:3464
+msgid ""
+"Add this address in the other OpenDeezer, choose it in Connect and type the "
+"code. It works once, for five minutes."
+msgstr ""
+"أضف هذا العنوان في تطبيق OpenDeezer الآخر، واختره في Connect ثم أدخل الرمز. "
+"يصلح مرة واحدة ولمدة خمس دقائق."
+
+#: src/main.c:3466
+msgid "In another OpenDeezer, add the address without /remote."
+msgstr "في تطبيق OpenDeezer آخر، أضف العنوان من دون ‎/⁠remote."
+
+#: src/main.c:3467 src/main.c:3509
+msgid "Pair a device"
+msgstr "إقران جهاز"
+
+#: src/main.c:3469 src/main.c:4665
+msgid "Close"
+msgstr "إغلاق"
+
+#: src/main.c:3493
+msgid "Controlled from"
+msgstr "التحكم من"
+
+#: src/main.c:3496
+msgid ""
+"Lets your other devices control this computer through Tailscale, after a "
+"pairing code. The HTTPS certificate puts this computer's name in public logs."
+msgstr ""
+"يتيح لأجهزتك الأخرى التحكم في هذا الكمبيوتر عبر Tailscale، بعد إدخال رمز "
+"اقتران. تُدرج شهادة HTTPS اسم هذا الكمبيوتر في سجلات عامة."
+
+#: src/main.c:3498
+msgid "A phone's browser"
+msgstr "متصفح هاتف"
+
+#: src/main.c:3498
+msgid "Other OpenDeezer apps"
+msgstr "تطبيقات OpenDeezer أخرى"
+
+#: src/main.c:3498
+msgid "Both"
+msgstr "كلاهما"
+
+#: src/main.c:3510
+msgid "Disconnect all devices"
+msgstr "قطع اتصال كل الأجهزة"
+
+#: src/main.c:3511
+msgid "Try again"
+msgstr "إعادة المحاولة"
+
+#: src/main.c:3516
+msgid "Paired devices may also"
+msgstr "يمكن للأجهزة المقترنة أيضًا"
+
+#: src/main.c:3518
+msgid ""
+"Without these they control what is playing. After a change every device has "
+"to pair again."
+msgstr ""
+"من دون ذلك تتحكّم هذه الأجهزة فيما يُشغَّل فقط. بعد أي تغيير يجب إقران كل جهاز "
+"من جديد."
+
+#: src/main.c:3520
+msgid "See and change Up Next"
+msgstr "عرض قائمة الانتظار وتغييرها"
+
+#: src/main.c:3520
+msgid "Choose songs"
+msgstr "اختيار الأغاني"
+
+#: src/main.c:3520
+msgid "See what you played"
+msgstr "رؤية ما استمعت إليه"
+
+#: src/main.c:3529
+msgid ""
+"From your library or a search. Another OpenDeezer then plays its own queue "
+"here, as on your network."
+msgstr ""
+"من مكتبتك أو بالبحث. عندها يشغّل تطبيق OpenDeezer آخر قائمة انتظاره هنا، كما "
+"في شبكتك."
+
+#: src/main.c:3542
+msgid "Find devices"
+msgstr "البحث عن الأجهزة"
+
+#: src/main.c:3544
+msgid ""
+"With Tailscale, Connect lists the players below instead of searching your "
+"network."
+msgstr "مع Tailscale، يعرض Connect المشغّلات أدناه بدلًا من البحث في شبكتك."
+
+#: src/main.c:3545
+msgid "On this network"
+msgstr "على هذه الشبكة"
+
+#: src/main.c:3552
+msgid "Search my Tailscale devices"
+msgstr "البحث في أجهزتي على Tailscale"
+
+#: src/main.c:3554
+msgid "Connect also lists the players it finds among them"
+msgstr "يعرض Connect أيضًا المشغّلات التي يجدها بينها"
+
+#: src/main.c:3557
+msgid "Address of a player"
+msgstr "عنوان مشغّل"
+
+#: src/main.c:3728
 msgid "Couldn't apply the preset"
 msgstr "تعذّر تطبيق الإعداد المسبق"
 
-#: src/main.c:1511
+#: src/main.c:3805 src/main.c:5409
 msgid "Equalizer"
 msgstr "موازن الصوت"
 
-#: src/main.c:1518
+#: src/main.c:3807
 msgid "Shape the sound with a 10-band graphic equalizer"
 msgstr "اضبط الصوت بموازن رسومي من 10 نطاقات"
 
-#: src/main.c:1521
+#: src/main.c:3810
 msgid "Preset"
 msgstr "إعداد مسبق"
 
-#: src/main.c:1524
-msgid "Mono audio"
-msgstr "صوت أحادي"
+#: src/main.c:3812
+msgid "Reset"
+msgstr "إعادة تعيين"
 
-#: src/main.c:1526
-msgid "Mix both stereo channels into one"
-msgstr "دمج قناتي الاستريو في قناة واحدة"
-
-#: src/main.c:1562
-msgid "Custom"
-msgstr "مخصّص"
-
-#: src/main.c:1607
+#: src/main.c:3908 src/main.c:3921
 msgid "Preamp"
 msgstr "تضخيم مسبق"
 
-#: src/main.c:1656
+#: src/main.c:3954
+msgid "Mono audio"
+msgstr "صوت أحادي"
+
+#: src/main.c:3955
+msgid "Mix both stereo channels into one"
+msgstr "دمج قناتي الاستريو في قناة واحدة"
+
+#: src/main.c:3985
 msgid "Couldn't open the browser"
 msgstr "تعذّر فتح المتصفّح"
 
-#: src/main.c:1717
+#: src/main.c:4046
 #, c-format
 msgid "OpenDeezer %s available"
 msgstr "يتوفّر OpenDeezer %s"
 
-#: src/main.c:1722
+#: src/main.c:4051
 #, c-format
 msgid "OpenDeezer %s is available"
 msgstr "أصبح OpenDeezer %s متاحًا"
 
-#: src/main.c:1724
+#: src/main.c:4053
 #, c-format
 msgid "You're up to date (%s)"
 msgstr "أنت على أحدث إصدار (%s)"
 
-#: src/main.c:1725
+#: src/main.c:4054
 msgid "Couldn't check for updates — try again later"
 msgstr "تعذّر التحقّق من التحديثات — حاول لاحقًا"
 
-#: src/main.c:1753
+#: src/main.c:4082
 msgid "Updates"
 msgstr "التحديثات"
 
-#: src/main.c:1756
+#: src/main.c:4085
 msgid "Check for updates"
 msgstr "التحقّق من التحديثات"
 
-#: src/main.c:1757
+#: src/main.c:4086
 msgid "Look for a newer OpenDeezer release on GitHub"
 msgstr "ابحث عن إصدار أحدث من OpenDeezer على GitHub"
 
-#: src/main.c:1759
+#: src/main.c:4088
 msgid "Check Now"
 msgstr "تحقّق الآن"
 
-#: src/main.c:1775 src/main.c:5749
-msgid "Settings"
-msgstr "الإعدادات"
-
-#: src/main.c:1780
-msgid "Account"
-msgstr "الحساب"
-
-#: src/main.c:1782
-msgid "Signed in"
-msgstr "مسجّل الدخول"
-
-#: src/main.c:1791
-msgid "Not signed in"
-msgstr "لم يتم تسجيل الدخول"
-
-#: src/main.c:1798
-msgid "Audio"
-msgstr "الصوت"
-
-#: src/main.c:1800
-msgid "Normal — MP3 128 kbps"
-msgstr "عادية — MP3 128 kbps"
-
-#: src/main.c:1801
-msgid "High — MP3 320 kbps"
-msgstr "عالية — MP3 320 kbps"
-
-#: src/main.c:1802
-msgid "HiFi — FLAC lossless"
-msgstr "HiFi — FLAC بدون فقدان"
-
-#: src/main.c:1804
-msgid "Streaming quality"
-msgstr "جودة البث"
-
-#: src/main.c:1813
-msgid "Loudness normalization"
-msgstr "توحيد مستوى الصوت"
-
-#: src/main.c:1815
-msgid "Even out volume across tracks (ReplayGain)"
-msgstr "توحيد مستوى الصوت بين الأغاني (ReplayGain)"
-
-#: src/main.c:1825
-msgid "Gapless playback"
-msgstr "تشغيل دون فواصل"
-
-#: src/main.c:1827
-msgid "Start the next track with no silence between songs"
-msgstr "ابدأ الأغنية التالية دون صمت بين الأغاني"
-
-#: src/main.c:1833 src/main.c:1866
-msgid "Off"
-msgstr "إيقاف"
-
-#: src/main.c:1833
-msgid "3 seconds"
-msgstr "3 ثوانٍ"
-
-#: src/main.c:1833
-msgid "6 seconds"
-msgstr "6 ثوانٍ"
-
-#: src/main.c:1833
-msgid "12 seconds"
-msgstr "12 ثانية"
-
-#: src/main.c:1835
-msgid "Crossfade"
-msgstr "التلاشي المتقاطع"
-
-#: src/main.c:1854
-msgid "Behaviour"
-msgstr "السلوك"
-
-#: src/main.c:1857
-msgid "Keep playing in background"
-msgstr "متابعة التشغيل في الخلفية"
-
-#: src/main.c:1859
-msgid ""
-"When the window is closed, keep playing and stay in the system media "
-"controls instead of quitting"
-msgstr ""
-"عند إغلاق النافذة، تابع التشغيل وابقَ في عناصر التحكّم بالوسائط في النظام بدلاً "
-"من الإنهاء"
-
-#: src/main.c:1866
-msgid "15 minutes"
-msgstr "15 دقيقة"
-
-#: src/main.c:1866
-msgid "30 minutes"
-msgstr "30 دقيقة"
-
-#: src/main.c:1867
-msgid "45 minutes"
-msgstr "45 دقيقة"
-
-#: src/main.c:1867
-msgid "60 minutes"
-msgstr "60 دقيقة"
-
-#: src/main.c:1867
-msgid "End of track"
-msgstr "نهاية الأغنية"
-
-#: src/main.c:1869
-msgid "Sleep timer"
-msgstr "مؤقت النوم"
-
-#: src/main.c:1871
-msgid "Pause playback after a delay or when the track ends"
-msgstr "إيقاف التشغيل مؤقتًا بعد مدة أو عند انتهاء الأغنية"
-
-#: src/main.c:2018 src/main.c:2099
-msgid "Phone Remote"
-msgstr "التحكم عبر الهاتف"
-
-#: src/main.c:2038
-msgid "Enable Phone Remote"
-msgstr "تفعيل التحكم عبر الهاتف"
-
-#: src/main.c:2040
-msgid "Serve a browser-based remote on your local network"
-msgstr "تقديم تحكّم عبر المتصفّح على شبكتك المحلية"
-
-#: src/main.c:2078
-msgid "Scan with your phone (same Wi-Fi), then enter the code."
-msgstr "امسح بهاتفك (نفس شبكة Wi-Fi)، ثم أدخل الرمز."
-
-#: src/main.c:2144 src/main.c:2153 src/main.c:2181 src/main.c:2190
-msgid "Cancel"
-msgstr "إلغاء"
-
-#: src/main.c:2213
-msgid "Added to Liked Songs"
-msgstr "تمت الإضافة إلى الأغاني المفضلة"
-
-#: src/main.c:2213
-msgid "Removed from Liked Songs"
-msgstr "تمت الإزالة من الأغاني المفضلة"
-
-#: src/main.c:2214
-msgid "Couldn't add to favourites"
-msgstr "تعذّرت الإضافة إلى المفضلة"
-
-#: src/main.c:2214
-msgid "Couldn't remove from favourites"
-msgstr "تعذّرت الإزالة من المفضلة"
-
-#: src/main.c:2238 src/main.c:3702
-msgid "Play a track first"
-msgstr "شغّل أغنية أولًا"
-
-#: src/main.c:2269 src/main.c:3594 src/main.c:3706
-msgid "No artist for this track"
-msgstr "لا يوجد فنان لهذه الأغنية"
-
-#: src/main.c:2281
-msgid "Add to Liked Songs"
-msgstr "إضافة إلى الأغاني المفضلة"
-
-#: src/main.c:2282
-msgid "Add to Playlist…"
-msgstr "إضافة إلى قائمة تشغيل…"
-
-#: src/main.c:2283
-msgid "Go to Artist"
-msgstr "الانتقال إلى الفنان"
-
-#: src/main.c:2318
-#, c-format
-msgid "Added to %s"
-msgstr "تمت الإضافة إلى %s"
-
-#: src/main.c:2318
-msgid "playlist"
-msgstr "قائمة التشغيل"
-
-#: src/main.c:2319
-msgid "Couldn't add to that playlist"
-msgstr "تعذّرت الإضافة إلى قائمة التشغيل تلك"
-
-#: src/main.c:2359
-#, c-format
-msgid "Created playlist “%s”"
-msgstr "تم إنشاء قائمة التشغيل “%s”"
-
-#: src/main.c:2362
-msgid "Couldn't create the playlist"
-msgstr "تعذّر إنشاء قائمة التشغيل"
-
-#: src/main.c:2386
-msgid "Playlist renamed"
-msgstr "تمت إعادة تسمية قائمة التشغيل"
-
-#: src/main.c:2386
-msgid "Couldn't rename the playlist"
-msgstr "تعذّرت إعادة تسمية قائمة التشغيل"
-
-#: src/main.c:2406
-msgid "Playlist deleted"
-msgstr "تم حذف قائمة التشغيل"
-
-#: src/main.c:2406
-msgid "Couldn't delete the playlist"
-msgstr "تعذّر حذف قائمة التشغيل"
-
-#: src/main.c:2430 src/main.c:2498
-msgid "New Playlist"
-msgstr "قائمة تشغيل جديدة"
-
-#: src/main.c:2430 src/main.c:2498
-msgid "Create"
-msgstr "إنشاء"
-
-#: src/main.c:2440
-msgid "Rename Playlist"
-msgstr "إعادة تسمية قائمة التشغيل"
-
-#: src/main.c:2440
-msgid "Rename"
-msgstr "إعادة تسمية"
-
-#: src/main.c:2448
-#, c-format
-msgid "“%s” will be permanently deleted."
-msgstr "سيتم حذف “%s” نهائيًا."
-
-#: src/main.c:2449
-msgid "Delete Playlist?"
-msgstr "حذف قائمة التشغيل؟"
-
-#: src/main.c:2449
-msgid "Delete"
-msgstr "حذف"
-
-#: src/main.c:2464
-msgid "Rename…"
-msgstr "إعادة تسمية…"
-
-#: src/main.c:2465
-msgid "Delete…"
-msgstr "حذف…"
-
-#: src/main.c:2543
-msgid "No track to add"
-msgstr "لا توجد أغنية لإضافتها"
-
-#: src/main.c:2552 src/main.c:2581
-msgid "Add to Playlist"
-msgstr "إضافة إلى قائمة تشغيل"
-
-#: src/main.c:2571
-msgid "New Playlist…"
-msgstr "قائمة تشغيل جديدة…"
-
-#: src/main.c:2904
-msgid ""
-"Still playing in the background. Use the media controls or relaunch to "
-"reopen."
-msgstr ""
-"التشغيل مستمر في الخلفية. استخدم عناصر التحكّم بالوسائط أو أعد التشغيل لإعادة "
-"الفتح."
-
-#: src/main.c:3047
-msgid "Search"
-msgstr "البحث"
-
-#: src/main.c:3096 src/main.c:3108 src/main.c:3147
-msgid "No lyrics available"
-msgstr "لا تتوفّر كلمات"
-
-#: src/main.c:3101
-msgid "Couldn't load lyrics"
-msgstr "تعذّر تحميل الكلمات"
-
-#: src/main.c:3181
-msgid "Play a track to see its lyrics"
-msgstr "شغّل أغنية لعرض كلماتها"
-
-#: src/main.c:3186
-msgid "Loading lyrics…"
-msgstr "جارٍ تحميل الكلمات…"
-
-#: src/main.c:3258 src/main.c:3275 src/main.c:5540
-msgid "Lyrics"
-msgstr "كلمات الأغنية"
-
-#: src/main.c:3386 src/main.c:3758 src/main.c:5663
-msgid "Album"
-msgstr "ألبوم"
-
-#: src/main.c:3408 src/main.c:3411 src/main.c:3416
-msgid "Couldn't load this artist"
-msgstr "تعذّر تحميل هذا الفنان"
-
-#: src/main.c:3443 src/main.c:3539 src/main.c:3901
-#, c-format
-msgid "%lld fan"
-msgid_plural "%lld fans"
-msgstr[0] "%lld معجب"
-msgstr[1] "%lld معجب"
-msgstr[2] "%lld معجبان"
-msgstr[3] "%lld معجبين"
-msgstr[4] "%lld معجبًا"
-msgstr[5] "%lld معجب"
-
-#: src/main.c:3458 src/main.c:4173
-msgid "Top Tracks"
-msgstr "أبرز الأغاني"
-
-#: src/main.c:3488 src/main.c:3859
-msgid "Albums"
-msgstr "الألبومات"
-
-#: src/main.c:3528
-msgid "Related Artists"
-msgstr "فنانون ذوو صلة"
-
-#: src/main.c:3601 src/main.c:3618 src/main.c:5662
-msgid "Artist"
-msgstr "فنان"
-
-#: src/main.c:3632
-msgid "Loading…"
-msgstr "جارٍ التحميل…"
-
-#: src/main.c:3696
-msgid "No track playing"
-msgstr "لا توجد أغنية قيد التشغيل"
-
-#: src/main.c:3769 src/main.c:4077
-msgid "Playlist"
-msgstr "قائمة تشغيل"
-
-#: src/main.c:3801
-msgid "Nothing to show"
-msgstr "لا يوجد ما يُعرض"
-
-#: src/main.c:3804 src/main.c:3808
-msgid "Couldn't load results"
-msgstr "تعذّر تحميل النتائج"
-
-#: src/main.c:3823
-msgid "Songs"
-msgstr "الأغاني"
-
-#: src/main.c:3890
-msgid "Artists"
-msgstr "الفنانون"
-
-#: src/main.c:3924
-msgid "Playlists"
-msgstr "قوائم التشغيل"
-
-#: src/main.c:3954
-msgid "No results"
-msgstr "لا توجد نتائج"
-
-#: src/main.c:3988
-msgid "Good morning"
-msgstr "صباح الخير"
-
-#: src/main.c:3989
-msgid "Good afternoon"
-msgstr "مساء الخير"
-
-#: src/main.c:3990
-msgid "Good evening"
-msgstr "مساء الخير"
-
-#: src/main.c:4146
-msgid "Quick Picks"
-msgstr "اختيارات سريعة"
-
-#: src/main.c:4151 src/main.c:5634
-msgid "Liked Songs"
-msgstr "الأغاني المفضلة"
-
-#: src/main.c:4153 src/main.c:5638
-msgid "Charts"
-msgstr "الأكثر رواجًا"
-
-#: src/main.c:4154 src/main.c:4512 src/main.c:4535 src/main.c:5640
-msgid "Podcasts"
-msgstr "البودكاست"
-
-#: src/main.c:4197
-msgid "Your Playlists"
-msgstr "قوائم التشغيل الخاصة بك"
-
-#: src/main.c:4278
-msgid "Couldn't play that episode"
-msgstr "تعذّر تشغيل هذه الحلقة"
-
-#: src/main.c:4290
-msgid "Podcast"
-msgstr "بودكاست"
-
-#: src/main.c:4381
-#, c-format
-msgid "%lld episode"
-msgid_plural "%lld episodes"
-msgstr[0] "%lld حلقة"
-msgstr[1] "%lld حلقة"
-msgstr[2] "%lld حلقتان"
-msgstr[3] "%lld حلقات"
-msgstr[4] "%lld حلقة"
-msgstr[5] "%lld حلقة"
-
-#: src/main.c:4399
-msgid "No shows found"
-msgstr "لم يتم العثور على برامج"
-
-#: src/main.c:4411
-msgid "‹ Back to shows"
-msgstr "‹ العودة إلى البرامج"
-
-#: src/main.c:4455
-msgid "No episodes"
-msgstr "لا توجد حلقات"
-
-#: src/main.c:4468
-msgid "Searching…"
-msgstr "جارٍ البحث…"
-
-#: src/main.c:4481
-msgid "Loading episodes…"
-msgstr "جارٍ تحميل الحلقات…"
-
-#: src/main.c:4520
-msgid "Search podcasts"
-msgstr "البحث في البودكاست"
-
-#: src/main.c:4540
-msgid "Search for a podcast to get started"
-msgstr "ابحث عن بودكاست للبدء"
-
-#: src/main.c:4755 src/main.c:4816
-msgid "Signing in…"
-msgstr "جارٍ تسجيل الدخول…"
-
-#: src/main.c:4814
-msgid "Enter an ARL token"
-msgstr "أدخل رمز ARL"
-
-#: src/main.c:4835 src/main.c:4884 src/main.c:4893
-msgid "Log in to Deezer"
-msgstr "تسجيل الدخول إلى Deezer"
-
-#: src/main.c:4839
-msgid "Sign in with your Deezer account to start listening."
-msgstr "سجّل الدخول بحساب Deezer الخاص بك لبدء الاستماع."
-
-#: src/main.c:4845
-msgid "Log in with Deezer"
-msgstr "تسجيل الدخول عبر Deezer"
-
-#: src/main.c:4854
-msgid "Or paste an ARL token manually:"
-msgstr "أو الصق رمز ARL يدويًا:"
-
-#: src/main.c:4864
-msgid "Use"
-msgstr "استخدام"
-
-#: src/main.c:4895
-msgid "Back"
-msgstr "رجوع"
-
-#: src/main.c:4941
-msgid "Sorry — your account isn't supported"
-msgstr "عذرًا — حسابك غير مدعوم"
-
-#: src/main.c:4944
-#, c-format
-msgid ""
-"OpenDeezer needs a Deezer Premium subscription to stream. Your account: %s. "
-"Subscribe at deezer.com, then restart OpenDeezer."
-msgstr ""
-"يتطلّب OpenDeezer اشتراك Deezer Premium للبثّ. حسابك: %s. اشترك عبر deezer."
-"com، ثم أعد تشغيل OpenDeezer."
-
-#: src/main.c:4946
-msgid "Deezer Free"
-msgstr "Deezer Free"
-
-#: src/main.c:4953
-msgid "Sign in with a different account"
-msgstr "تسجيل الدخول بحساب آخر"
-
-#: src/main.c:4958
-msgid "Quit OpenDeezer"
-msgstr "إنهاء OpenDeezer"
-
-#: src/main.c:4986
-msgid "No Internet Connection"
-msgstr "لا يوجد اتصال بالإنترنت"
-
-#: src/main.c:4987
-msgid "Check your connection and try again."
-msgstr "تحقق من اتصالك وحاول مرة أخرى."
-
-#: src/main.c:4989
-msgid "Retry"
-msgstr "إعادة المحاولة"
-
-#: src/main.c:5031
-msgid "Selected quality is above your plan"
-msgstr "الجودة المختارة أعلى من باقتك"
-
-#: src/main.c:5076
-msgid "Connected to Deezer"
-msgstr "تم الاتصال بـ Deezer"
-
-#: src/main.c:5101
-msgid "Login failed — please try again."
-msgstr "فشل تسجيل الدخول — يرجى المحاولة مرة أخرى."
-
-#: src/main.c:5102
-msgid "Login failed — try again"
-msgstr "فشل تسجيل الدخول — حاول مرة أخرى"
-
-#: src/main.c:5104
-msgid "Login failed — check your ARL"
-msgstr "فشل تسجيل الدخول — تحقّق من ARL الخاص بك"
-
-#: src/main.c:5131
-#, c-format
-msgid ""
-"An open source reimplementation of Deezer.\n"
-"\n"
-"Signed in as %s · %s"
-msgstr ""
-"إعادة تنفيذ مفتوحة المصدر لـ Deezer.\n"
-"\n"
-"مسجّل الدخول باسم %s · %s"
-
-#: src/main.c:5135
-msgid "An open source reimplementation of Deezer."
-msgstr "إعادة تنفيذ مفتوحة المصدر لـ Deezer."
-
-#: src/main.c:5247
-msgid "Device"
-msgstr "جهاز"
-
-#: src/main.c:5248
-msgid "Terminal"
-msgstr "طرفية"
-
-#: src/main.c:5301 src/main.c:5327
-#, c-format
-msgid "Playing on %s"
-msgstr "التشغيل على %s"
-
-#: src/main.c:5307 src/main.c:5478
-msgid "Connect to a device"
-msgstr "الاتصال بجهاز"
-
-#: src/main.c:5327
-msgid "device"
-msgstr "جهاز"
-
-#: src/main.c:5329
-msgid "Couldn't connect to that device"
-msgstr "تعذّر الاتصال بذلك الجهاز"
-
-#: src/main.c:5362
-msgid "Playing on this computer"
-msgstr "التشغيل على هذا الحاسوب"
-
-#: src/main.c:5394 src/main.c:5447
-msgid "This computer"
-msgstr "هذا الحاسوب"
-
-#: src/main.c:5394 src/main.c:5447
-msgid "Play here"
-msgstr "التشغيل هنا"
-
-#: src/main.c:5428
-msgid "No devices found"
-msgstr "لم يتم العثور على أجهزة"
-
-#: src/main.c:5461
-msgid "Searching for devices…"
-msgstr "جارٍ البحث عن أجهزة…"
-
-#: src/main.c:5533
-msgid "Like / unlike"
-msgstr "إعجاب / إلغاء الإعجاب"
-
-#: src/main.c:5547
-msgid "Go to artist"
-msgstr "الانتقال إلى الفنان"
-
-#: src/main.c:5558
-msgid "Previous"
-msgstr "السابق"
-
-#: src/main.c:5559
-msgid "Play / Pause"
-msgstr "تشغيل / إيقاف مؤقت"
-
-#: src/main.c:5560
-msgid "Next"
-msgstr "التالي"
-
-#: src/main.c:5569
-msgid "Repeat"
-msgstr "تكرار"
-
-#: src/main.c:5577
-msgid "Shuffle"
-msgstr "تشغيل عشوائي"
-
-#: src/main.c:5632 src/main.c:5802
-msgid "Home"
-msgstr "الرئيسية"
-
-#: src/main.c:5664
-msgid "Time"
-msgstr "المدة"
-
-#: src/main.c:5748
-msgid "Log in / Switch account…"
-msgstr "تسجيل الدخول / تبديل الحساب…"
-
-#: src/main.c:5750
-msgid "Phone Remote…"
-msgstr "التحكم عبر الهاتف…"
-
-#: src/main.c:5751
-msgid "About OpenDeezer"
-msgstr "حول OpenDeezer"
-
-#: src/main.c:5752
-msgid "Quit"
-msgstr "إنهاء"
-
-#: src/main.c:5764
-msgid "New playlist"
-msgstr "قائمة تشغيل جديدة"
-
-#: src/main.c:5770
-msgid "Library"
-msgstr "المكتبة"
-
-#: src/main.c:5777
-msgid "Search Deezer"
-msgstr "البحث في Deezer"
-
-#: src/main.c:5787
-msgid "Download"
-msgstr "تنزيل"
-
-#: src/main.c:1806
-msgid "Downloads"
-msgstr "التنزيلات"
-
-#: src/main.c:1807
-msgid "Save tracks to this folder (requires Deezer Premium)"
-msgstr "احفظ الأغاني في هذا المجلد (يتطلّب Deezer Premium)"
-
-#: src/main.c:1811
-msgid "Download folder"
-msgstr "مجلد التنزيلات"
-
-#: src/main.c:1799
-msgid "Download folder updated"
-msgstr "تم تحديث مجلد التنزيلات"
-
-#: src/main.c:1800
+#: src/main.c:4107 src/main.c:4120
 msgid "Couldn't use that download folder"
 msgstr "تعذّر استخدام مجلد التنزيلات هذا"
 
-#: src/main.c:2427
-msgid "Downloads require Deezer Premium"
-msgstr "يتطلّب التنزيل اشتراك Deezer Premium"
+#: src/main.c:4130 src/main.c:4150 src/exports.inc:467 src/exports.inc:501
+#: src/exports.inc:508
+msgid "Download folder"
+msgstr "مجلد التنزيلات"
 
-#: src/main.c:2429
-msgid "Downloading…"
-msgstr "جارٍ التنزيل…"
+#: src/main.c:4145 src/main.c:5410 src/main.c:13231 src/exports.inc:563
+#: src/exports.inc:598
+msgid "Downloads"
+msgstr "التنزيلات"
 
-#: src/main.c:2357
-#, c-format
-msgid "Saved “%s” to %s"
-msgstr "تم حفظ «%s» في %s"
+#: src/main.c:4147
+msgid "Save tracks to this folder (requires Deezer Premium)"
+msgstr "احفظ الأغاني في هذا المجلد (يتطلّب Deezer Premium)"
 
-#: src/main.c:2359
-#, c-format
-msgid "Saved to %s"
-msgstr "تم الحفظ في %s"
+#: src/main.c:4164
+msgid "Choose download folder"
+msgstr "اختر مجلد التنزيل"
 
-#: src/main.c:2361
-msgid "Download complete"
-msgstr "اكتمل التنزيل"
-
-#: src/main.c:2363
-#, c-format
-msgid "Download failed: %s"
-msgstr "فشل التنزيل: %s"
-
-#: src/main.c:2364
-msgid "Couldn't download that track"
-msgstr "تعذّر تنزيل هذه الأغنية"
-
-#: src/main.c:5203
-msgid "Free account · standard quality (128 kbps)"
-msgstr "حساب Free · جودة قياسية (128 kbps)"
-
-#: src/main.c:1877
-#, c-format
-msgid "%s · Free · standard quality (128 kbps)"
-msgstr "%s · Free · جودة قياسية (128 kbps)"
-
-#: src/main.c:5662
-msgid "PREVIEW"
-msgstr "مقتطف"
-
-#: src/main.c:5665
-msgid "Preview only — a 30-second clip"
-msgstr "مقتطف فقط — مقطع مدته 30 ثانية"
-
-#: src/main.c:1836
+#: src/main.c:4182
 msgid "Ads"
 msgstr "الإعلانات"
 
-#: src/main.c:1839
+#: src/main.c:4185
 msgid "Disable ads"
 msgstr "تعطيل الإعلانات"
 
-#: src/main.c:1842
+#: src/main.c:4188
 msgid ""
 "Deezer Free is ad-supported. Reporting your plays — like the official app — "
 "credits artists and drives the ads. Disabling this removes ads but stops "
@@ -993,6 +571,1814 @@ msgstr ""
 "— يمنح الفنانين حقوقهم ويموّل الإعلانات. تعطيل هذا الخيار يزيل الإعلانات لكنه "
 "يوقف أيضًا الإبلاغ عن مرات تشغيلك، مما يحرم الفنانين من عدد مرات التشغيل "
 "ويخالف شروط استخدام Deezer. استخدمه على مسؤوليتك الخاصة."
+
+#: src/main.c:4304
+msgid "That file could not be read."
+msgstr "تعذرت قراءة هذا الملف."
+
+#: src/main.c:4305
+msgid "That format is not CSV, M3U, or JSON."
+msgstr "هذه الصيغة ليست CSV أو M3U أو JSON."
+
+#: src/main.c:4306
+msgid "Nothing matched."
+msgstr "لا يوجد تطابق."
+
+#: src/main.c:4307
+msgid "Not logged in."
+msgstr "لم يتم تسجيل الدخول."
+
+#: src/main.c:4308
+msgid "The account changed. Nothing more was written."
+msgstr "تغيّر الحساب. لم يُكتب شيء بعد ذلك."
+
+#: src/main.c:4309
+msgid "Canceled."
+msgstr "أُلغي."
+
+#: src/main.c:4310
+msgid "That could not be written."
+msgstr "تعذرت الكتابة."
+
+#: src/main.c:4376
+msgid "Unknown"
+msgstr "غير معروف"
+
+#: src/main.c:4396 src/main.c:4408 src/main.c:7619 src/main.c:8470
+#: src/main.c:9099 src/main.c:9413 src/exports.inc:195
+msgid "Playlist"
+msgstr "قائمة تشغيل"
+
+#: src/main.c:4399
+#, c-format
+msgid "%1$s (%2$d)"
+msgstr "%1$s (%2$d)"
+
+#: src/main.c:4425 src/main.c:4538
+msgid "Writing…"
+msgstr "جارٍ الكتابة…"
+
+#: src/main.c:4429 src/main.c:4536 src/main.c:4552
+msgid "Reading the file."
+msgstr "جارٍ قراءة الملف."
+
+#: src/main.c:4509 src/main.c:5070 src/main.c:5182
+msgid "Restore a backup"
+msgstr "استعادة نسخة احتياطية"
+
+#: src/main.c:4509 src/main.c:5070 src/main.c:5180
+msgid "Import a playlist"
+msgstr "استيراد قائمة تشغيل"
+
+#: src/main.c:4518
+msgid "Restore"
+msgstr "استعادة"
+
+#: src/main.c:4518 src/main.c:4666 src/main.c:5055 src/main.c:6679
+#: src/playlist_move.inc:264
+msgid "Save"
+msgstr "حفظ"
+
+#: src/main.c:4531
+msgid "Saved the playlist."
+msgstr "حُفظت قائمة التشغيل."
+
+#: src/main.c:4532
+msgid "Nothing to write."
+msgstr "لا شيء للكتابة."
+
+#: src/main.c:4533
+msgid "Restored liked songs and playlists."
+msgstr "استُعيدت الأغاني المفضلة وقوائم التشغيل."
+
+#: src/main.c:4541
+msgid "Nothing is written until you confirm."
+msgstr "لا يُكتب شيء حتى تؤكد."
+
+#: src/main.c:4545
+msgid ""
+"What was already written stays. Retry continues from the item that failed."
+msgstr "ما كُتب سابقًا يبقى. تعيد المحاولة من العنصر الذي فشل."
+
+#: src/main.c:4548
+#, c-format
+msgid "Matching %1$d of %2$d"
+msgstr "المطابقة %1$d من %2$d"
+
+#: src/main.c:4560
+#, c-format
+msgid "Liked songs: %d"
+msgstr "الأغاني المفضلة: %d"
+
+#: src/main.c:4564
+#, c-format
+msgid "Playlists: %d"
+msgstr "قوائم التشغيل: %d"
+
+#: src/main.c:4580
+#, c-format
+msgid "Matched: %d"
+msgstr "متطابقة: %d"
+
+#: src/main.c:4585
+#, c-format
+msgid "Not matched: %d"
+msgstr "غير متطابقة: %d"
+
+#: src/main.c:4901
+#, c-format
+msgid "Exported %d liked songs."
+msgstr "تم تصدير %d من الأغاني المفضلة."
+
+#: src/main.c:4903
+msgid "Backed up liked songs and playlists."
+msgstr "نُسخت الأغاني المفضلة وقوائم التشغيل احتياطيًا."
+
+#: src/main.c:5054 src/main.c:5176
+msgid "Export liked songs"
+msgstr "تصدير الأغاني المفضلة"
+
+#: src/main.c:5054 src/main.c:5178
+msgid "Back up the library"
+msgstr "نسخ المكتبة احتياطيًا"
+
+#: src/main.c:5097
+msgid "Export format"
+msgstr "صيغة التصدير"
+
+#: src/main.c:5097 src/main.c:5177
+msgid "Save them as CSV, M3U, or JSON"
+msgstr "احفظها بصيغة CSV أو M3U أو JSON"
+
+#: src/main.c:5173
+msgid "Library files"
+msgstr "ملفات المكتبة"
+
+#: src/main.c:5179
+msgid "Liked songs and playlists in one file"
+msgstr "الأغاني المفضلة وقوائم التشغيل في ملف واحد"
+
+#: src/main.c:5181
+msgid "Preview the file, then save it"
+msgstr "اعرض الملف، ثم احفظه"
+
+#: src/main.c:5183
+msgid "Preview the file, then write it"
+msgstr "اعرض الملف، ثم اكتبه"
+
+#: src/main.c:5264
+msgid "This filter applies to your Deezer account."
+msgstr "ينطبق هذا الفلتر على حسابك في Deezer."
+
+#: src/main.c:5281
+msgid ""
+"Deezer returned a different setting. The switch shows the current value."
+msgstr "أعاد Deezer إعدادًا مختلفًا. يعرض المفتاح القيمة الحالية."
+
+#: src/main.c:5285
+msgid "Couldn’t load the filter setting."
+msgstr "تعذّر تحميل إعداد الفلتر."
+
+#: src/main.c:5286
+msgid "Deezer rejected this change. Refresh to check the setting."
+msgstr "رفض Deezer التغيير. حدّث الصفحة للتحقق من الإعداد."
+
+#: src/main.c:5287
+msgid "The change may have gone through. Refresh to check the setting."
+msgstr "ربما تم تطبيق التغيير. حدّث الصفحة للتحقق من الإعداد."
+
+#: src/main.c:5289 src/main.c:10650 src/collections.inc:351
+#: src/podcasts.inc:453
+msgid "Refresh"
+msgstr "تحديث"
+
+#: src/main.c:5325 src/main.c:5332
+msgid "Loading filter setting…"
+msgstr "جارٍ تحميل إعداد الفلتر…"
+
+#: src/main.c:5325 src/main.c:6643 src/main.c:10247 src/main.c:10487
+#: src/playlist_move.inc:242
+msgid "Saving…"
+msgstr "جارٍ الحفظ…"
+
+#: src/main.c:5385
+msgid "Filter AI-generated content"
+msgstr "تصفية المحتوى المُنشأ بالذكاء الاصطناعي"
+
+#: src/main.c:5408 src/main.c:12968
+msgid "Playback"
+msgstr "التشغيل"
+
+#: src/main.c:5411 src/main.c:12984
+msgid "General"
+msgstr "عام"
+
+#: src/main.c:5415
+msgid "Account"
+msgstr "الحساب"
+
+#: src/main.c:5417
+msgid "Signed in"
+msgstr "مسجّل الدخول"
+
+#: src/main.c:5426
+#, c-format
+msgid "%s · Free · standard quality (128 kbps)"
+msgstr "%s · Free · جودة قياسية (128 kbps)"
+
+#: src/main.c:5430
+msgid "Not signed in"
+msgstr "لم يتم تسجيل الدخول"
+
+#: src/main.c:5434 src/main.c:10644 src/main.c:10687
+msgid "Tune my recommendations"
+msgstr "ضبط توصياتي"
+
+#: src/main.c:5444
+msgid "Listening privacy"
+msgstr "خصوصية الاستماع"
+
+#: src/main.c:5446
+msgid ""
+"Private listening pauses Last.fm, ListenBrainz and Discord. Local history "
+"stays on."
+msgstr ""
+"يوقف الاستماع الخاص المشاركة مع Last.fm وListenBrainz وDiscord مؤقتًا. يستمر "
+"حفظ السجل على هذا الجهاز."
+
+#: src/main.c:5447
+msgid "Private listening"
+msgstr "الاستماع الخاص"
+
+#: src/main.c:5453
+msgid "Connect this service in the terminal first."
+msgstr "اربط هذه الخدمة أولًا في الطرفية."
+
+#: src/main.c:5455
+msgid "Share now playing and songs you listen to"
+msgstr "مشاركة ما تستمع إليه الآن والأغاني التي تستمع إليها"
+
+#: src/main.c:5465
+msgid "Audio"
+msgstr "الصوت"
+
+#: src/main.c:5467 src/exports.inc:190
+msgid "Normal — MP3 128 kbps"
+msgstr "عادية — MP3 128 kbps"
+
+#: src/main.c:5468 src/exports.inc:189
+msgid "High — MP3 320 kbps"
+msgstr "عالية — MP3 320 kbps"
+
+#: src/main.c:5469 src/exports.inc:188
+msgid "HiFi — FLAC lossless"
+msgstr "HiFi — FLAC بدون فقدان"
+
+#: src/main.c:5471
+msgid "Streaming quality"
+msgstr "جودة البث"
+
+#: src/main.c:5481
+msgid "Loudness normalization"
+msgstr "توحيد مستوى الصوت"
+
+#: src/main.c:5483
+msgid "Even out volume across tracks (ReplayGain)"
+msgstr "توحيد مستوى الصوت بين الأغاني (ReplayGain)"
+
+#: src/main.c:5497
+msgid "Gapless playback"
+msgstr "تشغيل دون فواصل"
+
+#: src/main.c:5499
+msgid "Start the next track with no silence between songs"
+msgstr "ابدأ الأغنية التالية دون صمت بين الأغاني"
+
+#: src/main.c:5507
+msgid "Autoplay"
+msgstr "تشغيل تلقائي"
+
+#: src/main.c:5509
+msgid "Keep playing similar tracks when the queue ends"
+msgstr "واصِل التشغيل بمقاطع مشابهة عند انتهاء قائمة الانتظار"
+
+#: src/main.c:5515
+msgid "3 seconds"
+msgstr "3 ثوانٍ"
+
+#: src/main.c:5515
+msgid "6 seconds"
+msgstr "6 ثوانٍ"
+
+#: src/main.c:5515
+msgid "12 seconds"
+msgstr "12 ثانية"
+
+#: src/main.c:5517
+msgid "Crossfade"
+msgstr "التلاشي المتقاطع"
+
+#: src/main.c:5540
+msgid "Stream cache (MB)"
+msgstr "التخزين المؤقت للتدفق (ميغابايت)"
+
+#: src/main.c:5542
+msgid "Cache streams on disk to save data (0 = off). Applies immediately."
+msgstr "تخزين البث مؤقتًا على القرص لتوفير البيانات (0 = إيقاف). يسري فورًا."
+
+#: src/main.c:5553
+msgid "Behaviour"
+msgstr "السلوك"
+
+#: src/main.c:5556
+msgid "Keep playing in background"
+msgstr "متابعة التشغيل في الخلفية"
+
+#: src/main.c:5558
+msgid ""
+"When the window is closed, keep playing and stay in the system media "
+"controls instead of quitting"
+msgstr ""
+"عند إغلاق النافذة، تابع التشغيل وابقَ في عناصر التحكّم بالوسائط في النظام بدلاً "
+"من الإنهاء"
+
+#: src/main.c:5696 src/main.c:5786
+msgid "Phone Remote"
+msgstr "التحكم عبر الهاتف"
+
+#: src/main.c:5716
+msgid "Enable Phone Remote"
+msgstr "تفعيل التحكم عبر الهاتف"
+
+#: src/main.c:5718
+msgid "Serve a browser-based remote on your local network"
+msgstr "تقديم تحكّم عبر المتصفّح على شبكتك المحلية"
+
+#: src/main.c:5757
+msgid "Scan with your phone (same Wi-Fi), then enter the code."
+msgstr "امسح بهاتفك (نفس شبكة Wi-Fi)، ثم أدخل الرمز."
+
+#: src/main.c:5917
+msgid "Added to Liked Songs"
+msgstr "تمت الإضافة إلى الأغاني المفضلة"
+
+#: src/main.c:5917
+msgid "Removed from Liked Songs"
+msgstr "تمت الإزالة من الأغاني المفضلة"
+
+#: src/main.c:5918
+msgid "Couldn't add to favourites"
+msgstr "تعذّرت الإضافة إلى المفضلة"
+
+#: src/main.c:5918
+msgid "Couldn't remove from favourites"
+msgstr "تعذّرت الإزالة من المفضلة"
+
+#: src/main.c:6045
+#, c-format
+msgid "“%s” is available offline"
+msgstr "“%s” متوفّر دون اتصال"
+
+#: src/main.c:6046 src/collections.inc:373
+msgid "Saved for offline"
+msgstr "محفوظ للاستماع دون اتصال"
+
+#: src/main.c:6052
+#, c-format
+msgid "Offline download failed: %s"
+msgstr "فشل التنزيل دون اتصال: %s"
+
+#: src/main.c:6053
+msgid "Couldn't save that track offline"
+msgstr "تعذّر حفظ هذا المقطع دون اتصال"
+
+#: src/main.c:6058 src/main.c:6218 src/exports.inc:73 src/exports.inc:583
+msgid "Downloads require Deezer Premium"
+msgstr "يتطلّب التنزيل اشتراك Deezer Premium"
+
+#: src/main.c:6060
+msgid "Saving for offline…"
+msgstr "جارٍ الحفظ للاستماع دون اتصال…"
+
+#: src/main.c:6079 src/main.c:9943
+msgid "Available offline"
+msgstr "متوفّر دون اتصال"
+
+#: src/main.c:6083 src/main.c:6326 src/main.c:12672
+msgid "Download for offline"
+msgstr "تنزيل للاستماع دون اتصال"
+
+#: src/main.c:6093 src/main.c:6116 src/main.c:8439
+msgid "Play a track first"
+msgstr "شغّل أغنية أولًا"
+
+#: src/main.c:6151 src/main.c:8335 src/main.c:8443
+msgid "No artist for this track"
+msgstr "لا يوجد فنان لهذه الأغنية"
+
+#: src/main.c:6182 src/main.c:8106 src/main.c:9419
+msgid "Radio"
+msgstr "راديو"
+
+#: src/main.c:6194 src/main.c:6209 src/main.c:9820
+msgid "Couldn't update the queue"
+msgstr "تعذّر تحديث قائمة الانتظار"
+
+#: src/main.c:6208 src/main.c:9822
+msgid "Added to queue"
+msgstr "أُضيف إلى قائمة الانتظار"
+
+#: src/main.c:6242
+msgid "Couldn't remove from playlist"
+msgstr "تعذّرت الإزالة من قائمة التشغيل"
+
+#: src/main.c:6245
+msgid "Removed from playlist"
+msgstr "تمت الإزالة من قائمة التشغيل"
+
+#: src/main.c:6301
+msgid "Remove from Liked Songs"
+msgstr "إزالة من الأغاني المفضلة"
+
+#: src/main.c:6301 src/main.c:6321
+msgid "Add to Liked Songs"
+msgstr "إضافة إلى الأغاني المفضلة"
+
+#: src/main.c:6309
+msgid "Track actions"
+msgstr "إجراءات المقطع"
+
+#: src/main.c:6322
+msgid "Play next"
+msgstr "تشغيله تاليًا"
+
+#: src/main.c:6323
+msgid "Add to queue"
+msgstr "إضافة إلى قائمة الانتظار"
+
+#: src/main.c:6324 src/main.c:8175
+msgid "Start radio"
+msgstr "بدء الراديو"
+
+#: src/main.c:6325 src/main.c:13271 src/exports.inc:519 src/exports.inc:563
+#: src/collections.inc:427
+msgid "Download"
+msgstr "تنزيل"
+
+#: src/main.c:6327
+msgid "Add to Playlist…"
+msgstr "إضافة إلى قائمة تشغيل…"
+
+#: src/main.c:6328
+msgid "Move song…"
+msgstr "نقل الأغنية…"
+
+#: src/main.c:6329
+msgid "Remove from playlist"
+msgstr "إزالة من قائمة التشغيل"
+
+#: src/main.c:6330
+msgid "Go to Artist"
+msgstr "الانتقال إلى الفنان"
+
+#: src/main.c:6331
+msgid "Go to Album"
+msgstr "الانتقال إلى الألبوم"
+
+#: src/main.c:6332 src/details.c:343 src/details.c:347
+msgid "Song Details"
+msgstr "تفاصيل الأغنية"
+
+#: src/main.c:6351 src/playlist_move.inc:225
+msgid "You can’t move songs in a playlist with repeated tracks."
+msgstr "لا يمكنك نقل الأغاني في قائمة تشغيل تحتوي على أغانٍ مكررة."
+
+#: src/main.c:6575
+#, c-format
+msgid "Repeated tracks: %lld. Keep every occurrence in order?"
+msgstr "الأغاني المكرّرة: %lld. هل تريد الاحتفاظ بكل التكرارات بالترتيب؟"
+
+#: src/main.c:6584 src/main.c:6615 src/playlist_move.inc:229
+msgid "Check Playlists before trying again. Deezer didn’t confirm the change."
+msgstr "لم يؤكد ديزر التغيير. تحقّق من قوائم التشغيل قبل المحاولة مرة أخرى."
+
+#: src/main.c:6586
+msgid "Added to playlist"
+msgstr "تمت الإضافة إلى قائمة التشغيل"
+
+#: src/main.c:6586 src/main.c:6616
+msgid "Playlist created"
+msgstr "تم إنشاء قائمة التشغيل"
+
+#: src/main.c:6588
+msgid "Playlist created. Check its tracks before adding them again."
+msgstr "تم إنشاء قائمة التشغيل. تحقّق من الأغاني قبل إضافتها مجددًا."
+
+#: src/main.c:6590
+msgid "The selection changed. Open the picker again."
+msgstr "تغيّر التحديد. افتح نافذة الاختيار مجددًا."
+
+#: src/main.c:6592
+msgid "You can’t add tracks to this playlist."
+msgstr "لا يمكنك إضافة أغانٍ إلى قائمة التشغيل هذه."
+
+#: src/main.c:6594 src/main.c:7010
+msgid "Couldn’t load all the tracks."
+msgstr "تعذّر تحميل جميع الأغاني."
+
+#: src/main.c:6602
+msgid "Only the owner can edit this playlist."
+msgstr "يمكن للمالك فقط تعديل قائمة التشغيل هذه."
+
+#: src/main.c:6608
+msgid "Couldn’t load playlist settings."
+msgstr "تعذّر تحميل إعدادات قائمة التشغيل."
+
+#: src/main.c:6611
+msgid ""
+"This playlist changed. Reload to replace your draft with the latest settings."
+msgstr "تغيّرت قائمة التشغيل. أعد تحميلها لاستبدال مسودتك بأحدث الإعدادات."
+
+#: src/main.c:6616
+msgid "Playlist saved"
+msgstr "تم حفظ قائمة التشغيل"
+
+#: src/main.c:6634
+msgid "Enter a playlist name."
+msgstr "أدخل اسمًا لقائمة التشغيل."
+
+#: src/main.c:6669 src/main.c:6941 src/main.c:6970
+msgid "Add to Playlist"
+msgstr "إضافة إلى قائمة تشغيل"
+
+#: src/main.c:6669
+msgid "Edit Playlist"
+msgstr "تعديل قائمة التشغيل"
+
+#: src/main.c:6669
+msgid "New Playlist"
+msgstr "قائمة تشغيل جديدة"
+
+#: src/main.c:6679
+msgid "Create"
+msgstr "إنشاء"
+
+#: src/main.c:6696
+msgid "Playlist name"
+msgstr "اسم قائمة التشغيل"
+
+#: src/main.c:6699
+msgid "Visibility"
+msgstr "إمكانية الظهور"
+
+#: src/main.c:6700
+msgid "Private"
+msgstr "خاصة"
+
+#: src/main.c:6700
+msgid "Public"
+msgstr "عامة"
+
+#: src/main.c:6700
+msgid "Collaborative"
+msgstr "تعاونية"
+
+#: src/main.c:6709 src/main.c:6711
+msgid "Description"
+msgstr "الوصف"
+
+#: src/main.c:6725
+msgid "Keep repeats"
+msgstr "الاحتفاظ بالتكرارات"
+
+#: src/main.c:6731
+msgid "Reload"
+msgstr "إعادة التحميل"
+
+#: src/main.c:6768
+msgid "Playlist deleted"
+msgstr "تم حذف قائمة التشغيل"
+
+#: src/main.c:6768
+msgid "Couldn't delete the playlist"
+msgstr "تعذّر حذف قائمة التشغيل"
+
+#: src/main.c:6815
+#, c-format
+msgid "“%s” will be permanently deleted."
+msgstr "سيتم حذف “%s” نهائيًا."
+
+#: src/main.c:6816
+msgid "Delete Playlist?"
+msgstr "حذف قائمة التشغيل؟"
+
+#: src/main.c:6816
+msgid "Delete"
+msgstr "حذف"
+
+#: src/main.c:6832
+#, c-format
+msgid "Actions for %s"
+msgstr "إجراءات %s"
+
+#: src/main.c:6841
+msgid "Edit Playlist…"
+msgstr "تعديل قائمة التشغيل…"
+
+#: src/main.c:6842
+msgid "Delete…"
+msgstr "حذف…"
+
+#: src/main.c:6960
+msgid "New Playlist…"
+msgstr "قائمة تشغيل جديدة…"
+
+#: src/main.c:7005 src/main.c:10056
+msgid "The queue is empty"
+msgstr "قائمة الانتظار فارغة"
+
+#: src/main.c:7368
+msgid ""
+"Still playing in the background. Use the media controls or relaunch to "
+"reopen."
+msgstr ""
+"التشغيل مستمر في الخلفية. استخدم عناصر التحكّم بالوسائط أو أعد التشغيل لإعادة "
+"الفتح."
+
+#: src/main.c:7627 src/main.c:7639
+msgid "That link could not be opened"
+msgstr "تعذّر فتح هذا الرابط"
+
+#: src/main.c:7729 src/main.c:7730
+msgid "Search Deezer"
+msgstr "البحث في Deezer"
+
+#: src/main.c:7821 src/main.c:7833 src/main.c:7872
+msgid "No lyrics available"
+msgstr "لا تتوفّر كلمات"
+
+#: src/main.c:7826
+msgid "Couldn't load lyrics"
+msgstr "تعذّر تحميل الكلمات"
+
+#: src/main.c:7906
+msgid "Play a track to see its lyrics"
+msgstr "شغّل أغنية لعرض كلماتها"
+
+#: src/main.c:7911
+msgid "Loading lyrics…"
+msgstr "جارٍ تحميل الكلمات…"
+
+#: src/main.c:7983 src/main.c:8001 src/main.c:12680 src/main.c:12978
+msgid "Lyrics"
+msgstr "كلمات الأغنية"
+
+#: src/main.c:8129 src/main.c:8132 src/main.c:8137
+msgid "Couldn't load this artist"
+msgstr "تعذّر تحميل هذا الفنان"
+
+#: src/main.c:8163 src/main.c:8278 src/main.c:8885
+#, c-format
+msgid "%lld fan"
+msgid_plural "%lld fans"
+msgstr[0] "%lld معجب"
+msgstr[1] "%lld معجب"
+msgstr[2] "%lld معجبان"
+msgstr[3] "%lld معجبين"
+msgstr[4] "%lld معجبًا"
+msgstr[5] "%lld معجب"
+
+#: src/main.c:8191 src/main.c:9321 src/main.c:9650
+msgid "Top Tracks"
+msgstr "أبرز الأغاني"
+
+#: src/main.c:8226 src/main.c:8842 src/main.c:8866 src/details.c:405
+msgid "Albums"
+msgstr "الألبومات"
+
+#: src/main.c:8267
+msgid "Related Artists"
+msgstr "فنانون ذوو صلة"
+
+#: src/main.c:8344 src/main.c:12850 src/details.c:309
+msgid "Artist"
+msgstr "فنان"
+
+#: src/main.c:8374
+msgid "Repeat: one track"
+msgstr "التكرار: مقطع واحد"
+
+#: src/main.c:8375
+msgid "Repeat: all"
+msgstr "التكرار: قائمة الانتظار كلها"
+
+#: src/main.c:8376 src/main.c:12718
+msgid "Repeat: off"
+msgstr "التكرار: متوقف"
+
+#: src/main.c:8433
+msgid "No track playing"
+msgstr "لا توجد أغنية قيد التشغيل"
+
+#: src/main.c:8518
+msgid "Couldn’t confirm the library change"
+msgstr "تعذّر تأكيد التغيير في المكتبة"
+
+#: src/main.c:8572
+msgid "Save album"
+msgstr "حفظ الألبوم"
+
+#: src/main.c:8572
+msgid "Follow artist"
+msgstr "متابعة الفنان"
+
+#: src/main.c:8572
+msgid "Follow playlist"
+msgstr "متابعة قائمة التشغيل"
+
+#: src/main.c:8573
+msgid "Remove from saved albums"
+msgstr "إزالة من الألبومات المحفوظة"
+
+#: src/main.c:8573
+msgid "Unfollow artist"
+msgstr "إلغاء متابعة الفنان"
+
+#: src/main.c:8573
+msgid "Unfollow playlist"
+msgstr "إلغاء متابعة قائمة التشغيل"
+
+#: src/main.c:8733 src/main.c:8738
+msgid "More results"
+msgstr "المزيد من النتائج"
+
+#: src/main.c:8769 src/details.c:422
+msgid "Show all"
+msgstr "عرض الكل"
+
+#: src/main.c:8807 src/main.c:8834
+msgid "Songs"
+msgstr "الأغاني"
+
+#: src/main.c:8842
+msgid "Saved albums"
+msgstr "الألبومات المحفوظة"
+
+#: src/main.c:8874
+msgid "Followed artists"
+msgstr "الفنانون الذين تتابعهم"
+
+#: src/main.c:8874 src/main.c:8901
+msgid "Artists"
+msgstr "الفنانون"
+
+#: src/main.c:8909 src/main.c:8944
+msgid "Playlists"
+msgstr "قوائم التشغيل"
+
+#: src/main.c:8952 src/main.c:8955 src/main.c:9269 src/main.c:12803
+msgid "Podcasts"
+msgstr "البودكاست"
+
+#: src/main.c:8959 src/main.c:10548
+msgid "No results"
+msgstr "لا توجد نتائج"
+
+#: src/main.c:8996
+msgid "Nothing to explore right now."
+msgstr "لا شيء لاستكشافه الآن."
+
+#: src/main.c:9015
+msgid "Good morning"
+msgstr "صباح الخير"
+
+#: src/main.c:9016
+msgid "Good afternoon"
+msgstr "مساء الخير"
+
+#: src/main.c:9017
+msgid "Good evening"
+msgstr "مساء الخير"
+
+#: src/main.c:9166
+msgid "Couldn't resume the saved session"
+msgstr "تعذّر استئناف الجلسة المحفوظة"
+
+#: src/main.c:9184
+msgid "Couldn't delete the saved session"
+msgstr "تعذّر حذف الجلسة المحفوظة"
+
+#: src/main.c:9204
+#, c-format
+msgid "Resume “%s”"
+msgstr "استئناف “%s”"
+
+#: src/main.c:9204
+msgid "Resume"
+msgstr "استئناف"
+
+#: src/main.c:9220
+msgid "Dismiss"
+msgstr "تجاهل"
+
+#: src/main.c:9256
+msgid "Quick Picks"
+msgstr "اختيارات سريعة"
+
+#: src/main.c:9268 src/main.c:12799
+msgid "Charts"
+msgstr "الأكثر رواجًا"
+
+#: src/main.c:9346
+msgid "Your Playlists"
+msgstr "قوائم التشغيل الخاصة بك"
+
+#: src/main.c:9458 src/details.c:214
+#, c-format
+msgid "%lld h %lld min"
+msgstr "%lld س %lld د"
+
+#: src/main.c:9510
+#, c-format
+msgid "Saved to %s"
+msgstr "تم الحفظ في %s"
+
+#: src/main.c:9510
+#, c-format
+msgid "Couldn't save to %s"
+msgstr "تعذّر الحفظ في %s"
+
+#: src/main.c:9528
+msgid "Export listening history"
+msgstr "تصدير سجل الاستماع"
+
+#: src/main.c:9537
+msgid "Listening stats"
+msgstr "إحصائيات الاستماع"
+
+#: src/main.c:9544
+msgid "Last 7 days"
+msgstr "آخر 7 أيام"
+
+#: src/main.c:9544
+msgid "Last 30 days"
+msgstr "آخر 30 يومًا"
+
+#: src/main.c:9544
+msgid "All time"
+msgstr "كل الوقت"
+
+#: src/main.c:9548
+msgid "Period"
+msgstr "الفترة"
+
+#: src/main.c:9551
+msgid "Export…"
+msgstr "تصدير…"
+
+#: src/main.c:9552
+msgid "A table (CSV), or JSON if the name ends in .json"
+msgstr "جدول (CSV)، أو JSON إذا انتهى الاسم بـ ‎.json"
+
+#: src/main.c:9571 src/main.c:12807
+msgid "Recently played"
+msgstr "شُغّل مؤخرًا"
+
+#: src/main.c:9615
+msgid "No listening history yet"
+msgstr "لا يوجد سجل استماع بعد"
+
+#: src/main.c:9636
+msgid "Total listening time"
+msgstr "إجمالي مدة الاستماع"
+
+#: src/main.c:9661 src/main.c:9690
+#, c-format
+msgid "%lld play"
+msgid_plural "%lld plays"
+msgstr[0] "%lld مرة تشغيل"
+msgstr[1] "%lld مرة تشغيل"
+msgstr[2] "%lld مرتا تشغيل"
+msgstr[3] "%lld مرات تشغيل"
+msgstr[4] "%lld مرة تشغيل"
+msgstr[5] "%lld مرة تشغيل"
+
+#: src/main.c:9679
+msgid "Top Artists"
+msgstr "أبرز الفنانين"
+
+#: src/main.c:9821
+msgid "Playing next"
+msgstr "سيُشغَّل تاليًا"
+
+#: src/main.c:9950 src/main.c:12981
+msgid "Move up"
+msgstr "تحريك لأعلى"
+
+#: src/main.c:9959 src/main.c:12982
+msgid "Move down"
+msgstr "تحريك لأسفل"
+
+#: src/main.c:9968 src/main.c:12983 src/exports.inc:532
+msgid "Remove from queue"
+msgstr "إزالة من قائمة الانتظار"
+
+#: src/main.c:10021 src/main.c:12809 src/main.c:12979
+msgid "Up Next"
+msgstr "قائمة الانتظار"
+
+#: src/main.c:10024
+msgid "Save queue…"
+msgstr "حفظ قائمة الانتظار…"
+
+#: src/main.c:10135 src/podcasts.inc:420
+msgid "Podcast"
+msgstr "بودكاست"
+
+#: src/main.c:10163
+#, c-format
+msgid "%lld episode"
+msgid_plural "%lld episodes"
+msgstr[0] "%lld حلقة"
+msgstr[1] "%lld حلقة"
+msgstr[2] "%lld حلقتان"
+msgstr[3] "%lld حلقات"
+msgstr[4] "%lld حلقة"
+msgstr[5] "%lld حلقة"
+
+#: src/main.c:10321
+msgid "Play Flow on this device to continue the mix."
+msgstr "شغّل Flow على هذا الجهاز لمتابعة المزيج."
+
+#: src/main.c:10327 src/main.c:10882
+msgid "The queue changed. Open Flow again."
+msgstr "تغيّرت قائمة الانتظار. افتح Flow من جديد."
+
+#: src/main.c:10348
+msgid "Reset all group changes for this mix?"
+msgstr "هل تريد إعادة ضبط كل مجموعات هذا المزيج؟"
+
+#: src/main.c:10349
+msgid "Block this track from recommendations?"
+msgstr "هل تريد حظر هذا المقطع من التوصيات؟"
+
+#: src/main.c:10349 src/main.c:10512
+msgid "Allow this track in recommendations again?"
+msgstr "هل تريد السماح باقتراح هذا المقطع مجددًا؟"
+
+#: src/main.c:10350 src/main.c:10759
+msgid "Reset groups"
+msgstr "إعادة ضبط المجموعات"
+
+#: src/main.c:10350 src/main.c:10727
+msgid "Stop recommending"
+msgstr "إيقاف التوصية"
+
+#: src/main.c:10350 src/main.c:10728
+msgid "Allow recommendations"
+msgstr "السماح بالتوصية"
+
+#: src/main.c:10511
+msgid "Block this artist from recommendations?"
+msgstr "هل تريد استبعاد هذا الفنان من التوصيات؟"
+
+#: src/main.c:10512
+msgid "Allow this artist in recommendations again?"
+msgstr "هل تريد السماح بهذا الفنان في التوصيات مجددًا؟"
+
+#: src/main.c:10514
+#, c-format
+msgid "Row %d"
+msgstr "الصف %d"
+
+#: src/main.c:10521 src/main.c:10569
+msgid "Block artist"
+msgstr "حظر الفنان"
+
+#: src/main.c:10521 src/main.c:10569
+msgid "Allow track"
+msgstr "السماح بالأغنية"
+
+#: src/main.c:10521 src/main.c:10569
+msgid "Allow artist"
+msgstr "السماح بالفنان"
+
+#: src/main.c:10580 src/main.c:11005 src/main.c:12709 src/main.c:12970
+msgid "Next"
+msgstr "التالي"
+
+#: src/main.c:10608
+msgid "Change unconfirmed. Check the list again."
+msgstr "لم يتأكد التغيير. تحقّق من القائمة مجددًا."
+
+#: src/main.c:10610 src/main.c:10618
+msgid "Recommendation settings saved."
+msgstr "حُفظت إعدادات التوصيات."
+
+#: src/main.c:10611
+msgid "Could not load recommendations."
+msgstr "تعذّر تحميل التوصيات."
+
+#: src/main.c:10661
+msgid "Included artists"
+msgstr "الفنانون المشمولون"
+
+#: src/main.c:10661
+msgid "Excluded artists"
+msgstr "الفنانون المستبعدون"
+
+#: src/main.c:10661
+msgid "Excluded tracks"
+msgstr "المقاطع المستبعدة"
+
+#: src/main.c:10663 src/main.c:10726
+msgid "Recommendations"
+msgstr "التوصيات"
+
+#: src/main.c:10691
+msgid "New Flow"
+msgstr "Flow جديد"
+
+#: src/main.c:10700
+msgid "Choose a mix"
+msgstr "اختيار مزيج"
+
+#: src/main.c:10705 src/main.c:12988 src/main.c:13233
+msgid "Settings"
+msgstr "الإعدادات"
+
+#: src/main.c:10709
+msgid "Tracks"
+msgstr "الأغاني"
+
+#: src/main.c:10724
+#, c-format
+msgid "Recommendation options for %s"
+msgstr "خيارات التوصية لأغنية %s"
+
+#: src/main.c:10737 src/main.c:11469 src/main.c:12986
+msgid "Back"
+msgstr "رجوع"
+
+#: src/main.c:10746
+msgid "Outside this mix"
+msgstr "خارج هذا المزيج"
+
+#: src/main.c:10746
+msgid "Used by Flow"
+msgstr "مجموعات يستخدمها Flow"
+
+#: src/main.c:10748
+msgid "None"
+msgstr "لا توجد مجموعات"
+
+#: src/main.c:10754
+msgid "Enabled"
+msgstr "مفعّل"
+
+#: src/main.c:10754
+msgid "Disabled"
+msgstr "معطّل"
+
+#: src/main.c:10755
+msgid "Edited"
+msgstr "معدّلة"
+
+#: src/main.c:10846
+msgid "No new songs in this mix."
+msgstr "لا توجد أغانٍ جديدة في هذا المزيج."
+
+#: src/main.c:10846 src/main.c:10891
+msgid "Couldn’t load Flow."
+msgstr "تعذر تحميل Flow."
+
+#: src/main.c:10902
+msgid "Some mix settings are unavailable."
+msgstr "بعض إعدادات المزيج غير متاحة."
+
+#: src/main.c:10906
+msgid "Could not load Flow settings."
+msgstr "تعذّر تحميل إعدادات Flow."
+
+#: src/main.c:10908
+msgid "Flow preferences saved."
+msgstr "حُفظت تفضيلات Flow."
+
+#: src/main.c:10908
+msgid "The change was not confirmed. Check your settings before trying again."
+msgstr "لم يؤكد Deezer التغيير. تحقّق من إعداداتك قبل المحاولة مجددًا."
+
+#: src/main.c:11004
+msgid "Back 15 seconds"
+msgstr "الرجوع 15 ثانية"
+
+#: src/main.c:11004 src/main.c:12707 src/main.c:12971
+msgid "Previous"
+msgstr "السابق"
+
+#: src/main.c:11005
+msgid "Forward 30 seconds"
+msgstr "التقدّم 30 ثانية"
+
+#: src/main.c:11015
+msgid "Pause"
+msgstr "إيقاف مؤقت"
+
+#. TRANSLATORS: playback position, "1:05 of 3:20"
+#: src/main.c:11035
+#, c-format
+msgid "%s of %s"
+msgstr "%s من %s"
+
+#: src/main.c:11067 src/main.c:12281 src/main.c:12312
+#, c-format
+msgid "Playing on %s"
+msgstr "التشغيل على %s"
+
+#: src/main.c:11328 src/main.c:11389
+msgid "Signing in…"
+msgstr "جارٍ تسجيل الدخول…"
+
+#: src/main.c:11387
+msgid "Enter an ARL token"
+msgstr "أدخل رمز ARL"
+
+#: src/main.c:11408 src/main.c:11458 src/main.c:11467
+msgid "Log in to Deezer"
+msgstr "تسجيل الدخول إلى Deezer"
+
+#: src/main.c:11412
+msgid "Sign in with your Deezer account to start listening."
+msgstr "سجّل الدخول بحساب Deezer الخاص بك لبدء الاستماع."
+
+#: src/main.c:11418
+msgid "Log in with Deezer"
+msgstr "تسجيل الدخول عبر Deezer"
+
+#: src/main.c:11427
+msgid "Or paste an ARL token manually:"
+msgstr "أو الصق رمز ARL يدويًا:"
+
+#: src/main.c:11438 src/main.c:12380
+msgid "Use"
+msgstr "استخدام"
+
+#: src/main.c:11598 src/main.c:11599 src/main.c:12969
+msgid "Play or pause"
+msgstr "تشغيل أو إيقاف مؤقت"
+
+#: src/main.c:11606
+msgid "These songs are kept on this device and play without a connection."
+msgstr "هذه المقاطع محفوظة على هذا الجهاز وتعمل دون اتصال."
+
+#: src/main.c:11623 src/collections.inc:378
+msgid "No Internet Connection"
+msgstr "لا يوجد اتصال بالإنترنت"
+
+#: src/main.c:11624
+msgid "Check your connection and try again."
+msgstr "تحقق من اتصالك وحاول مرة أخرى."
+
+#: src/main.c:11637 src/main.c:13232 src/collections.inc:561
+msgid "Offline collections"
+msgstr "مجموعات بلا اتصال"
+
+#: src/main.c:11685
+msgid "Selected quality is above your plan"
+msgstr "الجودة المختارة أعلى من باقتك"
+
+#: src/main.c:11827
+msgid "Connected to Deezer"
+msgstr "تم الاتصال بـ Deezer"
+
+#: src/main.c:11832
+msgid "Free account · standard quality (128 kbps)"
+msgstr "حساب Free · جودة قياسية (128 kbps)"
+
+#: src/main.c:11854
+msgid "Login failed — please try again."
+msgstr "فشل تسجيل الدخول — يرجى المحاولة مرة أخرى."
+
+#: src/main.c:11855
+msgid "Login failed — try again"
+msgstr "فشل تسجيل الدخول — حاول مرة أخرى"
+
+#: src/main.c:11862
+msgid "Login failed — check your ARL"
+msgstr "فشل تسجيل الدخول — تحقّق من ARL الخاص بك"
+
+#: src/main.c:11902
+msgid "Your saved login could not be read: the system's keyring may be locked."
+msgstr "تعذّرت قراءة تسجيل دخولك المحفوظ: قد تكون حلقة مفاتيح النظام مقفلة."
+
+#: src/main.c:11930
+msgid "Couldn't switch profile"
+msgstr "تعذّر تبديل الملف الشخصي"
+
+#: src/main.c:11936
+msgid "Couldn't remember this profile. The next launch opens the previous one."
+msgstr "تعذّر حفظ هذا الملف الشخصي. سيُفتح الملف السابق عند التشغيل التالي."
+
+#: src/main.c:11943
+msgid "Switching profile…"
+msgstr "جارٍ تبديل الملف الشخصي…"
+
+#: src/main.c:11963
+msgid "Current"
+msgstr "الحالي"
+
+#: src/main.c:11964
+msgid "Kids"
+msgstr "أطفال"
+
+#: src/main.c:11965
+msgid "Admin"
+msgstr "المسؤول"
+
+#: src/main.c:12006 src/main.c:12045
+msgid "Who's listening?"
+msgstr "من يستمع؟"
+
+#: src/main.c:12013
+msgid "This account has no Family profiles."
+msgstr "لا يحتوي هذا الحساب على ملفات شخصية عائلية."
+
+#: src/main.c:12014
+msgid "Couldn't load the profiles"
+msgstr "تعذّر تحميل الملفات الشخصية"
+
+#: src/main.c:12064
+#, c-format
+msgid ""
+"An open source reimplementation of Deezer.\n"
+"\n"
+"Signed in as %s · %s"
+msgstr ""
+"إعادة تنفيذ مفتوحة المصدر لـ Deezer.\n"
+"\n"
+"مسجّل الدخول باسم %s · %s"
+
+#: src/main.c:12068
+msgid "An open source reimplementation of Deezer."
+msgstr "إعادة تنفيذ مفتوحة المصدر لـ Deezer."
+
+#: src/main.c:12226
+msgid "Device"
+msgstr "جهاز"
+
+#: src/main.c:12227
+msgid "Terminal"
+msgstr "طرفية"
+
+#: src/main.c:12266
+msgid "Connected"
+msgstr "متصل"
+
+#: src/main.c:12287 src/main.c:12571
+msgid "Connect to a device"
+msgstr "الاتصال بجهاز"
+
+#: src/main.c:12312
+msgid "device"
+msgstr "جهاز"
+
+#: src/main.c:12316
+msgid "Couldn't connect to that device"
+msgstr "تعذّر الاتصال بذلك الجهاز"
+
+#: src/main.c:12372
+msgid "Pairing required"
+msgstr "الاقتران مطلوب"
+
+#: src/main.c:12373
+msgid ""
+"That code was not accepted. Open pairing on the player again and type the "
+"new code."
+msgstr ""
+"لم يُقبل هذا الرمز. افتح الاقتران على المشغّل مرة أخرى وأدخل الرمز الجديد."
+
+#: src/main.c:12375
+msgid "Open pairing on the player and type its 6-digit code:"
+msgstr "افتح الاقتران على المشغّل وأدخل رمزه المكوّن من 6 أرقام:"
+
+#: src/main.c:12376
+msgid ""
+"That code was not accepted. Check that the phone remote is on there and type "
+"the code it shows now."
+msgstr ""
+"لم يُقبل هذا الرمز. تأكد من تفعيل التحكم من الهاتف على ذلك الجهاز ثم أدخل "
+"الرمز الظاهر عليه الآن."
+
+#: src/main.c:12378
+msgid ""
+"This device requires pairing. Turn on the phone remote there and type its 6-"
+"digit code:"
+msgstr ""
+"يتطلب هذا الجهاز الاقتران. فعّل التحكم من الهاتف عليه ثم أدخل رمزه المكوّن من "
+"6 أرقام:"
+
+#: src/main.c:12401
+msgid "Playing on this computer"
+msgstr "التشغيل على هذا الحاسوب"
+
+#: src/main.c:12475 src/main.c:12540
+msgid "This computer"
+msgstr "هذا الحاسوب"
+
+#: src/main.c:12475 src/main.c:12540
+msgid "Play here"
+msgstr "التشغيل هنا"
+
+#: src/main.c:12494
+msgid "Not reachable"
+msgstr "يتعذّر الوصول إليه"
+
+#: src/main.c:12495
+msgid "Paired"
+msgstr "مقترن"
+
+#: src/main.c:12496
+msgid "Asks for a pairing code"
+msgstr "يطلب رمز اقتران"
+
+#: src/main.c:12515
+msgid "Your Tailscale devices could not be searched."
+msgstr "تعذّر البحث في أجهزتك على Tailscale."
+
+#: src/main.c:12516
+msgid ""
+"Over Tailscale you control what a player is playing. Its settings decide "
+"whether you may also choose the songs."
+msgstr ""
+"عبر Tailscale تتحكّم فيما يشغّله المشغّل. إعداداته تحدّد ما إذا كان بإمكانك "
+"اختيار الأغاني أيضًا."
+
+#: src/main.c:12518
+msgid "No players yet. Add one in Settings, under Remote control."
+msgstr "لا توجد مشغّلات بعد. أضف واحدًا من الإعدادات، ضمن «التحكم عن بُعد»."
+
+#: src/main.c:12520
+msgid "No devices found"
+msgstr "لم يتم العثور على أجهزة"
+
+#: src/main.c:12554
+msgid "Searching for devices…"
+msgstr "جارٍ البحث عن أجهزة…"
+
+#: src/main.c:12638
+msgid "PREVIEW"
+msgstr "مقتطف"
+
+#: src/main.c:12641
+msgid "Preview only — a 30-second clip"
+msgstr "مقتطف فقط — مقطع مدته 30 ثانية"
+
+#: src/main.c:12663 src/main.c:12977
+msgid "Like"
+msgstr "أعجبني"
+
+#: src/main.c:12687
+msgid "Go to artist"
+msgstr "الانتقال إلى الفنان"
+
+#: src/main.c:12726 src/details.c:149
+msgid "Shuffle"
+msgstr "تشغيل عشوائي"
+
+#: src/main.c:12739
+msgid "Playback position"
+msgstr "موضع التشغيل"
+
+#: src/main.c:12764
+msgid "Volume"
+msgstr "مستوى الصوت"
+
+#: src/main.c:12791 src/main.c:13292
+msgid "Home"
+msgstr "الرئيسية"
+
+#: src/main.c:12801
+msgid "Explore"
+msgstr "استكشاف"
+
+#: src/main.c:12812 src/main.c:13258
+msgid "Library"
+msgstr "المكتبة"
+
+#: src/main.c:12852
+msgid "Time"
+msgstr "المدة"
+
+#: src/main.c:12972
+msgid "Forward 10 seconds"
+msgstr "تقديم 10 ثوانٍ"
+
+#: src/main.c:12973
+msgid "Back 10 seconds"
+msgstr "ترجيع 10 ثوانٍ"
+
+#: src/main.c:12974
+msgid "Increase volume"
+msgstr "رفع مستوى الصوت"
+
+#: src/main.c:12975
+msgid "Decrease volume"
+msgstr "خفض مستوى الصوت"
+
+#: src/main.c:12976
+msgid "Mute"
+msgstr "كتم الصوت"
+
+#: src/main.c:12987 src/main.c:13247
+msgid "Main menu"
+msgstr "القائمة الرئيسية"
+
+#: src/main.c:12989 src/main.c:13235
+msgid "Keyboard Shortcuts"
+msgstr "اختصارات لوحة المفاتيح"
+
+#: src/main.c:12990
+msgid "Close window"
+msgstr "إغلاق النافذة"
+
+#: src/main.c:12991 src/main.c:13237
+msgid "Quit"
+msgstr "إنهاء"
+
+#: src/main.c:13133
+msgid "Couldn't open the album"
+msgstr "تعذّر فتح الألبوم"
+
+#: src/main.c:13229
+msgid "Log in / Switch account…"
+msgstr "تسجيل الدخول / تبديل الحساب…"
+
+#: src/main.c:13230
+msgid "Switch profile…"
+msgstr "تبديل الملف الشخصي…"
+
+#: src/main.c:13234
+msgid "Phone Remote…"
+msgstr "التحكم عبر الهاتف…"
+
+#: src/main.c:13236
+msgid "About OpenDeezer"
+msgstr "حول OpenDeezer"
+
+#: src/main.c:13251
+msgid "New playlist"
+msgstr "قائمة تشغيل جديدة"
+
+#. TRANSLATORS: a date such as "March 7, 2001", for g_date_time_format()
+#: src/details.c:80
+#, no-c-format
+msgid "%B %-d, %Y"
+msgstr "%-d %B %Y"
+
+#: src/details.c:86
+msgid "EP"
+msgstr "أسطوانة مطوّلة"
+
+#: src/details.c:87
+msgid "Single"
+msgstr "أغنية منفردة"
+
+#: src/details.c:88
+msgid "Compilation"
+msgstr "مجموعة مختارة"
+
+#: src/details.c:216
+#, c-format
+msgid "%lld min"
+msgstr "%lld د"
+
+#: src/details.c:250
+msgid "Composer"
+msgstr "التلحين"
+
+#: src/details.c:250
+msgid "Lyricist"
+msgstr "كتابة الكلمات"
+
+#: src/details.c:250
+msgid "Producer"
+msgstr "الإنتاج"
+
+#: src/details.c:251
+msgid "Lead vocals"
+msgstr "الغناء الرئيسي"
+
+#: src/details.c:251
+msgid "Mixing"
+msgstr "المزج الصوتي"
+
+#: src/details.c:251
+msgid "Mastering"
+msgstr "الماسترينغ"
+
+#: src/details.c:300
+msgid "Couldn't load the details"
+msgstr "تعذّر تحميل التفاصيل"
+
+#: src/details.c:313
+msgid "Release date"
+msgstr "تاريخ الإصدار"
+
+#: src/details.c:319
+msgid "Track number"
+msgstr "رقم الأغنية في الألبوم"
+
+#: src/details.c:327
+msgid "Credits"
+msgstr "فريق العمل"
+
+#: src/details.c:405
+msgid "EPs"
+msgstr "الأسطوانات المطوّلة"
+
+#: src/details.c:405
+msgid "Singles"
+msgstr "الأغاني المنفردة"
+
+#: src/details.c:405
+msgid "Compilations"
+msgstr "المجموعات المختارة"
+
+#: src/explore.c:116
+msgid "Picked by Deezer"
+msgstr "اختيارات Deezer"
+
+#: src/explore.c:117
+msgid "Genres"
+msgstr "الأنواع الموسيقية"
+
+#: src/explore.c:118
+msgid "Radios"
+msgstr "الإذاعات"
+
+#: src/recent.c:46
+msgid "Clear recent searches"
+msgstr "مسح عمليات البحث الأخيرة"
+
+#: src/recent.c:48
+msgid "Recent searches"
+msgstr "عمليات البحث الأخيرة"
+
+#: src/playlist_move.inc:223
+msgid "You can’t edit this playlist."
+msgstr "لا يمكنك تعديل قائمة التشغيل هذه."
+
+#: src/playlist_move.inc:227
+msgid "The playlist changed. Reopen it to check the order."
+msgstr "تغيّرت قائمة التشغيل. افتحها من جديد للتحقق من الترتيب."
+
+#: src/playlist_move.inc:259
+msgid "Move song"
+msgstr "نقل الأغنية"
+
+#: src/playlist_move.inc:277
+#, c-format
+msgid "Select the new position for “%s”."
+msgstr "اختر الموضع الجديد لأغنية «%s»."
+
+#: src/exports.inc:74
+msgid "Preview only"
+msgstr "معاينة فقط"
+
+#: src/exports.inc:75 src/exports.inc:119 src/exports.inc:458
+msgid "Choose a writable download folder."
+msgstr "اختر مجلد تنزيلات يمكنك الكتابة فيه."
+
+#: src/exports.inc:76
+msgid "Dismiss finished downloads to make space."
+msgstr "أزل التنزيلات المكتملة من القائمة لإفساح المجال."
+
+#: src/exports.inc:77
+msgid "The download changed. Check its progress."
+msgstr "تغيّرت حالة التنزيل. راجع تقدّمه."
+
+#: src/exports.inc:78 src/collections.inc:312
+msgid "Pending"
+msgstr "قيد الانتظار"
+
+#: src/exports.inc:79
+msgid "Downloading…"
+msgstr "جارٍ التنزيل…"
+
+#: src/exports.inc:80
+msgid "Download complete"
+msgstr "اكتمل التنزيل"
+
+#: src/exports.inc:81
+msgid "Download canceled"
+msgstr "أُلغي التنزيل"
+
+#: src/exports.inc:82
+msgid "Download failed."
+msgstr "فشل التنزيل."
+
+#: src/exports.inc:175
+msgid "Couldn’t open the download folder."
+msgstr "تعذّر فتح مجلد التنزيلات."
+
+#: src/exports.inc:195
+msgid "Track"
+msgstr "أغنية"
+
+#: src/exports.inc:242
+msgid "Show in Files"
+msgstr "إظهار في «الملفات»"
+
+#: src/exports.inc:359
+msgid "Check Downloads before trying again."
+msgstr "تحقق من التنزيلات قبل إعادة المحاولة."
+
+#: src/exports.inc:380
+msgid "Couldn’t refresh downloads."
+msgstr "تعذّر تحديث التنزيلات."
+
+#: src/exports.inc:487
+msgid "Download quality"
+msgstr "جودة التنزيل"
+
+#: src/exports.inc:513
+msgid "Artist and album folders"
+msgstr "مجلدات حسب الفنان والألبوم"
+
+#: src/exports.inc:514
+msgid "Fetch extra tags"
+msgstr "جلب وسوم إضافية"
+
+#: src/exports.inc:515
+msgid "Embed lyrics"
+msgstr "تضمين كلمات الأغنية"
+
+#: src/exports.inc:516
+msgid "Replace existing files"
+msgstr "استبدال الملفات الموجودة"
+
+#: src/exports.inc:517
+msgid "Album artist, disc, genre and ISRC when available."
+msgstr "فنان الألبوم ورقم القرص والنوع ورمز ISRC عند توفرها."
+
+#: src/exports.inc:518
+msgid "Off keeps existing files, including their quality and tags."
+msgstr "عند التعطيل، تحتفظ الملفات الموجودة بجودتها ووسومها."
+
+#: src/exports.inc:530
+msgid "Cancel download"
+msgstr "إلغاء التنزيل"
+
+#: src/exports.inc:544
+msgid "Previous page"
+msgstr "الصفحة السابقة"
+
+#: src/exports.inc:545
+msgid "Next page"
+msgstr "الصفحة التالية"
+
+#: src/exports.inc:569
+msgid "Choose Download on a track, album or playlist."
+msgstr "اختر «تنزيل» لأغنية أو ألبوم أو قائمة تشغيل."
+
+#: src/collections.inc:262
+msgid "Remove saved list?"
+msgstr "هل تريد حذف القائمة المحفوظة؟"
+
+#: src/collections.inc:265 src/collections.inc:354
+msgid "Remove offline copy"
+msgstr "حذف النسخة المحلية"
+
+#: src/collections.inc:305 src/collections.inc:346
+msgid "Play now"
+msgstr "تشغيل الآن"
+
+#: src/collections.inc:338
+#, c-format
+msgid "%u of %u tracks available"
+msgstr "المتاح %u من أصل %u مقاطع"
+
+#: src/collections.inc:374
+msgid "Download cancelled"
+msgstr "أُلغي التنزيل"
+
+#: src/collections.inc:375
+msgid "Enable the media cache in Settings."
+msgstr "فعّل التخزين المؤقت للوسائط في الإعدادات."
+
+#: src/collections.inc:376 src/collections.inc:419
+msgid "Not enough cache space"
+msgstr "لا توجد مساحة كافية في ذاكرة التخزين المؤقت"
+
+#: src/collections.inc:377 src/collections.inc:495
+msgid "Another download is running."
+msgstr "هناك تنزيل آخر قيد التنفيذ."
+
+#: src/collections.inc:379
+msgid "Download failed. Check the saved list before trying again."
+msgstr "تعذّر التنزيل. راجع القائمة المحفوظة قبل إعادة المحاولة."
+
+#: src/collections.inc:406
+#, c-format
+msgid "%d tracks · %d cached · %d missing"
+msgstr "المقاطع: %d · المخزّنة مؤقتًا: %d · الناقصة: %d"
+
+#: src/collections.inc:409
+#, c-format
+msgid "%s needed · %s available"
+msgstr "المطلوب %s · المتاح %s"
+
+#: src/collections.inc:412 src/collections.inc:441
+msgid "Skipped tracks"
+msgstr "المقاطع التي تم تخطيها"
+
+#: src/collections.inc:430
+msgid "Checking download size…"
+msgstr "جارٍ التحقق من حجم التنزيل…"
+
+#: src/collections.inc:435
+#, c-format
+msgid "%d of %d tracks · %s"
+msgstr "%d من %d مقاطع · %s"
+
+#: src/collections.inc:458
+msgid "No saved collections"
+msgstr "لا توجد مجموعات محفوظة"
+
+#: src/collections.inc:549
+msgid "Sign in to access saved lists"
+msgstr "سجّل الدخول للوصول إلى القوائم المحفوظة"
+
+#: src/collections.inc:578
+msgid ""
+"Saved songs or playback changed. Check the list and select a song again."
+msgstr ""
+"تغيّرت الأغاني المحفوظة أو حالة التشغيل. راجع القائمة واختر أغنية من جديد."
+
+#: src/podcasts.inc:75
+msgid "Loading episodes…"
+msgstr "جارٍ تحميل الحلقات…"
+
+#: src/podcasts.inc:76
+msgid "Searching…"
+msgstr "جارٍ البحث…"
+
+#: src/podcasts.inc:252
+msgid "Unfollow"
+msgstr "إلغاء المتابعة"
+
+#: src/podcasts.inc:252
+msgid "Follow"
+msgstr "متابعة"
+
+#: src/podcasts.inc:273
+msgid "Played"
+msgstr "تم الاستماع"
+
+#: src/podcasts.inc:276
+#, c-format
+msgid "Resume at %s"
+msgstr "استئناف %s"
+
+#: src/podcasts.inc:281
+msgid "Mark as unplayed"
+msgstr "تحديد كحلقة لم تُسمع"
+
+#: src/podcasts.inc:281
+msgid "Mark as played"
+msgstr "تحديد كحلقة تم الاستماع إليها"
+
+#: src/podcasts.inc:318 src/podcasts.inc:389
+msgid "Couldn’t update podcasts"
+msgstr "تعذّر تحديث البودكاست"
+
+#: src/podcasts.inc:322
+msgid "Search for a podcast to get started"
+msgstr "ابحث عن بودكاست للبدء"
+
+#: src/podcasts.inc:323 src/podcasts.inc:336
+msgid "No episodes"
+msgstr "لا توجد حلقات"
+
+#: src/podcasts.inc:323
+msgid "No shows found"
+msgstr "لم يتم العثور على برامج"
+
+#: src/podcasts.inc:334
+msgid "Some shows couldn’t load. Refresh to try again."
+msgstr "تعذّر تحميل بعض البرامج. حدّث القائمة للمحاولة مجددًا."
+
+#: src/podcasts.inc:438 src/podcasts.inc:439
+msgid "Search podcasts"
+msgstr "البحث في البودكاست"
+
+#: src/podcasts.inc:447
+msgid "My podcasts"
+msgstr "بودكاستاتي"
+
+#: src/podcasts.inc:448
+msgid "Latest episodes"
+msgstr "أحدث الحلقات"
 
 #: data/org.opendeezer.OpenDeezer.desktop.in:3
 msgid "OpenDeezer"
@@ -1009,266 +2395,3 @@ msgstr "إعادة تنفيذ مفتوحة المصدر لـ Deezer"
 #: data/org.opendeezer.OpenDeezer.desktop.in:11
 msgid "music;deezer;streaming;player;"
 msgstr "موسيقى;deezer;بث;مشغل;music;"
-
-#: src/main.c
-msgid "Start radio"
-msgstr "بدء الراديو"
-
-#: src/main.c
-msgid "Radio"
-msgstr "راديو"
-
-#: src/main.c
-msgid "Download album"
-msgstr "تنزيل الألبوم"
-
-#: src/main.c
-msgid "Download playlist"
-msgstr "تنزيل قائمة التشغيل"
-
-#: src/main.c
-msgid "Downloading album…"
-msgstr "جارٍ تنزيل الألبوم…"
-
-#: src/main.c
-msgid "Downloading playlist…"
-msgstr "جارٍ تنزيل قائمة التشغيل…"
-
-#: src/main.c
-msgid "no tracks were saved"
-msgstr "لم يُحفَظ أي مقطع"
-
-#: src/main.c
-msgid "Stream cache (MB)"
-msgstr "التخزين المؤقت للتدفق (ميغابايت)"
-
-#: src/main.c
-msgid ""
-"Cache streams on disk to save data (0 = off). Takes effect at the next "
-"launch."
-msgstr "تخزين البث مؤقتًا على القرص لتوفير البيانات (0 = إيقاف). يسري عند التشغيل التالي."
-
-#: src/main.c
-msgid "Recently played"
-msgstr "شُغّل مؤخرًا"
-
-#: src/main.c
-msgid "No listening history yet"
-msgstr "لا يوجد سجل استماع بعد"
-
-#: src/main.c
-msgid "Listening stats (last 30 days)"
-msgstr "إحصائيات الاستماع (آخر 30 يومًا)"
-
-#: src/main.c
-msgid "Total listening time"
-msgstr "إجمالي مدة الاستماع"
-
-#: src/main.c
-msgid "Top Artists"
-msgstr "أبرز الفنانين"
-
-#: src/main.c
-#, c-format
-msgid "Saved %d tracks, %d failed"
-msgstr "تم حفظ %d مقطع، وفشل %d"
-
-#: src/main.c
-#, c-format
-msgid "%lld h %lld min"
-msgstr "%lld س %lld د"
-
-#: src/main.c
-#, c-format
-msgid "Saved %d track to %s"
-msgid_plural "Saved %d tracks to %s"
-msgstr[0] "تم حفظ %d مقطع في %s"
-msgstr[1] "تم حفظ %d مقطع في %s"
-msgstr[2] "تم حفظ %d مقطعين في %s"
-msgstr[3] "تم حفظ %d مقاطع في %s"
-msgstr[4] "تم حفظ %d مقطعًا في %s"
-msgstr[5] "تم حفظ %d مقطع في %s"
-
-#: src/main.c
-#, c-format
-msgid "%lld play"
-msgid_plural "%lld plays"
-msgstr[0] "%lld مرة تشغيل"
-msgstr[1] "%lld مرة تشغيل"
-msgstr[2] "%lld مرتا تشغيل"
-msgstr[3] "%lld مرات تشغيل"
-msgstr[4] "%lld مرة تشغيل"
-msgstr[5] "%lld مرة تشغيل"
-
-#: src/main.c
-msgid "Up Next"
-msgstr "التالي"
-
-#: src/main.c
-msgid "Play next"
-msgstr "تشغيله تاليًا"
-
-#: src/main.c
-msgid "Playing next"
-msgstr "سيُشغَّل تاليًا"
-
-#: src/main.c
-msgid "Add to queue"
-msgstr "إضافة إلى قائمة الانتظار"
-
-#: src/main.c
-msgid "Added to queue"
-msgstr "أُضيف إلى قائمة الانتظار"
-
-#: src/main.c
-msgid "Clear"
-msgstr "مسح"
-
-#: src/main.c
-msgid "The queue is empty"
-msgstr "قائمة الانتظار فارغة"
-
-#: src/main.c
-msgid "Move up"
-msgstr "تحريك لأعلى"
-
-#: src/main.c
-msgid "Move down"
-msgstr "تحريك لأسفل"
-
-#: src/main.c
-msgid "Remove from queue"
-msgstr "إزالة من قائمة الانتظار"
-
-#: src/main.c
-msgid "Download for offline"
-msgstr "تنزيل للاستماع دون اتصال"
-
-#: src/main.c
-msgid "Available offline"
-msgstr "متوفّر دون اتصال"
-
-#: src/main.c
-msgid "Saving for offline…"
-msgstr "جارٍ الحفظ للاستماع دون اتصال…"
-
-#: src/main.c
-msgid "Saved for offline"
-msgstr "محفوظ للاستماع دون اتصال"
-
-#: src/main.c
-#, c-format
-msgid "“%s” is available offline"
-msgstr "“%s” متوفّر دون اتصال"
-
-#: src/main.c
-#, c-format
-msgid "Offline download failed: %s"
-msgstr "فشل التنزيل دون اتصال: %s"
-
-#: src/main.c
-msgid "Couldn't save that track offline"
-msgstr "تعذّر حفظ هذا المقطع دون اتصال"
-
-#: src/main.c
-msgid "Resume"
-msgstr "استئناف"
-
-#: src/main.c
-#, c-format
-msgid "Resume “%s”"
-msgstr "استئناف “%s”"
-
-#: src/main.c
-msgid "Couldn't resume the saved session"
-msgstr "تعذّر استئناف الجلسة المحفوظة"
-
-#: src/main.c
-msgid "Remove from playlist"
-msgstr "إزالة من قائمة التشغيل"
-
-#: src/main.c
-msgid "Removed from playlist"
-msgstr "تمت الإزالة من قائمة التشغيل"
-
-#: src/main.c
-msgid "Couldn't remove from playlist"
-msgstr "تعذّرت الإزالة من قائمة التشغيل"
-
-#: src/main.c
-msgid "Track actions"
-msgstr "إجراءات المقطع"
-
-#: src/main.c
-msgid "Cached tracks"
-msgstr "المقاطع المخزّنة مؤقتًا"
-
-#: src/main.c
-msgid "Nothing is cached."
-msgstr "لا يوجد شيء في الذاكرة المؤقتة."
-
-#: src/main.c
-#, c-format
-msgid "%s stored"
-msgstr "%s مخزّنة"
-
-#: src/main.c
-msgid "Clear cache"
-msgstr "مسح الذاكرة المؤقتة"
-
-#: src/main.c
-msgid "Clear cache?"
-msgstr "هل تريد مسح الذاكرة المؤقتة؟"
-
-#: src/main.c
-msgid "Tracks saved for offline listening will be deleted from this computer."
-msgstr "ستُحذف المقاطع المحفوظة للاستماع دون اتصال من هذا الحاسوب."
-
-#: src/main.c
-#, c-format
-msgid "Remove “%s” from the cache"
-msgstr "إزالة “%s” من الذاكرة المؤقتة"
-
-#: src/main.c
-msgid "Switch profile…"
-msgstr "تبديل الملف الشخصي…"
-
-#: src/main.c
-msgid "Who's listening?"
-msgstr "من يستمع؟"
-
-#: src/main.c
-msgid "Current"
-msgstr "الحالي"
-
-#: src/main.c
-msgid "Kids"
-msgstr "أطفال"
-
-#: src/main.c
-msgid "Admin"
-msgstr "المسؤول"
-
-#: src/main.c
-msgid "This account has no Family profiles."
-msgstr "لا يحتوي هذا الحساب على ملفات شخصية عائلية."
-
-#: src/main.c
-msgid "Couldn't load the profiles"
-msgstr "تعذّر تحميل الملفات الشخصية"
-
-#: src/main.c
-msgid "Switching profile…"
-msgstr "جارٍ تبديل الملف الشخصي…"
-
-#: src/main.c
-msgid "Couldn't switch profile"
-msgstr "تعذّر تبديل الملف الشخصي"
-
-#: src/main.c
-msgid "Couldn't remember this profile. The next launch opens the previous one."
-msgstr "تعذّر حفظ هذا الملف الشخصي. سيُفتح الملف السابق عند التشغيل التالي."
-
-#: src/main.c
-msgid "That device requires pairing, which this app can't do yet"
-msgstr "يتطلب ذلك الجهاز الاقتران، وهو ما لا يدعمه هذا التطبيق بعد"

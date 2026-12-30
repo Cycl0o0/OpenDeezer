@@ -102,7 +102,10 @@ var secrets = regexp.MustCompile(
 	`(?i)\b((?:arl|sid|api_token|license_token|track_token|session|x-opendeezer-token|x-opendeezer-session|authorization|token)(?:=|"?\s*:\s*"?(?:Bearer\s+)?))[^&\s"';,}\])]+` +
 		`|\b[0-9a-f]{128,}\b`)
 
-func redact(s string) string { return secrets.ReplaceAllString(s, "${1}[redacted]") }
+// Redact returns s with the credentials in it masked. Everything logged goes through
+// it. Use it for error text that leaves the process another way, such as the answer to
+// a controller or a diagnostic shown in a settings screen.
+func Redact(s string) string { return secrets.ReplaceAllString(s, "${1}[redacted]") }
 
 func logf(l Level, format string, args ...any) {
 	mu.Lock()
@@ -110,7 +113,7 @@ func logf(l Level, format string, args ...any) {
 	if l < level || level == LevelOff {
 		return
 	}
-	fmt.Fprintf(out, "[%s] %s\n", l, redact(fmt.Sprintf(format, args...)))
+	fmt.Fprintf(out, "[%s] %s\n", l, Redact(fmt.Sprintf(format, args...)))
 }
 
 // Debug / Info / Warn / Error emit at their level.

@@ -3,11 +3,14 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
@@ -21,6 +24,12 @@ import (
 type coreRTFunc func(*http.Request) (*http.Response, error)
 
 func (f coreRTFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// refusedProfile is the one Family profile that can't be entered.
+const refusedProfile = "999"
+
+// onUserData, when set, runs before Deezer answers whose session it is.
+var onUserData atomic.Pointer[func(userID string)]
 
 func fakeCoreClient(t *testing.T, rootID string) *deezer.Client {
 	t.Helper()
@@ -50,6 +59,9 @@ func fakeCoreClient(t *testing.T, rootID string) *deezer.Client {
 				h.Add("Set-Cookie", "sid="+sid+"; Path=/")
 			}
 			uid := sidUser[sid]
+			if f := onUserData.Load(); f != nil {
+				(*f)(uid)
+			}
 			return &http.Response{
 				StatusCode: 200, Status: "200 OK", Header: h,
 				Body: io.NopCloser(strings.NewReader(`{"error":{},"results":{"checkForm":"tok-` + uid +
@@ -60,6 +72,12 @@ func fakeCoreClient(t *testing.T, rootID string) *deezer.Client {
 				AccountID json.Number `json:"account_id"`
 			}
 			_ = json.Unmarshal(body, &in)
+			if in.AccountID.String() == refusedProfile {
+				return &http.Response{
+					StatusCode: 200, Status: "200 OK", Header: h,
+					Body: io.NopCloser(strings.NewReader(`{"error":{"PERMISSION":"denied"},"results":{}}`)),
+				}, nil
+			}
 			sidUser[sid] = in.AccountID.String()
 			return &http.Response{
 				StatusCode: 200, Status: "200 OK", Header: h,
@@ -275,5 +293,234 @@ func TestPersistControlConfigUsesOwnerOnlyModes(t *testing.T) {
 	}
 	if fi, err := os.Stat(tokPath); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("control-token.txt mode = %v, %v; want 0600", fi.Mode().Perm(), err)
+	}
+}
+
+// noNetworkClient is a client whose every request fails the way a machine
+// without a network fails it.
+func noNetworkClient(t *testing.T) *deezer.Client {
+	t.Helper()
+	c := deezer.New("arl-offline")
+	c.SetTransport(coreRTFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+	}))
+	return c
+}
+
+// A launch with no network must leave an engine that plays what is complete on
+// disk, refuses the rest, and knows nobody is logged in.
+func TestCoreOfflineStart(t *testing.T) {
+	config.SetBaseDir(filepath.Join(t.TempDir(), "opendeezer"))
+	mc, err := mediacache.New(filepath.Join(t.TempDir(), "mc"), 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mc.Fill("7.FLAC", strings.NewReader("ciphertext")); err != nil {
+		t.Fatal(err)
+	}
+	_ = mc.PutMeta("7.FLAC", mediacache.StreamMeta{Format: "FLAC", Encrypted: true, GainDB: -1, Title: "Seven", Artist: "Band", DurationMS: 123000})
+	_ = mc.PutMeta("8.FLAC", mediacache.StreamMeta{Format: "FLAC", Encrypted: true}) // body evicted
+
+	mu.Lock()
+	oldC, oldMC := client, mediaCache
+	client, mediaCache = nil, mc
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		client, mediaCache = oldC, oldMC
+		mu.Unlock()
+		setCurrentTrack(deezer.Track{})
+		config.SetBaseDir("")
+	})
+
+	if offlineMode() {
+		t.Fatal("no client yet: not offline mode, not anything")
+	}
+	c := noNetworkClient(t)
+	lerr := c.Login()
+	if loginKind(lerr) != 2 {
+		t.Fatalf("login without a network = %v, want kind 2", lerr)
+	}
+	startOffline(c)
+	if !offlineMode() || curClient() != c || c.LoggedIn() {
+		t.Fatal("the engine must run on the client that could not log in")
+	}
+
+	plan, err := preparePlan(c, "7")
+	if err != nil || plan.CDNURL != "" || plan.Format != "FLAC" || !plan.Encrypted || plan.GainDB != -1 {
+		t.Fatalf("cached track: plan=%+v err=%v", plan, err)
+	}
+	for _, id := range []string{"8", "9"} {
+		if _, err := preparePlan(c, id); !deezer.IsNotOffline(err) {
+			t.Fatalf("track %s is not on disk: err=%v, want ErrNotOffline", id, err)
+		}
+	}
+
+	// Now-playing gets the title recorded with the body, since Deezer can't say.
+	setCurrentTrack(deezer.Track{ID: "7"})
+	fetchTrackMeta(c, "7")
+	if cur := currentTrack(); cur.Name != "Seven" || cur.ArtistLine() != "Band" || cur.DurationMS != 123000 {
+		t.Fatalf("now playing = %+v", cur)
+	}
+
+	// Nobody is logged in: there is no listener to save a session for.
+	if session.OwnerOf(c).Key() != "" {
+		t.Fatal("an offline client must have no listener identity")
+	}
+	if err := saveSession(c); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(mustConfigDir(t), "session-*.json")); len(files) != 0 {
+		t.Fatalf("a session was saved for nobody: %v", files)
+	}
+
+	// A failed retry keeps the engine as it is; going online replaces the client.
+	startOffline(noNetworkClient(t))
+	if curClient() != c {
+		t.Fatal("a second failed login replaced the client")
+	}
+	online := fakeCoreClient(t, "100")
+	mu.Lock()
+	client = online
+	mu.Unlock()
+	if offlineMode() {
+		t.Fatal("still offline mode after a login")
+	}
+	startOffline(noNetworkClient(t)) // the network drops again later
+	if curClient() != online || offlineMode() {
+		t.Fatal("a failed re-login must not log the listener out")
+	}
+}
+
+func mustConfigDir(t *testing.T) string {
+	t.Helper()
+	dir, err := config.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// TestLogoutKeepsSavedSession: signing out saves the session once and leaves
+// nothing behind that could be saved again. The next login used to save the
+// signed-out listener a second time, from a stopped player: position 0.
+func TestLogoutKeepsSavedSession(t *testing.T) {
+	config.SetBaseDir(filepath.Join(t.TempDir(), "opendeezer"))
+	a := fakeCoreClient(t, "100")
+	mu.Lock()
+	oldC := client
+	client = a
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		client = oldC
+		mu.Unlock()
+		resetEngineQueue()
+		setCurrentTrack(deezer.Track{})
+		config.SetBaseDir("")
+	})
+	mine := []deezer.Track{{ID: "1"}, {ID: "2"}}
+	queueMu.Lock()
+	engineQ.Set(mine, 1)
+	queueMu.Unlock()
+	setCurrentTrack(mine[1])
+
+	logout()
+
+	owner := session.OwnerOf(a)
+	if s := session.Load(owner); s == nil || len(s.Tracks) != 2 || s.Current().ID != "2" {
+		t.Fatalf("logout did not save the session: %+v", s)
+	}
+	queueMu.Lock()
+	left := engineQ.Len()
+	queueMu.Unlock()
+	if left != 0 || currentTrack().ID != "" {
+		t.Fatalf("logout left %d queued tracks and current track %q", left, currentTrack().ID)
+	}
+
+	// The position as a playing player would have saved it. What the next login
+	// does with the previous client, and what quitting does, must not touch it.
+	if err := session.Save(owner, session.New(mine, 1, 42000)); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveSession(a); err != nil {
+		t.Fatal(err)
+	}
+	if s := session.Load(owner); s == nil || s.PositionMS != 42000 {
+		t.Fatalf("a save after logout replaced the session: %+v", s)
+	}
+}
+
+// TestLogoutStopsControlAPI: after a logout nothing answers for the account any
+// more. A controller that holds the access token could otherwise go on playing
+// and browsing as the listener who signed out. The login that follows brings
+// the control API back, for the new listener.
+func TestLogoutStopsControlAPI(t *testing.T) {
+	config.SetBaseDir(filepath.Join(t.TempDir(), "opendeezer"))
+	t.Setenv("OPENDEEZER_CONTROL", "127.0.0.1:0")
+	t.Setenv("OPENDEEZER_CONTROL_TOKEN", "dummy-control-token")
+	a := fakeCoreClient(t, "100")
+	mu.Lock()
+	oldC := client
+	client = a
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		srv := ctrlSrv
+		client, ctrlSrv, ctrlSrvUserID, ctrlStopped = oldC, nil, "", false
+		ctrlCfg = control.Config{}
+		mu.Unlock()
+		if srv != nil {
+			srv.Close()
+		}
+		refreshAdvertiser()
+		resetEngineQueue()
+		setCurrentTrack(deezer.Track{})
+		config.SetBaseDir("")
+	})
+
+	startControlServer(a)
+	srv := getCtrlSrv()
+	if srv == nil {
+		t.Fatal("the control API did not start")
+	}
+	addr := srv.Addr()
+	waitServing(t, addr)
+	controller := control.NewClient("http://"+addr, "dummy-control-token", "")
+	if _, err := controller.Status(); err != nil {
+		t.Fatalf("the token was refused before the logout: %v", err)
+	}
+
+	logout()
+
+	if _, err := controller.Status(); err == nil {
+		t.Fatal("the control API still answers the token after the logout")
+	}
+	if getCtrlSrv() != nil || curClient() != nil {
+		t.Fatalf("after logout: control server %v, client %v; want neither", getCtrlSrv(), curClient())
+	}
+	if n := engineAccount(); n.UserID != "" {
+		t.Fatalf("the engine still reports account %q", n.UserID)
+	}
+
+	// The next login, as DZInit does it.
+	b := fakeCoreClient(t, "200")
+	mu.Lock()
+	client = b
+	mu.Unlock()
+	refreshControlServer(b)
+	srv2 := getCtrlSrv()
+	if srv2 == nil {
+		t.Fatal("the control API did not come back at the next login")
+	}
+	waitServing(t, srv2.Addr())
+	who, err := control.NewClient("http://"+srv2.Addr(), "dummy-control-token", "").Whoami()
+	if err != nil || who.Name != "U200" {
+		t.Fatalf("whoami after the next login = %+v, %v; want the new listener U200", who, err)
+	}
+	// And only once: a further login of the same account leaves it alone.
+	refreshControlServer(b)
+	if getCtrlSrv() != srv2 {
+		t.Error("a second login of the same account rebuilt the control server")
 	}
 }

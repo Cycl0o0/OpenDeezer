@@ -4,9 +4,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: opendeezer-gnome 4.0.0\n"
+"Project-Id-Version: opendeezer-gnome 4.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/Cycl0o0/OpenDeezer/issues\n"
-"POT-Creation-Date: 2026-07-03 09:29+0200\n"
+"POT-Creation-Date: 2026-12-29 20:29+0000\n"
 "PO-Revision-Date: 2026-07-02 22:00+0000\n"
 "Last-Translator: OpenDeezer <contact@cyclooo.fr>\n"
 "Language-Team: hi\n"
@@ -16,955 +16,546 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/main.c:495
+#: src/main.c:1007
 msgid "Explicit content"
 msgstr "अश्लील सामग्री"
 
-#: src/main.c:577
+#: src/main.c:1013 src/main.c:1040 src/main.c:9932
+msgid "Now playing"
+msgstr "अभी चल रहा है"
+
+#: src/main.c:1014 src/main.c:1041 src/main.c:9266 src/main.c:12793
+#: src/collections.inc:277
+msgid "Liked Songs"
+msgstr "पसंदीदा गाने"
+
+#: src/main.c:1119
 msgid "Title"
 msgstr "शीर्षक"
 
-#: src/main.c:621
-#, c-format
-msgid "Couldn't parse response: %s"
-msgstr "प्रतिक्रिया पार्स नहीं हो सकी: %s"
+#: src/main.c:1443
+msgid "Link copied"
+msgstr "लिंक कॉपी हो गया"
 
-#: src/main.c:631 src/main.c:3811
-#, c-format
-msgid "Deezer: %s"
-msgstr "Deezer: %s"
+#: src/main.c:1468 src/main.c:1469 src/main.c:1801 src/main.c:6333
+#: src/main.c:6843 src/main.c:12694 src/main.c:12695
+msgid "Copy link"
+msgstr "लिंक कॉपी करें"
 
-#: src/main.c:642
-#, c-format
-msgid "%u track"
-msgid_plural "%u tracks"
-msgstr[0] "%u ट्रैक"
-msgstr[1] "%u ट्रैक"
+#: src/main.c:1587
+msgid "Download album"
+msgstr "एल्बम डाउनलोड करें"
 
-#: src/main.c:739 src/main.c:3935 src/main.c:4114
+#: src/main.c:1587
+msgid "Download playlist"
+msgstr "प्लेलिस्ट डाउनलोड करें"
+
+#: src/main.c:1645 src/main.c:8639 src/main.c:8641 src/main.c:8739
+#: src/main.c:8741 src/main.c:8746 src/main.c:9305 src/main.c:9369
+msgid "Couldn't load results"
+msgstr "परिणाम लोड नहीं हो सके"
+
+#: src/main.c:1659 src/main.c:7617 src/main.c:8114 src/main.c:12851
+#: src/main.c:13116 src/main.c:13126 src/details.c:89 src/details.c:228
+#: src/details.c:304 src/exports.inc:195
+msgid "Album"
+msgstr "एल्बम"
+
+#: src/main.c:1661 src/main.c:8959
+msgid "Nothing to show"
+msgstr "दिखाने के लिए कुछ नहीं"
+
+#: src/main.c:1712 src/main.c:1738 src/main.c:6643 src/main.c:8348
+#: src/main.c:8677 src/main.c:8727 src/main.c:9422 src/main.c:10247
+#: src/main.c:10487 src/main.c:10939 src/main.c:12030 src/main.c:13127
+#: src/details.c:352 src/collections.inc:573 src/podcasts.inc:76
+msgid "Loading…"
+msgstr "लोड हो रहा है…"
+
+#: src/main.c:1774 src/main.c:7726 src/main.c:12985
+msgid "Search"
+msgstr "खोजें"
+
+#: src/main.c:1802
+msgid "Add album to playlist…"
+msgstr "एल्बम को प्लेलिस्ट में जोड़ें…"
+
+#: src/main.c:1803
+msgid "Save offline…"
+msgstr "ऑफ़लाइन सहेजें…"
+
+#: src/main.c:1965 src/main.c:8921 src/main.c:9134 src/details.c:187
+#: src/details.c:212
 #, c-format
 msgid "%lld track"
 msgid_plural "%lld tracks"
 msgstr[0] "%lld ट्रैक"
 msgstr[1] "%lld ट्रैक"
 
-#: src/main.c:865
+#: src/main.c:2109
+msgid "This player chooses its own songs"
+msgstr "यह प्लेयर अपने गाने खुद चुनता है"
+
+#: src/main.c:2159
 msgid "Couldn't play that track"
 msgstr "वह ट्रैक नहीं चल सका"
 
-#: src/main.c:1094
-msgid "Normal (MP3 128)"
-msgstr "सामान्य (MP3 128)"
+#: src/main.c:2160 src/main.c:4668 src/main.c:7773 src/main.c:9309
+#: src/main.c:9373 src/main.c:11626 src/exports.inc:531 src/exports.inc:610
+msgid "Retry"
+msgstr "पुनः प्रयास करें"
 
-#: src/main.c:1094
-msgid "High (MP3 320)"
-msgstr "उच्च (MP3 320)"
+#: src/main.c:2359 src/main.c:2369 src/main.c:2399 src/main.c:11199
+msgid "Couldn't find similar tracks"
+msgstr "मिलते-जुलते ट्रैक नहीं मिले"
 
-#: src/main.c:1094
-msgid "HiFi (FLAC)"
-msgstr "HiFi (FLAC)"
+#: src/main.c:2466 src/main.c:2476
+msgid "The queue ended"
+msgstr "कतार समाप्त हो गई"
 
-#: src/main.c:1095
+#: src/main.c:2466 src/main.c:2476
+msgid "Play similar tracks?"
+msgstr "मिलते-जुलते ट्रैक चलाएँ?"
+
+#: src/main.c:2467 src/main.c:2477
+msgid "Not now"
+msgstr "अभी नहीं"
+
+#: src/main.c:2467 src/main.c:2477 src/main.c:11015 src/main.c:12708
+#: src/main.c:12980 src/details.c:145
+msgid "Play"
+msgstr "चलाएँ"
+
+#: src/main.c:2690
+msgid "Clear cache?"
+msgstr "कैश साफ़ करें?"
+
+#: src/main.c:2691
+msgid ""
+"Cached tracks and offline collections will be deleted for every profile on "
+"this computer."
+msgstr "कैश किए गए गाने और ऑफ़लाइन संग्रह इस कंप्यूटर की हर प्रोफ़ाइल के लिए हटा दिए जाएँगे।"
+
+#: src/main.c:2692 src/main.c:10028
+msgid "Clear"
+msgstr "साफ़ करें"
+
+#: src/main.c:2730
 #, c-format
-msgid "Audio quality: %s"
-msgstr "ऑडियो गुणवत्ता: %s"
+msgid "Remove “%s” from the cache"
+msgstr "“%s” को कैश से हटाएँ"
 
-#: src/main.c:1111
-msgid "Loudness normalization enabled"
-msgstr "वॉल्यूम सामान्यीकरण चालू"
-
-#: src/main.c:1111
-msgid "Loudness normalization disabled"
-msgstr "वॉल्यूम सामान्यीकरण बंद"
-
-#: src/main.c:1121
-msgid "Gapless playback enabled"
-msgstr "गैपलेस प्लेबैक चालू"
-
-#: src/main.c:1121
-msgid "Gapless playback disabled"
-msgstr "गैपलेस प्लेबैक बंद"
-
-#: src/main.c:1135
+#: src/main.c:2749
 #, c-format
-msgid "Crossfade: %ds"
-msgstr "क्रॉसफ़ेड: %d सेकंड"
+msgid "%s stored"
+msgstr "%s संग्रहीत"
 
-#: src/main.c:1136
-msgid "Crossfade off"
-msgstr "क्रॉसफ़ेड बंद"
+#: src/main.c:2753
+msgid "Nothing is cached."
+msgstr "कैश खाली है।"
 
-#: src/main.c:1152
-msgid "Sleep timer off"
-msgstr "स्लीप टाइमर बंद"
+#: src/main.c:2761 src/main.c:11588
+msgid "Cached tracks"
+msgstr "कैश किए गए गाने"
 
-#: src/main.c:1155
-msgid "Sleep timer: end of track"
-msgstr "स्लीप टाइमर: ट्रैक के अंत में"
+#: src/main.c:2765
+msgid "Clear cache"
+msgstr "कैश साफ़ करें"
 
-#: src/main.c:1158
+#: src/main.c:2811
 #, c-format
-msgid "Sleep timer: %d min"
-msgstr "स्लीप टाइमर: %d मिनट"
+msgid "Pauses in %s"
+msgstr "%s में रुकेगा"
 
-#: src/main.c:1169
+#: src/main.c:2815
+msgid "Pause playback after a delay or when the track ends"
+msgstr "कुछ समय बाद या ट्रैक समाप्त होने पर प्लेबैक रोकें"
+
+#: src/main.c:2844 src/main.c:3498 src/main.c:5515
+msgid "Off"
+msgstr "बंद"
+
+#: src/main.c:2844
+msgid "15 minutes"
+msgstr "15 मिनट"
+
+#: src/main.c:2844
+msgid "30 minutes"
+msgstr "30 मिनट"
+
+#: src/main.c:2845
+msgid "45 minutes"
+msgstr "45 मिनट"
+
+#: src/main.c:2845
+msgid "60 minutes"
+msgstr "60 मिनट"
+
+#: src/main.c:2845
+msgid "End of track"
+msgstr "ट्रैक के अंत में"
+
+#: src/main.c:2847
+msgid "Sleep timer"
+msgstr "स्लीप टाइमर"
+
+#: src/main.c:2853 src/main.c:3851
+msgid "Custom"
+msgstr "कस्टम"
+
+#: src/main.c:2861 src/main.c:5098 src/main.c:5832 src/main.c:5842
+#: src/main.c:5875 src/main.c:5884 src/main.c:6676 src/main.c:10520
+#: src/collections.inc:265 src/collections.inc:447
+msgid "Cancel"
+msgstr "रद्द करें"
+
+#: src/main.c:2879
 msgid "Couldn't switch output device"
 msgstr "आउटपुट डिवाइस स्विच नहीं हो सका"
 
-#: src/main.c:1173
-msgid "Output device changed"
-msgstr "आउटपुट डिवाइस बदल गया"
-
-#: src/main.c:1181
+#: src/main.c:2890
 msgid "Output device"
 msgstr "आउटपुट डिवाइस"
 
-#: src/main.c:1204
+#: src/main.c:2913
 #, c-format
 msgid "%s (default)"
 msgstr "%s (डिफ़ॉल्ट)"
 
-#: src/main.c:1205 src/main.c:1220
+#: src/main.c:2914 src/main.c:2929
 msgid "System default"
 msgstr "सिस्टम डिफ़ॉल्ट"
 
-#: src/main.c:1261
+#: src/main.c:2993
 msgid "Remote control"
 msgstr "रिमोट कंट्रोल"
 
-#: src/main.c:1264 src/main.c:1516
+#: src/main.c:2996
 msgid "Enable"
 msgstr "सक्षम करें"
 
-#: src/main.c:1266
+#: src/main.c:2998
 msgid "Control playback from another device"
 msgstr "दूसरे डिवाइस से प्लेबैक नियंत्रित करें"
 
-#: src/main.c:1269
+#: src/main.c:3001
 msgid "Allow on local network"
 msgstr "लोकल नेटवर्क पर अनुमति दें"
 
-#: src/main.c:1271
+#: src/main.c:3003
 msgid "Off restricts connections to this computer only"
 msgstr "बंद करने पर कनेक्शन केवल इस कंप्यूटर तक सीमित रहेंगे"
 
-#: src/main.c:1274
+#: src/main.c:3006
 msgid "Access token"
 msgstr "एक्सेस टोकन"
 
-#: src/main.c:1440
-msgid "Equalizer enabled"
-msgstr "इक्वलाइज़र चालू"
+#: src/main.c:3043
+msgid "Require pairing"
+msgstr "पेयरिंग अनिवार्य करें"
 
-#: src/main.c:1440
-msgid "Equalizer disabled"
-msgstr "इक्वलाइज़र बंद"
+#: src/main.c:3045
+msgid ""
+"Other devices need the 6-digit code from the phone remote before they can "
+"control this one. A pairing lasts 12 hours and ends when this app restarts."
+msgstr ""
+"दूसरे डिवाइस को इसे नियंत्रित करने से पहले फ़ोन रिमोट का 6 अंकों का कोड चाहिए। पेयरिंग 12 "
+"घंटे चलती है और ऐप के दोबारा शुरू होने पर खत्म हो जाती है।"
 
-#: src/main.c:1449
-msgid "Mono audio enabled"
-msgstr "मोनो ऑडियो चालू"
+#: src/main.c:3170
+msgid "Starting. The first certificate can take a minute."
+msgstr "शुरू हो रहा है। पहले प्रमाणपत्र में एक मिनट लग सकता है।"
 
-#: src/main.c:1449
-msgid "Mono audio disabled"
-msgstr "मोनो ऑडियो बंद"
+#: src/main.c:3172
+msgid ""
+"Tailscale does not answer. Check that it is running and that you may use it."
+msgstr ""
+"Tailscale जवाब नहीं दे रहा। देखें कि वह चल रहा है और आपको उसे इस्तेमाल करने की अनुमति है।"
 
-#: src/main.c:1460
+#: src/main.c:3174
+msgid "This computer is not connected to Tailscale."
+msgstr "यह कंप्यूटर Tailscale से जुड़ा नहीं है।"
+
+#: src/main.c:3176
+msgid ""
+"Tailscale gave no HTTPS certificate. Turn on MagicDNS and HTTPS certificates "
+"in your tailnet, and allow yourself to get them on this computer."
+msgstr ""
+"Tailscale ने HTTPS प्रमाणपत्र नहीं दिया। अपने tailnet में MagicDNS और HTTPS "
+"प्रमाणपत्र चालू करें, और इस कंप्यूटर पर अपने खाते को उन्हें पाने की अनुमति दें।"
+
+#: src/main.c:3179
+msgid "OpenDeezer cannot use the Tailscale network interface."
+msgstr "OpenDeezer Tailscale का नेटवर्क इंटरफ़ेस इस्तेमाल नहीं कर पा रहा।"
+
+#: src/main.c:3181
+msgid "Tailscale does not say who owns this computer."
+msgstr "Tailscale यह नहीं बता रहा कि यह कंप्यूटर किसका है।"
+
+#: src/main.c:3183
+msgid "The name, address or owner of this computer in Tailscale has changed."
+msgstr "Tailscale में इस कंप्यूटर का नाम, पता या मालिक बदल गया है।"
+
+#: src/main.c:3185
+msgid "First turn off the local network and the phone remote."
+msgstr "पहले लोकल नेटवर्क और फ़ोन रिमोट बंद करें।"
+
+#: src/main.c:3187
+msgid "This computer could not be made a player."
+msgstr "इस कंप्यूटर को प्लेयर नहीं बनाया जा सका।"
+
+#: src/main.c:3202 src/main.c:5779
+msgid "Not while this computer is controlled through Tailscale."
+msgstr "जब तक यह कंप्यूटर Tailscale से नियंत्रित होता है, यह उपलब्ध नहीं है।"
+
+#: src/main.c:3277
+msgid "Partly set by environment variables."
+msgstr "कुछ सेटिंग environment variables से तय हैं।"
+
+#: src/main.c:3292
+#, c-format
+msgid "Remove %s"
+msgstr "%s हटाएँ"
+
+#: src/main.c:3327
+msgid "Type the full HTTPS address the player shows."
+msgstr "प्लेयर पर दिख रहा पूरा HTTPS पता लिखें।"
+
+#: src/main.c:3328
+msgid "Couldn't save the setting"
+msgstr "सेटिंग सहेजी नहीं जा सकी"
+
+#: src/main.c:3409
+msgid "Every device has to pair again."
+msgstr "हर डिवाइस को फिर से पेयर करना होगा।"
+
+#: src/main.c:3421
+msgid "This code was used or has expired."
+msgstr "यह कोड इस्तेमाल हो चुका है या इसकी समय-सीमा खत्म हो गई।"
+
+#: src/main.c:3446 src/main.c:5735
+msgid "QR code with the address of the remote"
+msgstr "रिमोट के पते वाला QR कोड"
+
+#: src/main.c:3463
+msgid ""
+"Open this address on the phone and type the code. It works once, for five "
+"minutes."
+msgstr "फ़ोन पर यह पता खोलें और कोड लिखें। यह एक ही बार, पाँच मिनट तक काम करता है।"
+
+#: src/main.c:3464
+msgid ""
+"Add this address in the other OpenDeezer, choose it in Connect and type the "
+"code. It works once, for five minutes."
+msgstr ""
+"दूसरे OpenDeezer में यह पता जोड़ें, उसे Connect में चुनें और कोड लिखें। यह एक ही बार, पाँच "
+"मिनट तक काम करता है।"
+
+#: src/main.c:3466
+msgid "In another OpenDeezer, add the address without /remote."
+msgstr "दूसरे OpenDeezer में यह पता /remote के बिना जोड़ें।"
+
+#: src/main.c:3467 src/main.c:3509
+msgid "Pair a device"
+msgstr "डिवाइस पेयर करें"
+
+#: src/main.c:3469 src/main.c:4665
+msgid "Close"
+msgstr "बंद करें"
+
+#: src/main.c:3493
+msgid "Controlled from"
+msgstr "यहाँ से नियंत्रण"
+
+#: src/main.c:3496
+msgid ""
+"Lets your other devices control this computer through Tailscale, after a "
+"pairing code. The HTTPS certificate puts this computer's name in public logs."
+msgstr ""
+"आपके दूसरे डिवाइस पेयरिंग कोड के बाद Tailscale से इस कंप्यूटर को नियंत्रित कर सकते हैं। "
+"HTTPS प्रमाणपत्र इस कंप्यूटर का नाम सार्वजनिक लॉग में दर्ज करता है।"
+
+#: src/main.c:3498
+msgid "A phone's browser"
+msgstr "फ़ोन का ब्राउज़र"
+
+#: src/main.c:3498
+msgid "Other OpenDeezer apps"
+msgstr "दूसरे OpenDeezer ऐप"
+
+#: src/main.c:3498
+msgid "Both"
+msgstr "दोनों"
+
+#: src/main.c:3510
+msgid "Disconnect all devices"
+msgstr "सभी डिवाइस डिस्कनेक्ट करें"
+
+#: src/main.c:3511
+msgid "Try again"
+msgstr "फिर से कोशिश करें"
+
+#: src/main.c:3516
+msgid "Paired devices may also"
+msgstr "पेयर किए गए डिवाइस यह भी कर सकते हैं"
+
+#: src/main.c:3518
+msgid ""
+"Without these they control what is playing. After a change every device has "
+"to pair again."
+msgstr ""
+"इनके बिना वे चल रहे संगीत को नियंत्रित करते हैं। बदलाव के बाद हर डिवाइस को फिर से पेयर "
+"करना होगा।"
+
+#: src/main.c:3520
+msgid "See and change Up Next"
+msgstr "आगे की कतार देखना और बदलना"
+
+#: src/main.c:3520
+msgid "Choose songs"
+msgstr "गाने चुनना"
+
+#: src/main.c:3520
+msgid "See what you played"
+msgstr "आपका सुना हुआ देखना"
+
+#: src/main.c:3529
+msgid ""
+"From your library or a search. Another OpenDeezer then plays its own queue "
+"here, as on your network."
+msgstr ""
+"आपकी लाइब्रेरी या खोज से। तब दूसरा OpenDeezer अपनी कतार यहाँ चलाता है, जैसे आपके "
+"नेटवर्क पर।"
+
+#: src/main.c:3542
+msgid "Find devices"
+msgstr "डिवाइस खोजें"
+
+#: src/main.c:3544
+msgid ""
+"With Tailscale, Connect lists the players below instead of searching your "
+"network."
+msgstr ""
+"Tailscale के साथ, Connect आपके नेटवर्क में खोजने के बजाय नीचे दिए प्लेयर दिखाता है।"
+
+#: src/main.c:3545
+msgid "On this network"
+msgstr "इस नेटवर्क पर"
+
+#: src/main.c:3552
+msgid "Search my Tailscale devices"
+msgstr "मेरे Tailscale डिवाइस में खोजें"
+
+#: src/main.c:3554
+msgid "Connect also lists the players it finds among them"
+msgstr "Connect उनमें मिले प्लेयर भी दिखाता है"
+
+#: src/main.c:3557
+msgid "Address of a player"
+msgstr "किसी प्लेयर का पता"
+
+#: src/main.c:3728
 msgid "Couldn't apply the preset"
 msgstr "प्रीसेट लागू नहीं हो सका"
 
-#: src/main.c:1511
+#: src/main.c:3805 src/main.c:5409
 msgid "Equalizer"
 msgstr "इक्वलाइज़र"
 
-#: src/main.c:1518
+#: src/main.c:3807
 msgid "Shape the sound with a 10-band graphic equalizer"
 msgstr "10-बैंड ग्राफ़िक इक्वलाइज़र से ध्वनि को आकार दें"
 
-#: src/main.c:1521
+#: src/main.c:3810
 msgid "Preset"
 msgstr "प्रीसेट"
 
-#: src/main.c:1524
-msgid "Mono audio"
-msgstr "मोनो ऑडियो"
+#: src/main.c:3812
+msgid "Reset"
+msgstr "रीसेट करें"
 
-#: src/main.c:1526
-msgid "Mix both stereo channels into one"
-msgstr "दोनों स्टीरियो चैनलों को एक में मिलाएँ"
-
-#: src/main.c:1562
-msgid "Custom"
-msgstr "कस्टम"
-
-#: src/main.c:1607
+#: src/main.c:3908 src/main.c:3921
 msgid "Preamp"
 msgstr "प्रीएम्प"
 
-#: src/main.c:1656
+#: src/main.c:3954
+msgid "Mono audio"
+msgstr "मोनो ऑडियो"
+
+#: src/main.c:3955
+msgid "Mix both stereo channels into one"
+msgstr "दोनों स्टीरियो चैनलों को एक में मिलाएँ"
+
+#: src/main.c:3985
 msgid "Couldn't open the browser"
 msgstr "ब्राउज़र नहीं खुल सका"
 
-#: src/main.c:1717
+#: src/main.c:4046
 #, c-format
 msgid "OpenDeezer %s available"
 msgstr "OpenDeezer %s उपलब्ध है"
 
-#: src/main.c:1722
+#: src/main.c:4051
 #, c-format
 msgid "OpenDeezer %s is available"
 msgstr "OpenDeezer %s उपलब्ध है"
 
-#: src/main.c:1724
+#: src/main.c:4053
 #, c-format
 msgid "You're up to date (%s)"
 msgstr "आप अपडेटेड हैं (%s)"
 
-#: src/main.c:1725
+#: src/main.c:4054
 msgid "Couldn't check for updates — try again later"
 msgstr "अपडेट जाँच नहीं सके — बाद में पुनः प्रयास करें"
 
-#: src/main.c:1753
+#: src/main.c:4082
 msgid "Updates"
 msgstr "अपडेट"
 
-#: src/main.c:1756
+#: src/main.c:4085
 msgid "Check for updates"
 msgstr "अपडेट जाँचें"
 
-#: src/main.c:1757
+#: src/main.c:4086
 msgid "Look for a newer OpenDeezer release on GitHub"
 msgstr "GitHub पर OpenDeezer का नया रिलीज़ देखें"
 
-#: src/main.c:1759
+#: src/main.c:4088
 msgid "Check Now"
 msgstr "अभी जाँचें"
 
-#: src/main.c:1775 src/main.c:5749
-msgid "Settings"
-msgstr "सेटिंग्स"
-
-#: src/main.c:1780
-msgid "Account"
-msgstr "खाता"
-
-#: src/main.c:1782
-msgid "Signed in"
-msgstr "साइन इन किया हुआ"
-
-#: src/main.c:1791
-msgid "Not signed in"
-msgstr "साइन इन नहीं है"
-
-#: src/main.c:1798
-msgid "Audio"
-msgstr "ऑडियो"
-
-#: src/main.c:1800
-msgid "Normal — MP3 128 kbps"
-msgstr "सामान्य — MP3 128 kbps"
-
-#: src/main.c:1801
-msgid "High — MP3 320 kbps"
-msgstr "उच्च — MP3 320 kbps"
-
-#: src/main.c:1802
-msgid "HiFi — FLAC lossless"
-msgstr "HiFi — FLAC लॉसलेस"
-
-#: src/main.c:1804
-msgid "Streaming quality"
-msgstr "स्ट्रीमिंग गुणवत्ता"
-
-#: src/main.c:1813
-msgid "Loudness normalization"
-msgstr "वॉल्यूम सामान्यीकरण"
-
-#: src/main.c:1815
-msgid "Even out volume across tracks (ReplayGain)"
-msgstr "सभी ट्रैक में वॉल्यूम एक समान रखें (ReplayGain)"
-
-#: src/main.c:1825
-msgid "Gapless playback"
-msgstr "गैपलेस प्लेबैक"
-
-#: src/main.c:1827
-msgid "Start the next track with no silence between songs"
-msgstr "गानों के बीच बिना रुके अगला ट्रैक शुरू करें"
-
-#: src/main.c:1833 src/main.c:1866
-msgid "Off"
-msgstr "बंद"
-
-#: src/main.c:1833
-msgid "3 seconds"
-msgstr "3 सेकंड"
-
-#: src/main.c:1833
-msgid "6 seconds"
-msgstr "6 सेकंड"
-
-#: src/main.c:1833
-msgid "12 seconds"
-msgstr "12 सेकंड"
-
-#: src/main.c:1835
-msgid "Crossfade"
-msgstr "क्रॉसफ़ेड"
-
-#: src/main.c:1854
-msgid "Behaviour"
-msgstr "व्यवहार"
-
-#: src/main.c:1857
-msgid "Keep playing in background"
-msgstr "बैकग्राउंड में चलाते रहें"
-
-#: src/main.c:1859
-msgid ""
-"When the window is closed, keep playing and stay in the system media "
-"controls instead of quitting"
-msgstr ""
-"विंडो बंद होने पर बाहर निकलने के बजाय चलाते रहें और सिस्टम मीडिया नियंत्रण में बने रहें"
-
-#: src/main.c:1866
-msgid "15 minutes"
-msgstr "15 मिनट"
-
-#: src/main.c:1866
-msgid "30 minutes"
-msgstr "30 मिनट"
-
-#: src/main.c:1867
-msgid "45 minutes"
-msgstr "45 मिनट"
-
-#: src/main.c:1867
-msgid "60 minutes"
-msgstr "60 मिनट"
-
-#: src/main.c:1867
-msgid "End of track"
-msgstr "ट्रैक के अंत में"
-
-#: src/main.c:1869
-msgid "Sleep timer"
-msgstr "स्लीप टाइमर"
-
-#: src/main.c:1871
-msgid "Pause playback after a delay or when the track ends"
-msgstr "कुछ समय बाद या ट्रैक समाप्त होने पर प्लेबैक रोकें"
-
-#: src/main.c:2018 src/main.c:2099
-msgid "Phone Remote"
-msgstr "फ़ोन रिमोट"
-
-#: src/main.c:2038
-msgid "Enable Phone Remote"
-msgstr "फ़ोन रिमोट सक्षम करें"
-
-#: src/main.c:2040
-msgid "Serve a browser-based remote on your local network"
-msgstr "अपने लोकल नेटवर्क पर ब्राउज़र-आधारित रिमोट उपलब्ध कराएँ"
-
-#: src/main.c:2078
-msgid "Scan with your phone (same Wi-Fi), then enter the code."
-msgstr "अपने फ़ोन से स्कैन करें (वही Wi-Fi), फिर कोड दर्ज करें।"
-
-#: src/main.c:2144 src/main.c:2153 src/main.c:2181 src/main.c:2190
-msgid "Cancel"
-msgstr "रद्द करें"
-
-#: src/main.c:2213
-msgid "Added to Liked Songs"
-msgstr "पसंदीदा गानों में जोड़ा गया"
-
-#: src/main.c:2213
-msgid "Removed from Liked Songs"
-msgstr "पसंदीदा गानों से हटाया गया"
-
-#: src/main.c:2214
-msgid "Couldn't add to favourites"
-msgstr "पसंदीदा में जोड़ा नहीं जा सका"
-
-#: src/main.c:2214
-msgid "Couldn't remove from favourites"
-msgstr "पसंदीदा से हटाया नहीं जा सका"
-
-#: src/main.c:2238 src/main.c:3702
-msgid "Play a track first"
-msgstr "पहले कोई ट्रैक चलाएँ"
-
-#: src/main.c:2269 src/main.c:3594 src/main.c:3706
-msgid "No artist for this track"
-msgstr "इस ट्रैक के लिए कोई कलाकार नहीं"
-
-#: src/main.c:2281
-msgid "Add to Liked Songs"
-msgstr "पसंदीदा गानों में जोड़ें"
-
-#: src/main.c:2282
-msgid "Add to Playlist…"
-msgstr "प्लेलिस्ट में जोड़ें…"
-
-#: src/main.c:2283
-msgid "Go to Artist"
-msgstr "कलाकार पर जाएँ"
-
-#: src/main.c:2318
-#, c-format
-msgid "Added to %s"
-msgstr "%s में जोड़ा गया"
-
-#: src/main.c:2318
-msgid "playlist"
-msgstr "प्लेलिस्ट"
-
-#: src/main.c:2319
-msgid "Couldn't add to that playlist"
-msgstr "उस प्लेलिस्ट में जोड़ा नहीं जा सका"
-
-#: src/main.c:2359
-#, c-format
-msgid "Created playlist “%s”"
-msgstr "प्लेलिस्ट “%s” बनाई गई"
-
-#: src/main.c:2362
-msgid "Couldn't create the playlist"
-msgstr "प्लेलिस्ट नहीं बनाई जा सकी"
-
-#: src/main.c:2386
-msgid "Playlist renamed"
-msgstr "प्लेलिस्ट का नाम बदला गया"
-
-#: src/main.c:2386
-msgid "Couldn't rename the playlist"
-msgstr "प्लेलिस्ट का नाम नहीं बदला जा सका"
-
-#: src/main.c:2406
-msgid "Playlist deleted"
-msgstr "प्लेलिस्ट मिटाई गई"
-
-#: src/main.c:2406
-msgid "Couldn't delete the playlist"
-msgstr "प्लेलिस्ट नहीं मिटाई जा सकी"
-
-#: src/main.c:2430 src/main.c:2498
-msgid "New Playlist"
-msgstr "नई प्लेलिस्ट"
-
-#: src/main.c:2430 src/main.c:2498
-msgid "Create"
-msgstr "बनाएँ"
-
-#: src/main.c:2440
-msgid "Rename Playlist"
-msgstr "प्लेलिस्ट का नाम बदलें"
-
-#: src/main.c:2440
-msgid "Rename"
-msgstr "नाम बदलें"
-
-#: src/main.c:2448
-#, c-format
-msgid "“%s” will be permanently deleted."
-msgstr "“%s” स्थायी रूप से मिटा दी जाएगी।"
-
-#: src/main.c:2449
-msgid "Delete Playlist?"
-msgstr "प्लेलिस्ट मिटाएँ?"
-
-#: src/main.c:2449
-msgid "Delete"
-msgstr "मिटाएँ"
-
-#: src/main.c:2464
-msgid "Rename…"
-msgstr "नाम बदलें…"
-
-#: src/main.c:2465
-msgid "Delete…"
-msgstr "मिटाएँ…"
-
-#: src/main.c:2543
-msgid "No track to add"
-msgstr "जोड़ने के लिए कोई ट्रैक नहीं"
-
-#: src/main.c:2552 src/main.c:2581
-msgid "Add to Playlist"
-msgstr "प्लेलिस्ट में जोड़ें"
-
-#: src/main.c:2571
-msgid "New Playlist…"
-msgstr "नई प्लेलिस्ट…"
-
-#: src/main.c:2904
-msgid ""
-"Still playing in the background. Use the media controls or relaunch to "
-"reopen."
-msgstr ""
-"बैकग्राउंड में चल रहा है। मीडिया नियंत्रण का उपयोग करें या फिर से खोलने के लिए पुनः लॉन्च "
-"करें।"
-
-#: src/main.c:3047
-msgid "Search"
-msgstr "खोजें"
-
-#: src/main.c:3096 src/main.c:3108 src/main.c:3147
-msgid "No lyrics available"
-msgstr "कोई बोल उपलब्ध नहीं"
-
-#: src/main.c:3101
-msgid "Couldn't load lyrics"
-msgstr "बोल लोड नहीं हो सके"
-
-#: src/main.c:3181
-msgid "Play a track to see its lyrics"
-msgstr "बोल देखने के लिए कोई ट्रैक चलाएँ"
-
-#: src/main.c:3186
-msgid "Loading lyrics…"
-msgstr "बोल लोड हो रहे हैं…"
-
-#: src/main.c:3258 src/main.c:3275 src/main.c:5540
-msgid "Lyrics"
-msgstr "बोल"
-
-#: src/main.c:3386 src/main.c:3758 src/main.c:5663
-msgid "Album"
-msgstr "एल्बम"
-
-#: src/main.c:3408 src/main.c:3411 src/main.c:3416
-msgid "Couldn't load this artist"
-msgstr "यह कलाकार लोड नहीं हो सका"
-
-#: src/main.c:3443 src/main.c:3539 src/main.c:3901
-#, c-format
-msgid "%lld fan"
-msgid_plural "%lld fans"
-msgstr[0] "%lld फ़ैन"
-msgstr[1] "%lld फ़ैन्स"
-
-#: src/main.c:3458 src/main.c:4173
-msgid "Top Tracks"
-msgstr "टॉप ट्रैक"
-
-#: src/main.c:3488 src/main.c:3859
-msgid "Albums"
-msgstr "एल्बम"
-
-#: src/main.c:3528
-msgid "Related Artists"
-msgstr "संबंधित कलाकार"
-
-#: src/main.c:3601 src/main.c:3618 src/main.c:5662
-msgid "Artist"
-msgstr "कलाकार"
-
-#: src/main.c:3632
-msgid "Loading…"
-msgstr "लोड हो रहा है…"
-
-#: src/main.c:3696
-msgid "No track playing"
-msgstr "कोई ट्रैक नहीं चल रहा"
-
-#: src/main.c:3769 src/main.c:4077
-msgid "Playlist"
-msgstr "प्लेलिस्ट"
-
-#: src/main.c:3801
-msgid "Nothing to show"
-msgstr "दिखाने के लिए कुछ नहीं"
-
-#: src/main.c:3804 src/main.c:3808
-msgid "Couldn't load results"
-msgstr "परिणाम लोड नहीं हो सके"
-
-#: src/main.c:3823
-msgid "Songs"
-msgstr "गाने"
-
-#: src/main.c:3890
-msgid "Artists"
-msgstr "कलाकार"
-
-#: src/main.c:3924
-msgid "Playlists"
-msgstr "प्लेलिस्ट"
-
-#: src/main.c:3954
-msgid "No results"
-msgstr "कोई परिणाम नहीं"
-
-#: src/main.c:3988
-msgid "Good morning"
-msgstr "सुप्रभात"
-
-#: src/main.c:3989
-msgid "Good afternoon"
-msgstr "नमस्कार"
-
-#: src/main.c:3990
-msgid "Good evening"
-msgstr "शुभ संध्या"
-
-#: src/main.c:4146
-msgid "Quick Picks"
-msgstr "क्विक पिक्स"
-
-#: src/main.c:4151 src/main.c:5634
-msgid "Liked Songs"
-msgstr "पसंदीदा गाने"
-
-#: src/main.c:4153 src/main.c:5638
-msgid "Charts"
-msgstr "चार्ट"
-
-#: src/main.c:4154 src/main.c:4512 src/main.c:4535 src/main.c:5640
-msgid "Podcasts"
-msgstr "पॉडकास्ट"
-
-#: src/main.c:4197
-msgid "Your Playlists"
-msgstr "आपकी प्लेलिस्ट"
-
-#: src/main.c:4278
-msgid "Couldn't play that episode"
-msgstr "वह एपिसोड नहीं चल सका"
-
-#: src/main.c:4290
-msgid "Podcast"
-msgstr "पॉडकास्ट"
-
-#: src/main.c:4381
-#, c-format
-msgid "%lld episode"
-msgid_plural "%lld episodes"
-msgstr[0] "%lld एपिसोड"
-msgstr[1] "%lld एपिसोड"
-
-#: src/main.c:4399
-msgid "No shows found"
-msgstr "कोई शो नहीं मिला"
-
-#: src/main.c:4411
-msgid "‹ Back to shows"
-msgstr "‹ शो पर वापस"
-
-#: src/main.c:4455
-msgid "No episodes"
-msgstr "कोई एपिसोड नहीं"
-
-#: src/main.c:4468
-msgid "Searching…"
-msgstr "खोज रहा है…"
-
-#: src/main.c:4481
-msgid "Loading episodes…"
-msgstr "एपिसोड लोड हो रहे हैं…"
-
-#: src/main.c:4520
-msgid "Search podcasts"
-msgstr "पॉडकास्ट खोजें"
-
-#: src/main.c:4540
-msgid "Search for a podcast to get started"
-msgstr "शुरू करने के लिए कोई पॉडकास्ट खोजें"
-
-#: src/main.c:4755 src/main.c:4816
-msgid "Signing in…"
-msgstr "साइन इन हो रहा है…"
-
-#: src/main.c:4814
-msgid "Enter an ARL token"
-msgstr "ARL टोकन दर्ज करें"
-
-#: src/main.c:4835 src/main.c:4884 src/main.c:4893
-msgid "Log in to Deezer"
-msgstr "Deezer में लॉग इन करें"
-
-#: src/main.c:4839
-msgid "Sign in with your Deezer account to start listening."
-msgstr "सुनना शुरू करने के लिए अपने Deezer खाते से साइन इन करें।"
-
-#: src/main.c:4845
-msgid "Log in with Deezer"
-msgstr "Deezer से लॉग इन करें"
-
-#: src/main.c:4854
-msgid "Or paste an ARL token manually:"
-msgstr "या ARL टोकन मैन्युअल रूप से पेस्ट करें:"
-
-#: src/main.c:4864
-msgid "Use"
-msgstr "उपयोग करें"
-
-#: src/main.c:4895
-msgid "Back"
-msgstr "वापस"
-
-#: src/main.c:4941
-msgid "Sorry — your account isn't supported"
-msgstr "क्षमा करें — आपका खाता समर्थित नहीं है"
-
-#: src/main.c:4944
-#, c-format
-msgid ""
-"OpenDeezer needs a Deezer Premium subscription to stream. Your account: %s. "
-"Subscribe at deezer.com, then restart OpenDeezer."
-msgstr ""
-"स्ट्रीम करने के लिए OpenDeezer को Deezer Premium सब्सक्रिप्शन चाहिए। आपका खाता: %s। "
-"deezer.com पर सब्सक्राइब करें, फिर OpenDeezer को पुनः आरंभ करें।"
-
-#: src/main.c:4946
-msgid "Deezer Free"
-msgstr "Deezer Free"
-
-#: src/main.c:4953
-msgid "Sign in with a different account"
-msgstr "किसी अन्य खाते से साइन इन करें"
-
-#: src/main.c:4958
-msgid "Quit OpenDeezer"
-msgstr "OpenDeezer से बाहर निकलें"
-
-#: src/main.c:4986
-msgid "No Internet Connection"
-msgstr "इंटरनेट कनेक्शन नहीं है"
-
-#: src/main.c:4987
-msgid "Check your connection and try again."
-msgstr "अपना कनेक्शन जांचें और फिर से प्रयास करें।"
-
-#: src/main.c:4989
-msgid "Retry"
-msgstr "पुनः प्रयास करें"
-
-#: src/main.c:5031
-msgid "Selected quality is above your plan"
-msgstr "चयनित गुणवत्ता आपके प्लान से अधिक है"
-
-#: src/main.c:5076
-msgid "Connected to Deezer"
-msgstr "Deezer से कनेक्ट हो गया"
-
-#: src/main.c:5101
-msgid "Login failed — please try again."
-msgstr "लॉगिन विफल — कृपया पुनः प्रयास करें।"
-
-#: src/main.c:5102
-msgid "Login failed — try again"
-msgstr "लॉगिन विफल — पुनः प्रयास करें"
-
-#: src/main.c:5104
-msgid "Login failed — check your ARL"
-msgstr "लॉगिन विफल — अपना ARL जाँचें"
-
-#: src/main.c:5131
-#, c-format
-msgid ""
-"An open source reimplementation of Deezer.\n"
-"\n"
-"Signed in as %s · %s"
-msgstr ""
-"Deezer का एक ओपन सोर्स पुनर्कार्यान्वयन।\n"
-"\n"
-"%s · %s के रूप में साइन इन"
-
-#: src/main.c:5135
-msgid "An open source reimplementation of Deezer."
-msgstr "Deezer का एक ओपन सोर्स पुनर्कार्यान्वयन।"
-
-#: src/main.c:5247
-msgid "Device"
-msgstr "डिवाइस"
-
-#: src/main.c:5248
-msgid "Terminal"
-msgstr "टर्मिनल"
-
-#: src/main.c:5301 src/main.c:5327
-#, c-format
-msgid "Playing on %s"
-msgstr "%s पर चल रहा है"
-
-#: src/main.c:5307 src/main.c:5478
-msgid "Connect to a device"
-msgstr "किसी डिवाइस से कनेक्ट करें"
-
-#: src/main.c:5327
-msgid "device"
-msgstr "डिवाइस"
-
-#: src/main.c:5329
-msgid "Couldn't connect to that device"
-msgstr "उस डिवाइस से कनेक्ट नहीं हो सका"
-
-#: src/main.c:5362
-msgid "Playing on this computer"
-msgstr "इस कंप्यूटर पर चल रहा है"
-
-#: src/main.c:5394 src/main.c:5447
-msgid "This computer"
-msgstr "यह कंप्यूटर"
-
-#: src/main.c:5394 src/main.c:5447
-msgid "Play here"
-msgstr "यहाँ चलाएँ"
-
-#: src/main.c:5428
-msgid "No devices found"
-msgstr "कोई डिवाइस नहीं मिला"
-
-#: src/main.c:5461
-msgid "Searching for devices…"
-msgstr "डिवाइस खोज रहा है…"
-
-#: src/main.c:5533
-msgid "Like / unlike"
-msgstr "पसंद / नापसंद"
-
-#: src/main.c:5547
-msgid "Go to artist"
-msgstr "कलाकार पर जाएँ"
-
-#: src/main.c:5558
-msgid "Previous"
-msgstr "पिछला"
-
-#: src/main.c:5559
-msgid "Play / Pause"
-msgstr "चलाएँ / पॉज़ करें"
-
-#: src/main.c:5560
-msgid "Next"
-msgstr "अगला"
-
-#: src/main.c:5569
-msgid "Repeat"
-msgstr "दोहराएँ"
-
-#: src/main.c:5577
-msgid "Shuffle"
-msgstr "शफ़ल"
-
-#: src/main.c:5632 src/main.c:5802
-msgid "Home"
-msgstr "होम"
-
-#: src/main.c:5664
-msgid "Time"
-msgstr "समय"
-
-#: src/main.c:5748
-msgid "Log in / Switch account…"
-msgstr "लॉग इन / खाता बदलें…"
-
-#: src/main.c:5750
-msgid "Phone Remote…"
-msgstr "फ़ोन रिमोट…"
-
-#: src/main.c:5751
-msgid "About OpenDeezer"
-msgstr "OpenDeezer के बारे में"
-
-#: src/main.c:5752
-msgid "Quit"
-msgstr "बाहर निकलें"
-
-#: src/main.c:5764
-msgid "New playlist"
-msgstr "नई प्लेलिस्ट"
-
-#: src/main.c:5770
-msgid "Library"
-msgstr "लाइब्रेरी"
-
-#: src/main.c:5777
-msgid "Search Deezer"
-msgstr "Deezer खोजें"
-
-#: src/main.c:5787
-msgid "Download"
-msgstr "डाउनलोड करें"
-
-#: src/main.c:1806
-msgid "Downloads"
-msgstr "डाउनलोड"
-
-#: src/main.c:1807
-msgid "Save tracks to this folder (requires Deezer Premium)"
-msgstr "ट्रैक इस फ़ोल्डर में सहेजें (Deezer Premium आवश्यक)"
-
-#: src/main.c:1811
-msgid "Download folder"
-msgstr "डाउनलोड फ़ोल्डर"
-
-#: src/main.c:1799
-msgid "Download folder updated"
-msgstr "डाउनलोड फ़ोल्डर अपडेट किया गया"
-
-#: src/main.c:1800
+#: src/main.c:4107 src/main.c:4120
 msgid "Couldn't use that download folder"
 msgstr "वह डाउनलोड फ़ोल्डर उपयोग नहीं किया जा सका"
 
-#: src/main.c:2427
-msgid "Downloads require Deezer Premium"
-msgstr "डाउनलोड के लिए Deezer Premium आवश्यक है"
+#: src/main.c:4130 src/main.c:4150 src/exports.inc:467 src/exports.inc:501
+#: src/exports.inc:508
+msgid "Download folder"
+msgstr "डाउनलोड फ़ोल्डर"
 
-#: src/main.c:2429
-msgid "Downloading…"
-msgstr "डाउनलोड हो रहा है…"
+#: src/main.c:4145 src/main.c:5410 src/main.c:13231 src/exports.inc:563
+#: src/exports.inc:598
+msgid "Downloads"
+msgstr "डाउनलोड"
 
-#: src/main.c:2357
-#, c-format
-msgid "Saved “%s” to %s"
-msgstr "“%s” को %s में सहेजा गया"
+#: src/main.c:4147
+msgid "Save tracks to this folder (requires Deezer Premium)"
+msgstr "ट्रैक इस फ़ोल्डर में सहेजें (Deezer Premium आवश्यक)"
 
-#: src/main.c:2359
-#, c-format
-msgid "Saved to %s"
-msgstr "%s में सहेजा गया"
+#: src/main.c:4164
+msgid "Choose download folder"
+msgstr "डाउनलोड फ़ोल्डर चुनें"
 
-#: src/main.c:2361
-msgid "Download complete"
-msgstr "डाउनलोड पूरा हुआ"
-
-#: src/main.c:2363
-#, c-format
-msgid "Download failed: %s"
-msgstr "डाउनलोड विफल: %s"
-
-#: src/main.c:2364
-msgid "Couldn't download that track"
-msgstr "वह ट्रैक डाउनलोड नहीं हो सका"
-
-#: src/main.c:5203
-msgid "Free account · standard quality (128 kbps)"
-msgstr "Free खाता · मानक गुणवत्ता (128 kbps)"
-
-#: src/main.c:1877
-#, c-format
-msgid "%s · Free · standard quality (128 kbps)"
-msgstr "%s · Free · मानक गुणवत्ता (128 kbps)"
-
-#: src/main.c:5662
-msgid "PREVIEW"
-msgstr "झलक"
-
-#: src/main.c:5665
-msgid "Preview only — a 30-second clip"
-msgstr "केवल झलक — 30-सेकंड का अंश"
-
-#: src/main.c:1836
+#: src/main.c:4182
 msgid "Ads"
 msgstr "विज्ञापन"
 
-#: src/main.c:1839
+#: src/main.c:4185
 msgid "Disable ads"
 msgstr "विज्ञापन बंद करें"
 
-#: src/main.c:1842
+#: src/main.c:4188
 msgid ""
 "Deezer Free is ad-supported. Reporting your plays — like the official app — "
 "credits artists and drives the ads. Disabling this removes ads but stops "
@@ -975,6 +566,1799 @@ msgstr ""
 "को श्रेय मिलता है और विज्ञापन चलते हैं। इसे बंद करने पर विज्ञापन हट जाते हैं, लेकिन आपके प्ले "
 "रिपोर्ट होना भी रुक जाता है, जिससे कलाकारों को उनकी प्ले गिनती नहीं मिलती और Deezer "
 "की उपयोग की शर्तें टूटती हैं। अपने जोखिम पर उपयोग करें।"
+
+#: src/main.c:4304
+msgid "That file could not be read."
+msgstr "वह फ़ाइल पढ़ी नहीं जा सकी."
+
+#: src/main.c:4305
+msgid "That format is not CSV, M3U, or JSON."
+msgstr "वह प्रारूप CSV, M3U या JSON नहीं है."
+
+#: src/main.c:4306
+msgid "Nothing matched."
+msgstr "कुछ नहीं मिला."
+
+#: src/main.c:4307
+msgid "Not logged in."
+msgstr "लॉग इन नहीं है."
+
+#: src/main.c:4308
+msgid "The account changed. Nothing more was written."
+msgstr "खाता बदल गया. इसके बाद कुछ नहीं लिखा गया."
+
+#: src/main.c:4309
+msgid "Canceled."
+msgstr "रद्द किया गया."
+
+#: src/main.c:4310
+msgid "That could not be written."
+msgstr "उसे लिखा नहीं जा सका."
+
+#: src/main.c:4376
+msgid "Unknown"
+msgstr "अज्ञात"
+
+#: src/main.c:4396 src/main.c:4408 src/main.c:7619 src/main.c:8470
+#: src/main.c:9099 src/main.c:9413 src/exports.inc:195
+msgid "Playlist"
+msgstr "प्लेलिस्ट"
+
+#: src/main.c:4399
+#, c-format
+msgid "%1$s (%2$d)"
+msgstr "%1$s (%2$d)"
+
+#: src/main.c:4425 src/main.c:4538
+msgid "Writing…"
+msgstr "लिखा जा रहा है…"
+
+#: src/main.c:4429 src/main.c:4536 src/main.c:4552
+msgid "Reading the file."
+msgstr "फ़ाइल पढ़ी जा रही है."
+
+#: src/main.c:4509 src/main.c:5070 src/main.c:5182
+msgid "Restore a backup"
+msgstr "बैकअप पुनर्स्थापित करें"
+
+#: src/main.c:4509 src/main.c:5070 src/main.c:5180
+msgid "Import a playlist"
+msgstr "एक प्लेलिस्ट आयात करें"
+
+#: src/main.c:4518
+msgid "Restore"
+msgstr "पुनर्स्थापित करें"
+
+#: src/main.c:4518 src/main.c:4666 src/main.c:5055 src/main.c:6679
+#: src/playlist_move.inc:264
+msgid "Save"
+msgstr "सहेजें"
+
+#: src/main.c:4531
+msgid "Saved the playlist."
+msgstr "प्लेलिस्ट सहेजी गई."
+
+#: src/main.c:4532
+msgid "Nothing to write."
+msgstr "लिखने के लिए कुछ नहीं."
+
+#: src/main.c:4533
+msgid "Restored liked songs and playlists."
+msgstr "पसंदीदा गाने और प्लेलिस्ट पुनर्स्थापित हुए."
+
+#: src/main.c:4541
+msgid "Nothing is written until you confirm."
+msgstr "पुष्टि से पहले कुछ नहीं लिखा जाता."
+
+#: src/main.c:4545
+msgid ""
+"What was already written stays. Retry continues from the item that failed."
+msgstr "जो लिखा जा चुका है वह रहता है. पुनः प्रयास असफल वस्तु से आगे बढ़ता है."
+
+#: src/main.c:4548
+#, c-format
+msgid "Matching %1$d of %2$d"
+msgstr "%2$d में से %1$d का मिलान"
+
+#: src/main.c:4560
+#, c-format
+msgid "Liked songs: %d"
+msgstr "पसंदीदा गाने: %d"
+
+#: src/main.c:4564
+#, c-format
+msgid "Playlists: %d"
+msgstr "प्लेलिस्ट: %d"
+
+#: src/main.c:4580
+#, c-format
+msgid "Matched: %d"
+msgstr "मिले: %d"
+
+#: src/main.c:4585
+#, c-format
+msgid "Not matched: %d"
+msgstr "नहीं मिले: %d"
+
+#: src/main.c:4901
+#, c-format
+msgid "Exported %d liked songs."
+msgstr "%d पसंदीदा गाने निर्यात हुए."
+
+#: src/main.c:4903
+msgid "Backed up liked songs and playlists."
+msgstr "पसंदीदा गाने और प्लेलिस्ट का बैकअप लिया गया."
+
+#: src/main.c:5054 src/main.c:5176
+msgid "Export liked songs"
+msgstr "पसंदीदा गाने निर्यात करें"
+
+#: src/main.c:5054 src/main.c:5178
+msgid "Back up the library"
+msgstr "लाइब्रेरी का बैकअप लें"
+
+#: src/main.c:5097
+msgid "Export format"
+msgstr "निर्यात का प्रारूप"
+
+#: src/main.c:5097 src/main.c:5177
+msgid "Save them as CSV, M3U, or JSON"
+msgstr "उन्हें CSV, M3U या JSON में सहेजें"
+
+#: src/main.c:5173
+msgid "Library files"
+msgstr "लाइब्रेरी फ़ाइलें"
+
+#: src/main.c:5179
+msgid "Liked songs and playlists in one file"
+msgstr "पसंदीदा गाने और प्लेलिस्ट एक फ़ाइल में"
+
+#: src/main.c:5181
+msgid "Preview the file, then save it"
+msgstr "फ़ाइल देखें, फिर उसे सहेजें"
+
+#: src/main.c:5183
+msgid "Preview the file, then write it"
+msgstr "फ़ाइल देखें, फिर उसे लिखें"
+
+#: src/main.c:5264
+msgid "This filter applies to your Deezer account."
+msgstr "यह फ़िल्टर आपके Deezer खाते पर लागू होता है।"
+
+#: src/main.c:5281
+msgid ""
+"Deezer returned a different setting. The switch shows the current value."
+msgstr "Deezer ने दूसरी सेटिंग भेजी है। स्विच पर मौजूदा स्थिति दिख रही है।"
+
+#: src/main.c:5285
+msgid "Couldn’t load the filter setting."
+msgstr "फ़िल्टर की सेटिंग लोड नहीं हो सकी।"
+
+#: src/main.c:5286
+msgid "Deezer rejected this change. Refresh to check the setting."
+msgstr "Deezer ने बदलाव अस्वीकार कर दिया। सेटिंग जाँचने के लिए रीफ़्रेश करें।"
+
+#: src/main.c:5287
+msgid "The change may have gone through. Refresh to check the setting."
+msgstr "हो सकता है कि बदलाव लागू हो गया हो। सेटिंग जाँचने के लिए रीफ़्रेश करें।"
+
+#: src/main.c:5289 src/main.c:10650 src/collections.inc:351
+#: src/podcasts.inc:453
+msgid "Refresh"
+msgstr "रीफ़्रेश करें"
+
+#: src/main.c:5325 src/main.c:5332
+msgid "Loading filter setting…"
+msgstr "फ़िल्टर की सेटिंग लोड हो रही है…"
+
+#: src/main.c:5325 src/main.c:6643 src/main.c:10247 src/main.c:10487
+#: src/playlist_move.inc:242
+msgid "Saving…"
+msgstr "सेव हो रहा है…"
+
+#: src/main.c:5385
+msgid "Filter AI-generated content"
+msgstr "एआई से बनी सामग्री फ़िल्टर करें"
+
+#: src/main.c:5408 src/main.c:12968
+msgid "Playback"
+msgstr "प्लेबैक"
+
+#: src/main.c:5411 src/main.c:12984
+msgid "General"
+msgstr "सामान्य"
+
+#: src/main.c:5415
+msgid "Account"
+msgstr "खाता"
+
+#: src/main.c:5417
+msgid "Signed in"
+msgstr "साइन इन किया हुआ"
+
+#: src/main.c:5426
+#, c-format
+msgid "%s · Free · standard quality (128 kbps)"
+msgstr "%s · Free · मानक गुणवत्ता (128 kbps)"
+
+#: src/main.c:5430
+msgid "Not signed in"
+msgstr "साइन इन नहीं है"
+
+#: src/main.c:5434 src/main.c:10644 src/main.c:10687
+msgid "Tune my recommendations"
+msgstr "मेरी सिफ़ारिशें बदलें"
+
+#: src/main.c:5444
+msgid "Listening privacy"
+msgstr "सुनने की गोपनीयता"
+
+#: src/main.c:5446
+msgid ""
+"Private listening pauses Last.fm, ListenBrainz and Discord. Local history "
+"stays on."
+msgstr ""
+"निजी मोड में Last.fm, ListenBrainz और Discord पर जानकारी साझा करना रुक जाता है। "
+"इस डिवाइस पर इतिहास सेव होता रहता है।"
+
+#: src/main.c:5447
+msgid "Private listening"
+msgstr "निजी मोड में सुनें"
+
+#: src/main.c:5453
+msgid "Connect this service in the terminal first."
+msgstr "पहले टर्मिनल में इस सेवा को जोड़ें।"
+
+#: src/main.c:5455
+msgid "Share now playing and songs you listen to"
+msgstr "अभी चल रहा गाना और आपके सुने हुए गाने साझा करें"
+
+#: src/main.c:5465
+msgid "Audio"
+msgstr "ऑडियो"
+
+#: src/main.c:5467 src/exports.inc:190
+msgid "Normal — MP3 128 kbps"
+msgstr "सामान्य — MP3 128 kbps"
+
+#: src/main.c:5468 src/exports.inc:189
+msgid "High — MP3 320 kbps"
+msgstr "उच्च — MP3 320 kbps"
+
+#: src/main.c:5469 src/exports.inc:188
+msgid "HiFi — FLAC lossless"
+msgstr "HiFi — FLAC लॉसलेस"
+
+#: src/main.c:5471
+msgid "Streaming quality"
+msgstr "स्ट्रीमिंग गुणवत्ता"
+
+#: src/main.c:5481
+msgid "Loudness normalization"
+msgstr "वॉल्यूम सामान्यीकरण"
+
+#: src/main.c:5483
+msgid "Even out volume across tracks (ReplayGain)"
+msgstr "सभी ट्रैक में वॉल्यूम एक समान रखें (ReplayGain)"
+
+#: src/main.c:5497
+msgid "Gapless playback"
+msgstr "गैपलेस प्लेबैक"
+
+#: src/main.c:5499
+msgid "Start the next track with no silence between songs"
+msgstr "गानों के बीच बिना रुके अगला ट्रैक शुरू करें"
+
+#: src/main.c:5507
+msgid "Autoplay"
+msgstr "ऑटोप्ले"
+
+#: src/main.c:5509
+msgid "Keep playing similar tracks when the queue ends"
+msgstr "कतार खत्म होने पर मिलते-जुलते ट्रैक चलाते रहें"
+
+#: src/main.c:5515
+msgid "3 seconds"
+msgstr "3 सेकंड"
+
+#: src/main.c:5515
+msgid "6 seconds"
+msgstr "6 सेकंड"
+
+#: src/main.c:5515
+msgid "12 seconds"
+msgstr "12 सेकंड"
+
+#: src/main.c:5517
+msgid "Crossfade"
+msgstr "क्रॉसफ़ेड"
+
+#: src/main.c:5540
+msgid "Stream cache (MB)"
+msgstr "स्ट्रीम कैश (MB)"
+
+#: src/main.c:5542
+msgid "Cache streams on disk to save data (0 = off). Applies immediately."
+msgstr "डेटा बचाने के लिए स्ट्रीम को डिस्क पर कैश करें (0 = बंद)। तुरंत लागू होता है।"
+
+#: src/main.c:5553
+msgid "Behaviour"
+msgstr "व्यवहार"
+
+#: src/main.c:5556
+msgid "Keep playing in background"
+msgstr "बैकग्राउंड में चलाते रहें"
+
+#: src/main.c:5558
+msgid ""
+"When the window is closed, keep playing and stay in the system media "
+"controls instead of quitting"
+msgstr ""
+"विंडो बंद होने पर बाहर निकलने के बजाय चलाते रहें और सिस्टम मीडिया नियंत्रण में बने रहें"
+
+#: src/main.c:5696 src/main.c:5786
+msgid "Phone Remote"
+msgstr "फ़ोन रिमोट"
+
+#: src/main.c:5716
+msgid "Enable Phone Remote"
+msgstr "फ़ोन रिमोट सक्षम करें"
+
+#: src/main.c:5718
+msgid "Serve a browser-based remote on your local network"
+msgstr "अपने लोकल नेटवर्क पर ब्राउज़र-आधारित रिमोट उपलब्ध कराएँ"
+
+#: src/main.c:5757
+msgid "Scan with your phone (same Wi-Fi), then enter the code."
+msgstr "अपने फ़ोन से स्कैन करें (वही Wi-Fi), फिर कोड दर्ज करें।"
+
+#: src/main.c:5917
+msgid "Added to Liked Songs"
+msgstr "पसंदीदा गानों में जोड़ा गया"
+
+#: src/main.c:5917
+msgid "Removed from Liked Songs"
+msgstr "पसंदीदा गानों से हटाया गया"
+
+#: src/main.c:5918
+msgid "Couldn't add to favourites"
+msgstr "पसंदीदा में जोड़ा नहीं जा सका"
+
+#: src/main.c:5918
+msgid "Couldn't remove from favourites"
+msgstr "पसंदीदा से हटाया नहीं जा सका"
+
+#: src/main.c:6045
+#, c-format
+msgid "“%s” is available offline"
+msgstr "“%s” ऑफ़लाइन उपलब्ध है"
+
+#: src/main.c:6046 src/collections.inc:373
+msgid "Saved for offline"
+msgstr "ऑफ़लाइन के लिए सहेजा गया"
+
+#: src/main.c:6052
+#, c-format
+msgid "Offline download failed: %s"
+msgstr "ऑफ़लाइन डाउनलोड विफल: %s"
+
+#: src/main.c:6053
+msgid "Couldn't save that track offline"
+msgstr "उस ट्रैक को ऑफ़लाइन सहेजा नहीं जा सका"
+
+#: src/main.c:6058 src/main.c:6218 src/exports.inc:73 src/exports.inc:583
+msgid "Downloads require Deezer Premium"
+msgstr "डाउनलोड के लिए Deezer Premium आवश्यक है"
+
+#: src/main.c:6060
+msgid "Saving for offline…"
+msgstr "ऑफ़लाइन के लिए सहेजा जा रहा है…"
+
+#: src/main.c:6079 src/main.c:9943
+msgid "Available offline"
+msgstr "ऑफ़लाइन उपलब्ध"
+
+#: src/main.c:6083 src/main.c:6326 src/main.c:12672
+msgid "Download for offline"
+msgstr "ऑफ़लाइन के लिए डाउनलोड करें"
+
+#: src/main.c:6093 src/main.c:6116 src/main.c:8439
+msgid "Play a track first"
+msgstr "पहले कोई ट्रैक चलाएँ"
+
+#: src/main.c:6151 src/main.c:8335 src/main.c:8443
+msgid "No artist for this track"
+msgstr "इस ट्रैक के लिए कोई कलाकार नहीं"
+
+#: src/main.c:6182 src/main.c:8106 src/main.c:9419
+msgid "Radio"
+msgstr "रेडियो"
+
+#: src/main.c:6194 src/main.c:6209 src/main.c:9820
+msgid "Couldn't update the queue"
+msgstr "कतार अपडेट नहीं हो सकी"
+
+#: src/main.c:6208 src/main.c:9822
+msgid "Added to queue"
+msgstr "कतार में जोड़ा गया"
+
+#: src/main.c:6242
+msgid "Couldn't remove from playlist"
+msgstr "प्लेलिस्ट से हटाया नहीं जा सका"
+
+#: src/main.c:6245
+msgid "Removed from playlist"
+msgstr "प्लेलिस्ट से हटाया गया"
+
+#: src/main.c:6301
+msgid "Remove from Liked Songs"
+msgstr "पसंदीदा गानों से हटाएँ"
+
+#: src/main.c:6301 src/main.c:6321
+msgid "Add to Liked Songs"
+msgstr "पसंदीदा गानों में जोड़ें"
+
+#: src/main.c:6309
+msgid "Track actions"
+msgstr "गाने के विकल्प"
+
+#: src/main.c:6322
+msgid "Play next"
+msgstr "आगे चलाएँ"
+
+#: src/main.c:6323
+msgid "Add to queue"
+msgstr "कतार में जोड़ें"
+
+#: src/main.c:6324 src/main.c:8175
+msgid "Start radio"
+msgstr "रेडियो शुरू करें"
+
+#: src/main.c:6325 src/main.c:13271 src/exports.inc:519 src/exports.inc:563
+#: src/collections.inc:427
+msgid "Download"
+msgstr "डाउनलोड करें"
+
+#: src/main.c:6327
+msgid "Add to Playlist…"
+msgstr "प्लेलिस्ट में जोड़ें…"
+
+#: src/main.c:6328
+msgid "Move song…"
+msgstr "गाने की जगह बदलें…"
+
+#: src/main.c:6329
+msgid "Remove from playlist"
+msgstr "प्लेलिस्ट से हटाएँ"
+
+#: src/main.c:6330
+msgid "Go to Artist"
+msgstr "कलाकार पर जाएँ"
+
+#: src/main.c:6331
+msgid "Go to Album"
+msgstr "एल्बम पर जाएँ"
+
+#: src/main.c:6332 src/details.c:343 src/details.c:347
+msgid "Song Details"
+msgstr "गाने का विवरण"
+
+#: src/main.c:6351 src/playlist_move.inc:225
+msgid "You can’t move songs in a playlist with repeated tracks."
+msgstr ""
+"जिस प्लेलिस्ट में कोई गाना एक से ज़्यादा बार है, उसमें गानों की जगह नहीं बदली जा सकती।"
+
+#: src/main.c:6575
+#, c-format
+msgid "Repeated tracks: %lld. Keep every occurrence in order?"
+msgstr "दोहराए गए गाने: %lld। क्या सभी को इसी क्रम में रखें?"
+
+#: src/main.c:6584 src/main.c:6615 src/playlist_move.inc:229
+msgid "Check Playlists before trying again. Deezer didn’t confirm the change."
+msgstr "Deezer ने बदलाव की पुष्टि नहीं की। फिर कोशिश करने से पहले अपनी प्लेलिस्ट देखें।"
+
+#: src/main.c:6586
+msgid "Added to playlist"
+msgstr "प्लेलिस्ट में जोड़ दिया गया"
+
+#: src/main.c:6586 src/main.c:6616
+msgid "Playlist created"
+msgstr "प्लेलिस्ट बन गई"
+
+#: src/main.c:6588
+msgid "Playlist created. Check its tracks before adding them again."
+msgstr "प्लेलिस्ट बन गई। गाने फिर से जोड़ने से पहले सूची जाँचें।"
+
+#: src/main.c:6590
+msgid "The selection changed. Open the picker again."
+msgstr "चयन बदल गया है। चयन विंडो फिर से खोलें।"
+
+#: src/main.c:6592
+msgid "You can’t add tracks to this playlist."
+msgstr "आप इस प्लेलिस्ट में गाने नहीं जोड़ सकते।"
+
+#: src/main.c:6594 src/main.c:7010
+msgid "Couldn’t load all the tracks."
+msgstr "सभी गाने लोड नहीं हो सके।"
+
+#: src/main.c:6602
+msgid "Only the owner can edit this playlist."
+msgstr "सिर्फ़ मालिक इस प्लेलिस्ट में बदलाव कर सकता है।"
+
+#: src/main.c:6608
+msgid "Couldn’t load playlist settings."
+msgstr "प्लेलिस्ट की सेटिंग लोड नहीं हो सकीं।"
+
+#: src/main.c:6611
+msgid ""
+"This playlist changed. Reload to replace your draft with the latest settings."
+msgstr "प्लेलिस्ट बदल गई है। अपने ड्राफ़्ट की जगह नई सेटिंग पाने के लिए फिर लोड करें।"
+
+#: src/main.c:6616
+msgid "Playlist saved"
+msgstr "प्लेलिस्ट सेव हो गई"
+
+#: src/main.c:6634
+msgid "Enter a playlist name."
+msgstr "प्लेलिस्ट का नाम डालें।"
+
+#: src/main.c:6669 src/main.c:6941 src/main.c:6970
+msgid "Add to Playlist"
+msgstr "प्लेलिस्ट में जोड़ें"
+
+#: src/main.c:6669
+msgid "Edit Playlist"
+msgstr "प्लेलिस्ट में बदलाव करें"
+
+#: src/main.c:6669
+msgid "New Playlist"
+msgstr "नई प्लेलिस्ट"
+
+#: src/main.c:6679
+msgid "Create"
+msgstr "बनाएँ"
+
+#: src/main.c:6696
+msgid "Playlist name"
+msgstr "प्लेलिस्ट का नाम"
+
+#: src/main.c:6699
+msgid "Visibility"
+msgstr "दिखाई देने की सेटिंग"
+
+#: src/main.c:6700
+msgid "Private"
+msgstr "निजी"
+
+#: src/main.c:6700
+msgid "Public"
+msgstr "सार्वजनिक"
+
+#: src/main.c:6700
+msgid "Collaborative"
+msgstr "सहयोगी"
+
+#: src/main.c:6709 src/main.c:6711
+msgid "Description"
+msgstr "विवरण"
+
+#: src/main.c:6725
+msgid "Keep repeats"
+msgstr "दोहराव रखें"
+
+#: src/main.c:6731
+msgid "Reload"
+msgstr "फिर लोड करें"
+
+#: src/main.c:6768
+msgid "Playlist deleted"
+msgstr "प्लेलिस्ट मिटाई गई"
+
+#: src/main.c:6768
+msgid "Couldn't delete the playlist"
+msgstr "प्लेलिस्ट नहीं मिटाई जा सकी"
+
+#: src/main.c:6815
+#, c-format
+msgid "“%s” will be permanently deleted."
+msgstr "“%s” स्थायी रूप से मिटा दी जाएगी।"
+
+#: src/main.c:6816
+msgid "Delete Playlist?"
+msgstr "प्लेलिस्ट मिटाएँ?"
+
+#: src/main.c:6816
+msgid "Delete"
+msgstr "मिटाएँ"
+
+#: src/main.c:6832
+#, c-format
+msgid "Actions for %s"
+msgstr "%s के लिए क्रियाएँ"
+
+#: src/main.c:6841
+msgid "Edit Playlist…"
+msgstr "प्लेलिस्ट में बदलाव करें…"
+
+#: src/main.c:6842
+msgid "Delete…"
+msgstr "मिटाएँ…"
+
+#: src/main.c:6960
+msgid "New Playlist…"
+msgstr "नई प्लेलिस्ट…"
+
+#: src/main.c:7005 src/main.c:10056
+msgid "The queue is empty"
+msgstr "कतार खाली है"
+
+#: src/main.c:7368
+msgid ""
+"Still playing in the background. Use the media controls or relaunch to "
+"reopen."
+msgstr ""
+"बैकग्राउंड में चल रहा है। मीडिया नियंत्रण का उपयोग करें या फिर से खोलने के लिए पुनः लॉन्च "
+"करें।"
+
+#: src/main.c:7627 src/main.c:7639
+msgid "That link could not be opened"
+msgstr "यह लिंक नहीं खुला"
+
+#: src/main.c:7729 src/main.c:7730
+msgid "Search Deezer"
+msgstr "Deezer खोजें"
+
+#: src/main.c:7821 src/main.c:7833 src/main.c:7872
+msgid "No lyrics available"
+msgstr "कोई बोल उपलब्ध नहीं"
+
+#: src/main.c:7826
+msgid "Couldn't load lyrics"
+msgstr "बोल लोड नहीं हो सके"
+
+#: src/main.c:7906
+msgid "Play a track to see its lyrics"
+msgstr "बोल देखने के लिए कोई ट्रैक चलाएँ"
+
+#: src/main.c:7911
+msgid "Loading lyrics…"
+msgstr "बोल लोड हो रहे हैं…"
+
+#: src/main.c:7983 src/main.c:8001 src/main.c:12680 src/main.c:12978
+msgid "Lyrics"
+msgstr "बोल"
+
+#: src/main.c:8129 src/main.c:8132 src/main.c:8137
+msgid "Couldn't load this artist"
+msgstr "यह कलाकार लोड नहीं हो सका"
+
+#: src/main.c:8163 src/main.c:8278 src/main.c:8885
+#, c-format
+msgid "%lld fan"
+msgid_plural "%lld fans"
+msgstr[0] "%lld फ़ैन"
+msgstr[1] "%lld फ़ैन्स"
+
+#: src/main.c:8191 src/main.c:9321 src/main.c:9650
+msgid "Top Tracks"
+msgstr "टॉप ट्रैक"
+
+#: src/main.c:8226 src/main.c:8842 src/main.c:8866 src/details.c:405
+msgid "Albums"
+msgstr "एल्बम"
+
+#: src/main.c:8267
+msgid "Related Artists"
+msgstr "संबंधित कलाकार"
+
+#: src/main.c:8344 src/main.c:12850 src/details.c:309
+msgid "Artist"
+msgstr "कलाकार"
+
+#: src/main.c:8374
+msgid "Repeat: one track"
+msgstr "दोहराव: एक गाना"
+
+#: src/main.c:8375
+msgid "Repeat: all"
+msgstr "दोहराव: पूरी कतार"
+
+#: src/main.c:8376 src/main.c:12718
+msgid "Repeat: off"
+msgstr "दोहराव: बंद"
+
+#: src/main.c:8433
+msgid "No track playing"
+msgstr "कोई ट्रैक नहीं चल रहा"
+
+#: src/main.c:8518
+msgid "Couldn’t confirm the library change"
+msgstr "लाइब्रेरी में बदलाव की पुष्टि नहीं हो सकी"
+
+#: src/main.c:8572
+msgid "Save album"
+msgstr "एल्बम सेव करें"
+
+#: src/main.c:8572
+msgid "Follow artist"
+msgstr "कलाकार को फ़ॉलो करें"
+
+#: src/main.c:8572
+msgid "Follow playlist"
+msgstr "प्लेलिस्ट फ़ॉलो करें"
+
+#: src/main.c:8573
+msgid "Remove from saved albums"
+msgstr "सेव किए गए एल्बम से हटाएँ"
+
+#: src/main.c:8573
+msgid "Unfollow artist"
+msgstr "कलाकार को अनफ़ॉलो करें"
+
+#: src/main.c:8573
+msgid "Unfollow playlist"
+msgstr "प्लेलिस्ट अनफ़ॉलो करें"
+
+#: src/main.c:8733 src/main.c:8738
+msgid "More results"
+msgstr "और परिणाम"
+
+#: src/main.c:8769 src/details.c:422
+msgid "Show all"
+msgstr "सभी दिखाएँ"
+
+#: src/main.c:8807 src/main.c:8834
+msgid "Songs"
+msgstr "गाने"
+
+#: src/main.c:8842
+msgid "Saved albums"
+msgstr "सेव किए गए एल्बम"
+
+#: src/main.c:8874
+msgid "Followed artists"
+msgstr "फ़ॉलो किए गए कलाकार"
+
+#: src/main.c:8874 src/main.c:8901
+msgid "Artists"
+msgstr "कलाकार"
+
+#: src/main.c:8909 src/main.c:8944
+msgid "Playlists"
+msgstr "प्लेलिस्ट"
+
+#: src/main.c:8952 src/main.c:8955 src/main.c:9269 src/main.c:12803
+msgid "Podcasts"
+msgstr "पॉडकास्ट"
+
+#: src/main.c:8959 src/main.c:10548
+msgid "No results"
+msgstr "कोई परिणाम नहीं"
+
+#: src/main.c:8996
+msgid "Nothing to explore right now."
+msgstr "अभी एक्सप्लोर करने के लिए कुछ नहीं है।"
+
+#: src/main.c:9015
+msgid "Good morning"
+msgstr "सुप्रभात"
+
+#: src/main.c:9016
+msgid "Good afternoon"
+msgstr "नमस्कार"
+
+#: src/main.c:9017
+msgid "Good evening"
+msgstr "शुभ संध्या"
+
+#: src/main.c:9166
+msgid "Couldn't resume the saved session"
+msgstr "सहेजा गया सत्र फिर से शुरू नहीं हो सका"
+
+#: src/main.c:9184
+msgid "Couldn't delete the saved session"
+msgstr "सहेजा गया सत्र हटाया नहीं जा सका"
+
+#: src/main.c:9204
+#, c-format
+msgid "Resume “%s”"
+msgstr "“%s” फिर से शुरू करें"
+
+#: src/main.c:9204
+msgid "Resume"
+msgstr "फिर से शुरू करें"
+
+#: src/main.c:9220
+msgid "Dismiss"
+msgstr "खारिज करें"
+
+#: src/main.c:9256
+msgid "Quick Picks"
+msgstr "क्विक पिक्स"
+
+#: src/main.c:9268 src/main.c:12799
+msgid "Charts"
+msgstr "चार्ट"
+
+#: src/main.c:9346
+msgid "Your Playlists"
+msgstr "आपकी प्लेलिस्ट"
+
+#: src/main.c:9458 src/details.c:214
+#, c-format
+msgid "%lld h %lld min"
+msgstr "%lld घं %lld मि"
+
+#: src/main.c:9510
+#, c-format
+msgid "Saved to %s"
+msgstr "%s में सहेजा गया"
+
+#: src/main.c:9510
+#, c-format
+msgid "Couldn't save to %s"
+msgstr "%s में सहेजा नहीं जा सका"
+
+#: src/main.c:9528
+msgid "Export listening history"
+msgstr "सुनने का इतिहास निर्यात करें"
+
+#: src/main.c:9537
+msgid "Listening stats"
+msgstr "सुनने के आँकड़े"
+
+#: src/main.c:9544
+msgid "Last 7 days"
+msgstr "पिछले 7 दिन"
+
+#: src/main.c:9544
+msgid "Last 30 days"
+msgstr "पिछले 30 दिन"
+
+#: src/main.c:9544
+msgid "All time"
+msgstr "अब तक"
+
+#: src/main.c:9548
+msgid "Period"
+msgstr "अवधि"
+
+#: src/main.c:9551
+msgid "Export…"
+msgstr "निर्यात करें…"
+
+#: src/main.c:9552
+msgid "A table (CSV), or JSON if the name ends in .json"
+msgstr "तालिका (CSV), या नाम .json पर समाप्त हो तो JSON"
+
+#: src/main.c:9571 src/main.c:12807
+msgid "Recently played"
+msgstr "हाल ही में चलाए गए"
+
+#: src/main.c:9615
+msgid "No listening history yet"
+msgstr "अभी कोई सुनने का इतिहास नहीं"
+
+#: src/main.c:9636
+msgid "Total listening time"
+msgstr "कुल सुनने का समय"
+
+#: src/main.c:9661 src/main.c:9690
+#, c-format
+msgid "%lld play"
+msgid_plural "%lld plays"
+msgstr[0] "%lld प्ले"
+msgstr[1] "%lld प्ले"
+
+#: src/main.c:9679
+msgid "Top Artists"
+msgstr "शीर्ष कलाकार"
+
+#: src/main.c:9821
+msgid "Playing next"
+msgstr "आगे चलेगा"
+
+#: src/main.c:9950 src/main.c:12981
+msgid "Move up"
+msgstr "ऊपर ले जाएँ"
+
+#: src/main.c:9959 src/main.c:12982
+msgid "Move down"
+msgstr "नीचे ले जाएँ"
+
+#: src/main.c:9968 src/main.c:12983 src/exports.inc:532
+msgid "Remove from queue"
+msgstr "कतार से हटाएँ"
+
+#: src/main.c:10021 src/main.c:12809 src/main.c:12979
+msgid "Up Next"
+msgstr "आगे की कतार"
+
+#: src/main.c:10024
+msgid "Save queue…"
+msgstr "कतार सहेजें…"
+
+#: src/main.c:10135 src/podcasts.inc:420
+msgid "Podcast"
+msgstr "पॉडकास्ट"
+
+#: src/main.c:10163
+#, c-format
+msgid "%lld episode"
+msgid_plural "%lld episodes"
+msgstr[0] "%lld एपिसोड"
+msgstr[1] "%lld एपिसोड"
+
+#: src/main.c:10321
+msgid "Play Flow on this device to continue the mix."
+msgstr "मिक्स जारी रखने के लिए इसी डिवाइस पर Flow चलाएँ।"
+
+#: src/main.c:10327 src/main.c:10882
+msgid "The queue changed. Open Flow again."
+msgstr "कतार बदल गई है। Flow फिर से खोलें।"
+
+#: src/main.c:10348
+msgid "Reset all group changes for this mix?"
+msgstr "इस मिक्स के सभी समूहों की सेटिंग रीसेट करें?"
+
+#: src/main.c:10349
+msgid "Block this track from recommendations?"
+msgstr "इस गाने को सुझावों से हटाएँ?"
+
+#: src/main.c:10349 src/main.c:10512
+msgid "Allow this track in recommendations again?"
+msgstr "इस गाने को फिर से सुझावों में शामिल होने दें?"
+
+#: src/main.c:10350 src/main.c:10759
+msgid "Reset groups"
+msgstr "समूह रीसेट करें"
+
+#: src/main.c:10350 src/main.c:10727
+msgid "Stop recommending"
+msgstr "सुझाना बंद करें"
+
+#: src/main.c:10350 src/main.c:10728
+msgid "Allow recommendations"
+msgstr "सुझाने दें"
+
+#: src/main.c:10511
+msgid "Block this artist from recommendations?"
+msgstr "इस कलाकार को सिफ़ारिशों से हटाएँ?"
+
+#: src/main.c:10512
+msgid "Allow this artist in recommendations again?"
+msgstr "इस कलाकार को फिर से सिफ़ारिशों में शामिल करें?"
+
+#: src/main.c:10514
+#, c-format
+msgid "Row %d"
+msgstr "पंक्ति %d"
+
+#: src/main.c:10521 src/main.c:10569
+msgid "Block artist"
+msgstr "कलाकार को ब्लॉक करें"
+
+#: src/main.c:10521 src/main.c:10569
+msgid "Allow track"
+msgstr "गाने की अनुमति दें"
+
+#: src/main.c:10521 src/main.c:10569
+msgid "Allow artist"
+msgstr "कलाकार को अनुमति दें"
+
+#: src/main.c:10580 src/main.c:11005 src/main.c:12709 src/main.c:12970
+msgid "Next"
+msgstr "अगला"
+
+#: src/main.c:10608
+msgid "Change unconfirmed. Check the list again."
+msgstr "बदलाव की पुष्टि नहीं हुई। सूची फिर देखें।"
+
+#: src/main.c:10610 src/main.c:10618
+msgid "Recommendation settings saved."
+msgstr "सिफ़ारिशों की सेटिंग सहेजी गई।"
+
+#: src/main.c:10611
+msgid "Could not load recommendations."
+msgstr "सिफ़ारिशें लोड नहीं हो सकीं।"
+
+#: src/main.c:10661
+msgid "Included artists"
+msgstr "शामिल कलाकार"
+
+#: src/main.c:10661
+msgid "Excluded artists"
+msgstr "हटाए गए कलाकार"
+
+#: src/main.c:10661
+msgid "Excluded tracks"
+msgstr "हटाए गए गाने"
+
+#: src/main.c:10663 src/main.c:10726
+msgid "Recommendations"
+msgstr "सुझाव"
+
+#: src/main.c:10691
+msgid "New Flow"
+msgstr "नया Flow"
+
+#: src/main.c:10700
+msgid "Choose a mix"
+msgstr "मिक्स चुनें"
+
+#: src/main.c:10705 src/main.c:12988 src/main.c:13233
+msgid "Settings"
+msgstr "सेटिंग्स"
+
+#: src/main.c:10709
+msgid "Tracks"
+msgstr "गाने"
+
+#: src/main.c:10724
+#, c-format
+msgid "Recommendation options for %s"
+msgstr "%s के लिए सुझाव के विकल्प"
+
+#: src/main.c:10737 src/main.c:11469 src/main.c:12986
+msgid "Back"
+msgstr "वापस"
+
+#: src/main.c:10746
+msgid "Outside this mix"
+msgstr "इस मिक्स से बाहर"
+
+#: src/main.c:10746
+msgid "Used by Flow"
+msgstr "Flow में शामिल"
+
+#: src/main.c:10748
+msgid "None"
+msgstr "कोई नहीं"
+
+#: src/main.c:10754
+msgid "Enabled"
+msgstr "चालू"
+
+#: src/main.c:10754
+msgid "Disabled"
+msgstr "बंद"
+
+#: src/main.c:10755
+msgid "Edited"
+msgstr "बदला गया"
+
+#: src/main.c:10846
+msgid "No new songs in this mix."
+msgstr "इस मिक्स में कोई नया गाना नहीं है।"
+
+#: src/main.c:10846 src/main.c:10891
+msgid "Couldn’t load Flow."
+msgstr "Flow लोड नहीं हो सका।"
+
+#: src/main.c:10902
+msgid "Some mix settings are unavailable."
+msgstr "मिक्स की कुछ सेटिंग उपलब्ध नहीं हैं।"
+
+#: src/main.c:10906
+msgid "Could not load Flow settings."
+msgstr "Flow की सेटिंग लोड नहीं हो सकीं।"
+
+#: src/main.c:10908
+msgid "Flow preferences saved."
+msgstr "Flow की प्राथमिकताएँ सहेजी गईं।"
+
+#: src/main.c:10908
+msgid "The change was not confirmed. Check your settings before trying again."
+msgstr "Deezer ने बदलाव की पुष्टि नहीं की। फिर से कोशिश करने से पहले सेटिंग जाँचें।"
+
+#: src/main.c:11004
+msgid "Back 15 seconds"
+msgstr "15 सेकंड पीछे जाएँ"
+
+#: src/main.c:11004 src/main.c:12707 src/main.c:12971
+msgid "Previous"
+msgstr "पिछला"
+
+#: src/main.c:11005
+msgid "Forward 30 seconds"
+msgstr "30 सेकंड आगे जाएँ"
+
+#: src/main.c:11015
+msgid "Pause"
+msgstr "रोकें"
+
+#. TRANSLATORS: playback position, "1:05 of 3:20"
+#: src/main.c:11035
+#, c-format
+msgid "%s of %s"
+msgstr "%2$s में से %1$s"
+
+#: src/main.c:11067 src/main.c:12281 src/main.c:12312
+#, c-format
+msgid "Playing on %s"
+msgstr "%s पर चल रहा है"
+
+#: src/main.c:11328 src/main.c:11389
+msgid "Signing in…"
+msgstr "साइन इन हो रहा है…"
+
+#: src/main.c:11387
+msgid "Enter an ARL token"
+msgstr "ARL टोकन दर्ज करें"
+
+#: src/main.c:11408 src/main.c:11458 src/main.c:11467
+msgid "Log in to Deezer"
+msgstr "Deezer में लॉग इन करें"
+
+#: src/main.c:11412
+msgid "Sign in with your Deezer account to start listening."
+msgstr "सुनना शुरू करने के लिए अपने Deezer खाते से साइन इन करें।"
+
+#: src/main.c:11418
+msgid "Log in with Deezer"
+msgstr "Deezer से लॉग इन करें"
+
+#: src/main.c:11427
+msgid "Or paste an ARL token manually:"
+msgstr "या ARL टोकन मैन्युअल रूप से पेस्ट करें:"
+
+#: src/main.c:11438 src/main.c:12380
+msgid "Use"
+msgstr "उपयोग करें"
+
+#: src/main.c:11598 src/main.c:11599 src/main.c:12969
+msgid "Play or pause"
+msgstr "चलाएँ या रोकें"
+
+#: src/main.c:11606
+msgid "These songs are kept on this device and play without a connection."
+msgstr "ये गाने इस डिवाइस पर सहेजे गए हैं और बिना कनेक्शन के चलते हैं।"
+
+#: src/main.c:11623 src/collections.inc:378
+msgid "No Internet Connection"
+msgstr "इंटरनेट कनेक्शन नहीं है"
+
+#: src/main.c:11624
+msgid "Check your connection and try again."
+msgstr "अपना कनेक्शन जांचें और फिर से प्रयास करें।"
+
+#: src/main.c:11637 src/main.c:13232 src/collections.inc:561
+msgid "Offline collections"
+msgstr "ऑफ़लाइन संग्रह"
+
+#: src/main.c:11685
+msgid "Selected quality is above your plan"
+msgstr "चयनित गुणवत्ता आपके प्लान से अधिक है"
+
+#: src/main.c:11827
+msgid "Connected to Deezer"
+msgstr "Deezer से कनेक्ट हो गया"
+
+#: src/main.c:11832
+msgid "Free account · standard quality (128 kbps)"
+msgstr "Free खाता · मानक गुणवत्ता (128 kbps)"
+
+#: src/main.c:11854
+msgid "Login failed — please try again."
+msgstr "लॉगिन विफल — कृपया पुनः प्रयास करें।"
+
+#: src/main.c:11855
+msgid "Login failed — try again"
+msgstr "लॉगिन विफल — पुनः प्रयास करें"
+
+#: src/main.c:11862
+msgid "Login failed — check your ARL"
+msgstr "लॉगिन विफल — अपना ARL जाँचें"
+
+#: src/main.c:11902
+msgid "Your saved login could not be read: the system's keyring may be locked."
+msgstr "आपका सहेजा हुआ लॉगिन पढ़ा नहीं जा सका: सिस्टम की कीरिंग शायद लॉक है।"
+
+#: src/main.c:11930
+msgid "Couldn't switch profile"
+msgstr "प्रोफ़ाइल नहीं बदली जा सकी"
+
+#: src/main.c:11936
+msgid "Couldn't remember this profile. The next launch opens the previous one."
+msgstr "यह प्रोफ़ाइल याद नहीं रखी जा सकी। अगली बार पिछली प्रोफ़ाइल खुलेगी।"
+
+#: src/main.c:11943
+msgid "Switching profile…"
+msgstr "प्रोफ़ाइल बदली जा रही है…"
+
+#: src/main.c:11963
+msgid "Current"
+msgstr "वर्तमान"
+
+#: src/main.c:11964
+msgid "Kids"
+msgstr "बच्चे"
+
+#: src/main.c:11965
+msgid "Admin"
+msgstr "एडमिन"
+
+#: src/main.c:12006 src/main.c:12045
+msgid "Who's listening?"
+msgstr "कौन सुन रहा है?"
+
+#: src/main.c:12013
+msgid "This account has no Family profiles."
+msgstr "इस खाते में कोई Family प्रोफ़ाइल नहीं है।"
+
+#: src/main.c:12014
+msgid "Couldn't load the profiles"
+msgstr "प्रोफ़ाइलें लोड नहीं हो सकीं"
+
+#: src/main.c:12064
+#, c-format
+msgid ""
+"An open source reimplementation of Deezer.\n"
+"\n"
+"Signed in as %s · %s"
+msgstr ""
+"Deezer का एक ओपन सोर्स पुनर्कार्यान्वयन।\n"
+"\n"
+"%s · %s के रूप में साइन इन"
+
+#: src/main.c:12068
+msgid "An open source reimplementation of Deezer."
+msgstr "Deezer का एक ओपन सोर्स पुनर्कार्यान्वयन।"
+
+#: src/main.c:12226
+msgid "Device"
+msgstr "डिवाइस"
+
+#: src/main.c:12227
+msgid "Terminal"
+msgstr "टर्मिनल"
+
+#: src/main.c:12266
+msgid "Connected"
+msgstr "कनेक्ट है"
+
+#: src/main.c:12287 src/main.c:12571
+msgid "Connect to a device"
+msgstr "किसी डिवाइस से कनेक्ट करें"
+
+#: src/main.c:12312
+msgid "device"
+msgstr "डिवाइस"
+
+#: src/main.c:12316
+msgid "Couldn't connect to that device"
+msgstr "उस डिवाइस से कनेक्ट नहीं हो सका"
+
+#: src/main.c:12372
+msgid "Pairing required"
+msgstr "पेयरिंग ज़रूरी है"
+
+#: src/main.c:12373
+msgid ""
+"That code was not accepted. Open pairing on the player again and type the "
+"new code."
+msgstr "यह कोड स्वीकार नहीं हुआ। प्लेयर पर पेयरिंग फिर से खोलें और नया कोड लिखें।"
+
+#: src/main.c:12375
+msgid "Open pairing on the player and type its 6-digit code:"
+msgstr "प्लेयर पर पेयरिंग खोलें और उसका 6 अंकों का कोड लिखें:"
+
+#: src/main.c:12376
+msgid ""
+"That code was not accepted. Check that the phone remote is on there and type "
+"the code it shows now."
+msgstr ""
+"यह कोड स्वीकार नहीं हुआ। जाँचें कि वहाँ फ़ोन रिमोट चालू है और अभी दिख रहा कोड टाइप करें।"
+
+#: src/main.c:12378
+msgid ""
+"This device requires pairing. Turn on the phone remote there and type its 6-"
+"digit code:"
+msgstr ""
+"इस डिवाइस के लिए पेयरिंग ज़रूरी है। वहाँ फ़ोन रिमोट चालू करें और उसका 6 अंकों का कोड टाइप "
+"करें:"
+
+#: src/main.c:12401
+msgid "Playing on this computer"
+msgstr "इस कंप्यूटर पर चल रहा है"
+
+#: src/main.c:12475 src/main.c:12540
+msgid "This computer"
+msgstr "यह कंप्यूटर"
+
+#: src/main.c:12475 src/main.c:12540
+msgid "Play here"
+msgstr "यहाँ चलाएँ"
+
+#: src/main.c:12494
+msgid "Not reachable"
+msgstr "पहुँच में नहीं"
+
+#: src/main.c:12495
+msgid "Paired"
+msgstr "पेयर किया हुआ"
+
+#: src/main.c:12496
+msgid "Asks for a pairing code"
+msgstr "पेयरिंग कोड माँगता है"
+
+#: src/main.c:12515
+msgid "Your Tailscale devices could not be searched."
+msgstr "आपके Tailscale डिवाइस में खोजा नहीं जा सका।"
+
+#: src/main.c:12516
+msgid ""
+"Over Tailscale you control what a player is playing. Its settings decide "
+"whether you may also choose the songs."
+msgstr ""
+"Tailscale से आप प्लेयर पर चल रहे संगीत को नियंत्रित करते हैं। आप गाने भी चुन सकते हैं या "
+"नहीं, यह उसकी सेटिंग्स तय करती हैं।"
+
+#: src/main.c:12518
+msgid "No players yet. Add one in Settings, under Remote control."
+msgstr "अभी कोई प्लेयर नहीं है। सेटिंग्स में “रिमोट कंट्रोल” के नीचे जोड़ें।"
+
+#: src/main.c:12520
+msgid "No devices found"
+msgstr "कोई डिवाइस नहीं मिला"
+
+#: src/main.c:12554
+msgid "Searching for devices…"
+msgstr "डिवाइस खोज रहा है…"
+
+#: src/main.c:12638
+msgid "PREVIEW"
+msgstr "झलक"
+
+#: src/main.c:12641
+msgid "Preview only — a 30-second clip"
+msgstr "केवल झलक — 30-सेकंड का अंश"
+
+#: src/main.c:12663 src/main.c:12977
+msgid "Like"
+msgstr "पसंद"
+
+#: src/main.c:12687
+msgid "Go to artist"
+msgstr "कलाकार पर जाएँ"
+
+#: src/main.c:12726 src/details.c:149
+msgid "Shuffle"
+msgstr "शफ़ल"
+
+#: src/main.c:12739
+msgid "Playback position"
+msgstr "प्लेबैक की स्थिति"
+
+#: src/main.c:12764
+msgid "Volume"
+msgstr "वॉल्यूम"
+
+#: src/main.c:12791 src/main.c:13292
+msgid "Home"
+msgstr "होम"
+
+#: src/main.c:12801
+msgid "Explore"
+msgstr "एक्सप्लोर करें"
+
+#: src/main.c:12812 src/main.c:13258
+msgid "Library"
+msgstr "लाइब्रेरी"
+
+#: src/main.c:12852
+msgid "Time"
+msgstr "समय"
+
+#: src/main.c:12972
+msgid "Forward 10 seconds"
+msgstr "10 सेकंड आगे"
+
+#: src/main.c:12973
+msgid "Back 10 seconds"
+msgstr "10 सेकंड पीछे"
+
+#: src/main.c:12974
+msgid "Increase volume"
+msgstr "वॉल्यूम बढ़ाएँ"
+
+#: src/main.c:12975
+msgid "Decrease volume"
+msgstr "वॉल्यूम घटाएँ"
+
+#: src/main.c:12976
+msgid "Mute"
+msgstr "म्यूट करें"
+
+#: src/main.c:12987 src/main.c:13247
+msgid "Main menu"
+msgstr "मुख्य मेनू"
+
+#: src/main.c:12989 src/main.c:13235
+msgid "Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट"
+
+#: src/main.c:12990
+msgid "Close window"
+msgstr "विंडो बंद करें"
+
+#: src/main.c:12991 src/main.c:13237
+msgid "Quit"
+msgstr "बाहर निकलें"
+
+#: src/main.c:13133
+msgid "Couldn't open the album"
+msgstr "एल्बम नहीं खुल सका"
+
+#: src/main.c:13229
+msgid "Log in / Switch account…"
+msgstr "लॉग इन / खाता बदलें…"
+
+#: src/main.c:13230
+msgid "Switch profile…"
+msgstr "प्रोफ़ाइल बदलें…"
+
+#: src/main.c:13234
+msgid "Phone Remote…"
+msgstr "फ़ोन रिमोट…"
+
+#: src/main.c:13236
+msgid "About OpenDeezer"
+msgstr "OpenDeezer के बारे में"
+
+#: src/main.c:13251
+msgid "New playlist"
+msgstr "नई प्लेलिस्ट"
+
+#. TRANSLATORS: a date such as "March 7, 2001", for g_date_time_format()
+#: src/details.c:80
+#, no-c-format
+msgid "%B %-d, %Y"
+msgstr "%-d %B %Y"
+
+#: src/details.c:86
+msgid "EP"
+msgstr "ईपी"
+
+#: src/details.c:87
+msgid "Single"
+msgstr "सिंगल"
+
+#: src/details.c:88
+msgid "Compilation"
+msgstr "संकलन"
+
+#: src/details.c:216
+#, c-format
+msgid "%lld min"
+msgstr "%lld मि"
+
+#: src/details.c:250
+msgid "Composer"
+msgstr "संगीतकार"
+
+#: src/details.c:250
+msgid "Lyricist"
+msgstr "गीतकार"
+
+#: src/details.c:250
+msgid "Producer"
+msgstr "निर्माता"
+
+#: src/details.c:251
+msgid "Lead vocals"
+msgstr "मुख्य गायन"
+
+#: src/details.c:251
+msgid "Mixing"
+msgstr "मिक्सिंग"
+
+#: src/details.c:251
+msgid "Mastering"
+msgstr "मास्टरिंग"
+
+#: src/details.c:300
+msgid "Couldn't load the details"
+msgstr "विवरण लोड नहीं हो सका"
+
+#: src/details.c:313
+msgid "Release date"
+msgstr "रिलीज़ की तारीख"
+
+#: src/details.c:319
+msgid "Track number"
+msgstr "ट्रैक नंबर"
+
+#: src/details.c:327
+msgid "Credits"
+msgstr "श्रेय"
+
+#: src/details.c:405
+msgid "EPs"
+msgstr "ईपी"
+
+#: src/details.c:405
+msgid "Singles"
+msgstr "सिंगल"
+
+#: src/details.c:405
+msgid "Compilations"
+msgstr "संकलन"
+
+#: src/explore.c:116
+msgid "Picked by Deezer"
+msgstr "Deezer की पसंद"
+
+#: src/explore.c:117
+msgid "Genres"
+msgstr "शैलियाँ"
+
+#: src/explore.c:118
+msgid "Radios"
+msgstr "रेडियो"
+
+#: src/recent.c:46
+msgid "Clear recent searches"
+msgstr "हाल की खोजें मिटाएँ"
+
+#: src/recent.c:48
+msgid "Recent searches"
+msgstr "हाल की खोजें"
+
+#: src/playlist_move.inc:223
+msgid "You can’t edit this playlist."
+msgstr "आप इस प्लेलिस्ट में बदलाव नहीं कर सकते।"
+
+#: src/playlist_move.inc:227
+msgid "The playlist changed. Reopen it to check the order."
+msgstr "प्लेलिस्ट बदल गई है। क्रम जाँचने के लिए इसे फिर से खोलें।"
+
+#: src/playlist_move.inc:259
+msgid "Move song"
+msgstr "गाने की जगह बदलें"
+
+#: src/playlist_move.inc:277
+#, c-format
+msgid "Select the new position for “%s”."
+msgstr "“%s” के लिए नई जगह चुनें।"
+
+#: src/exports.inc:74
+msgid "Preview only"
+msgstr "केवल प्रीव्यू"
+
+#: src/exports.inc:75 src/exports.inc:119 src/exports.inc:458
+msgid "Choose a writable download folder."
+msgstr "ऐसा डाउनलोड फ़ोल्डर चुनें जिसमें आप फ़ाइलें सेव कर सकें।"
+
+#: src/exports.inc:76
+msgid "Dismiss finished downloads to make space."
+msgstr "जगह बनाने के लिए पूरे हो चुके डाउनलोड सूची से हटाएँ।"
+
+#: src/exports.inc:77
+msgid "The download changed. Check its progress."
+msgstr "डाउनलोड की स्थिति बदल गई। प्रगति देखें।"
+
+#: src/exports.inc:78 src/collections.inc:312
+msgid "Pending"
+msgstr "लंबित"
+
+#: src/exports.inc:79
+msgid "Downloading…"
+msgstr "डाउनलोड हो रहा है…"
+
+#: src/exports.inc:80
+msgid "Download complete"
+msgstr "डाउनलोड पूरा हुआ"
+
+#: src/exports.inc:81
+msgid "Download canceled"
+msgstr "डाउनलोड रद्द हुआ"
+
+#: src/exports.inc:82
+msgid "Download failed."
+msgstr "डाउनलोड विफल रहा।"
+
+#: src/exports.inc:175
+msgid "Couldn’t open the download folder."
+msgstr "डाउनलोड फ़ोल्डर नहीं खुल सका।"
+
+#: src/exports.inc:195
+msgid "Track"
+msgstr "गाना"
+
+#: src/exports.inc:242
+msgid "Show in Files"
+msgstr "फ़ाइलें ऐप में दिखाएँ"
+
+#: src/exports.inc:359
+msgid "Check Downloads before trying again."
+msgstr "फिर से कोशिश करने से पहले डाउनलोड सूची जाँचें।"
+
+#: src/exports.inc:380
+msgid "Couldn’t refresh downloads."
+msgstr "डाउनलोड की सूची अपडेट नहीं हो सकी।"
+
+#: src/exports.inc:487
+msgid "Download quality"
+msgstr "डाउनलोड की गुणवत्ता"
+
+#: src/exports.inc:513
+msgid "Artist and album folders"
+msgstr "कलाकार और ऐल्बम के अनुसार फ़ोल्डर"
+
+#: src/exports.inc:514
+msgid "Fetch extra tags"
+msgstr "अतिरिक्त टैग लाएँ"
+
+#: src/exports.inc:515
+msgid "Embed lyrics"
+msgstr "गाने के बोल फ़ाइल में जोड़ें"
+
+#: src/exports.inc:516
+msgid "Replace existing files"
+msgstr "मौजूदा फ़ाइलें बदलें"
+
+#: src/exports.inc:517
+msgid "Album artist, disc, genre and ISRC when available."
+msgstr "उपलब्ध होने पर ऐल्बम कलाकार, डिस्क नंबर, शैली और ISRC।"
+
+#: src/exports.inc:518
+msgid "Off keeps existing files, including their quality and tags."
+msgstr "बंद रखने पर मौजूदा फ़ाइलों की क्वालिटी और टैग नहीं बदलेंगे।"
+
+#: src/exports.inc:530
+msgid "Cancel download"
+msgstr "डाउनलोड रद्द करें"
+
+#: src/exports.inc:544
+msgid "Previous page"
+msgstr "पिछला पन्ना"
+
+#: src/exports.inc:545
+msgid "Next page"
+msgstr "अगला पन्ना"
+
+#: src/exports.inc:569
+msgid "Choose Download on a track, album or playlist."
+msgstr "गाने, एल्बम या प्लेलिस्ट पर डाउनलोड चुनें।"
+
+#: src/collections.inc:262
+msgid "Remove saved list?"
+msgstr "सहेजी गई सूची हटाएँ?"
+
+#: src/collections.inc:265 src/collections.inc:354
+msgid "Remove offline copy"
+msgstr "ऑफ़लाइन कॉपी हटाएँ"
+
+#: src/collections.inc:305 src/collections.inc:346
+msgid "Play now"
+msgstr "अभी चलाएँ"
+
+#: src/collections.inc:338
+#, c-format
+msgid "%u of %u tracks available"
+msgstr "%u / %u गाने उपलब्ध"
+
+#: src/collections.inc:374
+msgid "Download cancelled"
+msgstr "डाउनलोड रद्द हुआ"
+
+#: src/collections.inc:375
+msgid "Enable the media cache in Settings."
+msgstr "सेटिंग्स में मीडिया कैश चालू करें।"
+
+#: src/collections.inc:376 src/collections.inc:419
+msgid "Not enough cache space"
+msgstr "कैश में पर्याप्त जगह नहीं है"
+
+#: src/collections.inc:377 src/collections.inc:495
+msgid "Another download is running."
+msgstr "एक और डाउनलोड चल रहा है।"
+
+#: src/collections.inc:379
+msgid "Download failed. Check the saved list before trying again."
+msgstr "डाउनलोड विफल रहा। फिर से कोशिश करने से पहले सहेजी गई सूची जाँचें।"
+
+#: src/collections.inc:406
+#, c-format
+msgid "%d tracks · %d cached · %d missing"
+msgstr "%d गाने · %d कैश में · %d बाकी"
+
+#: src/collections.inc:409
+#, c-format
+msgid "%s needed · %s available"
+msgstr "%s चाहिए · %s उपलब्ध"
+
+#: src/collections.inc:412 src/collections.inc:441
+msgid "Skipped tracks"
+msgstr "छोड़े गए गाने"
+
+#: src/collections.inc:430
+msgid "Checking download size…"
+msgstr "डाउनलोड का आकार जाँचा जा रहा है…"
+
+#: src/collections.inc:435
+#, c-format
+msgid "%d of %d tracks · %s"
+msgstr "%d / %d गाने · %s"
+
+#: src/collections.inc:458
+msgid "No saved collections"
+msgstr "कोई संग्रह नहीं सहेजा गया"
+
+#: src/collections.inc:549
+msgid "Sign in to access saved lists"
+msgstr "सहेजी गई सूचियाँ देखने के लिए साइन इन करें"
+
+#: src/collections.inc:578
+msgid ""
+"Saved songs or playback changed. Check the list and select a song again."
+msgstr "सहेजे गए गाने या प्लेबैक बदल गए हैं। सूची जाँचें और गाना फिर से चुनें।"
+
+#: src/podcasts.inc:75
+msgid "Loading episodes…"
+msgstr "एपिसोड लोड हो रहे हैं…"
+
+#: src/podcasts.inc:76
+msgid "Searching…"
+msgstr "खोज रहा है…"
+
+#: src/podcasts.inc:252
+msgid "Unfollow"
+msgstr "फ़ॉलो करना बंद करें"
+
+#: src/podcasts.inc:252
+msgid "Follow"
+msgstr "फ़ॉलो करें"
+
+#: src/podcasts.inc:273
+msgid "Played"
+msgstr "सुना गया"
+
+#: src/podcasts.inc:276
+#, c-format
+msgid "Resume at %s"
+msgstr "%s फिर से शुरू करें"
+
+#: src/podcasts.inc:281
+msgid "Mark as unplayed"
+msgstr "अनसुना के रूप में चिह्नित करें"
+
+#: src/podcasts.inc:281
+msgid "Mark as played"
+msgstr "सुना गया के रूप में चिह्नित करें"
+
+#: src/podcasts.inc:318 src/podcasts.inc:389
+msgid "Couldn’t update podcasts"
+msgstr "पॉडकास्ट अपडेट नहीं हो सके"
+
+#: src/podcasts.inc:322
+msgid "Search for a podcast to get started"
+msgstr "शुरू करने के लिए कोई पॉडकास्ट खोजें"
+
+#: src/podcasts.inc:323 src/podcasts.inc:336
+msgid "No episodes"
+msgstr "कोई एपिसोड नहीं"
+
+#: src/podcasts.inc:323
+msgid "No shows found"
+msgstr "कोई शो नहीं मिला"
+
+#: src/podcasts.inc:334
+msgid "Some shows couldn’t load. Refresh to try again."
+msgstr "कुछ शो लोड नहीं हो सके। फिर से कोशिश करने के लिए रीफ़्रेश करें।"
+
+#: src/podcasts.inc:438 src/podcasts.inc:439
+msgid "Search podcasts"
+msgstr "पॉडकास्ट खोजें"
+
+#: src/podcasts.inc:447
+msgid "My podcasts"
+msgstr "मेरे पॉडकास्ट"
+
+#: src/podcasts.inc:448
+msgid "Latest episodes"
+msgstr "नए एपिसोड"
 
 #: data/org.opendeezer.OpenDeezer.desktop.in:3
 msgid "OpenDeezer"
@@ -991,258 +2375,3 @@ msgstr "Deezer का एक ओपन सोर्स पुनर्कार�
 #: data/org.opendeezer.OpenDeezer.desktop.in:11
 msgid "music;deezer;streaming;player;"
 msgstr "संगीत;deezer;स्ट्रीमिंग;प्लेयर;music;"
-
-#: src/main.c
-msgid "Start radio"
-msgstr "रेडियो शुरू करें"
-
-#: src/main.c
-msgid "Radio"
-msgstr "रेडियो"
-
-#: src/main.c
-msgid "Download album"
-msgstr "एल्बम डाउनलोड करें"
-
-#: src/main.c
-msgid "Download playlist"
-msgstr "प्लेलिस्ट डाउनलोड करें"
-
-#: src/main.c
-msgid "Downloading album…"
-msgstr "एल्बम डाउनलोड हो रहा है…"
-
-#: src/main.c
-msgid "Downloading playlist…"
-msgstr "प्लेलिस्ट डाउनलोड हो रही है…"
-
-#: src/main.c
-msgid "no tracks were saved"
-msgstr "कोई ट्रैक सहेजा नहीं गया"
-
-#: src/main.c
-msgid "Stream cache (MB)"
-msgstr "स्ट्रीम कैश (MB)"
-
-#: src/main.c
-msgid ""
-"Cache streams on disk to save data (0 = off). Takes effect at the next "
-"launch."
-msgstr "डेटा बचाने के लिए स्ट्रीम को डिस्क पर कैश करें (0 = बंद)। अगली बार शुरू करने पर लागू होगा।"
-
-#: src/main.c
-msgid "Recently played"
-msgstr "हाल ही में चलाए गए"
-
-#: src/main.c
-msgid "No listening history yet"
-msgstr "अभी कोई सुनने का इतिहास नहीं"
-
-#: src/main.c
-msgid "Listening stats (last 30 days)"
-msgstr "सुनने के आँकड़े (पिछले 30 दिन)"
-
-#: src/main.c
-msgid "Total listening time"
-msgstr "कुल सुनने का समय"
-
-#: src/main.c
-msgid "Top Artists"
-msgstr "शीर्ष कलाकार"
-
-#: src/main.c
-#, c-format
-msgid "Saved %d tracks, %d failed"
-msgstr "%d ट्रैक सहेजे गए, %d विफल"
-
-#: src/main.c
-#, c-format
-msgid "%lld h %lld min"
-msgstr "%lld घं %lld मि"
-
-#: src/main.c
-#, c-format
-msgid "Saved %d track to %s"
-msgid_plural "Saved %d tracks to %s"
-msgstr[0] "%2$s में %1$d ट्रैक सहेजा गया"
-msgstr[1] "%2$s में %1$d ट्रैक सहेजे गए"
-
-#: src/main.c
-#, c-format
-msgid "%lld play"
-msgid_plural "%lld plays"
-msgstr[0] "%lld प्ले"
-msgstr[1] "%lld प्ले"
-
-#: src/main.c
-msgid "Up Next"
-msgstr "अगला"
-
-#: src/main.c
-msgid "Play next"
-msgstr "आगे चलाएँ"
-
-#: src/main.c
-msgid "Playing next"
-msgstr "आगे चलेगा"
-
-#: src/main.c
-msgid "Add to queue"
-msgstr "कतार में जोड़ें"
-
-#: src/main.c
-msgid "Added to queue"
-msgstr "कतार में जोड़ा गया"
-
-#: src/main.c
-msgid "Clear"
-msgstr "साफ़ करें"
-
-#: src/main.c
-msgid "The queue is empty"
-msgstr "कतार खाली है"
-
-#: src/main.c
-msgid "Move up"
-msgstr "ऊपर ले जाएँ"
-
-#: src/main.c
-msgid "Move down"
-msgstr "नीचे ले जाएँ"
-
-#: src/main.c
-msgid "Remove from queue"
-msgstr "कतार से हटाएँ"
-
-#: src/main.c
-msgid "Download for offline"
-msgstr "ऑफ़लाइन के लिए डाउनलोड करें"
-
-#: src/main.c
-msgid "Available offline"
-msgstr "ऑफ़लाइन उपलब्ध"
-
-#: src/main.c
-msgid "Saving for offline…"
-msgstr "ऑफ़लाइन के लिए सहेजा जा रहा है…"
-
-#: src/main.c
-msgid "Saved for offline"
-msgstr "ऑफ़लाइन के लिए सहेजा गया"
-
-#: src/main.c
-#, c-format
-msgid "“%s” is available offline"
-msgstr "“%s” ऑफ़लाइन उपलब्ध है"
-
-#: src/main.c
-#, c-format
-msgid "Offline download failed: %s"
-msgstr "ऑफ़लाइन डाउनलोड विफल: %s"
-
-#: src/main.c
-msgid "Couldn't save that track offline"
-msgstr "उस ट्रैक को ऑफ़लाइन सहेजा नहीं जा सका"
-
-#: src/main.c
-msgid "Resume"
-msgstr "फिर से शुरू करें"
-
-#: src/main.c
-#, c-format
-msgid "Resume “%s”"
-msgstr "“%s” फिर से शुरू करें"
-
-#: src/main.c
-msgid "Couldn't resume the saved session"
-msgstr "सहेजा गया सत्र फिर से शुरू नहीं हो सका"
-
-#: src/main.c
-msgid "Remove from playlist"
-msgstr "प्लेलिस्ट से हटाएँ"
-
-#: src/main.c
-msgid "Removed from playlist"
-msgstr "प्लेलिस्ट से हटाया गया"
-
-#: src/main.c
-msgid "Couldn't remove from playlist"
-msgstr "प्लेलिस्ट से हटाया नहीं जा सका"
-
-#: src/main.c
-msgid "Track actions"
-msgstr "गाने के विकल्प"
-
-#: src/main.c
-msgid "Cached tracks"
-msgstr "कैश किए गए गाने"
-
-#: src/main.c
-msgid "Nothing is cached."
-msgstr "कैश खाली है।"
-
-#: src/main.c
-#, c-format
-msgid "%s stored"
-msgstr "%s संग्रहीत"
-
-#: src/main.c
-msgid "Clear cache"
-msgstr "कैश साफ़ करें"
-
-#: src/main.c
-msgid "Clear cache?"
-msgstr "कैश साफ़ करें?"
-
-#: src/main.c
-msgid "Tracks saved for offline listening will be deleted from this computer."
-msgstr "ऑफ़लाइन सुनने के लिए सहेजे गए गाने इस कंप्यूटर से हटा दिए जाएँगे।"
-
-#: src/main.c
-#, c-format
-msgid "Remove “%s” from the cache"
-msgstr "“%s” को कैश से हटाएँ"
-
-#: src/main.c
-msgid "Switch profile…"
-msgstr "प्रोफ़ाइल बदलें…"
-
-#: src/main.c
-msgid "Who's listening?"
-msgstr "कौन सुन रहा है?"
-
-#: src/main.c
-msgid "Current"
-msgstr "वर्तमान"
-
-#: src/main.c
-msgid "Kids"
-msgstr "बच्चे"
-
-#: src/main.c
-msgid "Admin"
-msgstr "एडमिन"
-
-#: src/main.c
-msgid "This account has no Family profiles."
-msgstr "इस खाते में कोई Family प्रोफ़ाइल नहीं है।"
-
-#: src/main.c
-msgid "Couldn't load the profiles"
-msgstr "प्रोफ़ाइलें लोड नहीं हो सकीं"
-
-#: src/main.c
-msgid "Switching profile…"
-msgstr "प्रोफ़ाइल बदली जा रही है…"
-
-#: src/main.c
-msgid "Couldn't switch profile"
-msgstr "प्रोफ़ाइल नहीं बदली जा सकी"
-
-#: src/main.c
-msgid "Couldn't remember this profile. The next launch opens the previous one."
-msgstr "यह प्रोफ़ाइल याद नहीं रखी जा सकी। अगली बार पिछली प्रोफ़ाइल खुलेगी।"
-
-#: src/main.c
-msgid "That device requires pairing, which this app can't do yet"
-msgstr "उस डिवाइस के लिए पेयरिंग ज़रूरी है, जो यह ऐप अभी नहीं कर सकता"

@@ -10,60 +10,83 @@ struct ChartsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                HeroHeader()
+                SectionHero()
+                if app.listFailed {
+                    ListFailedNote { app.retryList() }
+                }
 
                 if !app.tracks.isEmpty {
                     TrackTable(tracks: app.tracks)
                 }
 
-                if !app.chartAlbums.isEmpty {
-                    railHeader(L("Top Albums"))
-                    rail {
-                        ForEach(app.chartAlbums) { a in
-                            TileCard(url: a.artworkUrl, title: a.name, sub: a.artistLine) {
-                                app.openAlbumFromChart(a)
-                            }
-                        }
-                    }
-                }
+                ChartRails(albums: app.chartAlbums, artists: app.chartArtists, playlists: app.chartPlaylists)
 
-                if !app.chartArtists.isEmpty {
-                    railHeader(L("Top Artists"))
-                    rail {
-                        ForEach(app.chartArtists) { ar in
-                            ArtistTileCard(artist: ar) { app.openArtist(ar.id) }
-                        }
-                    }
-                }
-
-                if !app.chartPlaylists.isEmpty {
-                    railHeader(L("Top Playlists"))
-                    rail {
-                        ForEach(app.chartPlaylists) { p in
-                            TileCard(url: p.artworkUrl, title: p.name,
-                                     sub: Lp("%d tracks", p.trackCount)) {
-                                app.openPlaylist(p)
-                            }
-                        }
-                    }
-                }
-
-                Spacer().frame(height: 96) // clear the floating player bar
+                Spacer().frame(height: 24)
             }
         }
         .scrollContentBackground(.hidden)
         .background(DZ.windowBG)
     }
+}
 
-    private func railHeader(_ t: String) -> some View {
-        Text(t).font(.system(size: 20, weight: .bold)).foregroundStyle(DZ.textPri)
+// The albums, artists and playlists of the charts, also those of a genre.
+struct ChartRails: View {
+    @EnvironmentObject var app: AppState
+    let albums: [Album]
+    let artists: [ArtistInfo]
+    let playlists: [Playlist]
+
+    var body: some View {
+        if !albums.isEmpty {
+            RailHeader(title: L("Top Albums"))
+            Rail {
+                ForEach(albums) { a in
+                    TileCard(url: a.artworkUrl, title: a.name, sub: a.artistLine,
+                             linkKind: "album", linkId: a.id) {
+                        app.openAlbum(a)
+                    }
+                }
+            }
+        }
+
+        if !artists.isEmpty {
+            RailHeader(title: L("Top Artists"))
+            Rail {
+                ForEach(artists) { ar in
+                    ArtistTileCard(artist: ar) { app.openArtist(ar.id) }
+                }
+            }
+        }
+
+        if !playlists.isEmpty {
+            RailHeader(title: L("Top Playlists"))
+            Rail {
+                ForEach(playlists) { p in
+                    TileCard(url: p.artworkUrl, title: p.name,
+                             sub: Lp("%d tracks", p.trackCount),
+                             linkKind: "playlist", linkId: p.id) {
+                        app.openPlaylist(p)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct RailHeader: View {
+    let title: String
+    var body: some View {
+        Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(DZ.textPri)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 8)
     }
+}
 
-    @ViewBuilder private func rail<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+struct Rail<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 18) { content() }
+            HStack(alignment: .top, spacing: 18) { content }
                 .padding(.horizontal, 24)
         }
     }
@@ -74,6 +97,8 @@ struct TileCard: View {
     let url: String
     let title: String
     let sub: String
+    var linkKind: String = ""
+    var linkId: String = ""
     let onTap: () -> Void
     @State private var hover = false
 
@@ -83,7 +108,7 @@ struct TileCard: View {
                 ZStack(alignment: .bottomTrailing) {
                     Artwork(url: url, size: 150, radius: 8).shadow(radius: 6, y: 4)
                     if hover {
-                        Circle().fill(DZ.accent).frame(width: 36, height: 36)
+                        Circle().fill(DZ.fill).frame(width: 36, height: 36)
                             .overlay(Image(systemName: "play.fill").foregroundStyle(.white))
                             .shadow(radius: 4).padding(8)
                             .transition(.scale.combined(with: .opacity))
@@ -98,11 +123,15 @@ struct TileCard: View {
         .buttonStyle(.plain)
         .scaleEffect(hover ? 1.03 : 1)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .contextMenu {
+            LinkedPageItems(kind: linkKind, id: linkId, title: title, artwork: url)
+        }
     }
 }
 
 // ArtistTileCard — a circular, tappable artist tile (charts / future search).
 struct ArtistTileCard: View {
+    @EnvironmentObject private var app: AppState
     let artist: ArtistInfo
     let onTap: () -> Void
     @State private var hover = false
@@ -118,5 +147,8 @@ struct ArtistTileCard: View {
         .buttonStyle(.plain)
         .scaleEffect(hover ? 1.04 : 1)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .contextMenu {
+            deezerLinkMenuItems(kind: "artist", id: artist.id, app: app)
+        }
     }
 }

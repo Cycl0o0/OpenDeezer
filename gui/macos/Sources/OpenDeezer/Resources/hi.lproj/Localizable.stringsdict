@@ -82,5 +82,21 @@
             <string>%d मिनट बाद फ़ेड होकर रुक जाएगा।</string>
         </dict>
     </dict>
+    <key>%d plays</key>
+    <dict>
+        <key>NSStringLocalizedFormatKey</key>
+        <string>%#@v@</string>
+        <key>v</key>
+        <dict>
+            <key>NSStringFormatSpecTypeKey</key>
+            <string>NSStringPluralRuleType</string>
+            <key>NSStringFormatValueTypeKey</key>
+            <string>d</string>
+            <key>one</key>
+            <string>%d प्ले</string>
+            <key>other</key>
+            <string>%d प्ले</string>
+        </dict>
+    </dict>
 </dict>
 </plist>

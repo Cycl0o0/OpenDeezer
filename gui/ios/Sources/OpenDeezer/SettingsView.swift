@@ -25,29 +25,36 @@ struct SettingsView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var updates: UpdateStore
     @StateObject private var hosts = RemoteHostStore.shared
+    @StateObject private var contentFilter = AIContentSetting()
+    @State private var settingsVisible = false
     @Environment(\.dismiss) private var dismiss
 
     @State private var quality = AudioPrefs.quality
+    @State private var cellularQuality = AudioPrefs.cellularQuality
+    @State private var wifiOnly = AudioPrefs.wifiOnly
     @State private var gapless = AudioPrefs.gapless
+    @State private var autoplay = false
     @State private var replayGain = AudioPrefs.replayGain
     @State private var crossfadeMs = Double(AudioPrefs.crossfadeMs)
     @State private var sleepOption: SleepOption = .off
-    // Engine-owned (media.json); loaded on appear, applied at the next launch.
+    // Engine-owned (media.json); loaded on appear. A change applies immediately.
     @State private var mediaCacheMB = 0
 
+    @StateObject private var listening = ListeningSettings()
     @State private var remoteInfo: WebRemoteInfo?
     @State private var qrImage: UIImage?
     @State private var connectInfo: ConnectHostInfo?
+    // Engine-owned (control config); loaded on appear, applied immediately.
+    @State private var requirePairing = false
 
-    // Engine-owned, loaded on appear: the shared download folder and the
-    // Free-tier ads / play-reporting opt-out (shown only for a Free account).
-    @State private var downloadFolder = ""
+    // Engine-owned, loaded on appear: the Free-tier ads / play-reporting
+    // opt-out (shown only for a Free account).
     @State private var adsDisabled = false
 
     private let qualities: [(Int, LocalizedStringKey, String)] = [
         (0, "Normal", "MP3 · 128 kbps"),
         (1, "High", "MP3 · 320 kbps"),
-        (2, "HiFi", "HiFi · FLAC"),
+        (2, "HiFi", "FLAC"),
     ]
 
     /// A paid plan (Premium / Family / HiFi). Downloads and the HiFi/HQ tiers
@@ -78,42 +85,53 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("Audio Quality") {
-                    ForEach(qualities, id: \.0) { level, name, detail in
-                        Button {
-                            guard canUseQuality(level) else { return }
-                            quality = level
-                            AudioPrefs.quality = level
-                            Engine.setQuality(level)
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(name).foregroundStyle(.primary)
-                                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                                    if !canUseQuality(level) {
-                                        Text(isPremium
-                                             ? String(localized: "Not available with your plan")
-                                             : String(localized: "Requires a paid Deezer plan"))
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                if !canUseQuality(level) {
-                                    Image(systemName: "lock.fill").foregroundStyle(.secondary)
-                                } else if quality == level {
-                                    Image(systemName: "checkmark").foregroundStyle(Palette.accent)
-                                }
-                            }
-                        }
-                        .disabled(!canUseQuality(level))
+                Section {
+                    qualityPicker("Wi-Fi", selection: $quality)
+                    qualityPicker("Mobile data", selection: $cellularQuality)
+                    if let account = session.account, !account.canHq || !account.canHifi {
+                        Text("High and HiFi require a compatible plan.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Toggle("Download only on Wi-Fi", isOn: $wifiOnly).tint(Palette.fill)
+                } header: { Text("Audio Quality") } footer: {
+                    Text("Quality changes apply to future songs. Playing and preloaded songs keep their current quality.")
+                }
+                .onChange(of: quality) { _, level in
+                    AudioPrefs.quality = level
+                    DownloadNetwork.shared.apply()
+                }
+                .onChange(of: cellularQuality) { _, level in
+                    AudioPrefs.cellularQuality = level
+                    DownloadNetwork.shared.apply()
+                }
+                .onChange(of: wifiOnly) { _, enabled in
+                    AudioPrefs.wifiOnly = enabled
+                    DownloadNetwork.shared.apply()
+                }
+
+                Section {
+                    NavigationLink("Tune my recommendations") {
+                        RecommendationsView(session: session)
                     }
                 }
 
+                AIContentSection(model: contentFilter)
+
+                ListeningSection(model: listening)
+
                 Section("Playback") {
-                    Toggle("Gapless Playback", isOn: $gapless)
+                    Toggle("Gapless Playback", isOn: $gapless).tint(Palette.fill)
                         .onChange(of: gapless) { _, value in AudioPrefs.gapless = value; Engine.setGapless(value) }
-                    Toggle("ReplayGain", isOn: $replayGain)
+                    Toggle(isOn: Binding(get: { autoplay }, set: { autoplay = $0; Engine.setAutoplay($0) })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Autoplay")
+                            Text("Keep playing similar tracks when the queue ends.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .tint(Palette.fill)
+                    Toggle("ReplayGain", isOn: $replayGain).tint(Palette.fill)
                         .onChange(of: replayGain) { _, value in AudioPrefs.replayGain = value; Engine.setReplayGain(value) }
                     VStack(alignment: .leading) {
                         HStack {
@@ -123,7 +141,7 @@ struct SettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Slider(value: $crossfadeMs, in: 0...12000, step: 1000)
-                            .tint(Palette.accent)
+                            .tint(Palette.fill)
                             .accessibilityLabel("Crossfade")
                             .accessibilityValue(crossfadeMs == 0
                                                 ? String(localized: "Off")
@@ -145,15 +163,12 @@ struct SettingsView: View {
                 } header: {
                     Text("Streaming")
                 } footer: {
-                    Text("Cache raw stream data on disk to cut re-buffering and data use when replaying tracks. 0 turns it off. Takes effect at the next launch.")
+                    Text("Cache raw stream data on disk to cut re-buffering and data use when replaying tracks. 0 turns it off. Applies immediately.")
                 }
 
-                // Downloads — premium-only, so shown only for a paid plan. The
-                // folder is engine-owned; iOS sandboxing keeps it inside the app,
-                // so it's read-only here (no picker) with the caveat spelled out.
                 if isPremium {
                     Section {
-                        Text(downloadFolder.isEmpty ? String(localized: "Default folder") : downloadFolder)
+                        Text(verbatim: FileExportSheet.folder.path)
                             .font(.footnote.monospaced())
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
@@ -162,17 +177,20 @@ struct SettingsView: View {
                     } header: {
                         Text("Downloads")
                     } footer: {
-                        Text("On iOS, tracks are saved inside OpenDeezer and available in the Files app. Choosing another folder isn't supported.")
+                        Text("Share a finished song to save it in Files.")
                     }
                 }
+
+                LibraryFilesSection()
 
                 // Disable ads — Deezer Free only (paid plans carry no ads). The
                 // opt-out is engine-owned; loaded on appear, applied immediately.
                 if !isPremium {
                     Section {
                         Toggle(isOn: $adsDisabled) {
-                            Label("Disable ads", systemImage: "megaphone.slash")
+                            Label("Disable ads", systemImage: "nosign")
                         }
+                        .tint(Palette.fill)
                         .onChange(of: adsDisabled) { _, value in
                             Task { await Engine.setAdsDisabled(value) }
                         }
@@ -182,12 +200,17 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Sleep Timer", selection: $sleepOption) {
+                    // The setter, not onChange, arms the timer: syncSleep()
+                    // also writes sleepOption, and that must not restart a
+                    // running countdown.
+                    Picker("Sleep Timer", selection: Binding(
+                        get: { sleepOption },
+                        set: { sleepOption = $0; applySleep($0) }
+                    )) {
                         ForEach(SleepOption.allCases) { option in
                             Text(option.label).tag(option)
                         }
                     }
-                    .onChange(of: sleepOption) { _, value in applySleep(value) }
                 } header: {
                     Text("Sleep Timer")
                 } footer: {
@@ -195,7 +218,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("OpenDeezer Connect", isOn: $hosts.connectHostEnabled)
+                    Toggle("OpenDeezer Connect", isOn: $hosts.connectHostEnabled).tint(Palette.fill)
                         .onChange(of: hosts.connectHostEnabled) { _, _ in
                             Task { await refreshConnect() }
                         }
@@ -214,6 +237,15 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                     }
+                    Toggle(isOn: Binding(get: { requirePairing }, set: { setRequirePairing($0) })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Require pairing")
+                            Text("Other devices need the 6-digit code from the phone remote before they can control this one. A pairing lasts 12 hours and ends when this app restarts.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .tint(Palette.fill)
                 } header: {
                     Text("OpenDeezer Connect")
                 } footer: {
@@ -221,7 +253,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Phone Remote", isOn: $hosts.phoneRemoteEnabled)
+                    Toggle("Phone Remote", isOn: $hosts.phoneRemoteEnabled).tint(Palette.fill)
                         .onChange(of: hosts.phoneRemoteEnabled) { _, _ in
                             Task { await refreshRemote() }
                         }
@@ -236,6 +268,9 @@ struct SettingsView: View {
                             }
                             Text(info.code)
                                 .font(.title3.monospaced().weight(.bold))
+                            if let code = info.connectCode, !code.isEmpty {
+                                Text("Code for other devices: \(code)").monospacedDigit()
+                            }
                             Text(info.url)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -274,6 +309,7 @@ struct SettingsView: View {
 
                 Section {
                     Button("Log Out", role: .destructive) {
+                        listening.close()
                         session.logout()
                         dismiss()
                     }
@@ -283,19 +319,48 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button("Done") { listening.close(); dismiss() }
                 }
+            }
+            // Popping Equalizer or recommendations restores the same view identity.
+            // Pair each disappearance with a new read, even for the same listener.
+            .onAppear {
+                settingsVisible = true
+                listening.open(session)
+                contentFilter.open(session: session)
+            }
+            .onChange(of: session.listenerEpoch) { _, _ in
+                if settingsVisible {
+                    listening.open(session)
+                    contentFilter.open(session: session)
+                }
+            }
+            .onDisappear {
+                settingsVisible = false
+                contentFilter.close()
+                listening.close()
             }
             .task {
                 syncSleep()
+                autoplay = Engine.autoplay()
                 mediaCacheMB = await Engine.mediaCacheMB()
-                if isPremium {
-                    downloadFolder = await Engine.downloadDir()
-                } else {
+                if !isPremium {
                     adsDisabled = await Engine.adsDisabled()
                 }
+                requirePairing = await Engine.requirePairing()
                 await refreshRemote()
                 await refreshConnect()
+            }
+        }
+    }
+
+    /// Saves the pairing requirement (it applies live). When the engine can't
+    /// save it, the switch goes back to what is actually in effect.
+    private func setRequirePairing(_ on: Bool) {
+        requirePairing = on
+        Task {
+            if !(await Engine.setRequirePairing(on)) {
+                requirePairing = await Engine.requirePairing()
             }
         }
     }
@@ -310,13 +375,21 @@ struct SettingsView: View {
     }
 
     /// Reflect the engine's current sleep state in the picker when Settings
-    /// opens. An active minutes timer can't be mapped back to an exact preset,
-    /// so the current selection is left untouched in that case.
+    /// opens. The engine reports only the time left, so a running minutes timer
+    /// shows as the shortest preset that covers it. Showing "Off" there would
+    /// leave no way to cancel it, since picking "Off" again changes nothing.
     private func syncSleep() {
         if Engine.sleepEndOfTrack() {
             sleepOption = .endOfTrack
         } else if !Engine.sleepActive() {
             sleepOption = .off
+        } else {
+            switch Engine.sleepRemainingMS() / 60_000 {
+            case ..<15: sleepOption = .min15
+            case ..<30: sleepOption = .min30
+            case ..<45: sleepOption = .min45
+            default: sleepOption = .min60
+            }
         }
     }
 
@@ -345,6 +418,18 @@ struct SettingsView: View {
         return opts
     }
 
+    private func qualityPicker(_ label: LocalizedStringKey, selection: Binding<Int>) -> some View {
+        Picker(label, selection: Binding(get: { selection.wrappedValue }, set: { level in
+            if canUseQuality(level) { selection.wrappedValue = level }
+        })) {
+            ForEach(qualities, id: \.0) { level, name, detail in
+                (Text(name) + Text(verbatim: " · " + detail))
+                    .tag(level)
+                    .disabled(!canUseQuality(level))
+            }
+        }
+    }
+
     private func canUseQuality(_ level: Int) -> Bool {
         guard let account = session.account else { return true }
         switch level {
@@ -352,6 +437,51 @@ struct SettingsView: View {
         case 1: return account.canHq
         case 2: return account.canHifi
         default: return false
+        }
+    }
+}
+
+/// Keep the account scope and any status visible at accessibility text sizes.
+@MainActor
+private struct AIContentSection: View {
+    @ObservedObject var model: AIContentSetting
+
+    var body: some View {
+        let displayed = model.revision
+        if model.state != .inactive {
+            Section {
+                switch model.state {
+                case .confirmed(let enabled), .different(let enabled):
+                    Toggle("Filter AI-generated content", isOn: Binding(
+                        get: { enabled }, set: { model.change(to: $0, from: displayed) }))
+                        .tint(Palette.fill)
+                case .loading, .saving:
+                    HStack {
+                        Text("Filter AI-generated content")
+                        Spacer()
+                        ProgressView()
+                            .accessibilityLabel(model.state == .saving ? Text("Saving…") : Text("Loading filter setting…"))
+                    }
+                default:
+                    Text("Filter AI-generated content")
+                    Button("Refresh") { model.refresh(from: displayed) }
+                }
+            } footer: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("This filter applies to your Deezer account.")
+                    switch model.state {
+                    case .different:
+                        Text("Deezer returned a different setting. The switch shows the current value.")
+                    case .unavailable:
+                        Text("Couldn’t load the filter setting.")
+                    case .rejected:
+                        Text("Deezer rejected this change. Refresh to check the setting.")
+                    case .unconfirmed:
+                        Text("The change may have gone through. Refresh to check the setting.")
+                    default: EmptyView()
+                    }
+                }
+            }
         }
     }
 }
@@ -369,8 +499,9 @@ private struct ListenerSettings: View {
         Section {
             if hasSaved {
                 Button("Resume playback") {
+                    guard let listener = session.listenerOnScreen else { return }
                     perform {
-                        let ok = await PlayerController.shared.resumeSavedPlayback()
+                        let ok = await PlayerController.shared.resumeSavedPlayback(listener)
                         if ok { hasSaved = false }
                         return ok
                     }
@@ -381,7 +512,7 @@ private struct ListenerSettings: View {
                 Menu("Family profiles") {
                     ForEach(profiles, id: \.userId) { profile in
                         Button {
-                            perform { await session.selectListener(profile.userId) }
+                            perform { await session.selectListener(profile.userId) != .failed }
                         } label: {
                             let name = profile.name + (profile.isKid ? " · " + String(localized: "Kids") : "")
                             if profile.current {
@@ -411,6 +542,8 @@ private struct ListenerSettings: View {
                     Button("Clear cache", role: .destructive) { confirming = true }
                         .confirmationDialog("Clear cache", isPresented: $confirming) {
                             Button("Clear cache", role: .destructive) { remove(nil) }
+                        } message: {
+                            Text("Cached tracks and offline collections will be deleted for every profile on this device.")
                         }
                 }
             }

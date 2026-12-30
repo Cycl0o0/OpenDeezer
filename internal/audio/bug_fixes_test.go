@@ -39,6 +39,7 @@ func TestB4ErroredFinish(t *testing.T) {
 	defer p.Close()
 
 	src := newSource(&deezer.StreamPlan{Format: "MP3"}, 1000)
+	defer src.kill()
 	src.setErr(fmt.Errorf("test decode error"))
 	src.eof.Store(true)
 
@@ -46,7 +47,7 @@ func TestB4ErroredFinish(t *testing.T) {
 	p.state.Store(int32(Playing))
 
 	finishedCalled := make(chan bool, 1)
-	p.SetOnFinish(func() {
+	p.SetOnFinish(func(Finish) {
 		finishedCalled <- true
 	})
 
@@ -81,13 +82,14 @@ func TestB16SetOnFinishRace(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		for i := 0; i < 100; i++ {
-			p.SetOnFinish(func() {})
+			p.SetOnFinish(func(Finish) {})
 			p.SetOnFinish(nil)
 		}
 		close(done)
 	}()
 
 	src := newSource(&deezer.StreamPlan{Format: "MP3"}, 1000)
+	defer src.kill()
 	p.cur.Store(src)
 	p.state.Store(int32(Playing))
 

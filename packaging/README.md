@@ -1,18 +1,18 @@
 # Distribution packaging
 
-These files prepare OpenDeezer for several distribution providers. They do not
-mean the application is already listed: public catalogs still require their
-maintainers' accounts, reviews, and policy decisions.
+These files prepare OpenDeezer for several distribution providers. A file here does
+not mean the application is listed there, nor that the listing has the latest
+version: see the status below.
 
 | Provider | Repository support | Publication status |
 | --- | --- | --- |
 | F-Droid | Four ABI source-build recipes, reproducible binaries, and Fastlane text | Under fdroiddata review; publish all four immutable binaries before updating its metadata |
 | Obtainium | Phone and TV import configurations | Ready for direct GitHub Releases use; catalog entry optional |
-| Snap Store | Strictly confined GNOME recipe | `amd64` pack validated; register the name, test on Ubuntu, then upload |
-| Homebrew | macOS/Linux TUI formula | Checksum-pinned; publish it to `Cycl0o0/homebrew-tap` |
-| WinGet | Windows TUI manifests, schema 1.12 | Checksum-pinned; submit to `microsoft/winget-pkgs` |
-| AUR | Source-building `PKGBUILD` and `.SRCINFO` | Checksum-pinned; publish through the AUR account |
-| Scoop | Windows TUI manifest | Direct manifest install supported; a bucket makes it discoverable |
+| Snap Store | Strictly confined TUI, GNOME and KDE recipe | Build and review the snap, then test on Ubuntu before submission |
+| Homebrew | macOS/Linux TUI formula | Published in `Cycl0o0/homebrew-tap`; copy the formula there on each release |
+| WinGet | Windows TUI manifests, schema 1.12 | Published in `microsoft/winget-pkgs`; submit each release |
+| AUR | Source-building `PKGBUILD` and `.SRCINFO` | Published as `opendeezer`; push each release through the AUR account |
+| Scoop | Windows TUI manifest | Published in `Cycl0o0/scoop-bucket`; copy the manifest there on each release |
 | Flathub | Existing local Flatpak drafts only | Blocked; do not submit the current files |
 | IzzyOnDroid | Uses the signed GitHub APKs | Deferred pending its current inclusion-policy review |
 
@@ -31,7 +31,7 @@ After merging that PR, the remaining external actions are:
 - copy the formula to `Cycl0o0/homebrew-tap`;
 - push the AUR files to the `opendeezer` AUR repository;
 - submit the WinGet directory with `wingetcreate` or a pull request;
-- publish the Scoop manifest in a maintained bucket;
+- copy the Scoop manifest to `Cycl0o0/scoop-bucket`;
 - build, test, register, and upload the Snap;
 - update and submit the F-Droid recipe after the next Android tag.
 
@@ -55,8 +55,8 @@ review, so it is intentionally not submitted here.
 
 ## Linux: Snap and local Flatpak
 
-[`snap/`](snap/) packages the GNOME client with strict confinement. Its guide
-covers local build/install tests and the human Snap Store publication step.
+[`snap/`](snap/) packages the terminal, GNOME and KDE clients with strict
+confinement. Its guide covers source builds, review checks and local testing.
 
 The manifests under [`flatpak/`](flatpak/) remain useful for local Flatpak
 builds. They are not a Flathub submission. Current
@@ -68,15 +68,14 @@ clearance before replacing and submitting the stale `flatpak/flathub/` draft.
 ## Terminal package managers
 
 - [`homebrew/opendeezer.rb`](homebrew/opendeezer.rb) installs the appropriate
-  macOS or Linux TUI release binary. After tap publication:
+  macOS or Linux TUI release binary:
   `brew install Cycl0o0/tap/opendeezer`.
-- [`winget/`](winget/) installs the portable 64-bit Windows TUI. After community
-  repository acceptance: `winget install Cycl0o0.OpenDeezer`.
-- [`aur/`](aur/) builds the TUI from tagged source. After AUR publication:
-  `yay -S opendeezer`.
+- [`winget/`](winget/) installs the portable 64-bit Windows TUI:
+  `winget install Cycl0o0.OpenDeezer`.
+- [`aur/`](aur/) builds the TUI from tagged source: `yay -S opendeezer`.
 - [`scoop/opendeezer.json`](scoop/opendeezer.json) installs the 64-bit Windows
-  TUI and carries a checksum-aware autoupdate template. See its README for the
-  direct-manifest command and bucket publication.
+  TUI and carries a checksum-aware autoupdate template. See
+  [its README](scoop/README.md) for the commands.
 
 Commercial mobile and desktop stores are not prepared here. Apple, Google,
 Microsoft Store, and Amazon submissions need developer accounts, platform

@@ -300,3 +300,47 @@ func TestSetIndexAfterAdvanceRecordsHistory(t *testing.T) {
 		t.Fatalf("Prev after AdvanceAuto+pick should retrace to 1, got %d", q2.Index())
 	}
 }
+
+// AdvanceTo follows a swap the player has already made, so the cursor lands on
+// the track that is playing even when the queue changed under the swap.
+func TestAdvanceTo(t *testing.T) {
+	q := New()
+	q.Set(tracks(4), 0)
+
+	if !q.AdvanceTo("b") || curID(q) != "b" {
+		t.Fatalf("next track: cursor on %q, want b", curID(q))
+	}
+	if !q.AdvanceTo("d") || curID(q) != "d" {
+		t.Fatalf("track further on: cursor on %q, want d", curID(q))
+	}
+	if !q.AdvanceTo("a") || curID(q) != "a" {
+		t.Fatalf("wrap around: cursor on %q, want a", curID(q))
+	}
+	if q.AdvanceTo("zz") || curID(q) != "a" {
+		t.Fatalf("unknown track: cursor on %q, want it left on a", curID(q))
+	}
+	if !q.Prev() || curID(q) != "d" {
+		t.Fatalf("prev after AdvanceTo: cursor on %q, want d", curID(q))
+	}
+
+	// Repeat-one or a single-row queue: the same row starts again.
+	q.Set(tracks(1), 0)
+	if !q.AdvanceTo("a") || curID(q) != "a" {
+		t.Fatalf("single row: cursor on %q, want a", curID(q))
+	}
+	if New().AdvanceTo("a") {
+		t.Fatal("empty queue should report false")
+	}
+}
+
+// With the same song queued twice, the row after the cursor wins, not the first
+// one in the list.
+func TestAdvanceToPicksTheNextCopy(t *testing.T) {
+	q := New()
+	ts := tracks(4)
+	ts[3].ID = "b" // a b c b
+	q.Set(ts, 1)
+	if !q.AdvanceTo("b") || q.Index() != 3 {
+		t.Fatalf("cursor on row %d, want 3", q.Index())
+	}
+}

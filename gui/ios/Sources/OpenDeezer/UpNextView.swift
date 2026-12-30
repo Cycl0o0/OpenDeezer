@@ -6,16 +6,20 @@ import SwiftUI
 /// `PlayerController`, which owns the queue and mirrors each change into the
 /// engine (so web/Connect remotes stay in sync).
 struct UpNextView: View {
+    /// Beside the player, whose own button closes it.
+    var isPanel = false
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var downloads: DownloadStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var showClearConfirm = false
+    @State private var details: Track?
+    @State private var playlistPicker: PlaylistAddition?
 
     var body: some View {
         NavigationStack {
             Group {
-                if player.queue.isEmpty {
+                if isEmpty {
                     ContentUnavailableMessage(
                         systemImage: "music.note.list", title: "Queue is empty",
                         message: String(localized: "Songs you play will line up here.")
@@ -27,15 +31,27 @@ struct UpNextView: View {
             .navigationTitle("Up Next")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: { Image(systemName: "chevron.down").font(.headline) }
-                        .accessibilityLabel("Done")
+                if !isPanel {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { dismiss() } label: { Image(systemName: "chevron.down").font(.headline) }
+                            .accessibilityLabel("Done")
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    if !player.queue.isEmpty { EditButton() }
+                    if !isEmpty { EditButton() }
                 }
-                ToolbarItem(placement: .bottomBar) {
-                    if !player.queue.isEmpty {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    if !isEmpty {
+                        Button {
+                            // Include earlier rows and the current song, in the order shown at the tap.
+                            let ids = player.queue.map(\.id)
+                            guard !ids.isEmpty else { return }
+                            playlistPicker = PlaylistAddition(source: .queue(ids),
+                                                               title: String(localized: "\(ids.count) songs"))
+                        } label: {
+                            Text("Save Queue")
+                        }
+                        Spacer()
                         Button(role: .destructive) { showClearConfirm = true } label: {
                             Label("Clear", systemImage: "trash")
                         }
@@ -43,6 +59,7 @@ struct UpNextView: View {
                     }
                 }
             }
+            .sheet(item: $playlistPicker) { AddToPlaylistSheet(picker: $0) }
             .confirmationDialog("Clear the queue?", isPresented: $showClearConfirm, titleVisibility: .visible) {
                 Button("Clear Queue", role: .destructive) { player.clearQueue() }
                 Button("Cancel", role: .cancel) {}
@@ -50,15 +67,17 @@ struct UpNextView: View {
                 Text("This keeps the current song playing and removes the rest.")
             }
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
+
+    private var isEmpty: Bool { player.queue.isEmpty || player.deviceHasOwnMusic }
 
     private var queueList: some View {
         List {
-            ForEach(Array(player.queue.enumerated()), id: \.offset) { index, track in
-                row(index: index, track: track)
-                    .deleteDisabled(player.isCurrentQueueRow(index))
+            ForEach(Array(player.queueOccurrences.enumerated()), id: \.element) { index, _ in
+                if player.queue.indices.contains(index) {
+                    row(index: index, track: player.queue[index])
+                        .deleteDisabled(player.isCurrentQueueRow(index))
+                }
             }
             .onMove { source, destination in
                 player.moveInQueue(fromOffsets: source, toOffset: destination)
@@ -68,6 +87,7 @@ struct UpNextView: View {
             }
         }
         .listStyle(.plain)
+        .sheet(item: $details) { SongDetailsSheet(track: $0) }
     }
 
     @ViewBuilder private func row(index: Int, track: Track) -> some View {
@@ -117,6 +137,7 @@ struct UpNextView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu { SongPlaceItems(track: track, details: $details) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(isCurrent
             ? String(localized: "Now playing, \(track.name), \(track.artistLine)")

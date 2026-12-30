@@ -13,7 +13,14 @@
 "About OpenDeezer" = "About OpenDeezer";
 "Settings…" = "Settings…";
 "Log in / Switch account…" = "Log in / Switch account…";
-"Settings" = "Settings";
+"Sign Out…" = "Sign Out…";
+"Sign out of OpenDeezer?" = "Sign out of OpenDeezer?";
+"Playback stops and this Mac forgets your Deezer login. You will need to log in again to listen." = "Playback stops and this Mac forgets your Deezer login. You will need to log in again to listen.";
+"Sign Out" = "Sign Out";
+"Your login is still saved" = "Your login is still saved";
+"OpenDeezer couldn't delete your saved login, so it will sign in again the next time it opens. Delete this file to stay signed out: %@" = "OpenDeezer couldn't delete your saved login, so it will sign in again the next time it opens. Delete this file to stay signed out: %@";
+"Your login is still set" = "Your login is still set";
+"OpenDeezer was started with a login in the DEEZER_ARL environment variable, so it will sign in again the next time it opens. Remove that variable to stay signed out." = "OpenDeezer was started with a login in the DEEZER_ARL environment variable, so it will sign in again the next time it opens. Remove that variable to stay signed out.";
 
 /* Update banner */
 "OpenDeezer %@ is available" = "OpenDeezer %@ is available";
@@ -68,15 +75,11 @@
 /* Playlist grid + create/rename/delete */
 "New Playlist" = "New Playlist";
 "Open" = "Open";
-"Rename…" = "Rename…";
 "Delete…" = "Delete…";
 "Playlist name" = "Playlist name";
 "Create" = "Create";
 "Cancel" = "Cancel";
-"Name your new playlist." = "Name your new playlist.";
-"Rename Playlist" = "Rename Playlist";
 "Save" = "Save";
-"Enter a new name." = "Enter a new name.";
 "Delete “%@”?" = "Delete “%@”?";
 "Delete" = "Delete";
 "This can't be undone." = "This can't be undone.";
@@ -93,7 +96,6 @@
 "Normal · MP3 128" = "Normal · MP3 128";
 "High · MP3 320" = "High · MP3 320";
 "HiFi · FLAC lossless" = "HiFi · FLAC lossless";
-"Applied immediately and on next launch." = "Applied immediately and on next launch.";
 "Output Device" = "Output Device";
 "System Default" = "System Default";
 "%@ (System Default)" = "%@ (System Default)";
@@ -119,13 +121,11 @@
 /* Settings — remote control */
 "Remote control" = "Remote control";
 "Lets other devices control playback over the network." = "Lets other devices control playback over the network.";
-"Enable" = "Enable";
 "Allow on local network (LAN)" = "Allow on local network (LAN)";
 "Access token" = "Access token";
 "None" = "None";
 "Phone Remote" = "Phone Remote";
 "Scan with your phone (same Wi-Fi), then enter the code." = "Scan with your phone (same Wi-Fi), then enter the code.";
-"Stored in %@" = "Stored in %@";
 
 /* Settings — sleep timer captions */
 "Playback pauses when the current track ends." = "Playback pauses when the current track ends.";
@@ -194,6 +194,7 @@
 
 /* AppState — status / errors / list subtitles */
 "Login failed — invalid or expired ARL." = "Login failed — invalid or expired ARL.";
+"Your saved login could not be read: the system's keychain may be locked." = "Your saved login could not be read: the system's keychain may be locked.";
 "OpenDeezer %@ is available." = "OpenDeezer %@ is available.";
 "You're up to date." = "You're up to date.";
 "plan" = "plan";
@@ -209,6 +210,9 @@
 "No Internet Connection" = "No Internet Connection";
 "Check your connection and try again." = "Check your connection and try again.";
 "Retry" = "Retry";
+"Couldn't play this track" = "Couldn't play this track";
+"Couldn't update the queue" = "Couldn't update the queue";
+"Couldn't load this list" = "Couldn't load this list";
 
 /* Downloads + preview + free tier */
 "Downloads" = "Downloads";
@@ -217,7 +221,6 @@
 "Choose…" = "Choose…";
 "Choose" = "Choose";
 "Requires a paid Deezer plan" = "Requires a paid Deezer plan";
-"Downloading “%@”…" = "Downloading “%@”…";
 "Saved “%@”" = "Saved “%@”";
 "Download failed." = "Download failed.";
 "Preview" = "Preview";
@@ -233,6 +236,12 @@
 "Recently played" = "Recently played";
 "History" = "History";
 "Last 30 days" = "Last 30 days";
+"Last 7 days" = "Last 7 days";
+"All time" = "All time";
+"Period" = "Period";
+"Export…" = "Export…";
+"Export failed" = "Export failed";
+"Couldn't save to %@" = "Couldn't save to %@";
 "Total listening time" = "Total listening time";
 "No listening history yet" = "No listening history yet";
 "Play something and it'll show up here." = "Play something and it'll show up here.";
@@ -240,12 +249,11 @@
 /* Album / playlist download (v2.2) */
 "Download album" = "Download album";
 "Download playlist" = "Download playlist";
-"Saved %1$d, %2$d failed" = "Saved %1$d, %2$d failed";
 
 /* Stream cache setting (v2.2) */
 "Stream cache" = "Stream cache";
 "%d MB" = "%d MB";
-"On-disk cache for streamed audio (0 = off). Applies at next launch." = "On-disk cache for streamed audio (0 = off). Applies at next launch.";
+"On-disk cache for streamed audio (0 = off). Applies immediately." = "On-disk cache for streamed audio (0 = off). Applies immediately.";
 
 /* Up-Next editor + queue edits (3.0) */
 "Up Next" = "Up Next";
@@ -270,6 +278,18 @@
 "Resume %@" = "Resume %@";
 "Couldn't resume" = "Couldn't resume";
 "The saved session couldn't be started." = "The saved session couldn't be started.";
+"Dismiss" = "Dismiss";
+"Remove from List" = "Remove from List";
+"Keep the files and remove this entry." = "Keep the files and remove this entry.";
+
+/* Playlist order */
+"Move song" = "Move song";
+"Move song…" = "Move song…";
+"New position" = "New position";
+"You can’t move songs in a playlist with repeated tracks." = "You can’t move songs in a playlist with repeated tracks.";
+"The playlist changed. Review the order before moving a song." = "The playlist changed. Review the order before moving a song.";
+"You can’t edit this playlist." = "You can’t edit this playlist.";
+"Couldn't delete the saved session" = "Couldn't delete the saved session";
 "Who's listening?" = "Who's listening?";
 "Kids" = "Kids";
 "Admin" = "Admin";
@@ -287,5 +307,287 @@
 "%@ stored" = "%@ stored";
 "Remove" = "Remove";
 "Clear cache" = "Clear cache";
+"Clear cache?" = "Clear cache?";
+"Cached tracks and offline collections will be deleted for every profile on this Mac." = "Cached tracks and offline collections will be deleted for every profile on this Mac.";
 "Pairing required" = "Pairing required";
-"This device requires pairing. This computer cannot enter a pairing code." = "This device requires pairing. This computer cannot enter a pairing code.";
+
+"Couldn't confirm the change." = "Couldn't confirm the change.";
+"No saved albums, artists or playlists." = "No saved albums, artists or playlists.";
+
+/* Playlist settings */
+"Edit Playlist…" = "Edit Playlist…";
+"Edit Playlist" = "Edit Playlist";
+"Description" = "Description";
+"Visibility" = "Visibility";
+"Private" = "Private";
+"Public" = "Public";
+"Collaborative" = "Collaborative";
+"Reload" = "Reload";
+"Couldn’t load playlist settings." = "Couldn’t load playlist settings.";
+"Only the owner can edit this playlist." = "Only the owner can edit this playlist.";
+"This playlist changed. Reload to replace your draft with the latest settings." = "This playlist changed. Reload to replace your draft with the latest settings.";
+"Check Playlists before trying again. Deezer didn’t confirm the change." = "Check Playlists before trying again. Deezer didn’t confirm the change.";
+
+/* Save music and review repeated tracks */
+"Playlist created" = "Playlist created";
+"Added to playlist" = "Added to playlist";
+"Playlist created. Check its tracks before adding them again." = "Playlist created. Check its tracks before adding them again.";
+"The selection or playlist changed. Open the picker again." = "The selection or playlist changed. Open the picker again.";
+"You can’t add tracks to this playlist." = "You can’t add tracks to this playlist.";
+"Couldn’t read the complete selection." = "Couldn’t read the complete selection.";
+"Save queue as playlist" = "Save queue as playlist";
+
+/* Names read by VoiceOver */
+"Pause" = "Pause";
+"Volume" = "Volume";
+"Playback position" = "Playback position";
+"%@ of %@" = "%@ of %@";
+"Account" = "Account";
+"QR code with the address of the remote" = "QR code with the address of the remote";
+"Back" = "Back";
+"Saving…" = "Saving…";
+"Repeated tracks: %d" = "Repeated tracks: %d";
+"Some tracks are already in the playlist or appear more than once in your selection. Add every occurrence in order?" = "Some tracks are already in the playlist or appear more than once in your selection. Add every occurrence in order?";
+"Keep repeats" = "Keep repeats";
+"Editable playlists" = "Editable playlists";
+"Couldn’t load your playlists." = "Couldn’t load your playlists.";
+"No editable playlists." = "No editable playlists.";
+"Add album to playlist…" = "Add album to playlist…";
+"Save queue…" = "Save queue…";
+
+/* Flow */
+"Flow preferences saved." = "Flow preferences saved.";
+"Could not confirm the Flow change." = "Could not confirm the Flow change.";
+"Could not load Flow settings." = "Could not load Flow settings.";
+"This mix has no adjustable groups." = "This mix has no adjustable groups.";
+"Edited" = "Edited";
+"Used by Flow" = "Used by Flow";
+"Outside this mix" = "Outside this mix";
+"Block this track from recommendations?" = "Block this track from recommendations?";
+"Reset all group changes for this mix?" = "Reset all group changes for this mix?";
+"Allow this track in recommendations again?" = "Allow this track in recommendations again?";
+"No mix available" = "No mix available";
+"Flow mixes" = "Flow mixes";
+"Flow settings…" = "Flow settings…";
+"New Flow" = "New Flow";
+"Reset groups" = "Reset groups";
+"Block track" = "Block track";
+"Allow track" = "Allow track";
+"Block from recommendations…" = "Block from recommendations…";
+"Allow in recommendations…" = "Allow in recommendations…";
+"The queue changed. Open Flow again." = "The queue changed. Open Flow again.";
+"Play Flow on this Mac to keep the mix going." = "Play Flow on this Mac to keep the mix going.";
+"Reset groups…" = "Reset groups…";
+
+"This device requires pairing. Turn on the phone remote there and type its 6-digit code:" = "This device requires pairing. Turn on the phone remote there and type its 6-digit code:";
+"That code was not accepted. Check that the phone remote is on there and type the code it shows now." = "That code was not accepted. Check that the phone remote is on there and type the code it shows now.";
+"Require pairing" = "Require pairing";
+"Other devices need the 6-digit code from the phone remote before they can control this one. A pairing lasts 12 hours and ends when this app restarts." = "Other devices need the 6-digit code from the phone remote before they can control this one. A pairing lasts 12 hours and ends when this app restarts.";
+"These songs are kept on this device and play without a connection." = "These songs are kept on this device and play without a connection.";
+"Autoplay" = "Autoplay";
+"Keep playing similar tracks when the queue ends." = "Keep playing similar tracks when the queue ends.";
+"The queue ended" = "The queue ended";
+"Play similar tracks?" = "Play similar tracks?";
+"Not now" = "Not now";
+"Couldn't find similar tracks" = "Couldn't find similar tracks";
+"Copy link" = "Copy link";
+"Share" = "Share";
+"Link copied" = "Link copied";
+"That link could not be opened" = "That link could not be opened";
+
+/* Library files */
+"Library files" = "Library files";
+"Export liked songs" = "Export liked songs";
+"Save them as CSV, M3U, or JSON" = "Save them as CSV, M3U, or JSON";
+"Back up the library" = "Back up the library";
+"Liked songs and playlists in one file" = "Liked songs and playlists in one file";
+"Import a playlist" = "Import a playlist";
+"Preview the file, then save it" = "Preview the file, then save it";
+"Restore a backup" = "Restore a backup";
+"Preview the file, then write it" = "Preview the file, then write it";
+"Export format" = "Export format";
+"Matching %1$lld of %2$lld" = "Matching %1$lld of %2$lld";
+"Matched: %lld" = "Matched: %lld";
+"Not matched: %lld" = "Not matched: %lld";
+"Playlists: %lld" = "Playlists: %lld";
+"Liked songs: %lld" = "Liked songs: %lld";
+"%1$@ (%2$lld)" = "%1$@ (%2$lld)";
+"That file could not be read." = "That file could not be read.";
+"That format is not CSV, M3U, or JSON." = "That format is not CSV, M3U, or JSON.";
+"Nothing matched." = "Nothing matched.";
+"Not logged in." = "Not logged in.";
+"The account changed. Nothing more was written." = "The account changed. Nothing more was written.";
+"Canceled." = "Canceled.";
+"That could not be written." = "That could not be written.";
+"Nothing is written until you confirm." = "Nothing is written until you confirm.";
+"What was already written stays. Retry continues from the item that failed." = "What was already written stays. Retry continues from the item that failed.";
+"Saved the playlist." = "Saved the playlist.";
+"Restored liked songs and playlists." = "Restored liked songs and playlists.";
+"Nothing to write." = "Nothing to write.";
+"Exported %lld liked songs." = "Exported %lld liked songs.";
+"Backed up liked songs and playlists." = "Backed up liked songs and playlists.";
+"Restore" = "Restore";
+"Writing…" = "Writing…";
+"Reading the file." = "Reading the file.";
+"Close" = "Close";
+"Unknown" = "Unknown";
+
+/* Offline collections */
+"%@ needed · %@ available" = "%@ needed · %@ available";
+"%d of %d tracks · %@" = "%d of %d tracks · %@";
+"%d rows · %d cached · %d missing" = "%d rows · %d cached · %d missing";
+"Another download is running." = "Another download is running.";
+"Checking download size…" = "Checking download size…";
+"Could not verify the download size." = "Could not verify the download size.";
+"Download cancelled" = "Download cancelled";
+"Download failed. Refresh to retry." = "Download failed. Refresh to retry.";
+"Download finished" = "Download finished";
+"Downloading…" = "Downloading…";
+"No saved collections" = "No saved collections";
+"Not enough cache space" = "Not enough cache space";
+"Offline collections" = "Offline collections";
+"Pending" = "Pending";
+"Remove saved list?" = "Remove saved list?";
+"Save offline…" = "Save offline…";
+"Shared tracks stay available." = "Shared tracks stay available.";
+"Sign in to access saved lists" = "Sign in to access saved lists";
+"Skipped: %d" = "Skipped: %d";
+"This estimate expired. Check again." = "This estimate expired. Check again.";
+"Turn on the stream cache in Settings." = "Turn on the stream cache in Settings.";
+"Choose Save offline on an album, playlist or Liked Songs." = "Choose Save offline on an album, playlist or Liked Songs.";
+"Unavailable offline" = "Unavailable offline";
+
+/* Flow recommendations */
+"Allow artist" = "Allow artist";
+"Allow this artist in recommendations again?" = "Allow this artist in recommendations again?";
+"Block artist" = "Block artist";
+"Block this artist from recommendations?" = "Block this artist from recommendations?";
+"Change unconfirmed. Check the list again." = "Change unconfirmed. Check the list again.";
+"Could not load recommendations." = "Could not load recommendations.";
+"Excluded artists" = "Excluded artists";
+"Excluded tracks" = "Excluded tracks";
+"Included artists" = "Included artists";
+"Row %d" = "Row %d";
+"Tune my recommendations" = "Tune my recommendations";
+"Recommendation settings saved." = "Recommendation settings saved.";
+
+/* Deezer account filter */
+"Filter AI-generated content" = "Filter AI-generated content";
+"Loading filter setting…" = "Loading filter setting…";
+"This filter applies to your Deezer account." = "This filter applies to your Deezer account.";
+"Deezer returned a different setting. The switch shows the current value." = "Deezer returned a different setting. The switch shows the current value.";
+"Couldn’t load the filter setting." = "Couldn’t load the filter setting.";
+"Deezer rejected this change. Refresh to check the setting." = "Deezer rejected this change. Refresh to check the setting.";
+"The change may have gone through. Refresh to check the setting." = "The change may have gone through. Refresh to check the setting.";
+
+// Podcasts
+"My podcasts" = "My podcasts";
+"Latest episodes" = "Latest episodes";
+"Follow a show to see new episodes on this Mac." = "Follow a show to see new episodes on this Mac.";
+"Some shows couldn’t load. Refresh to try again." = "Some shows couldn’t load. Refresh to try again.";
+"No episodes yet" = "No episodes yet";
+"Follow" = "Follow";
+"Unfollow" = "Unfollow";
+"Played" = "Played";
+"Mark as unplayed" = "Mark as unplayed";
+"Mark as played" = "Mark as played";
+"Couldn’t update podcasts" = "Couldn’t update podcasts";
+"Back 15 seconds" = "Back 15 seconds";
+"Forward 30 seconds" = "Forward 30 seconds";
+
+/* Downloads */
+"Preview only" = "Preview only";
+"Choose a writable download folder in Settings." = "Choose a writable download folder in Settings.";
+"The profile changed. Sign in again to see downloads." = "The profile changed. Sign in again to see downloads.";
+"The queue is full. Remove finished downloads from the list to make space." = "The queue is full. Remove finished downloads from the list to make space.";
+"Check Downloads before trying again." = "Check Downloads before trying again.";
+"Refresh to see the latest progress." = "Refresh to see the latest progress.";
+"Download quality" = "Download quality";
+"Download folder" = "Download folder";
+"Loading…" = "Loading…";
+"File name" = "File name";
+"Artist and title" = "Artist and title";
+"Artist / Album / Number and title" = "Artist / Album / Number and title";
+"Fetch extra tags" = "Fetch extra tags";
+"Embed lyrics" = "Embed lyrics";
+"Replace existing files" = "Replace existing files";
+"Matching files will be overwritten." = "Matching files will be overwritten.";
+"Existing files keep their current quality and tags." = "Existing files keep their current quality and tags.";
+"Track %@" = "Track %@";
+"No downloads" = "No downloads";
+"Choose Download on a track, album or playlist." = "Choose Download on a track, album or playlist.";
+"%d of %d tracks" = "%d of %d tracks";
+"%d failed" = "%d failed";
+"Show in Finder" = "Show in Finder";
+"Cancel download" = "Cancel download";
+"Playback" = "Playback";
+"Forward 10 Seconds" = "Forward 10 Seconds";
+"Back 10 Seconds" = "Back 10 Seconds";
+"Increase Volume" = "Increase Volume";
+"Decrease Volume" = "Decrease Volume";
+"Mute" = "Mute";
+"Move Up" = "Move Up";
+"Move Down" = "Move Down";
+"General" = "General";
+"Preset" = "Preset";
+"Reset" = "Reset";
+
+/* Albums and songs in detail */
+"EP" = "EP";
+"Single" = "Single";
+"Compilation" = "Compilation";
+"EPs" = "EPs";
+"Singles" = "Singles";
+"Compilations" = "Compilations";
+"Go to Album" = "Go to Album";
+"Song Details" = "Song Details";
+"Release date" = "Release date";
+"Track number" = "Track number";
+"Credits" = "Credits";
+"Composer" = "Composer";
+"Lyricist" = "Lyricist";
+"Producer" = "Producer";
+"Lead vocals" = "Lead vocals";
+"Mixing" = "Mixing";
+"Mastering" = "Mastering";
+"Couldn't load the details." = "Couldn't load the details.";
+"Couldn't open the album" = "Couldn't open the album";
+
+/* Explore */
+"Explore" = "Explore";
+"Picked by Deezer" = "Picked by Deezer";
+"Genres" = "Genres";
+"Radios" = "Radios";
+"Nothing to explore right now." = "Nothing to explore right now.";
+"Show All" = "Show All";
+"Recent Searches" = "Recent Searches";
+"Nothing found." = "Nothing found.";
+"Couldn't search." = "Couldn't search.";
+
+/* Settings: listening privacy, pairing */
+"Listening privacy" = "Listening privacy";
+"Private listening" = "Private listening";
+"Private listening pauses Last.fm, ListenBrainz and Discord. Local history stays on." = "Private listening pauses Last.fm, ListenBrainz and Discord. Local history stays on.";
+"Set up Last.fm in the terminal app first." = "Set up Last.fm in the terminal app first.";
+"More" = "More";
+"Connect" = "Connect";
+"ListenBrainz user token" = "ListenBrainz user token";
+"Couldn't save this. Check your account and settings." = "Couldn't save this. Check your account and settings.";
+"Code for other devices: %@" = "Code for other devices: %@";
+"Find devices" = "Find devices";
+"With Tailscale, Connect lists the players below instead of searching your network." = "With Tailscale, Connect lists the players below instead of searching your network.";
+"On this network" = "On this network";
+"Address of a player" = "Address of a player";
+"Add" = "Add";
+"Type the full HTTPS address the player shows." = "Type the full HTTPS address the player shows.";
+"Partly set by environment variables." = "Partly set by environment variables.";
+"Not reachable" = "Not reachable";
+"Paired" = "Paired";
+"Asks for a pairing code" = "Asks for a pairing code";
+"Players in your tailnet" = "Players in your tailnet";
+"No players yet. Add one in Settings, under Remote control." = "No players yet. Add one in Settings, under Remote control.";
+"Open pairing on the player and type its 6-digit code:" = "Open pairing on the player and type its 6-digit code:";
+"That code was not accepted. Open pairing on the player again and type the new code." = "That code was not accepted. Open pairing on the player again and type the new code.";
+"Over Tailscale you control what a player is playing. Choose the songs on the player itself." = "Over Tailscale you control what a player is playing. Choose the songs on the player itself.";
+"Over Tailscale you control what a player is playing. Its settings decide whether you may also choose the songs." = "Over Tailscale you control what a player is playing. Its settings decide whether you may also choose the songs.";
+"This player chooses its own songs" = "This player chooses its own songs";

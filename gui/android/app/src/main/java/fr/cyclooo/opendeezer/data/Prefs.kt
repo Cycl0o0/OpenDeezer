@@ -1,5 +1,6 @@
 package fr.cyclooo.opendeezer.data
 
+import fr.cyclooo.opendeezer.DataPreferences
 import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
@@ -160,10 +161,12 @@ class Prefs(context: Context) {
             KEY_REPLAYGAIN,
             KEY_GAPLESS,
             KEY_CROSSFADE,
-            KEY_MEDIA_CACHE,
             KEY_DOWNLOAD_FOLDER,
         )
         val keys = settingKeys.filter { legacy.contains(it) }
+        // The stream-cache budget lives in media.json. Drop the old copy instead
+        // of carrying it into the new preferences file.
+        if (legacy.contains(KEY_MEDIA_CACHE)) legacy.edit().remove(KEY_MEDIA_CACHE).apply()
         if (keys.isEmpty()) return
 
         val editor = sp.edit()
@@ -171,7 +174,7 @@ class Prefs(context: Context) {
             when (key) {
                 KEY_MATERIAL_YOU, KEY_CONNECT_HOST, KEY_PHONE_REMOTE ->
                     editor.putBoolean(key, legacy.getBoolean(key, false))
-                KEY_QUALITY, KEY_REPLAYGAIN, KEY_GAPLESS, KEY_CROSSFADE, KEY_MEDIA_CACHE ->
+                KEY_QUALITY, KEY_REPLAYGAIN, KEY_GAPLESS, KEY_CROSSFADE ->
                     editor.putInt(key, legacy.getInt(key, -1))
                 KEY_DOWNLOAD_FOLDER -> editor.putString(key, legacy.getString(key, null))
             }
@@ -204,6 +207,20 @@ class Prefs(context: Context) {
     // stored with an "unset" sentinel (-1) so we never override the engine
     // default until the user actually picks a value.
 
+    // Keep an existing listener's preference on both paths. Freeze the two
+    // values together on first edit so a Wi-Fi edit cannot move mobile quality.
+    internal fun dataPreferences(): DataPreferences {
+        val wifi = audioQuality.coerceIn(0, 2)
+        return DataPreferences(
+            wifi, sp.getInt("mobile_quality", wifi).coerceIn(0, 2), sp.getBoolean("wifi_downloads", false),
+        )
+    }
+
+    internal fun saveDataPreferences(value: DataPreferences) {
+        sp.edit().putInt(KEY_QUALITY, value.wifi).putInt("mobile_quality", value.mobile)
+            .putBoolean("wifi_downloads", value.wifiOnly).apply()
+    }
+
     /** Audio quality level (0=Normal, 1=High, 2=HiFi); -1 = unset. */
     var audioQuality: Int
         get() = sp.getInt(KEY_QUALITY, -1)
@@ -223,15 +240,6 @@ class Prefs(context: Context) {
     var crossfadeMs: Int
         get() = sp.getInt(KEY_CROSSFADE, -1)
         set(value) { sp.edit().putInt(KEY_CROSSFADE, value).apply() }
-
-    /**
-     * Raw-stream on-disk cache budget in MB (0 = off); -1 = unset. The engine
-     * attaches the cache once at startup, so this is re-applied on login and only
-     * takes effect at the next launch.
-     */
-    var mediaCacheMb: Int
-        get() = sp.getInt(KEY_MEDIA_CACHE, -1)
-        set(value) { sp.edit().putInt(KEY_MEDIA_CACHE, value).apply() }
 
     /**
      * User-chosen download folder (a SAF tree Uri string, or a plain path). Blank

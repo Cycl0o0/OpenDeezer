@@ -34,8 +34,8 @@ func TestStreamFailedSkipsUnavailableTrack(t *testing.T) {
 	}
 
 	// The last track is unavailable too: stop there, nothing left to skip to.
-	_, _ = m.Update(streamFailedMsg{track: ts[1], err: gone})
-	_, cmd = m.Update(streamFailedMsg{track: ts[2], err: gone})
+	_, _ = m.Update(streamFailedMsg{seq: m.playSeq, track: ts[1], err: gone})
+	_, cmd = m.Update(streamFailedMsg{seq: m.playSeq, track: ts[2], err: gone})
 	if cur, _ := m.q.Current(); cur.ID != "c" || cmd != nil {
 		t.Fatalf("end of queue: on %q with cmd %v, want to stay on c with nothing queued", cur.ID, cmd)
 	}

@@ -9,12 +9,13 @@ import (
 // read. It is for the small state files other internal packages own.
 func WriteFile(name, contents string) error { return writeFile(name, contents) }
 
-// credentialFiles hold a secret, or access to one.
-var credentialFiles = []string{"arl.txt", "control-token.txt", "peer-sessions.json"}
+// credentialFiles hold a secret, or access to one. lastfm.json can carry the
+// Last.fm API secret and lastfm-session.json is the Last.fm session key.
+var credentialFiles = []string{"arl.txt", "control-token.txt", "peer-sessions.json", listenBrainzFile, lastfmFile, "lastfm-session.json"}
 
 // listeningFiles record what someone played. They are not credentials, but they
 // are private: another local account must not read them.
-var listeningFiles = []string{"history.jsonl", "resume.json"}
+var listeningFiles = []string{"listening.json", "history.jsonl", "resume.json", "lastfm-queue.json", "listenbrainz-queue.json"}
 
 // TightenPermissions restricts the config directory and the credentials in it to
 // the current user. Clients before 4.0 left them readable by every local account.
@@ -29,9 +30,11 @@ func TightenPermissions() {
 		for _, name := range listeningFiles {
 			restrict(filepath.Join(dir, name), 0o600, 0)
 		}
-		if matches, err := filepath.Glob(filepath.Join(dir, "session-*.json")); err == nil {
-			for _, p := range matches {
-				restrict(p, 0o600, 0)
+		for _, pattern := range []string{"session-*.json", "podcasts-*.json"} {
+			if matches, err := filepath.Glob(filepath.Join(dir, pattern)); err == nil {
+				for _, p := range matches {
+					restrict(p, 0o600, 0)
+				}
 			}
 		}
 		cache := filepath.Join(dir, "mediacache")

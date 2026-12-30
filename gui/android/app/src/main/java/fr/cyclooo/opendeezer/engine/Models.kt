@@ -1,5 +1,7 @@
 package fr.cyclooo.opendeezer.engine
 
+import java.util.Locale
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -33,7 +35,35 @@ data class Playlist(
     val owner: String,
     val trackCount: Int,
     val artworkUrl: String,
+    val ownerId: String = "",
+    val canEdit: Boolean = false,
 )
+
+data class LibrarySnapshot(
+    val listener: String,
+    val albums: List<Album>?,
+    val artists: List<ArtistInfo>?,
+    val playlists: List<Playlist>?,
+) {
+    val incomplete get() = albums == null || artists == null || playlists == null
+
+    // Null means the service has not established membership or ownership.
+    fun saved(kind: String, id: String, userId: String): Boolean? {
+        if (id.isBlank() || !id.all(Char::isDigit) || id.startsWith('0')) return null
+        return when (kind) {
+            "album" -> albums?.any { it.id == id }
+            "artist" -> artists?.any { it.id == id }
+            "playlist" -> {
+                if (userId.isBlank()) return null
+                val row = playlists?.firstOrNull { it.id == id } ?: return playlists?.let { false }
+                if (row.ownerId.isBlank() || row.ownerId == userId) null else true
+            }
+            else -> null
+        }
+    }
+
+    fun editable(id: String): Boolean = playlists?.any { it.id == id && it.canEdit } == true
+}
 
 data class ArtistInfo(
     val id: String,
@@ -51,6 +81,35 @@ data class ArtistPage(
     val related: List<ArtistInfo>,
 )
 
+// An album of a discography. type is "album", "ep", "single" or "compile";
+// releaseDate is "2001-03-07", or "" when unknown.
+data class Release(val album: Album, val type: String, val releaseDate: String)
+
+// What an album's page says besides its tracks.
+data class AlbumDetails(
+    val name: String,
+    val artists: List<Artist>,
+    val type: String,
+    val releaseDate: String,
+    val label: String,
+    val genres: List<String>,
+)
+
+// The people behind one part of a song: role is "composer", "author",
+// "producer", "vocals", "mixing" or "mastering".
+data class SongCredit(val role: String, val names: List<String>)
+
+// A song's album, its place in it and its credits. The numbers are 0, and the
+// album is null (a song the listener uploaded), when unknown.
+data class TrackDetails(
+    val artists: List<Artist>,
+    val album: Album?,
+    val trackNumber: Int,
+    val discNumber: Int,
+    val releaseDate: String,
+    val credits: List<SongCredit>,
+)
+
 data class Podcast(
     val id: String,
     val name: String,
@@ -66,13 +125,14 @@ data class Episode(
     val releaseDate: String,
     val durationMs: Long,
     val artworkUrl: String,
+    val podcastName: String = "",
 ) {
     fun asTrack(): Track = Track(
         id = id,
         name = title,
         durationMs = durationMs,
         artists = emptyList(),
-        artistLine = releaseDate,
+        artistLine = podcastName.ifBlank { releaseDate },
         albumName = "",
         artworkUrl = artworkUrl,
         explicit = false,
@@ -102,16 +162,42 @@ data class CachedTrack(
     val id: String,
     val title: String,
     val artist: String,
-)
+    val durationMs: Long = 0L,
+) {
+    // Queue entry for playing straight from the cache. Songs cached before 4.0
+    // have no title: fall back to the id, like the Settings cache list.
+    fun asTrack(): Track = Track(
+        id = id,
+        name = title.ifBlank { id },
+        durationMs = durationMs,
+        artists = emptyList(),
+        artistLine = artist,
+        albumName = "",
+        artworkUrl = "",
+        explicit = false,
+    )
+}
 
 data class CacheInfo(
     val enabled: Boolean,
     val bytes: Long,
     val tracks: List<CachedTrack>,
+    // Saved budget, and the budget this process actually opened (0 when none).
+    val configuredMB: Int = 0,
+    val attachedMB: Int = 0,
 ) {
     companion object {
         val EMPTY = CacheInfo(false, 0L, emptyList())
     }
+}
+
+// Megabytes occupied by [bytes], for the settings status line. Ten or more
+// rounds to a whole number; less keeps one decimal so a small cache is not "0".
+fun cacheMegabytes(bytes: Long): String {
+    if (bytes <= 0L) return "0"
+    val mb = bytes.toDouble() / (1024.0 * 1024.0)
+    return if (mb >= 10.0) mb.roundToInt().toString()
+    else String.format(Locale.getDefault(), "%.1f", mb)
 }
 
 // SessionJSON: {"tracks":[...],"index":I,"positionMs":N}, or {} when there is nothing to resume.
@@ -132,7 +218,31 @@ data class SearchResults(
     val albums: List<Album>,
     val artists: List<ArtistInfo>,
     val playlists: List<Playlist>,
+    val podcasts: List<Podcast> = emptyList(),
+    /** The types with more results, and the index where those begin. */
+    val next: Map<String, Int> = emptyMap(),
 ) {
+    /** These results and those of the [following] page, which can repeat some. */
+    operator fun plus(following: SearchResults) = SearchResults(
+        tracks = (tracks + following.tracks).distinctBy { it.id },
+        albums = (albums + following.albums).distinctBy { it.id },
+        artists = (artists + following.artists).distinctBy { it.id },
+        playlists = (playlists + following.playlists).distinctBy { it.id },
+        podcasts = (podcasts + following.podcasts).distinctBy { it.id },
+        next = following.next,
+    )
+
+    /** The results of one [type], as [next] names them. */
+    fun only(type: String) = SearchResults(
+        tracks = if (type == "track") tracks else emptyList(),
+        albums = if (type == "album") albums else emptyList(),
+        artists = if (type == "artist") artists else emptyList(),
+        playlists = if (type == "playlist") playlists else emptyList(),
+        podcasts = if (type == "podcast") podcasts else emptyList(),
+        next = next.filterKeys { it == type },
+    )
+
+    /** Nothing but podcasts counts as empty: only the search page shows them. */
     val isEmpty: Boolean
         get() = tracks.isEmpty() && albums.isEmpty() && artists.isEmpty() && playlists.isEmpty()
 
@@ -146,11 +256,16 @@ data class ConnectDevice(
     val addr: String,
     val client: String,
     val version: String,
+    // A saved player of the user's tailnet. The engine tells the other two for those only.
+    val tailnet: Boolean = false,
+    val reachable: Boolean = true,
+    val paired: Boolean = false,
 )
 // The client-id -> localized device-type label lives in a @Composable helper
 // (ui.components.deviceTypeLabel) so it can resolve string resources.
 
 data class WebRemoteInfo(
+    val connectCode: String,
     val enabled: Boolean,
     val code: String,
     val url: String,
@@ -196,6 +311,26 @@ data class HomeData(
     }
 }
 
+/** Something to open or play on Home: the field of its kind is set. */
+data class HomeCard(
+    val track: Track? = null,
+    /** The song stands for the mix that starts with it. */
+    val mix: Boolean = false,
+    val album: Album? = null,
+    val artist: ArtistInfo? = null,
+    val playlist: Playlist? = null,
+    val podcast: Podcast? = null,
+)
+
+/** A row of Home that Deezer puts together for the listener. */
+data class HomeSection(val title: String, val cards: List<HomeCard>)
+
+/** A genre or a themed radio. */
+data class Theme(val id: String, val name: String, val artworkUrl: String)
+
+/** What there is to browse without typing a search. */
+data class ExploreData(val genres: List<Theme>, val stations: List<Theme>, val albums: List<Album>)
+
 // One machine-local listening-history entry (mirrors history.Entry's JSON tags).
 data class HistoryEntry(
     val trackId: String,
@@ -207,6 +342,18 @@ data class HistoryEntry(
     val kind: String,
     val startedAt: Long,        // unix seconds
     val durationPlayedSec: Long,
+)
+
+internal fun HistoryEntry.asTrack(): Track = Track(
+    id = trackId,
+    name = title,
+    durationMs = 0L,
+    artists = emptyList(),
+    artistLine = artist,
+    albumName = album,
+    artworkUrl = "",
+    explicit = false,
+    isEpisode = kind == "episode",
 )
 
 // A snapshot of the engine-side queue (QueueJSON): the app adopts it when a
@@ -279,7 +426,7 @@ object Json {
             albumName = optString("albumName"),
             artworkUrl = optString("artworkUrl"),
             explicit = optBoolean("explicit"),
-            isEpisode = episode,
+            isEpisode = episode || optString("kind") == "episode",
         )
     }
 
@@ -297,6 +444,8 @@ object Json {
         id = optString("id"),
         name = optString("name"),
         owner = optString("owner"),
+        ownerId = optString("ownerId").takeIf { it.isNotBlank() && it.all(Char::isDigit) && it != "0" }.orEmpty(),
+        canEdit = opt("canEdit") == true,
         trackCount = optInt("trackCount"),
         artworkUrl = optString("artworkUrl"),
     )
@@ -306,6 +455,14 @@ object Json {
         name = optString("name"),
         artworkUrl = optString("artworkUrl"),
         nbFans = optInt("nbFans"),
+    )
+
+    private fun JSONObject.toPodcast() = Podcast(
+        id = optString("id"),
+        name = optString("name"),
+        description = optString("description"),
+        artworkUrl = optString("artworkUrl"),
+        episodeCount = optInt("episodeCount"),
     )
 
     private fun tracksOf(arr: JSONArray?): List<Track> {
@@ -365,46 +522,68 @@ object Json {
                     id = it.optString("id"),
                     title = it.optString("title"),
                     artist = it.optString("artist"),
+                    durationMs = it.optLong("durationMs"),
                 )
             }
         }.filter { it.id.isNotBlank() }
-        return CacheInfo(enabled = o.optBoolean("enabled"), bytes = o.optLong("bytes"), tracks = tracks)
+        return CacheInfo(
+            enabled = o.optBoolean("enabled"),
+            bytes = o.optLong("bytes"),
+            tracks = tracks,
+            configuredMB = o.optInt("configuredMB"),
+            attachedMB = o.optInt("attachedMB"),
+        )
+    }
+
+    fun library(s: String?, expected: String): LibrarySnapshot? {
+        val o = obj(s) ?: return null
+        if (expected.isBlank() || o.has("error") || o.optString("listener") != expected) return null
+        return LibrarySnapshot(
+            listener = expected,
+            albums = o.optJSONArray("albums")?.let(::albumsOf),
+            artists = o.optJSONArray("artists")?.let(::artistsOf),
+            playlists = o.optJSONArray("playlists")?.let(::playlistsOf),
+        )
     }
 
     fun playlists(s: String?): List<Playlist> = playlistsOf(obj(s)?.optJSONArray("playlists"))
 
     fun search(s: String?): SearchResults {
         val o = obj(s) ?: return SearchResults.EMPTY
-        return SearchResults(
+        val next = o.optJSONObject("next")
+        // Added to nothing: a result that comes twice would stop a list with keys.
+        return SearchResults.EMPTY + SearchResults(
             tracks = tracksOf(o.optJSONArray("tracks")),
             albums = albumsOf(o.optJSONArray("albums")),
             artists = artistsOf(o.optJSONArray("artists")),
             playlists = playlistsOf(o.optJSONArray("playlists")),
+            podcasts = podcasts(s),
+            next = next?.keys()?.asSequence()?.associateWith { next.optInt(it) }.orEmpty(),
         )
+    }
+
+    fun recentSearches(s: String?): List<String> {
+        val arr = obj(s)?.optJSONArray("searches") ?: return emptyList()
+        return (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
     }
 
     fun podcasts(s: String?): List<Podcast> {
         val arr = obj(s)?.optJSONArray("podcasts") ?: return emptyList()
-        return (0 until arr.length()).mapNotNull { i ->
-            arr.optJSONObject(i)?.let {
-                Podcast(
-                    id = it.optString("id"),
-                    name = it.optString("name"),
-                    description = it.optString("description"),
-                    artworkUrl = it.optString("artworkUrl"),
-                    episodeCount = it.optInt("episodeCount"),
-                )
-            }
-        }
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.toPodcast() }
     }
 
     fun episodes(s: String?): List<Episode> {
         val arr = obj(s)?.optJSONArray("episodes") ?: return emptyList()
+        return episodeRows(arr)
+    }
+
+    internal fun episodeRows(arr: JSONArray): List<Episode> {
         return (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let {
                 Episode(
                     id = it.optString("id"),
                     title = it.optString("title"),
+                    podcastName = it.optString("podcastName"),
                     description = it.optString("description"),
                     releaseDate = it.optString("releaseDate"),
                     durationMs = it.optLong("durationMs"),
@@ -470,6 +649,52 @@ object Json {
         )
     }
 
+    private fun JSONObject.strings(key: String): List<String> {
+        val arr = optJSONArray(key) ?: return emptyList()
+        return (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+    }
+
+    fun releases(s: String?): List<Release> {
+        val arr = obj(s)?.optJSONArray("releases") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            .map { Release(it.toAlbum(), it.optString("type"), it.optString("releaseDate")) }
+    }
+
+    fun albumDetails(s: String?): AlbumDetails? {
+        val o = obj(s) ?: return null
+        if (o.has("error")) return null
+        return AlbumDetails(
+            name = o.optString("name"),
+            artists = o.artists("artists"),
+            type = o.optString("type"),
+            releaseDate = o.optString("releaseDate"),
+            label = o.optString("label"),
+            genres = o.strings("genres"),
+        )
+    }
+
+    fun track(id: String, details: String?): Track =
+        (obj(details)?.takeUnless { it.has("error") } ?: JSONObject()).toTrack().copy(id = id)
+
+    fun trackDetails(s: String?): TrackDetails? {
+        val o = obj(s) ?: return null
+        if (o.has("error")) return null
+        val track = o.toTrack()
+        val credits = o.optJSONArray("credits")
+        return TrackDetails(
+            artists = track.artists,
+            album = o.optString("albumId").takeIf { it.isNotBlank() }
+                ?.let { Album(it, track.albumName, track.artistLine, track.artworkUrl) },
+            trackNumber = o.optInt("trackNumber"),
+            discNumber = o.optInt("discNumber"),
+            releaseDate = o.optString("releaseDate"),
+            credits = if (credits == null) emptyList() else (0 until credits.length())
+                .mapNotNull { credits.optJSONObject(it) }
+                .map { SongCredit(it.optString("role"), it.strings("names")) }
+                .filter { it.names.isNotEmpty() },
+        )
+    }
+
     fun account(s: String?): Account? {
         val o = obj(s) ?: return null
         if (o.has("error")) return null
@@ -514,6 +739,9 @@ object Json {
                     addr = it.optString("addr"),
                     client = it.optString("client"),
                     version = it.optString("version"),
+                    tailnet = it.optString("provider") == "tailnet",
+                    reachable = it.optBoolean("reachable", true),
+                    paired = it.optBoolean("paired"),
                 )
             }
         }
@@ -528,6 +756,7 @@ object Json {
     fun webRemoteInfo(s: String?): WebRemoteInfo? {
         val o = obj(s) ?: return null
         return WebRemoteInfo(
+            connectCode = o.optString("connectCode"),
             enabled = o.optBoolean("enabled"),
             code = o.optString("code"),
             url = o.optString("url"),
@@ -554,6 +783,42 @@ object Json {
         )
     }
 
+    fun homeSections(s: String?): List<HomeSection>? {
+        val arr = obj(s)?.optJSONArray("sections") ?: return null
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { section ->
+            val cards = section.optJSONArray("cards") ?: JSONArray()
+            HomeSection(
+                title = section.optString("title"),
+                cards = (0 until cards.length()).mapNotNull { cards.optJSONObject(it) }.map { card ->
+                    HomeCard(
+                        track = card.optJSONObject("track")?.toTrack(),
+                        mix = card.optBoolean("mix"),
+                        album = card.optJSONObject("album")?.toAlbum(),
+                        artist = card.optJSONObject("artist")?.toArtistInfo(),
+                        playlist = card.optJSONObject("playlist")?.toPlaylist(),
+                        podcast = card.optJSONObject("podcast")?.toPodcast(),
+                    )
+                },
+            )
+        }
+    }
+
+    fun explore(s: String?): ExploreData? {
+        val o = obj(s) ?: return null
+        if (o.has("error")) return null
+        return ExploreData(
+            genres = themesOf(o.optJSONArray("genres")),
+            stations = themesOf(o.optJSONArray("stations")),
+            albums = albumsOf(o.optJSONArray("albums")),
+        )
+    }
+
+    private fun themesOf(arr: JSONArray?): List<Theme> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            .map { Theme(it.optString("id"), it.optString("name"), it.optString("artworkUrl")) }
+    }
+
     // HistoryRecentJSON returns a bare JSON array (not an envelope), newest first.
     fun historyRecent(s: String?): List<HistoryEntry> {
         val arr = try {
@@ -576,27 +841,16 @@ object Json {
         }
     }
 
-    // FavoriteIDsJSON returns a bare JSON array of track-id strings (e.g.
-    // ["123","456"]); "[]" / unparseable yields an empty set.
-    fun favoriteIds(s: String?): Set<String> {
-        val arr = try {
-            if (s.isNullOrBlank()) null else JSONArray(s)
-        } catch (_: Throwable) {
-            null
-        } ?: return emptySet()
-        return buildSet {
-            for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { add(it) }
-        }
-    }
-
     // QueueJSON returns {"version":N,"index":I,"tracks":[..]} in the shared list
-    // wire shape; null when missing/unparseable.
+    // wire shape. Null when missing, unparseable, or not a snapshot. An object
+    // without "tracks" is not an empty queue. {"tracks":[]} is.
     fun queueSnapshot(s: String?): QueueSnapshot? {
         val o = obj(s) ?: return null
+        val arr = o.optJSONArray("tracks") ?: return null
         return QueueSnapshot(
             version = o.optLong("version"),
             index = o.optInt("index", -1),
-            tracks = tracksOf(o.optJSONArray("tracks")),
+            tracks = tracksOf(arr),
         )
     }
 

@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import fr.cyclooo.opendeezer.R
-import fr.cyclooo.opendeezer.ui.theme.DeezerPurple
 import fr.cyclooo.opendeezer.ui.LoginWebViewClient
 
 private const val LOGIN_URL = "https://www.deezer.com/login"
@@ -64,14 +63,14 @@ fun TvLoginScreen(busy: Boolean, error: String?, onArl: (arl: String, auto: Bool
 
     Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, color = DeezerPurple)
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
             Text(
                 if (manual) stringResource(R.string.tv_login_manual_prompt) else stringResource(R.string.tv_login_web_prompt),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.weight(1f))
-            if (busy) CircularProgressIndicator(color = DeezerPurple)
+            if (busy) CircularProgressIndicator()
         }
         if (error != null) {
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)

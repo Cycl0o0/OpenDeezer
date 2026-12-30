@@ -33,10 +33,44 @@ enum Core {
         return try? JSONDecoder().decode(T.self, from: data)
     }
 
+    /// Blank, unparseable, or an object whose "error" string is non-empty.
+    /// `{"tracks":[]}` is a successful empty list. A bare array is not an error envelope.
+    static func jsonFailed(_ data: Data?) -> Bool {
+        guard let data, !data.isEmpty,
+              let obj = try? JSONSerialization.jsonObject(with: data) else { return true }
+        guard let dict = obj as? [String: Any] else { return false }
+        if let err = dict["error"] as? String, !err.isEmpty { return true }
+        return false
+    }
+
+    private static func tracks(from ptr: UnsafeMutablePointer<CChar>?) -> [Track]? {
+        let data = takeJSON(ptr)
+        if jsonFailed(data) { return nil }
+        return decode(TracksResponse.self, data)?.tracks ?? []
+    }
+
     // MARK: session
 
     static func initialize(arl: String) -> Bool {
         withC(arl) { DZInit($0) } == 1
+    }
+
+    /// The login for `initialize`: $DEEZER_ARL, else the one saved last by any of
+    /// the apps, else "". `refused`: the keychain did not say whether it has one.
+    /// This, saving and forgetting wait for the user if the keychain asks for its
+    /// password: never on the main thread.
+    static func savedARL() -> (arl: String, refused: Bool) {
+        (takeString(DZLoadARL()), DZLoginRefused() == 1)
+    }
+
+    static func saveARL(_ arl: String) { _ = withC(arl) { DZSaveARL($0) } }
+
+    /// Deletes the saved login. Returns the files that could not be deleted: they
+    /// sign the listener in again at the next launch.
+    @discardableResult
+    static func forgetARL() -> [String] {
+        struct Answer: Decodable { let left: [String] }
+        return decode(Answer.self, takeJSON(DZForgetARL()))?.left ?? []
     }
 
     /// Why the most recent `initialize` failed — only meaningful when it returned
@@ -45,6 +79,11 @@ enum Core {
     /// Clib/libdeezercore.h when `make corelib` regenerates it; the engine export
     /// already exists.
     static func loginErrorKind() -> Int { Int(DZLoginErrorKind()) }
+
+    /// True while the engine runs without a Deezer session: the last
+    /// `initialize` found no network and no earlier one logged in. Only the
+    /// tracks `cacheJSON` lists play in that state.
+    static func offlineMode() -> Bool { DZOfflineMode() == 1 }
 
     static var userID: String {
         guard let p = DZUserID() else { return "" }
@@ -68,35 +107,109 @@ enum Core {
 
     // MARK: browse
 
-    static func favorites() -> [Track] {
-        decode(TracksResponse.self, takeJSON(DZFavoritesJSON()))?.tracks ?? []
+    static func library() -> LibrarySnapshot? {
+        decode(LibrarySnapshot.self, takeJSON(DZLibraryJSON()))
     }
+
+    static func setFavorite(_ listener: String, kind: String, id: String, on: Bool) -> Bool {
+        withC(listener) { key in
+            withC2(kind, id) { type, item in DZSetLibraryFavorite(key, type, item, on ? 1 : 0) == 1 }
+        }
+    }
+
+    static func favorites() -> [Track]? { tracks(from: DZFavoritesJSON()) }
     /// The account's liked-track ids (DZFavoriteIDsJSON) as a bare JSON string
     /// array (e.g. ["123","456"]). Seeds the truthful heart state so the like
     /// button is accurate on every track — not just tracks in the loaded list.
-    static func favoriteIDs() -> [String] {
-        decode([String].self, takeJSON(DZFavoriteIDsJSON())) ?? []
+    /// nil when they could not be read.
+    static func favoriteIDs() -> [String]? {
+        decode([String].self, takeJSON(DZFavoriteIDsJSON()))
     }
-    static func playlists() -> [Playlist] {
-        decode(PlaylistsResponse.self, takeJSON(DZPlaylistsJSON()))?.playlists ?? []
+    static func playlists() -> [Playlist]? {
+        let data = takeJSON(DZLibraryPlaylistsJSON())
+        if jsonFailed(data) { return nil }
+        return decode(PlaylistsResponse.self, data)?.playlists ?? []
     }
-    static func playlistTracks(_ id: String) -> [Track] {
-        decode(TracksResponse.self, takeJSON(withC(id) { DZPlaylistTracksJSON($0) }))?.tracks ?? []
+    static func playlistTracks(_ id: String) -> [Track]? {
+        tracks(from: withC(id) { DZPlaylistTracksJSON($0) })
     }
-    static func albumTracks(_ id: String) -> [Track] {
-        decode(TracksResponse.self, takeJSON(withC(id) { DZAlbumTracksJSON($0) }))?.tracks ?? []
+    static func albumTracks(_ id: String) -> [Track]? {
+        tracks(from: withC(id) { DZAlbumTracksJSON($0) })
+    }
+    static func albumDetails(_ id: String) -> AlbumDetails? {
+        decode(AlbumDetails.self, takeJSON(withC(id) { DZAlbumDetailsJSON($0) }))
+    }
+    /// The song itself, for an id that came without its name.
+    static func track(_ id: String) -> Track? {
+        decode(Track.self, takeJSON(withC(id) { DZTrackDetailsJSON($0) }))
+    }
+    static func trackDetails(_ id: String) -> TrackDetails? {
+        decode(TrackDetails.self, takeJSON(withC(id) { DZTrackDetailsJSON($0) }))
+    }
+    static func discography(_ artistID: String) -> [Release] {
+        decode(DiscographyResponse.self, takeJSON(withC(artistID) { DZDiscographyJSON($0) }))?.releases ?? []
     }
     static func search(_ q: String) -> SearchResponse? {
         decode(SearchResponse.self, takeJSON(withC(q) { DZSearchJSON($0) }))
     }
+    static func searchMore(_ q: String, kind: String, from index: Int) -> SearchResponse? {
+        decode(SearchResponse.self, takeJSON(withC(q) { q in withC(kind) { DZSearchMoreJSON(q, $0, Int32(index)) } }))
+    }
+
+    // Work off the main thread can run after a switch. The calls with a `listener`, the key of
+    // who was on screen when they asked, then do nothing for the next one.
+
+    static func recentSearches(_ listener: String) -> [String] {
+        decode(RecentSearchesResponse.self, takeJSON(withC(listener) { DZRecentSearchesForJSON($0) }))?.searches ?? []
+    }
+    static func addRecentSearch(_ listener: String, _ q: String) { _ = withC2(listener, q) { DZRecentSearchAddFor($0, $1) } }
+    static func clearRecentSearches(_ listener: String) { _ = withC(listener) { DZRecentSearchesClearFor($0) } }
+
+    /// One Deezer link, not a search such as "1999".
+    static func looksLikeLink(_ raw: String) -> Bool {
+        withC(raw) { DZLooksLikeLink($0) } != 0
+    }
+
+    /// Follows a short link only while every hop stays on a Deezer host.
+    /// Nil when the engine returned an error code.
+    static func resolveLink(_ raw: String) -> ResolvedLink? {
+        let data = takeJSON(withC(raw) { DZResolveLinkJSON($0) })
+        if jsonFailed(data) { return nil }
+        guard let link = decode(ResolvedLink.self, data),
+              !link.kind.isEmpty, !link.id.isEmpty else { return nil }
+        return link
+    }
+
+    /// The public page, or "" when this kind or id cannot be shared.
+    static func shareURL(kind: String, id: String) -> String {
+        let kind = kind.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !kind.isEmpty, !id.isEmpty else { return "" }
+        return withC2(kind, id) { takeString(DZShareURL($0, $1)) }
+    }
     static func charts() -> ChartsResponse? {
         decode(ChartsResponse.self, takeJSON(DZChartsJSON()))
+    }
+    /// The names of genres and radios come in the language the app shows.
+    static func explore() -> ExploreResponse? {
+        let language = Bundle.module.preferredLocalizations.first ?? "en"
+        return decode(ExploreResponse.self, takeJSON(withC(language) { DZExploreJSON($0) }))
+    }
+    static func genreCharts(_ id: String) -> ChartsResponse? {
+        decode(ChartsResponse.self, takeJSON(withC(id) { DZGenreChartsJSON($0) }))
+    }
+    static func stationTracks(_ id: String) -> [Track]? {
+        tracks(from: withC(id) { DZStationTracksJSON($0) })
     }
     static func home() -> HomeResponse? {
         decode(HomeResponse.self, takeJSON(DZHomeJSON()))
     }
-    static func artistTop(_ id: String) -> [Track] {
-        decode(TracksResponse.self, takeJSON(withC(id) { DZArtistTopJSON($0) }))?.tracks ?? []
+    static func homeSections() -> [HomeSection]? {
+        let language = Bundle.module.preferredLocalizations.first ?? "en"
+        return decode(HomeSectionsResponse.self, takeJSON(withC(language) { DZHomeSectionsJSON($0) }))?.sections
+    }
+    static func artistTop(_ id: String) -> [Track]? {
+        tracks(from: withC(id) { DZArtistTopJSON($0) })
     }
     static func artistProfile(_ id: String) -> ArtistProfile? {
         decode(ArtistProfile.self, takeJSON(withC(id) { DZArtistProfileJSON($0) }))
@@ -123,15 +236,14 @@ enum Core {
 
     // MARK: downloads
 
-    // Downloads (premium-only) reuse the same C-string idioms as playback. The
-    // DZDownload*/DZIsPreview symbols land in Clib/libdeezercore.h when
-    // `make corelib` regenerates it; the engine exports already exist.
-
-    /// Downloads `id` into `dir` ("" -> the shared default folder). Returns the
-    /// engine's JSON: {"path":"..."} on success or {"error":"..."} on failure.
-    static func download(_ id: String, to dir: String) -> String {
-        takeString(withC2(id, dir) { DZDownloadTrack($0, $1) })
+    static func fileExports(_ owner: String, _ command: ExportCommand) -> ExportReply? {
+        guard !owner.isEmpty, let data = try? JSONEncoder().encode(command) else { return nil }
+        let result = withC2(owner, String(decoding: data, as: UTF8.self)) {
+            takeJSON(DZFileExportsJSON($0, $1))
+        }
+        return decode(ExportReply.self, result)
     }
+
     /// Current download folder (env / config / default).
     static func downloadDir() -> String { takeString(DZDownloadDir()) }
     /// Persists the download folder ("" resets to the default); true on success.
@@ -220,26 +332,42 @@ enum Core {
     // MARK: replay gain
 
     /// Loudness normalization. The engine owns the value; init UI from `replayGain`.
+    static func listening(_ key: Int) -> Int { Int(DZListeningSetting(Int32(key))) }
+    static func setListening(_ key: Int, _ on: Bool) -> Bool { DZSetListeningSetting(Int32(key), on ? 1 : 0) == 1 }
+    static func connectListenBrainz(_ token: String) -> Bool {
+        withC(token) { DZConnectListenBrainz($0) } == 1
+    }
+    static func endListening() { DZEndListening() }
+
     static func setReplayGain(_ on: Bool) { DZSetReplayGain(on ? 1 : 0) }
     static var replayGain: Bool { DZReplayGain() == 1 }
 
-    // MARK: favorites / playlist mutations (v0.4)
+    // MARK: playlist mutations (v0.4)
+
+    static var listenerKey: String { takeString(DZListenerKey()) }
+
+    static func playlistForm(_ key: String, _ request: PlaylistForm.Request) -> PlaylistForm.Response? {
+        guard let data = try? JSONEncoder().encode(request) else { return nil }
+        let reply = withC2(key, String(decoding: data, as: UTF8.self)) {
+            takeJSON(DZPlaylistFormJSON($0, $1))
+        }
+        return decode(PlaylistForm.Response.self, reply)
+    }
+
+    static func playlistRows(_ key: String) -> [Playlist]? {
+        guard !key.isEmpty, listenerKey == key,
+              let rows = decode(PlaylistsResponse.self, takeJSON(DZLibraryPlaylistsJSON()))?.playlists,
+              listenerKey == key else { return nil }
+        return rows
+    }
+
+    enum PlaylistAction: String { case remove, delete }
 
     @discardableResult
-    static func addFavorite(_ trackID: String) -> Bool {
-        withC(trackID) { DZAddFavorite($0) } == 1
-    }
-    @discardableResult
-    static func removeFavorite(_ trackID: String) -> Bool {
-        withC(trackID) { DZRemoveFavorite($0) } == 1
-    }
-    @discardableResult
-    static func addToPlaylist(_ playlistID: String, _ trackID: String) -> Bool {
-        withC2(playlistID, trackID) { DZAddToPlaylist($0, $1) } == 1
-    }
-    @discardableResult
-    static func removeFromPlaylist(_ playlistID: String, _ trackID: String) -> Bool {
-        withC2(playlistID, trackID) { DZRemoveFromPlaylist($0, $1) } == 1
+    static func editPlaylist(_ listener: String, _ action: PlaylistAction, _ item: String, _ value: String = "") -> Bool {
+        withC2(listener, action.rawValue) { key, verb in
+            withC2(item, value) { DZEditPlaylist(key, verb, $0, $1) == 1 }
+        }
     }
 
     // MARK: 4.0 session, cache, profiles, pairing notice
@@ -251,13 +379,21 @@ enum Core {
 
     static func sessionSave() -> Bool { DZSessionSave() == 1 }
 
+    /// Ends the listener's session in the engine: saves where they left off,
+    /// stops playback, leaves a Connect device and empties the queue, then closes
+    /// the control API and forgets the login. Blocking; wait for it before the
+    /// next `initialize`.
+    static func logout() { DZLogout() }
+
     static func sessionJSON() -> SavedSession? {
         guard let s = decode(SavedSession.self, takeJSON(DZSessionJSON())),
               s.current != nil else { return nil }
         return s
     }
 
-    static func sessionResume() -> Bool { DZSessionResume() == 1 }
+    static func sessionResume(_ listener: String) -> Bool { withC(listener) { DZSessionResumeFor($0) } == 1 }
+
+    static func sessionClear(_ listener: String) -> Bool { withC(listener) { DZSessionClearFor($0) } == 1 }
 
     static func profiles() -> [FamilyProfile] {
         decode([FamilyProfile].self, takeJSON(DZProfilesJSON())) ?? []
@@ -272,6 +408,10 @@ enum Core {
         decode(CacheSnapshot.self, takeJSON(DZCacheJSON()))
     }
 
+    /// Moves when a track becomes playable offline, is evicted or removed, or
+    /// the cache is switched on or off. Cheap; read `cacheJSON` only when it moves.
+    static var cacheVersion: Int64 { Int64(DZCacheVersion()) }
+
     static func cacheRemove(_ trackID: String) -> Bool {
         withC(trackID) { DZCacheRemove($0) } == 1
     }
@@ -279,23 +419,50 @@ enum Core {
     static func cacheClear() -> Bool { DZCacheClear() == 1 }
 
     static func connectNeedsPairing() -> Bool { DZConnectNeedsPairing() == 1 }
-    /// Creates an empty playlist; returns the new id (nil on failure).
-    static func createPlaylist(_ title: String) -> String? {
-        decode(CreatedPlaylist.self, takeJSON(withC(title) { DZCreatePlaylist($0) }))?.id
+
+    /// Trades the 6-digit code shown on the device at `addr` (host:port, as
+    /// passed to `connectDevice`) for a session kept for later connects. Blocking
+    /// (network): call it off the main thread. The engine gives no reason for a
+    /// refusal.
+    static func pairDevice(_ addr: String, code: String) -> Bool {
+        withC2(addr, code) { DZPairDevice($0, $1) } == 1
     }
-    @discardableResult
-    static func renamePlaylist(_ playlistID: String, _ title: String) -> Bool {
-        withC2(playlistID, title) { DZRenamePlaylist($0, $1) } == 1
-    }
-    @discardableResult
-    static func deletePlaylist(_ playlistID: String) -> Bool {
-        withC(playlistID) { DZDeletePlaylist($0) } == 1
+
+    /// Whether other devices must pair with a code before they can control this one.
+    static func requirePairing() -> Bool { DZRequirePairing() == 1 }
+    /// Persists that setting and applies it live; false when it could not be saved.
+    static func setRequirePairing(_ on: Bool) -> Bool { DZSetRequirePairing(on ? 1 : 0) == 1 }
+    static func savedOwner() -> String { takeString(DZOfflineListenerKey()) }
+
+    static func savedCommand(_ owner: String, _ command: SavedCommand) -> SavedReply? {
+        guard !owner.isEmpty, let data = try? JSONEncoder().encode(command) else { return nil }
+        let reply = withC2(owner, String(decoding: data, as: UTF8.self)) {
+            takeJSON(DZOfflineCollectionsJSON($0, $1))
+        }
+        return decode(SavedReply.self, reply)
     }
 
     // MARK: Flow (v0.4)
 
-    static func flow() -> [Track] {
-        decode(TracksResponse.self, takeJSON(DZFlowJSON()))?.tracks ?? []
+    static func aiContentFilter(_ owner: String, _ action: AIContentSetting.Action) -> AIContentSetting.Reply? {
+        let reply = withC2(owner, action.rawValue) { takeJSON(DZAIContentFilterJSON($0, $1)) }
+        return decode(AIContentSetting.Reply.self, reply)
+    }
+
+    static func recommendationRequest(_ owner: String, _ command: RecommendationReview.Command) -> RecommendationReview.Reply? {
+        guard !owner.isEmpty, let data = try? JSONEncoder().encode(command) else { return nil }
+        let reply = withC2(owner, String(decoding: data, as: UTF8.self)) {
+            takeJSON(DZRecommendationsJSON($0, $1))
+        }
+        return decode(RecommendationReview.Reply.self, reply)
+    }
+
+    static func flowRequest(_ listener: String, _ request: FlowRequest) -> FlowReply? {
+        guard !listener.isEmpty, let data = try? JSONEncoder().encode(request) else { return nil }
+        let reply = withC2(listener, String(decoding: data, as: UTF8.self)) {
+            takeJSON(DZFlowSessionJSON($0, $1))
+        }
+        return decode(FlowReply.self, reply)
     }
 
     // MARK: radio / mixes (v2.2)
@@ -305,12 +472,23 @@ enum Core {
     // the identical load+play code path Flow uses.
 
     /// "Song radio" seeded from a track (the seed track is kept first).
-    static func trackMix(_ id: String) -> [Track] {
-        decode(TracksResponse.self, takeJSON(withC(id) { DZTrackMixJSON($0) }))?.tracks ?? []
+    /// Episodes are not queue rows, so they are dropped here. Kind stays off
+    /// Track: encoding it would send null into the queue the engine stores.
+    static func trackMix(_ id: String) -> [Track]? {
+        let data = takeJSON(withC(id) { DZTrackMixJSON($0) })
+        if jsonFailed(data) { return nil }
+        let tracks = decode(TracksResponse.self, data)?.tracks ?? []
+        struct Row: Decodable { let kind: String? }
+        struct Wrap: Decodable { let tracks: [Row] }
+        let kinds = decode(Wrap.self, data)?.tracks ?? []
+        return tracks.enumerated().compactMap { i, t in
+            if i < kinds.count, kinds[i].kind == "episode" { return nil }
+            return t
+        }
     }
     /// "Artist radio" seeded from an artist.
-    static func artistMix(_ id: String) -> [Track] {
-        decode(TracksResponse.self, takeJSON(withC(id) { DZArtistMixJSON($0) }))?.tracks ?? []
+    static func artistMix(_ id: String) -> [Track]? {
+        tracks(from: withC(id) { DZArtistMixJSON($0) })
     }
 
     // MARK: listening history + stats (v2.2)
@@ -324,30 +502,18 @@ enum Core {
     static func historyStats(sinceDays: Int) -> HistoryStats? {
         decode(HistoryStats.self, takeJSON(DZHistoryStatsJSON(Int32(sinceDays))))
     }
-
-    // MARK: batch downloads (v2.2)
-
-    // Album / playlist downloads reuse the single-track idioms: blocking + JSON
-    // out ({"saved":N,"failed":N,"dir":"...","error":""}), premium-gated the same
-    // way, so callers must invoke them off the main thread like download(_:to:).
-
-    /// Downloads every track of `albumID` to the shared download folder; returns
-    /// the engine's batch-summary JSON.
-    static func downloadAlbum(_ albumID: String) -> String {
-        takeString(withC(albumID) { DZDownloadAlbum($0) })
-    }
-    /// Downloads every track of `playlistID` to the shared download folder.
-    static func downloadPlaylist(_ playlistID: String) -> String {
-        takeString(withC(playlistID) { DZDownloadPlaylist($0) })
+    /// Writes the plays of the last `sinceDays` (<= 0 = all history) to `path`:
+    /// JSON when it ends in .json, else CSV.
+    static func exportHistory(_ listener: String, to path: String, sinceDays: Int) -> Bool {
+        withC2(listener, path) { DZHistoryExportFor($0, $1, Int32(sinceDays)) } == 1
     }
 
     // MARK: media cache (v2.2)
 
     /// On-disk raw-stream cache budget in MB (0 = off, the default).
     static func mediaCacheMB() -> Int { Int(DZMediaCacheMB()) }
-    /// Persists the raw-stream cache budget (0/negative disables it). The cache
-    /// is attached to the player once at startup, so a change takes effect at the
-    /// next launch. True on success.
+    /// Saves the raw-stream cache budget (0/negative disables it) and applies it
+    /// immediately. True on success.
     @discardableResult
     static func setMediaCacheMB(_ mb: Int) -> Bool { DZSetMediaCacheMB(Int32(mb)) == 1 }
 
@@ -371,11 +537,11 @@ enum Core {
 
     // MARK: queue editing — Up-Next editor (3.0)
 
-    // The engine now exposes surgical queue edits (DZQueueRemove/DZQueueMove/
-    // DZQueueInsertNext) plus a full snapshot (DZQueueJSON). AppState keeps the
-    // GUI's own play queue authoritative and re-mirrors it with DZQueueSet after
-    // each edit (one source of truth), so these thin wrappers exist for parity /
-    // callers that want to drive the engine queue directly.
+    // Surgical edits and a full snapshot. While this Mac is playing locally,
+    // AppState mirrors its list with DZQueueSet and also adopts a snapshot when
+    // the engine version moves. While casting, DZQueueJSON is the other device
+    // (often the one track just sent). Those edits go to that device. DZQueueSet
+    // still writes only this Mac's list.
 
     /// Full engine-queue snapshot: content-version, cursor and tracks — lets a
     /// GUI adopt queue edits made by a remote controller.
@@ -400,8 +566,12 @@ enum Core {
     static func queueInsertNext(_ track: Track) {
         guard let data = try? JSONEncoder().encode(track),
               let js = String(data: data, encoding: .utf8) else { return }
-        withC(js) { DZQueueInsertNext($0) }
+        _ = withC(js) { DZQueueInsertNext($0) }
     }
+    /// Appends `id` on the device that owns the queue. While casting that is the peer.
+    static func queueAdd(_ id: String) { withC(id) { _ = DZQueueAdd($0, 0) } }
+    /// Plays queue row `i` on the device that owns the queue.
+    static func queueJump(_ i: Int) { _ = DZQueueJump(Int32(i)) }
 
     // MARK: offline download (cache a track's ciphertext for zero-network play)
 
@@ -416,11 +586,24 @@ enum Core {
 
     // MARK: podcasts (v0.4)
 
-    static func searchPodcasts(_ q: String) -> [Podcast] {
-        decode(PodcastsResponse.self, takeJSON(withC(q) { DZSearchPodcastsJSON($0) }))?.podcasts ?? []
+    static func podcastShelf(_ key: String, _ request: PodcastShelf.Request) -> PodcastShelf? {
+        guard !key.isEmpty, let data = try? JSONEncoder().encode(request) else { return nil }
+        let reply = withC2(key, String(decoding: data, as: UTF8.self)) {
+            takeJSON(DZPodcastLibraryJSON($0, $1))
+        }
+        guard let shelf = decode(PodcastShelf.self, reply), shelf.listener == key else { return nil }
+        return shelf
     }
-    static func podcastEpisodes(_ id: String) -> [Episode] {
-        decode(EpisodesResponse.self, takeJSON(withC(id) { DZPodcastEpisodesJSON($0) }))?.episodes ?? []
+
+    static func searchPodcasts(_ q: String) -> [Podcast]? {
+        let data = takeJSON(withC(q) { DZSearchPodcastsJSON($0) })
+        if jsonFailed(data) { return nil }
+        return decode(PodcastsResponse.self, data)?.podcasts ?? []
+    }
+    static func podcastEpisodes(_ id: String) -> [Episode]? {
+        let data = takeJSON(withC(id) { DZPodcastEpisodesJSON($0) })
+        if jsonFailed(data) { return nil }
+        return decode(EpisodesResponse.self, data)?.episodes ?? []
     }
     /// Plays a podcast episode via the plain (unencrypted) stream path.
     @discardableResult
@@ -444,6 +627,12 @@ enum Core {
 
     static func setGapless(_ on: Bool) { DZSetGapless(on ? 1 : 0) }
     static var gapless: Bool { DZGapless() == 1 }
+    static var autoplay: Bool { DZAutoplay() == 1 }
+    static func setAutoplay(_ on: Bool) { DZSetAutoplay(on ? 1 : 0) }
+    static var autoplayOffered: Bool { DZAutoplayOffered() == 1 }
+    static var autoplayOffer: String { takeString(DZAutoplayOffer()) }
+    static func answerAutoplay(_ yes: Bool) { DZAnswerAutoplay(yes ? 1 : 0) }
+    static var autoplayMissCount: Int { Int(DZAutoplayMissCount()) }
     static func setCrossfadeMS(_ ms: Int) { DZSetCrossfadeMS(Int32(ms)) }
     static var crossfadeMS: Int { Int(DZCrossfadeMS()) }
     /// Preloads the next track for a gapless/crossfaded transition.
@@ -522,8 +711,10 @@ enum Core {
 
     /// Discovers OpenDeezer devices on the LAN (~700ms). Returns [] on none/error.
     /// The engine returns a bare JSON array; decode it directly.
-    static func discoverDevices(timeoutMS: Int32 = 700) -> [Device] {
-        decode([Device].self, takeJSON(DZDiscoverDevices(timeoutMS))) ?? []
+    static func newDeviceScan() -> Int32 { DZNewDeviceScan() }
+    static func cancelDeviceScan(_ id: Int32) { DZCancelDeviceScan(id) }
+    static func discoverDevices(_ id: Int32, timeoutMS: Int32 = 700) -> [Device] {
+        decode([Device].self, takeJSON(DZRunDeviceScan(id, timeoutMS))) ?? []
     }
     /// Routes playback to the device at host:port; true on success. Once connected
     /// the existing transport calls transparently drive the chosen device.
@@ -533,13 +724,44 @@ enum Core {
     }
     /// Returns playback to this computer.
     static func disconnectDevice() { DZDisconnectDevice() }
+    /// True while the connected device plays its own queue and takes no songs from
+    /// here, as a player in the tailnet does.
+    static var connectedOwnMusic: Bool { DZConnectedOwnMusic() == 1 }
+    /// Move such a device through its queue. Blocking.
+    static func deviceNext() { DZDeviceNext() }
+    static func devicePrev() { DZDevicePrev() }
     /// Connected device's host:port ("" when playing on this computer).
     static var connectedDevice: String { takeString(DZConnectedDevice()) }
+
+    // MARK: Tailscale
+
+    /// The settings (shared with the terminal client) and what the environment fixes.
+    struct TailnetStatus: Decodable {
+        struct Config: Decodable { let provider: String; let peers: [String] }
+        let config: Config
+        let managed: [String]
+        /// Connect lists the players of the tailnet instead of searching the network.
+        var on: Bool { config.provider == "system" }
+    }
+    static func tailnetStatus() -> TailnetStatus? {
+        decode(TailnetStatus.self, takeJSON(DZTailnetStatusJSON()))
+    }
+    /// Saves the choice or the players' addresses, whichever is given; false when an
+    /// address is refused.
+    static func applyTailnet(on: Bool? = nil, peers: [String]? = nil) -> Bool {
+        var settings: [String: Any] = [:]
+        if let on { settings["provider"] = on ? "system" : "off" }
+        if let peers { settings["peers"] = peers }
+        guard let data = try? JSONSerialization.data(withJSONObject: settings),
+              let js = String(data: data, encoding: .utf8) else { return false }
+        return takeString(withC(js) { DZApplyTailnetConfig($0) }).isEmpty
+    }
 
     // MARK: phone web remote
 
     struct WebRemoteInfo: Decodable {
         let enabled: Bool
+        let connectCode: String?
         let code: String
         let url: String
         let port: Int
@@ -593,5 +815,45 @@ enum Core {
     /// user at the release page. Network failure -> hasUpdate == false.
     static func checkUpdate() -> UpdateInfo? {
         decode(UpdateInfo.self, takeJSON(DZCheckUpdateJSON()))
+    }
+
+    // MARK: library files
+
+    // Liked songs and a library backup. format is csv, m3u, or json. An empty
+    // name is stored as Liked Songs. The JSON is {"ok":true,"count":n},
+    // {"gen":n}, a status object, or {"error":"<code>"}. A non-empty error is
+    // a code, so these calls return the raw string instead of decode().
+    // `make corelib` regenerates the archive that defines the symbols.
+
+    static func exportLikes(_ listener: String, path: String, format: String) -> String {
+        withC2(listener, path) { l, p in
+            withC(format) { f in
+                withC("") { n in takeString(DZExportLikesForJSON(l, p, f, n)) }
+            }
+        }
+    }
+
+    static func exportBackup(_ listener: String, path: String) -> String {
+        withC2(listener, path) { takeString(DZExportBackupForJSON($0, $1)) }
+    }
+
+    static func importPreview(path: String) -> String {
+        withC(path) { takeString(DZImportPreviewJSON($0)) }
+    }
+
+    static func importStatus() -> String { takeString(DZImportStatusJSON()) }
+
+    static func importCommit(title: String, gen: Int64) -> String {
+        withC(title) { takeString(DZImportCommitJSON($0, gen)) }
+    }
+
+    static func restorePreview(path: String) -> String {
+        withC(path) { takeString(DZRestorePreviewJSON($0)) }
+    }
+
+    static func restoreStatus() -> String { takeString(DZRestoreStatusJSON()) }
+
+    static func restoreCommit(gen: Int64) -> String {
+        takeString(DZRestoreCommitJSON(gen))
     }
 }

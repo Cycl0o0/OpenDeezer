@@ -7,8 +7,11 @@ import SwiftUI
 /// tracks with no lyrics, which must not leak into the UI).
 struct LyricsView: View {
     let track: Track
+    /// Beside the player, whose own button closes it.
+    var isPanel = false
     @EnvironmentObject private var player: PlayerController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var lyrics: Lyrics?
     @State private var isLoading = true
@@ -29,7 +32,7 @@ struct LyricsView: View {
             // a too-wide size, clipping lines off the left in portrait.
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background { background }
+                .background { ArtworkBackdrop(artwork: player.artwork) }
                 .navigationTitle(track.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -39,8 +42,11 @@ struct LyricsView: View {
                         Text(track.artistLine).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Image(systemName: "chevron.down").font(.headline) }
+                if !isPanel {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { dismiss() } label: { Image(systemName: "chevron.down").font(.headline) }
+                            .accessibilityLabel("Done")
+                    }
                 }
             }
             .task(id: track.id) { await load() }
@@ -49,7 +55,7 @@ struct LyricsView: View {
 
     @ViewBuilder private var content: some View {
         if isLoading {
-            ProgressView().tint(.white)
+            ProgressView()
         } else if !syncedLines.isEmpty {
             syncedView
         } else if !plainText.isEmpty {
@@ -75,19 +81,19 @@ struct LyricsView: View {
                     LazyVStack(alignment: .leading, spacing: 22) {
                         Color.clear.frame(height: 8)
                         ForEach(Array(syncedLines.enumerated()), id: \.offset) { index, line in
-                            Text(line.text)
-                                .font(.title2.weight(.bold))
-                                .multilineTextAlignment(.leading)
-                                .foregroundStyle(color(for: index))
-                                .opacity(opacity(for: index))
-                                .frame(width: max(0, geo.size.width - 52), alignment: .leading)
-                                .scaleEffect(index == activeIndex ? 1.0 : 0.96, anchor: .leading)
-                                .animation(.easeOut(duration: 0.25), value: activeIndex)
-                                .contentShape(Rectangle())
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityAddTraits(index == activeIndex ? .isSelected : [])
-                                .id(index)
-                                .onTapGesture { player.seek(to: line.timeMs) }
+                            Button { player.seek(to: line.timeMs) } label: {
+                                Text(line.text)
+                                    .font(.title2.weight(.bold))
+                                    .multilineTextAlignment(.leading)
+                                    .foregroundStyle(index == activeIndex ? Color.primary : Palette.onArtwork)
+                                    .frame(width: max(0, geo.size.width - 52), alignment: .leading)
+                                    .scaleEffect(index == activeIndex ? 1.0 : 0.96, anchor: .leading)
+                                    .motion(.easeOut(duration: 0.25), value: activeIndex)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(index == activeIndex ? .isSelected : [])
+                            .id(index)
                         }
                         Color.clear.frame(height: 240)
                     }
@@ -96,7 +102,7 @@ struct LyricsView: View {
                 }
                 .onChange(of: activeIndex) { _, idx in
                     guard let idx else { return }
-                    withAnimation(.easeInOut(duration: 0.35)) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
                         proxy.scrollTo(idx, anchor: UnitPoint(x: 0, y: 0.32))
                     }
                 }
@@ -109,13 +115,6 @@ struct LyricsView: View {
         for (i, line) in syncedLines.enumerated() where line.timeMs <= player.positionMs { result = i }
         return result
     }
-    private func color(for index: Int) -> Color {
-        index == activeIndex ? .white : .white.opacity(0.55)
-    }
-    private func opacity(for index: Int) -> Double {
-        guard let active = activeIndex else { return 0.55 }
-        return index == active ? 1.0 : (index < active ? 0.4 : 0.55)
-    }
 
     // MARK: - Plain fallback
 
@@ -123,28 +122,10 @@ struct LyricsView: View {
         ScrollView(showsIndicators: false) {
             Text(plainText)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 26)
                 .padding(.vertical, 24)
-        }
-    }
-
-    // MARK: - Background (blurred artwork)
-
-    @ViewBuilder private var background: some View {
-        if let art = player.artwork {
-            Image(uiImage: art)
-                .resizable()
-                .scaledToFill()
-                .blur(radius: 70)
-                .overlay(Color.black.opacity(0.55))
-                .overlay(.ultraThinMaterial)
-                .ignoresSafeArea()
-        } else {
-            LinearGradient(colors: [.black, Color(red: 0.1, green: 0.02, blue: 0.18)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
         }
     }
 
@@ -160,8 +141,7 @@ struct LyricsView: View {
     }
 }
 
-/// Tiny stand-in for `ContentUnavailableView`, styled for the dark lyrics/player
-/// surfaces and reused across the app.
+/// Tiny stand-in for `ContentUnavailableView`, reused across the app.
 struct ContentUnavailableMessage: View {
     let systemImage: String
     let title: LocalizedStringKey
@@ -171,7 +151,7 @@ struct ContentUnavailableMessage: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: systemImage)
-                .font(.system(size: 40))
+                .font(.largeTitle)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(title).font(.headline)
@@ -183,7 +163,8 @@ struct ContentUnavailableMessage: View {
             if let retry {
                 Button("Retry", action: retry)
                     .buttonStyle(.borderedProminent)
-                    .tint(Palette.accent)
+                    .controlSize(.large)
+                    .tint(Palette.fill)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

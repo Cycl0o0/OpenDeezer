@@ -39,6 +39,55 @@ type Lyrics = internaldeezer.Lyrics
 // Playlist is a search/browse result.
 type Playlist = internaldeezer.Playlist
 
+// AIContentFilter reads and changes the active listener's AI-generated content filter.
+type AIContentFilter = internaldeezer.AIContentFilter
+
+var ErrAIContentRejected = internaldeezer.ErrAIContentRejected
+var ErrAIContentUnknown = internaldeezer.ErrAIContentUnknown
+
+// PlaylistEditor is bound to the profile active when the form opened.
+type PlaylistEditor = internaldeezer.PlaylistEditor
+
+// PlaylistMoveLimit caps single-track moves in a playlist of distinct songs.
+const PlaylistMoveLimit = internaldeezer.PlaylistMoveLimit
+
+// ErrPlaylistOrderLimit means the playlist is too long to reorder.
+var ErrPlaylistOrderLimit = internaldeezer.ErrPlaylistOrderLimit
+
+// PlaylistAddition holds one reviewed, ordered set of tracks for a specific playlist.
+type PlaylistAddition = internaldeezer.PlaylistAddition
+
+// ErrPlaylistDuplicates asks for confirmation for additions. Moves with
+// repeated IDs are unsupported and cannot be confirmed.
+var ErrPlaylistDuplicates = internaldeezer.ErrPlaylistDuplicates
+
+// InspectTracks validates an ordered music selection and counts repeated occurrences.
+func InspectTracks(ids []string) (int, error) { return internaldeezer.InspectTracks(ids) }
+
+// PlaylistDetails holds the original values checked before updating a playlist.
+type PlaylistDetails = internaldeezer.PlaylistDetails
+
+// PlaylistSettings supplies a title, description and explicit visibility.
+type PlaylistSettings = internaldeezer.PlaylistSettings
+
+// PlaylistVisibility selects who can see or contribute to a playlist.
+type PlaylistVisibility = internaldeezer.PlaylistVisibility
+
+const (
+	PlaylistPublic        = internaldeezer.PlaylistPublic
+	PlaylistPrivate       = internaldeezer.PlaylistPrivate
+	PlaylistCollaborative = internaldeezer.PlaylistCollaborative
+)
+
+// ErrPlaylistReadOnly indicates that this listener lacks permission to edit.
+var ErrPlaylistReadOnly = internaldeezer.ErrPlaylistReadOnly
+
+// ErrPlaylistChanged indicates the original form needs to be reloaded.
+var ErrPlaylistChanged = internaldeezer.ErrPlaylistChanged
+
+// ErrPlaylistUnconfirmed indicates missing or conflicting playlist details.
+var ErrPlaylistUnconfirmed = internaldeezer.ErrPlaylistUnconfirmed
+
 // Podcast is a show returned by search.
 type Podcast = internaldeezer.Podcast
 
@@ -126,6 +175,23 @@ func (cl *Client) Quality() int { return cl.c.Quality() }
 // Favorites lists the user's liked songs (requires login).
 func (cl *Client) Favorites() ([]Track, error) { return cl.c.Favorites() }
 
+// FavoriteAlbums lists the signed-in profile's saved albums.
+func (cl *Client) FavoriteAlbums() ([]Album, error) { return cl.c.FavoriteAlbums() }
+
+// FavoriteArtists lists the signed-in profile's followed artists.
+func (cl *Client) FavoriteArtists() ([]ArtistInfo, error) { return cl.c.FavoriteArtists() }
+
+// SetFavoriteAlbum saves or removes an album in the listener's library.
+func (cl *Client) SetFavoriteAlbum(id string, on bool) error { return cl.c.SetFavoriteAlbum(id, on) }
+
+// SetFavoriteArtist follows or unfollows an artist.
+func (cl *Client) SetFavoriteArtist(id string, on bool) error { return cl.c.SetFavoriteArtist(id, on) }
+
+// SetFavoritePlaylist follows or unfollows a playlist without changing its tracks.
+func (cl *Client) SetFavoritePlaylist(id string, on bool) error {
+	return cl.c.SetFavoritePlaylist(id, on)
+}
+
 // Playlists lists the user's own playlists (requires login).
 func (cl *Client) Playlists() ([]Playlist, error) { return cl.c.Playlists() }
 
@@ -154,6 +220,49 @@ func (cl *Client) Search(query string) (*SearchResults, error) {
 func (cl *Client) Charts(genreID string) (*Chart, error) {
 	return cl.c.Charts(genreID)
 }
+
+// FlowTuner identifies a server-advertised mix for the current listener.
+type FlowTuner = internaldeezer.FlowTuner
+
+// FlowSettings contains the two paged groups for a listener's mix.
+type FlowSettings = internaldeezer.FlowSettings
+
+// FlowCluster describes a recommendation group within a mix.
+type FlowCluster = internaldeezer.FlowCluster
+
+// ErrFlowIncomplete reports missing or inconsistent cluster pages.
+var ErrFlowIncomplete = internaldeezer.ErrFlowIncomplete
+
+// ErrFlowUnconfirmed means a write could not be verified. Do not retry automatically.
+var ErrFlowUnconfirmed = internaldeezer.ErrFlowUnconfirmed
+
+// RecommendationTab selects a listener's included artists or exclusions.
+type RecommendationTab = internaldeezer.RecommendationTab
+
+const (
+	IncludedArtists = internaldeezer.IncludedArtists
+	ExcludedArtists = internaldeezer.ExcludedArtists
+	ExcludedTracks  = internaldeezer.ExcludedTracks
+)
+
+// RecommendationItem has a nil Banned flag when eligibility is unknown.
+type RecommendationItem = internaldeezer.RecommendationItem
+
+// RecommendationPage carries an opaque Next cursor scoped to its tab.
+type RecommendationPage = internaldeezer.RecommendationPage
+
+// ErrRecommendationPage reports incomplete rows or invalid pagination.
+var ErrRecommendationPage = internaldeezer.ErrRecommendationPage
+
+// FlowSession remembers track IDs across batches for one listener. Call Next
+// to fetch a batch. A nil error and no tracks means the mix has run dry.
+type FlowSession = internaldeezer.FlowSession
+
+// NewFlowSession creates a separate radio history for an independent queue.
+func (cl *Client) NewFlowSession() *FlowSession { return cl.c.NewFlowSession() }
+
+// FlowMore extends the last mix started with Flow, skipping previously returned tracks.
+func (cl *Client) FlowMore() ([]Track, error) { return cl.c.FlowMore() }
 
 // Flow returns Deezer's personalised radio (requires login and a Premium
 // account).
@@ -215,6 +324,12 @@ func (cl *Client) AddToPlaylist(playlistID, trackID string) error {
 func (cl *Client) RemoveFromPlaylist(playlistID, trackID string) error {
 	return cl.c.RemoveFromPlaylist(playlistID, trackID)
 }
+
+// AIContentFilter captures the listener when the settings screen opens.
+func (cl *Client) AIContentFilter() AIContentFilter { return cl.c.AIContentFilter() }
+
+// PlaylistEditor binds metadata reads, creation and updates to the active Family profile.
+func (cl *Client) PlaylistEditor() PlaylistEditor { return cl.c.PlaylistEditor() }
 
 // CreatePlaylist creates a new playlist (optionally seeded with tracks) and
 // returns its id.

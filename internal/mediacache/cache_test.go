@@ -607,6 +607,7 @@ func TestPutMetaGetMeta_RoundTrip(t *testing.T) {
 		Preview:    false,
 		DurationMS: 217000,
 	}
+	putBody(t, c, "42.MP3_320", "ciphertext")
 	if err := c.PutMeta("42.MP3_320", m); err != nil {
 		t.Fatalf("PutMeta: %v", err)
 	}
@@ -773,7 +774,7 @@ func TestTracksAndRemoveTrack(t *testing.T) {
 	if n, b := c.Stats(); n != 2 || b != 8 {
 		t.Fatalf("stats after removal = %d, %d", n, b)
 	}
-	if files, _ := filepath.Glob(filepath.Join(dir, "*")); len(files) != 3 { // 2 bodies + index
+	if files, _ := filepath.Glob(filepath.Join(dir, "*")); len(files) != 4 { // 2 bodies, the index and its lock
 		t.Fatalf("files left: %v", files)
 	}
 	c2, err := New(dir, 1000)
@@ -782,6 +783,58 @@ func TestTracksAndRemoveTrack(t *testing.T) {
 	}
 	if got := c2.Tracks(); len(got) != 1 || got[0].ID != "12" {
 		t.Fatalf("after reopening: %+v", got)
+	}
+}
+
+// Playing with no network needs the body and the metadata of the same format.
+func TestPlayable(t *testing.T) {
+	c, _ := New(t.TempDir(), 1000)
+	putBody(t, c, "1.FLAC", "body")
+	putBody(t, c, "2.MP3_128", "body")
+	_ = c.PutMeta("1.FLAC", StreamMeta{Format: "FLAC", Encrypted: true, GainDB: -3, DurationMS: 1500})
+	_ = c.PutMeta("3.FLAC", StreamMeta{Format: "FLAC", Encrypted: true}) // no body
+	// A second format of track 1 that was never downloaded must not be chosen.
+	_ = c.PutMeta("1.MP3_320", StreamMeta{Format: "MP3_320", Encrypted: true})
+	for i := 0; i < 20; i++ { // map order is random: the answer must not be
+		m, ok := c.Playable("1")
+		if !ok || m.Format != "FLAC" || m.GainDB != -3 || m.DurationMS != 1500 {
+			t.Fatalf("Playable(1) = %+v, %v", m, ok)
+		}
+	}
+	for _, id := range []string{"2", "3", "", "missing"} {
+		if _, ok := c.Playable(id); ok {
+			t.Errorf("Playable(%q) must be false", id)
+		}
+	}
+	if got := c.Tracks(); len(got) != 1 || got[0].DurationMS != 1500 {
+		t.Fatalf("Tracks = %+v", got)
+	}
+	c.RemoveTrack("1")
+	if _, ok := c.Playable("1"); ok {
+		t.Fatal("a removed track is still playable")
+	}
+}
+
+// A track kept in two formats is one row with the size of both (the lists use the
+// id as the row's identity), and the format that plays is the last one used.
+func TestTracksListsEachTrackOnce(t *testing.T) {
+	c, _ := New(t.TempDir(), 1000)
+	putBody(t, c, "1.MP3_128", "abc")
+	putBody(t, c, "2.FLAC", "x")
+	putBody(t, c, "1.FLAC", "defgh")
+	for _, k := range []string{"1.MP3_128", "2.FLAC", "1.FLAC"} {
+		if err := c.PutMeta(k, StreamMeta{Format: k[2:], Encrypted: true, Title: "Song"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := c.Tracks()
+	if len(got) != 2 || got[0].ID != "1" || got[0].Format != "FLAC" || got[0].Bytes != 8 || got[1].ID != "2" {
+		t.Fatalf("Tracks = %+v", got)
+	}
+	for i := 0; i < 20; i++ {
+		if m, _ := c.Playable("1"); m.Format != "FLAC" {
+			t.Fatalf("Playable(1) = %+v, want the format used last", m)
+		}
 	}
 }
 
@@ -817,5 +870,350 @@ func TestRebuildIgnoresSymlinks(t *testing.T) {
 	}
 	if _, err := os.Stat(outside); err != nil {
 		t.Fatalf("outside target was removed: %v", err)
+	}
+}
+
+// Metadata says "this track plays from the cache alone". Without the audio that
+// is false, and a track that streamed fine would fail as offline on replay.
+func TestPutMetaNeedsBody(t *testing.T) {
+	c, _ := New(t.TempDir(), 1000)
+	m := StreamMeta{Format: "FLAC", Encrypted: true}
+	if err := c.PutMeta("1.FLAC", m); !errors.Is(err, ErrNoBody) {
+		t.Fatalf("PutMeta without a body = %v, want ErrNoBody", err)
+	}
+	if _, ok := c.GetMeta("1.FLAC"); ok {
+		t.Fatal("metadata was stored without a body")
+	}
+	// A body still being written is not there yet either.
+	w, err := c.Put("1.FLAC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = w.Write([]byte("half"))
+	if err := c.PutMeta("1.FLAC", m); !errors.Is(err, ErrNoBody) {
+		t.Fatalf("PutMeta during the write = %v, want ErrNoBody", err)
+	}
+	w.Abort()
+	if err := c.PutMeta("1.FLAC", m); !errors.Is(err, ErrNoBody) {
+		t.Fatalf("PutMeta after an aborted write = %v, want ErrNoBody", err)
+	}
+}
+
+func TestGetMetaForTrackNeedsBody(t *testing.T) {
+	c, _ := New(t.TempDir(), 1000)
+	putBody(t, c, "1.FLAC", "body")
+	putBody(t, c, "1.MP3_320", "body")
+	_ = c.PutMeta("1.FLAC", StreamMeta{Format: "FLAC", Encrypted: true})
+	_ = c.PutMeta("1.MP3_320", StreamMeta{Format: "MP3_320", Encrypted: true})
+
+	// Lose one body behind the cache's back, as a metadata entry written by an
+	// older version (or a crash) would look: metadata present, audio absent.
+	c.mu.Lock()
+	lost := c.entries["1.FLAC"]
+	delete(c.entries, "1.FLAC")
+	c.total -= lost.size
+	c.mu.Unlock()
+	for i := 0; i < 20; i++ { // map order is random: the orphan must never win
+		m, ok := c.GetMetaForTrack("1")
+		if !ok || m.Format != "MP3_320" {
+			t.Fatalf("GetMetaForTrack = %+v, %v; want the format whose body is cached", m, ok)
+		}
+	}
+	if !c.RemoveTrack("1") {
+		t.Fatal("RemoveTrack found nothing")
+	}
+	putBody(t, c, "2.FLAC", "body")
+	_ = c.PutMeta("2.FLAC", StreamMeta{Format: "FLAC", Encrypted: true})
+	c.mu.Lock()
+	delete(c.entries, "2.FLAC")
+	c.mu.Unlock()
+	if m, ok := c.GetMetaForTrack("2"); ok {
+		t.Fatalf("GetMetaForTrack returned %+v for a track with no body", m)
+	}
+}
+
+func TestRecoverDropsOrphanMeta(t *testing.T) {
+	dir := t.TempDir()
+	c, _ := New(dir, 1000)
+	putBody(t, c, "1.FLAC", "body")
+	putBody(t, c, "2.FLAC", "body")
+	_ = c.PutMeta("1.FLAC", StreamMeta{Format: "FLAC", Encrypted: true})
+	_ = c.PutMeta("2.FLAC", StreamMeta{Format: "FLAC", Encrypted: true})
+	c.mu.Lock()
+	gone := c.entries["1.FLAC"].path
+	c.mu.Unlock()
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	c2, err := New(dir, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c2.GetMeta("1.FLAC"); ok {
+		t.Error("metadata survived the loss of its data file")
+	}
+	if _, ok := c2.GetMetaForTrack("1"); ok {
+		t.Error("GetMetaForTrack still answers for the lost track")
+	}
+	if _, ok := c2.GetMeta("2.FLAC"); !ok {
+		t.Error("the intact track lost its metadata")
+	}
+	if got := c2.Tracks(); len(got) != 1 || got[0].ID != "2" {
+		t.Errorf("Tracks = %+v, want only track 2", got)
+	}
+
+	// An index written by a version that stored metadata without audio.
+	idx := `{"entries":{"2.FLAC":{"file":"` + filepath.Base(c2.entries["2.FLAC"].path) +
+		`","size":4,"accessSeq":2}},"nextSeq":3,"fileSeq":2,"metas":{"2.FLAC":{"Format":"FLAC","Encrypted":true},"9.FLAC":{"Format":"FLAC","Encrypted":true}}}`
+	if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte(idx), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c3, err := New(dir, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c3.GetMeta("9.FLAC"); ok {
+		t.Error("metadata without any body was loaded from the index")
+	}
+	if _, ok := c3.GetMeta("2.FLAC"); !ok {
+		t.Error("the intact track lost its metadata on reload")
+	}
+}
+
+// A body that can no longer be opened takes its metadata with it, so the next
+// play resolves the track online instead of failing as offline.
+func TestGetOpenFailureDropsMeta(t *testing.T) {
+	c, _ := New(t.TempDir(), 1000)
+	putBody(t, c, "1.FLAC", "body")
+	_ = c.PutMeta("1.FLAC", StreamMeta{Format: "FLAC", Encrypted: true})
+	c.mu.Lock()
+	gone := c.entries["1.FLAC"].path
+	c.mu.Unlock()
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	if rc, _, ok := c.Get("1.FLAC"); ok {
+		_ = rc.Close()
+		t.Fatal("Get served a deleted file")
+	}
+	if _, ok := c.GetMeta("1.FLAC"); ok {
+		t.Error("metadata outlived the body Get could not open")
+	}
+	if n, b := c.Stats(); n != 0 || b != 0 {
+		t.Errorf("stats = %d entries, %d bytes; want 0, 0", n, b)
+	}
+}
+
+func TestInfo(t *testing.T) {
+	dir := t.TempDir()
+	c, _ := New(dir, 1000)
+	if got := c.Info(); got != (Info{Dir: dir, MaxBytes: 1000}) {
+		t.Fatalf("Info of an empty cache = %+v", got)
+	}
+	putBody(t, c, "1.FLAC", "body")
+	putBody(t, c, "2.FLAC", "longer body")
+	putBody(t, c, "3.MP3_320", "x")
+	_ = c.PutMeta("2.FLAC", StreamMeta{Format: "FLAC", Encrypted: true})
+	want := Info{Dir: dir, MaxBytes: 1000, Entries: 3, Bytes: 16, OrphanBodies: 2}
+	if got := c.Info(); got != want {
+		t.Fatalf("Info = %+v, want %+v", got, want)
+	}
+}
+
+// A second writer for a key is refused with an error callers can recognise.
+func TestPutBusyIsErrBusy(t *testing.T) {
+	c, _ := New(t.TempDir(), 1000)
+	w, err := c.Put("1.FLAC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Put("1.FLAC"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("second Put = %v, want ErrBusy", err)
+	}
+	if err := c.Fill("1.FLAC", strings.NewReader("body")); !errors.Is(err, ErrBusy) {
+		t.Fatalf("Fill during a Put = %v, want ErrBusy", err)
+	}
+	w.Abort()
+	if err := c.Fill("1.FLAC", strings.NewReader("body")); err != nil {
+		t.Fatalf("Fill after the writer left: %v", err)
+	}
+}
+
+func TestSetMaxEvicts(t *testing.T) {
+	dir := t.TempDir()
+	c, err := New(dir, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	putBody(t, c, "old.F", strings.Repeat("a", 40))
+	putBody(t, c, "new.F", strings.Repeat("b", 40))
+	c.SetMax(50) // the older body no longer fits
+	mustMiss(t, c, "old.F")
+	rc, n, ok := c.Get("new.F")
+	if !ok || n != 40 {
+		t.Fatalf("newer body: ok=%v size=%d", ok, n)
+	}
+	_ = rc.Close()
+	c.SetMax(1000) // growing keeps what is left
+	if _, bytes := c.Stats(); bytes != 40 {
+		t.Fatalf("bytes after growing = %d, want 40", bytes)
+	}
+	c2, err := New(dir, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustHit(t, c2, "new.F")
+	mustMiss(t, c2, "old.F")
+}
+
+func TestPinnedSurvivesEviction(t *testing.T) {
+	dir := t.TempDir()
+	c, err := New(dir, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.FillPinned("keep.F", strings.NewReader(strings.Repeat("k", 20))); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Fill("a.F", strings.NewReader(strings.Repeat("a", 20))); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Fill("b.F", strings.NewReader(strings.Repeat("b", 20))); err != nil {
+		t.Fatal(err)
+	}
+	// 20 pinned + 40 streamed is over the budget: the older stream goes, the pin stays.
+	mustHit(t, c, "keep.F")
+	mustMiss(t, c, "a.F")
+	mustHit(t, c, "b.F")
+	_ = c.PutMeta("keep.F", StreamMeta{Format: "F", Encrypted: true, Title: "Kept"})
+	_ = c.PutMeta("b.F", StreamMeta{Format: "F", Encrypted: true, Title: "Stream"})
+	var pinned, streamed CachedTrack
+	for _, tr := range c.Tracks() {
+		switch tr.ID {
+		case "keep":
+			pinned = tr
+		case "b":
+			streamed = tr
+		default:
+			t.Fatalf("unexpected track %s", tr.ID)
+		}
+	}
+	if !pinned.Pinned || pinned.Title != "Kept" || streamed.Pinned || streamed.Title != "Stream" {
+		t.Fatalf("tracks = %+v", c.Tracks())
+	}
+
+	c.SetMax(10) // below the pinned body: it stays, and the stream goes
+	mustHit(t, c, "keep.F")
+	mustMiss(t, c, "b.F")
+	in := c.Info()
+	if in.PinnedBytes != 20 || in.Bytes != 20 || in.MaxBytes != 10 {
+		t.Fatalf("Info = %+v, want 20 pinned bytes over a budget of 10", in)
+	}
+	if err := c.FillPinned("more.F", strings.NewReader(strings.Repeat("m", 5))); !errors.Is(err, ErrFull) {
+		t.Fatalf("pin that cannot fit beside the others: %v, want ErrFull", err)
+	}
+	if err := c.Fill("huge.F", strings.NewReader(strings.Repeat("h", 51))); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("body larger than the whole budget: %v, want ErrTooLarge", err)
+	}
+	mustHit(t, c, "keep.F")
+
+	c2, err := New(dir, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustHit(t, c2, "keep.F")
+	if c2.Info().PinnedBytes != 20 {
+		t.Fatalf("reopened Info = %+v", c2.Info())
+	}
+	// Already stored, and asked for again: Pin is a no-op. A new stream cannot
+	// land beside a pinned set that is already over the budget.
+	if err := c2.Pin("keep.F"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c2.Fill("c.F", strings.NewReader("cccc")); !errors.Is(err, ErrFull) {
+		t.Fatalf("stream beside an over-budget pin set: %v, want ErrFull", err)
+	}
+}
+
+func mustHit(t *testing.T, c *Cache, key string) {
+	t.Helper()
+	rc, _, ok := c.Get(key)
+	if !ok {
+		t.Fatalf("missing %s", key)
+	}
+	_ = rc.Close()
+}
+
+func mustMiss(t *testing.T, c *Cache, key string) {
+	t.Helper()
+	if rc, _, ok := c.Get(key); ok {
+		_ = rc.Close()
+		t.Fatalf("%s is still stored", key)
+	}
+}
+
+func TestCommitHookFiresOnceOnClose(t *testing.T) {
+	c, err := New(t.TempDir(), 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	c.SetOnCommit(func(key string) { got = append(got, key) })
+	putBody(t, c, "a.F", "body")
+	w, err := c.Put("b.F")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("partial")); err != nil {
+		t.Fatal(err)
+	}
+	w.Abort()
+	if err := c.Fill("c.F", strings.NewReader("")); err == nil {
+		t.Fatal("an empty body was stored")
+	}
+	c.SetOnCommit(nil)
+	putBody(t, c, "d.F", "body")
+	if len(got) != 1 || got[0] != "a.F" {
+		t.Fatalf("hook calls = %v, want one commit of a.F", got)
+	}
+}
+
+func TestLiveApplyResizesAndClearWorksWhileOff(t *testing.T) {
+	dir := t.TempDir()
+	var live Live
+	c, err := live.Apply(dir, 100, func(mc *Cache, key string) {
+		_ = mc.PutMeta(key, StreamMeta{Format: "F", Encrypted: true, Title: key})
+	})
+	if err != nil || c == nil {
+		t.Fatalf("Apply: %v, %v", c, err)
+	}
+	putBody(t, c, "a.F", strings.Repeat("a", 40))
+	putBody(t, c, "b.F", strings.Repeat("b", 40))
+	again, err := live.Apply(dir, 50, nil)
+	if err != nil || again != c {
+		t.Fatalf("resize returned %p, %v; want the same cache", again, err)
+	}
+	if _, _, ok := c.Get("a.F"); ok {
+		t.Fatal("resize kept the older body")
+	}
+	if meta, ok := c.GetMeta("b.F"); !ok || meta.Title != "b.F" {
+		t.Fatalf("hook meta = %+v, %v", meta, ok)
+	}
+	off, err := live.Apply(dir, 0, nil)
+	if err != nil || off != nil {
+		t.Fatalf("off = %v, %v; want nil, nil", off, err)
+	}
+	if n := DirBytes(dir); n != 40 {
+		t.Fatalf("DirBytes while off = %d, want 40", n)
+	}
+	if err := live.Clear(dir); err != nil {
+		t.Fatal(err)
+	}
+	if n := DirBytes(dir); n != 0 {
+		t.Fatalf("DirBytes after Clear = %d, want 0", n)
+	}
+	if err := live.Clear(filepath.Join(t.TempDir(), "missing")); err != nil {
+		t.Fatalf("Clear of a directory that was never used: %v", err)
 	}
 }

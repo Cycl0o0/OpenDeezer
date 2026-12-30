@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Recently played tracks + local listening stats (last 30 days). The history
+/// Recently played tracks + local listening stats for a chosen period. The history
 /// log is machine-local (it never leaves the device); rows play by track id.
 struct HistoryView: View {
     @EnvironmentObject private var player: PlayerController
@@ -9,8 +9,8 @@ struct HistoryView: View {
     @State private var stats = HistoryStats(topTracks: [], topArtists: [], totalSeconds: 0)
     @State private var isLoading = true
 
-    /// Number of days the stats summarize (matches the section title).
-    private static let statsDays = 30
+    /// Number of days the stats summarize, 0 = everything.
+    @State private var days = 30
 
     private static let relative: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
@@ -29,16 +29,14 @@ struct HistoryView: View {
                 )
             } else {
                 List {
-                    if stats.totalSeconds > 0 {
-                        Section {
-                            HStack {
-                                Label("Last \(Self.statsDays) days", systemImage: "clock")
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Text(Self.durationText(stats.totalSeconds))
-                                    .font(.headline)
-                                    .foregroundStyle(Palette.accent)
-                            }
+                    Section {
+                        Picker("Period", selection: $days) {
+                            ForEach([7, 30, 0], id: \.self) { Text(HistoryPeriod.name($0)) }
+                        }
+                        LabeledContent("Total listening time") {
+                            Text(Self.durationText(stats.totalSeconds))
+                                .font(.headline)
+                                .foregroundStyle(Palette.accent)
                         }
                     }
 
@@ -56,7 +54,7 @@ struct HistoryView: View {
                     }
 
                     if !stats.topTracks.isEmpty {
-                        Section("Top Tracks · \(Self.statsDays) days") {
+                        Section(String(localized: "Top Tracks") + " · " + HistoryPeriod.name(days)) {
                             ForEach(Array(stats.topTracks.prefix(20).enumerated()), id: \.element.id) { index, stat in
                                 Button {
                                     player.play(stat.asTrack)
@@ -69,7 +67,7 @@ struct HistoryView: View {
                     }
 
                     if !stats.topArtists.isEmpty {
-                        Section("Top Artists · \(Self.statsDays) days") {
+                        Section(String(localized: "Top Artists") + " · " + HistoryPeriod.name(days)) {
                             ForEach(Array(stats.topArtists.prefix(20).enumerated()), id: \.element.id) { index, stat in
                                 statArtistRow(stat, rank: index + 1)
                             }
@@ -80,8 +78,12 @@ struct HistoryView: View {
             }
         }
         .navigationTitle("Recently Played")
+        .opensPages()
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .toolbar {
+            if !recent.isEmpty { HistoryExportMenu(days: days) }
+        }
+        .task(id: days) { await load() }
         .refreshable { await load() }
     }
 
@@ -156,9 +158,10 @@ struct HistoryView: View {
     private func load() async {
         isLoading = recent.isEmpty && stats.topTracks.isEmpty
         async let recentTask = Engine.historyRecent(50)
-        async let statsTask = Engine.historyStats(sinceDays: Self.statsDays)
-        recent = await recentTask
-        stats = await statsTask
+        async let statsTask = Engine.historyStats(sinceDays: days)
+        let loaded = await (recentTask, statsTask)
+        if Task.isCancelled { return } // another period was chosen meanwhile
+        (recent, stats) = loaded
         isLoading = false
     }
 

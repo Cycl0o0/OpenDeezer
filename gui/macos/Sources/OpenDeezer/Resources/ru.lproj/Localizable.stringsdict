@@ -102,5 +102,25 @@
             <string>Затихнет и остановится через %d минуты.</string>
         </dict>
     </dict>
+    <key>%d plays</key>
+    <dict>
+        <key>NSStringLocalizedFormatKey</key>
+        <string>%#@v@</string>
+        <key>v</key>
+        <dict>
+            <key>NSStringFormatSpecTypeKey</key>
+            <string>NSStringPluralRuleType</string>
+            <key>NSStringFormatValueTypeKey</key>
+            <string>d</string>
+            <key>one</key>
+            <string>%d воспроизведение</string>
+            <key>few</key>
+            <string>%d воспроизведения</string>
+            <key>many</key>
+            <string>%d воспроизведений</string>
+            <key>other</key>
+            <string>%d воспроизведения</string>
+        </dict>
+    </dict>
 </dict>
 </plist>

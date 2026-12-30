@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -39,6 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import fr.cyclooo.opendeezer.R
@@ -157,6 +162,7 @@ fun EqualizerScreen(onBack: () -> Unit) {
                                     if (st.preset != "custom") eq = st.copy(preset = "custom")
                                 }
                             },
+                            label = "${bandLabel(hz)} Hz",
                             modifier = Modifier.weight(1f),
                         )
                         Text(
@@ -175,7 +181,12 @@ fun EqualizerScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val preampLabel = stringResource(R.string.eq_preamp)
                 Slider(
+                    modifier = Modifier.semantics {
+                        contentDescription = preampLabel
+                        stateDescription = "%+.1f dB".format(preamp)
+                    },
                     value = preamp,
                     onValueChange = { preamp = (it * 2).roundToInt() / 2f },
                     onValueChangeFinished = { Engine.setEqPreamp(preamp.toDouble()) },
@@ -202,6 +213,7 @@ fun EqualizerScreen(onBack: () -> Unit) {
 private fun VerticalSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
+    label: String,
     modifier: Modifier = Modifier,
 ) {
     Slider(
@@ -209,6 +221,10 @@ private fun VerticalSlider(
         onValueChange = onValueChange,
         valueRange = -12f..12f,
         modifier = modifier
+            .semantics {
+                contentDescription = label
+                stateDescription = "%+.1f dB".format(value)
+            }
             .graphicsLayer { rotationZ = -90f }
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(
@@ -244,11 +260,18 @@ private fun gainLabel(db: Float): String {
 // Same shape as SettingsScreen's row; duplicated because that one is file-private.
 @Composable
 private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // The row is the control: one target, read as one switch with its title.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

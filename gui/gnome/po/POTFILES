@@ -1,2 +1,9 @@
 src/main.c
+src/details.c
+src/explore.c
+src/recent.c
+src/playlist_move.inc
+src/exports.inc
+src/collections.inc
+src/podcasts.inc
 data/org.opendeezer.OpenDeezer.desktop.in

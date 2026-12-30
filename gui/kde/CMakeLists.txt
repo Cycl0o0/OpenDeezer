@@ -20,8 +20,21 @@ qt_standard_project_setup()            # enables AUTOMOC/UIC/RCC
 set(OPENDEEZER_SRCS
     src/main.cpp
     src/mainwindow.cpp
+    src/playbackmenu.cpp
+    src/layout.cpp
+    src/historyperiod.cpp
+    src/details.cpp
+    src/explore.cpp
+    src/home.cpp
+    src/search.cpp
+    src/flowpage.cpp
+    src/recommendations.cpp
+    src/offlineshelf.cpp
+    src/downloads.cpp
     src/mpris.cpp
     src/settingsdialog.cpp
+    src/theme.cpp
+    src/libraryfiles.cpp
     src/logindialog.cpp      # login chooser; spawns the opendeezer-login helper
     resources.qrc            # embeds the app icon (opendeezer.png)
 )
@@ -68,18 +81,20 @@ install(TARGETS opendeezer-kde RUNTIME DESTINATION bin)
 
 # ---- Translations (Qt Linguist) -------------------------------------------
 # main.cpp / loginhelper.cpp install a QTranslator that loads
-# ":/i18n/opendeezer_<lang>" for QLocale::system(); English has no catalog and
-# falls through to the source strings, and Arabic also flips the layout to RTL.
+# ":/i18n/opendeezer_<lang>" for QLocale::system(). The English one only has the
+# plurals ("%n track(s)"; refresh it with lupdate -pluralonly), the rest falls through
+# to the source strings. Arabic also flips the layout to RTL.
 #
 # lrelease compiles each committed i18n/*.ts into opendeezer_<lang>.qm in the
 # build tree, and the .qm are embedded under the resource prefix /i18n. This is
-# done explicitly (rather than via qt_add_translations) so the SAME six catalogs
+# done explicitly (rather than via qt_add_translations) so the SAME catalogs
 # can be shared by all three targets — the standalone exe, the dlopen'd
 # unified-launcher lib, and the out-of-process login helper — with a single
 # lrelease rule per file (three qt_add_translations calls would each try to
 # produce the same .qm and collide). Refresh the catalogs from the code with
 # `lupdate src/*.cpp -ts i18n/opendeezer_<lang>.ts` (never needed for a build).
 set(OPENDEEZER_TS_FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/i18n/opendeezer_en.ts
     ${CMAKE_CURRENT_SOURCE_DIR}/i18n/opendeezer_zh_CN.ts
     ${CMAKE_CURRENT_SOURCE_DIR}/i18n/opendeezer_hi.ts
     ${CMAKE_CURRENT_SOURCE_DIR}/i18n/opendeezer_es.ts

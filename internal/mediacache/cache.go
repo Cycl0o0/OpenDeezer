@@ -38,14 +38,16 @@
 // reader holds it. This never blocks a commit or a rename.
 //
 // Concurrency: all public methods are safe for concurrent use. No background
-// goroutines are spawned.
+// goroutines are spawned. Several programs may have the same directory open:
+// see shared.go.
 //
 // Recovery: New rebuilds the index from index.json (falling back to a
 // filesystem scan if it is missing or corrupt), drops entries whose file is
 // missing or size-mismatched, and reclaims (best-effort deletes) any data file
 // that is not referenced by a live index entry — orphans left by a crashed
 // replace or by a delete that a reader was blocking. An undeletable orphan is
-// left in place and retried on the next New.
+// left in place and retried on the next New. A temp file that another program is
+// still writing stays.
 //
 // Usage from the coordinator (see integration notes at end of file):
 //   - The cache lives under the normal config dir (e.g. <config.Dir()>/mediacache).
@@ -69,7 +71,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 )
 
 // removeFile is os.Remove, indirected so tests can simulate removal failures
@@ -82,6 +87,8 @@ var removeFile = os.Remove
 // no data filename can collide with "index.json", "index.json.tmp*", "*.tmp",
 // or ".tmp-*" (temps used by CreateTemp), keeping the recovery scan simple.
 const fileSep = "-"
+
+const indexName = "index.json"
 
 // encodeKey hex-encodes an arbitrary cache key into a filesystem-safe token.
 // Hex is fully reversible, so a filesystem-only rebuild (when index.json is
@@ -106,17 +113,14 @@ func parseFileName(name string) (key string, seq uint64, ok bool) {
 	return string(kb), seq, true
 }
 
-// newFilePath allocates a fresh, unique on-disk path for a commit of key. It
+// newFilePathLocked allocates a fresh, unique on-disk path for a commit of key. It
 // never returns the name of an existing file, so os.Rename onto it can never
 // overwrite (and thus never fail against) a file a reader currently holds open.
-func (c *Cache) newFilePath(key string) string {
+func (c *Cache) newFilePathLocked(key string) string {
 	enc := encodeKey(key)
 	for {
-		c.mu.Lock()
 		c.fileSeq++
-		seq := c.fileSeq
-		c.mu.Unlock()
-		p := filepath.Join(c.dir, enc+fileSep+strconv.FormatUint(seq, 16))
+		p := filepath.Join(c.dir, enc+fileSep+strconv.FormatUint(c.fileSeq, 16))
 		if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
 			return p
 		}
@@ -127,34 +131,58 @@ func (c *Cache) newFilePath(key string) string {
 
 // Cache is an on-disk LRU cache of raw stream payloads.
 type Cache struct {
-	dir     string
-	max     int64
-	mu      sync.Mutex
-	entries map[string]entry
-	total   int64
-	nextSeq uint64
-	fileSeq uint64              // monotonic; makes every committed file name unique
-	writing map[string]struct{} // keys with active Put writers (protect from eviction)
-	metas   map[string]StreamMeta
+	dir         string
+	max         int64
+	mu          sync.Mutex
+	entries     map[string]entry
+	total       int64
+	nextSeq     uint64
+	fileSeq     uint64              // monotonic; makes every committed file name unique
+	writing     map[string]struct{} // keys with active Put writers (protect from eviction)
+	metas       map[string]StreamMeta
+	collections []Collection
+	held        map[string]string // track ID -> reserved body key, empty until available
+	// onCommit runs after an entry was stored (see SetOnCommit).
+	onCommit func(key string)
+	// index and indexInfo are index.json as this Cache last read or wrote it.
+	index     []byte
+	indexInfo os.FileInfo
+
+	collectionVersion uint64
 }
 
 type entry struct {
 	path      string
 	size      int64
 	accessSeq uint64 // higher = more recent (precise LRU in this process)
+	// pinned marks a body the user asked to keep (FillPinned, Pin): eviction
+	// never takes it, only RemoveTrack and Clear do.
+	pinned bool
 }
 
+// changes counts what Changes reports. It is per process, not per Cache, so a
+// frontend's copy stays comparable when the cache is switched off and on again.
+var changes atomic.Int64
+
+// Changes returns a counter that moves whenever the list Tracks returns may have
+// changed: a body stored, evicted or removed, metadata recorded, a cache opened
+// or cleared. It is cheap: a frontend that marks cached tracks can poll it and
+// reload its list only when it moved.
+func Changes() int64 { return changes.Load() }
+
 type indexData struct {
-	Entries map[string]indexEntry `json:"entries"`
-	NextSeq uint64                `json:"nextSeq"`
-	FileSeq uint64                `json:"fileSeq"`
-	Metas   map[string]StreamMeta `json:"metas,omitempty"`
+	Collections []Collection          `json:"collections,omitempty"`
+	Entries     map[string]indexEntry `json:"entries"`
+	NextSeq     uint64                `json:"nextSeq"`
+	FileSeq     uint64                `json:"fileSeq"`
+	Metas       map[string]StreamMeta `json:"metas,omitempty"`
 }
 
 type indexEntry struct {
 	File      string `json:"file"` // on-disk basename (unique per commit)
 	Size      int64  `json:"size"`
 	AccessSeq uint64 `json:"accessSeq"`
+	Pinned    bool   `json:"pinned,omitempty"`
 }
 
 // StreamMeta is the minimal subset of StreamPlan fields persisted per cache
@@ -170,8 +198,9 @@ type StreamMeta struct {
 	Artist     string `json:",omitempty"`
 }
 
-// New creates or opens the cache in dir. maxBytes is the soft limit (entries
-// are evicted on Put commits to stay at or below it). dir is created if needed.
+// New creates or opens the cache in dir. maxBytes is the soft limit: entries are
+// evicted here and on every Put commit to stay at or below it, except pinned
+// ones (see FillPinned). dir is created if needed.
 // Partial, zero-length, and temp files are cleaned; a corrupt index is ignored.
 func New(dir string, maxBytes int64) (*Cache, error) {
 	if dir == "" {
@@ -196,36 +225,72 @@ func New(dir string, maxBytes int64) (*Cache, error) {
 		writing: make(map[string]struct{}),
 		metas:   make(map[string]StreamMeta),
 	}
-	c.recover()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	lock := lockDir(dir)
+	c.recoverLocked()
+	// The budget may have shrunk since the last run.
+	if c.evictLocked() {
+		_ = c.saveIndexLocked() // entries without a file are dropped when it is read
+	}
+	if lock != nil {
+		_ = lock.Close()
+	}
+	changes.Add(1)
 	return c, nil
 }
 
-func (c *Cache) recover() {
+// SetMax changes the budget of an open cache. Shrinking evicts at once, least
+// recently used first; pinned entries stay even when they alone exceed the new
+// budget (Info reports both numbers), and nothing more can be pinned meanwhile.
+func (c *Cache) SetMax(maxBytes int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	defer c.changeLocked()()
+	c.max = max(maxBytes, 0)
+	if c.evictLocked() {
+		_ = c.saveIndexLocked() // entries without a file are dropped when it is read
+		changes.Add(1)
+	}
+}
 
+// SetOnCommit installs f, called with the key each time a complete body was
+// stored, by a stream or by Fill. The engine uses it to record the metadata of a
+// streamed track as soon as its audio is there, however long it is then
+// listened to. f runs on the writer's goroutine without the cache's lock, so it
+// may call back into the cache; it must not block for long, since for a stream
+// that goroutine is the download. nil removes it.
+func (c *Cache) SetOnCommit(f func(key string)) {
+	c.mu.Lock()
+	c.onCommit = f
+	c.mu.Unlock()
+}
+
+func (c *Cache) recoverLocked() {
 	c.cleanTempsLocked()
 
-	if ents, ms, seq, fseq, ok := c.loadIndexLocked(); ok && len(ents) > 0 {
-		c.entries = ents
+	rebuilt := false
+	if ix, ok := c.loadIndexLocked(); ok && (len(ix.entries) > 0 || len(ix.collections) > 0) {
+		c.entries, c.metas, c.collections = ix.entries, ix.metas, ix.collections
 		c.total = 0
-		for _, e := range ents {
+		for _, e := range c.entries {
 			c.total += e.size
 		}
-		c.nextSeq = seq
-		c.fileSeq = fseq
-		if ms != nil {
-			c.metas = ms
-		}
+		c.nextSeq, c.fileSeq = ix.nextSeq, ix.fileSeq
+		c.rebuildHoldsLocked()
 	} else {
 		// Fallback: rebuild from filesystem using mtimes for initial recency
 		// order (index.json missing or corrupt).
 		c.rebuildFromFSLocked()
+		rebuilt = true
 	}
 
 	// Any data file not referenced by a live entry is an orphan: a leftover
 	// from a crashed replace, or a file whose delete a reader was blocking.
 	c.reclaimOrphansLocked()
+	if rebuilt && len(c.entries) > 0 {
+		_ = c.saveIndexLocked() // the next change starts from what is in the index
+	}
 }
 
 // reclaimOrphansLocked best-effort deletes every data file in the cache dir
@@ -280,27 +345,44 @@ func (c *Cache) cleanTempsLocked() {
 		name := de.Name()
 		if strings.HasSuffix(name, ".tmp") || strings.HasPrefix(name, ".tmp-") ||
 			strings.HasPrefix(name, "index.json.tmp") {
-			_ = os.Remove(filepath.Join(c.dir, name))
+			if p := filepath.Join(c.dir, name); !config.FileHeld(p) {
+				_ = os.Remove(p)
+			}
 		}
 	}
 }
 
-func (c *Cache) loadIndexLocked() (ents map[string]entry, metas map[string]StreamMeta, nextSeq, fileSeq uint64, ok bool) {
-	p := filepath.Join(c.dir, "index.json")
+// savedIndex is what index.json holds that can be used.
+type savedIndex struct {
+	entries          map[string]entry
+	metas            map[string]StreamMeta
+	collections      []Collection
+	nextSeq, fileSeq uint64
+}
+
+func (c *Cache) loadIndexLocked() (ix savedIndex, ok bool) {
+	p := filepath.Join(c.dir, indexName)
+	c.indexInfo, _ = os.Stat(p)
 	b, err := os.ReadFile(p)
 	if err != nil {
-		return nil, nil, 0, 0, false
+		return savedIndex{}, false
 	}
+	c.index = b
+	return c.parseIndex(b)
+}
+
+func (c *Cache) parseIndex(b []byte) (ix savedIndex, ok bool) {
 	// Use raw for metas so a corrupt meta entry (bad type or value) does not
 	// nuke the entire index; we drop only the bad meta(s).
 	var raw struct {
-		Entries map[string]indexEntry      `json:"entries"`
-		NextSeq uint64                     `json:"nextSeq"`
-		FileSeq uint64                     `json:"fileSeq"`
-		Metas   map[string]json.RawMessage `json:"metas"`
+		Collections json.RawMessage            `json:"collections"`
+		Entries     map[string]indexEntry      `json:"entries"`
+		NextSeq     uint64                     `json:"nextSeq"`
+		FileSeq     uint64                     `json:"fileSeq"`
+		Metas       map[string]json.RawMessage `json:"metas"`
 	}
 	if json.Unmarshal(b, &raw) != nil || raw.Entries == nil {
-		return nil, nil, 0, 0, false
+		return savedIndex{}, false
 	}
 	valid := make(map[string]entry)
 	maxSeq := raw.NextSeq
@@ -323,7 +405,7 @@ func (c *Cache) loadIndexLocked() (ents map[string]entry, metas map[string]Strea
 			// deletes it.
 			continue
 		}
-		valid[k] = entry{path: pth, size: ie.Size, accessSeq: ie.AccessSeq}
+		valid[k] = entry{path: pth, size: ie.Size, accessSeq: ie.AccessSeq, pinned: ie.Pinned}
 		if ie.AccessSeq > maxSeq {
 			maxSeq = ie.AccessSeq
 		}
@@ -333,13 +415,26 @@ func (c *Cache) loadIndexLocked() (ents map[string]entry, metas map[string]Strea
 	}
 	validMetas := make(map[string]StreamMeta)
 	for k, rm := range raw.Metas {
+		if _, hasBody := valid[k]; !hasBody {
+			// Metadata whose audio is gone (or never arrived) would promise a
+			// track that can't play: forget it with the body.
+			continue
+		}
 		var m StreamMeta
 		if json.Unmarshal(rm, &m) == nil {
 			validMetas[k] = m
 		}
 		// corrupt meta for this k is dropped; body (if any) remains usable
 	}
-	return valid, validMetas, maxSeq + 1, maxFileSeq, true
+	var lists, validLists []Collection
+	if json.Unmarshal(raw.Collections, &lists) == nil {
+		for _, list := range lists {
+			if list.valid() {
+				validLists = append(validLists, list)
+			}
+		}
+	}
+	return savedIndex{valid, validMetas, validLists, maxSeq + 1, maxFileSeq}, true
 }
 
 func (c *Cache) rebuildFromFSLocked() {
@@ -411,38 +506,46 @@ func (c *Cache) rebuildFromFSLocked() {
 	}
 }
 
-func (c *Cache) saveIndexLocked() {
+func (c *Cache) saveIndexLocked() error {
 	d := indexData{
-		Entries: make(map[string]indexEntry, len(c.entries)),
-		NextSeq: c.nextSeq,
-		FileSeq: c.fileSeq,
-		Metas:   make(map[string]StreamMeta, len(c.metas)),
+		Collections: c.collections,
+		Entries:     make(map[string]indexEntry, len(c.entries)),
+		NextSeq:     c.nextSeq,
+		FileSeq:     c.fileSeq,
+		Metas:       make(map[string]StreamMeta, len(c.metas)),
 	}
 	for k, e := range c.entries {
-		d.Entries[k] = indexEntry{File: filepath.Base(e.path), Size: e.size, AccessSeq: e.accessSeq}
+		d.Entries[k] = indexEntry{File: filepath.Base(e.path), Size: e.size, AccessSeq: e.accessSeq, Pinned: e.pinned}
 	}
 	for k, m := range c.metas {
 		d.Metas[k] = m
 	}
 	b, err := json.Marshal(d)
 	if err != nil {
-		return
+		return err
 	}
 	tmp, err := os.CreateTemp(c.dir, "index.json.tmp*")
 	if err != nil {
-		return
+		return err
 	}
 	tmpName := tmp.Name()
 	if _, err := tmp.Write(b); err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(tmpName)
-		return
+		return err
 	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(tmpName)
-		return
+		return err
 	}
-	_ = os.Rename(tmpName, filepath.Join(c.dir, "index.json"))
+	p := filepath.Join(c.dir, indexName)
+	if err := os.Rename(tmpName, p); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	c.index = b
+	c.indexInfo, _ = os.Stat(p)
+	return nil
 }
 
 // Get returns a reader for a cached entry (if present), its size, and true.
@@ -453,6 +556,7 @@ func (c *Cache) Get(key string) (io.ReadCloser, int64, bool) {
 		return nil, 0, false
 	}
 	c.mu.Lock()
+	c.refreshLocked()
 	e, ok := c.entries[key]
 	if !ok {
 		c.mu.Unlock()
@@ -472,18 +576,38 @@ func (c *Cache) Get(key string) (io.ReadCloser, int64, bool) {
 
 	f, err := os.Open(pth)
 	if err != nil {
-		// raced with delete or vanished; drop from index
-		c.mu.Lock()
-		if cur, still := c.entries[key]; still && cur.path == pth {
-			delete(c.entries, key)
-			c.total -= sz
+		c.dropBody(key, e)
+		return nil, 0, false
+	}
+	// A refresh probes the body through Get even if no list was opened.
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() || info.Size() != sz {
+		_ = f.Close()
+		if err == nil && info.Mode().IsRegular() {
+			c.dropBody(key, e)
 		}
-		c.mu.Unlock()
-		_ = os.Remove(pth)
 		return nil, 0, false
 	}
 	return f, sz, true
 }
+
+// A writer may have installed a replacement while the old path was being
+// checked. Never release the new body's collection hold or metadata.
+func (c *Cache) dropBody(key string, e entry) {
+	c.mu.Lock()
+	if cur, ok := c.entries[key]; ok && cur.path == e.path {
+		delete(c.entries, key)
+		c.bindLocked(key, StreamMeta{})
+		delete(c.metas, key)
+		c.total -= e.size
+		changes.Add(1)
+	}
+	c.mu.Unlock()
+	_ = os.Remove(e.path)
+}
+
+// ErrBusy is returned (wrapped) by Put, and so by Fill, while another writer is
+// storing the same key: typically the player, streaming that very track.
+var ErrBusy = errors.New("mediacache: put already in progress")
 
 // Put returns a WriteCloser that receives the raw bytes. The bytes are written
 // to a temporary file. Only when Close returns nil is the entry atomically
@@ -491,14 +615,20 @@ func (c *Cache) Get(key string) (io.ReadCloser, int64, bool) {
 // is responsible for calling Close. If Close is never called (or returns an
 // error) no partial entry is left. A caller whose source failed midway must
 // call Abort instead of Close: Close commits whatever was written.
-func (c *Cache) Put(key string) (Writer, error) {
+//
+// An entry that can't fit fails its Write (ErrTooLarge, or ErrFull when the
+// pinned entries leave no room for it) and commits nothing: one very long track
+// must not push everything else out of the cache.
+func (c *Cache) Put(key string) (Writer, error) { return c.put(key, false, nil) }
+
+func (c *Cache) put(key string, pinned bool, commitMetaLocked func() error) (Writer, error) {
 	if key == "" {
 		return nil, errors.New("mediacache: empty key")
 	}
 	c.mu.Lock()
 	if _, busy := c.writing[key]; busy {
 		c.mu.Unlock()
-		return nil, fmt.Errorf("mediacache: put already in progress for %s", key)
+		return nil, fmt.Errorf("%w for %s", ErrBusy, key)
 	}
 	c.writing[key] = struct{}{}
 	c.mu.Unlock()
@@ -511,16 +641,27 @@ func (c *Cache) Put(key string) (Writer, error) {
 	// cached copy and a reader holding the old file is never disturbed. The
 	// writing marker above keeps the old entry safe from eviction meanwhile.
 
+	// Another program that starts deletes the temp files nobody holds: it must not
+	// look between the two calls.
+	lock := lockDir(c.dir)
 	tmp, err := os.CreateTemp(c.dir, ".tmp-")
+	if err == nil {
+		config.HoldFile(tmp)
+	}
+	if lock != nil {
+		_ = lock.Close()
+	}
 	if err != nil {
 		c.unmarkWriting(key)
 		return nil, err
 	}
 
 	return &putWriter{
-		c:   c,
-		key: key,
-		tmp: tmp,
+		commitMetaLocked: commitMetaLocked,
+		c:                c,
+		key:              key,
+		tmp:              tmp,
+		pinned:           pinned,
 	}, nil
 }
 
@@ -535,39 +676,108 @@ type Writer interface {
 // ErrTooLarge is returned by Fill for a body that can never fit the budget.
 var ErrTooLarge = errors.New("mediacache: track is larger than the whole cache")
 
+// ErrFull is returned when a body would fit the budget but the pinned entries
+// leave too little of it. Removing a pinned track or raising the budget helps.
+var ErrFull = errors.New("mediacache: pinned tracks fill the cache")
+
 // Fill stores everything r yields under key. Unlike a bare Put it is all or
 // nothing: a read error, a write error, an empty body or one larger than the
 // cache commits nothing, and a previous entry for key survives.
-func (c *Cache) Fill(key string, r io.Reader) error {
-	w, err := c.Put(key)
+func (c *Cache) Fill(key string, r io.Reader) error { return c.fill(key, r, false, nil) }
+
+// FillPinned is Fill for a body the user asked to keep: once stored, it is not
+// evicted to make room for what is streamed later. It fails with ErrFull rather
+// than dropping another pinned body.
+func (c *Cache) FillPinned(key string, r io.Reader) error { return c.fill(key, r, true, nil) }
+
+func (c *Cache) fill(key string, r io.Reader, pinned bool, commitMetaLocked func() error) error {
+	w, err := c.put(key, pinned, commitMetaLocked)
 	if err != nil {
 		return err
 	}
 	defer w.Abort()
-	n, err := io.Copy(w, io.LimitReader(r, c.max+1))
-	switch {
-	case err != nil:
+	n, err := io.Copy(w, r)
+	if err != nil {
 		return err
-	case n == 0:
+	}
+	if n == 0 {
 		return errors.New("mediacache: empty body")
-	case n > c.max:
-		return ErrTooLarge
 	}
 	return w.Close()
+}
+
+// Pin keeps an entry that is already stored, as FillPinned would have. It
+// reports ErrNoBody for a key that is not cached and ErrFull when the pinned
+// entries leave no room for it.
+func (c *Cache) Pin(key string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	defer c.changeLocked()()
+	e, ok := c.entries[key]
+	if !ok {
+		return ErrNoBody
+	}
+	if e.pinned {
+		return nil
+	}
+	if err := c.roomLocked(key, e.size); err != nil {
+		return err
+	}
+	streamed := e
+	e.pinned = true
+	c.entries[key] = e
+	if err := c.saveIndexLocked(); err != nil {
+		c.entries[key] = streamed // it would be evicted after a restart
+		return err
+	}
+	changes.Add(1)
+	return nil
+}
+
+// roomLocked reports whether size bytes can be stored under key next to the
+// pinned entries, which are never evicted: nil, ErrTooLarge or ErrFull. What key
+// holds now does not count, a commit replaces it.
+func (c *Cache) roomLocked(key string, size int64) error {
+	if size > c.max {
+		return ErrTooLarge
+	}
+	if size > c.max-c.pinnedLocked(key) {
+		return ErrFull
+	}
+	return nil
+}
+
+// pinnedLocked is the total size of the pinned entries other than except.
+func (c *Cache) pinnedLocked(except string) (n int64) {
+	for k, e := range c.entries {
+		if c.keptLocked(k, e) && k != except {
+			n += e.size
+		}
+	}
+	return n
 }
 
 type putWriter struct {
 	c       *Cache
 	key     string
 	tmp     *os.File
+	pinned  bool
 	abort   bool
 	closed  bool
 	written int64
+
+	commitMetaLocked func() error // optional collection metadata commit under c.mu
 }
 
 func (w *putWriter) Write(p []byte) (int, error) {
 	if w.closed || w.abort {
 		return 0, errors.New("mediacache: write after close")
+	}
+	w.c.mu.Lock()
+	err := w.c.roomLocked(w.key, w.written+int64(len(p)))
+	w.c.mu.Unlock()
+	if err != nil {
+		return 0, err // stop writing now instead of filling the disk first
 	}
 	n, err := w.tmp.Write(p)
 	w.written += int64(n)
@@ -590,54 +800,90 @@ func (w *putWriter) Close() error {
 	defer w.c.unmarkWriting(w.key)
 
 	name := w.tmp.Name()
-	cerr := w.tmp.Close()
-
 	if w.abort || w.written == 0 {
+		_ = w.tmp.Close()
 		_ = os.Remove(name)
 		return nil
 	}
-	if cerr != nil { // a deferred write error (disk full): the file may be short
+	if err := w.commit(name); err != nil {
 		_ = os.Remove(name)
-		return cerr
+		return err
+	}
+	changes.Add(1)
+	w.c.mu.Lock()
+	hook := w.c.onCommit
+	w.c.mu.Unlock()
+	if hook != nil {
+		hook(w.key)
+	}
+	return nil
+}
+
+func (w *putWriter) commit(name string) error {
+	c := w.c
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// The temp file is only free for others to delete once it is closed: by then
+	// they have to wait.
+	defer c.changeLocked()()
+	if err := w.tmp.Close(); err != nil { // a deferred write error (disk full): the file may be short
+		return err
+	}
+	// Checked again: the budget may have shrunk, or another pinned entry landed,
+	// since the last Write.
+	if err := c.roomLocked(w.key, w.written); err != nil {
+		return err
 	}
 
 	// Atomic install onto a BRAND-NEW unique name. Because final never names an
 	// existing file, this rename can never overwrite (and thus never fail
 	// against) a file a concurrent reader holds open — the key Windows fix.
-	final := w.c.newFilePath(w.key)
+	final := c.newFilePathLocked(w.key)
 	if err := os.Rename(name, final); err != nil {
-		_ = os.Remove(name)
 		return err
 	}
-
-	// Swap the index pointer to the new file under lock; move the accounting.
-	w.c.mu.Lock()
-	old, hadOld := w.c.entries[w.key]
+	old, hadOld := c.entries[w.key]
 	if hadOld {
-		w.c.total -= old.size
+		c.total -= old.size
 	}
-	w.c.total += w.written
-	w.c.nextSeq++
-	w.c.entries[w.key] = entry{
+	c.total += w.written
+	c.nextSeq++
+	c.entries[w.key] = entry{
 		path:      final,
 		size:      w.written,
-		accessSeq: w.c.nextSeq,
+		accessSeq: c.nextSeq,
+		pinned:    w.pinned || old.pinned,
 	}
-	w.c.mu.Unlock()
+	// Publish collection membership and playback metadata before another
+	// writer can claim this space. Keep the old file until the index succeeds.
+	if w.commitMetaLocked != nil {
+		if err := w.commitMetaLocked(); err != nil {
+			c.total -= w.written
+			if hadOld {
+				c.entries[w.key] = old
+				c.total += old.size
+			} else {
+				delete(c.entries, w.key)
+			}
+			_ = os.Remove(final)
+			return err
+		}
+	}
 
+	c.evictLocked()
+	if c.saveIndexLocked() != nil {
+		// The new body plays until this program ends. The index still names the
+		// old one: leave its file, or neither would be there after a restart.
+		return nil
+	}
 	// Best-effort remove the OLD file now that no live entry references it. A
 	// reader may still hold it open (guaranteed to fail on Windows); if so we
-	// leave it as an orphan for the next New's recover() to reclaim. Whatever
-	// the outcome (removed, already gone, or open-and-undeletable) we never
-	// fail the commit on it.
+	// leave it as an orphan for the next New to reclaim. Whatever the outcome
+	// (removed, already gone, or open-and-undeletable) we never fail the commit
+	// on it.
 	if hadOld && old.path != final {
 		_ = removeFile(old.path)
 	}
-
-	w.c.evictIfNeeded()
-	w.c.mu.Lock()
-	w.c.saveIndexLocked()
-	w.c.mu.Unlock()
 	return nil
 }
 
@@ -688,17 +934,16 @@ func (t *teeReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// evictIfNeeded removes least-recent entries (by accessSeq) until under limit.
-// It skips keys that are currently being written.
-func (c *Cache) evictIfNeeded() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
+// evictLocked removes least-recent entries (by accessSeq) until under limit and
+// reports whether it removed any. It skips keys that are currently being written
+// and pinned ones, so the cache can stay above a budget that was lowered below
+// what the user asked to keep. The caller saves the index.
+func (c *Cache) evictLocked() (evicted bool) {
 	for c.total > c.max && len(c.entries) > 0 {
 		var victim string
 		var victimSeq uint64
 		for k, e := range c.entries {
-			if _, busy := c.writing[k]; busy {
+			if _, busy := c.writing[k]; busy || c.keptLocked(k, e) {
 				continue
 			}
 			if victim == "" || e.accessSeq < victimSeq {
@@ -722,27 +967,62 @@ func (c *Cache) evictIfNeeded() {
 		c.total -= e.size
 		delete(c.entries, victim)
 		delete(c.metas, victim)
+		evicted = true
 	}
-	// caller will saveIndex after unlock in the commit path
+	return evicted
 }
 
 // Stats returns the current number of entries and total bytes stored.
 func (c *Cache) Stats() (entries int, bytes int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.refreshLocked()
 	return len(c.entries), c.total
+}
+
+// Info is a snapshot of the cache for a status screen or a bug report.
+type Info struct {
+	Dir      string // where the cache lives
+	MaxBytes int64  // the budget it was opened with
+	Entries  int    // stored bodies
+	Bytes    int64  // their total size
+	// OrphanBodies counts the bodies without metadata. They spare a download
+	// when the track is streamed again, but can't play without a connection, so
+	// Tracks leaves them out.
+	OrphanBodies int
+	// PinnedBytes is the part of Bytes that eviction leaves alone. Above MaxBytes
+	// when the budget was lowered below what the user asked to keep.
+	PinnedBytes int64
+}
+
+// Info reports where the cache is and what it holds.
+func (c *Cache) Info() Info {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.refreshLocked()
+	in := Info{Dir: c.dir, MaxBytes: c.max, Entries: len(c.entries), Bytes: c.total, PinnedBytes: c.pinnedLocked("")}
+	for k := range c.entries {
+		if _, ok := c.metas[k]; !ok {
+			in.OrphanBodies++
+		}
+	}
+	return in
 }
 
 // Clear removes all entries (best-effort) and resets the cache. It does not
 // remove the directory itself.
 func (c *Cache) Clear() error {
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	defer c.changeLocked()()
+	c.collectionVersion++
 	paths := make([]string, 0, len(c.entries))
 	for _, e := range c.entries {
 		paths = append(paths, e.path)
 	}
 	c.entries = make(map[string]entry)
 	c.metas = make(map[string]StreamMeta)
+	c.collections, c.held = nil, nil
 	c.total = 0
 	c.nextSeq = 1
 	// also nuke any stray data files (temps cleaned separately)
@@ -756,34 +1036,56 @@ func (c *Cache) Clear() error {
 			paths = append(paths, filepath.Join(c.dir, name))
 		}
 	}
-	c.mu.Unlock()
-
 	for _, p := range paths {
 		_ = os.Remove(p)
 	}
-	_ = os.Remove(filepath.Join(c.dir, "index.json"))
-
-	c.mu.Lock()
-	c.saveIndexLocked()
-	c.mu.Unlock()
-	return nil
+	changes.Add(1)
+	return c.saveIndexLocked() // the saved lists would be back after a restart
 }
 
+// ErrNoBody is returned by PutMeta for a key whose audio is not in the cache.
+var ErrNoBody = errors.New("mediacache: no cached body for this key")
+
 // PutMeta stores (or overwrites) the minimal stream metadata for a cache key.
-// It is persisted in index.json immediately. Safe with or without a body entry
-// for the same key. Callers should store the meta that was current when the
-// body was (or will be) cached.
+// It is persisted in index.json immediately. The key's body must already be
+// committed, else ErrNoBody: metadata marks a track as playable from the cache
+// alone, which is only true once its audio is there (a stream that was
+// interrupted and resumed plays to the end without ever being stored).
 func (c *Cache) PutMeta(key string, m StreamMeta) error {
 	if key == "" {
 		return errors.New("mediacache: empty key")
 	}
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	defer c.changeLocked()()
+	return c.putMetaLocked(key, m)
+}
+
+// putMetaLocked is PutMeta inside a change that has begun (see changeLocked).
+func (c *Cache) putMetaLocked(key string, m StreamMeta) error {
+	if _, ok := c.entries[key]; !ok {
+		return ErrNoBody
+	}
 	if c.metas == nil {
 		c.metas = make(map[string]StreamMeta)
 	}
+	previous, had := c.metas[key]
+	id, _, _ := strings.Cut(key, ".")
+	old, wanted := c.held[id]
 	c.metas[key] = m
-	c.saveIndexLocked()
-	c.mu.Unlock()
+	c.bindLocked(key, m)
+	if err := c.saveIndexLocked(); err != nil {
+		if wanted {
+			c.held[id] = old
+		}
+		if had {
+			c.metas[key] = previous
+		} else {
+			delete(c.metas, key)
+		}
+		return err
+	}
+	changes.Add(1)
 	return nil
 }
 
@@ -795,13 +1097,38 @@ type CachedTrack struct {
 	Bytes  int64  `json:"bytes"`
 	Title  string `json:"title"` // "" for entries cached before 4.0
 	Artist string `json:"artist"`
+	// DurationMS is 0 when unknown: a frontend that plays from this list passes
+	// it on, and a player reads the length from the stream when it is 0.
+	DurationMS int64 `json:"durationMs"`
+	// Pinned is whether the user asked to keep it (see FillPinned). The others
+	// were streamed and leave when the space is needed.
+	Pinned bool `json:"pinned"`
 }
 
 // Tracks lists the tracks playable from the cache alone, most recently used
 // first. A body without metadata is left out: it still needs Deezer to resolve.
-func (c *Cache) Tracks() []CachedTrack {
+// A track kept in several formats is one row: the format that plays (see
+// Playable) with the size of all of them, including any copy a collection needs.
+func (c *Cache) Tracks() []CachedTrack { return c.tracksFor("", false) }
+
+// TracksFor keeps ordinary streaming history and direct pins shared, but hides
+// bodies retained solely for collections belonging to other listeners.
+func (c *Cache) TracksFor(listener string) []CachedTrack { return c.tracksFor(listener, true) }
+
+func (c *Cache) tracksFor(listener string, scoped bool) []CachedTrack {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.refreshLocked()
+	local := make(map[string]bool)
+	if scoped {
+		for _, ls := range c.collections {
+			if ls.Listener == listener {
+				for _, song := range ls.Tracks {
+					local[song.ID] = true
+				}
+			}
+		}
+	}
 	keys := make([]string, 0, len(c.entries))
 	for k := range c.entries {
 		if _, ok := c.metas[k]; ok {
@@ -812,22 +1139,35 @@ func (c *Cache) Tracks() []CachedTrack {
 		return c.entries[keys[i]].accessSeq > c.entries[keys[j]].accessSeq
 	})
 	out := make([]CachedTrack, 0, len(keys))
+	row := make(map[string]int, len(keys)) // track id -> index in out
 	for _, k := range keys {
 		id, format, ok := strings.Cut(k, ".")
 		if !ok {
 			continue
 		}
+		if scoped && !local[id] && c.held[id] != "" && !c.entries[k].pinned {
+			continue
+		}
+		if i, dup := row[id]; dup {
+			out[i].Bytes += c.entries[k].size
+			out[i].Pinned = out[i].Pinned || c.keptLocked(k, c.entries[k])
+			continue
+		}
+		row[id] = len(out)
 		out = append(out, CachedTrack{
 			ID: id, Format: format, Bytes: c.entries[k].size,
 			Title: c.metas[k].Title, Artist: c.metas[k].Artist,
+			DurationMS: c.metas[k].DurationMS,
+			Pinned:     c.keptLocked(k, c.entries[k]),
 		})
 	}
 	return out
 }
 
-// RemoveTrack deletes every cached format of trackID and reports whether there
-// was one. The index forgets the track even when the file itself can't be
-// deleted yet (open on Windows); the next New reclaims it.
+// RemoveTrack releases a direct download and deletes formats that no saved
+// collection still needs. It reports whether anything changed. The index forgets
+// the track even when the file itself can't be deleted yet (open on Windows); the
+// next New reclaims it.
 func (c *Cache) RemoveTrack(trackID string) bool {
 	if trackID == "" {
 		return false
@@ -836,8 +1176,18 @@ func (c *Cache) RemoveTrack(trackID string) bool {
 	var paths []string
 	found := false
 	c.mu.Lock()
+	done := c.changeLocked()
 	for k, e := range c.entries {
 		if strings.HasPrefix(k, pref) {
+			if c.held[trackID] == k {
+				// Removing a single download releases only its own claim.
+				if e.pinned {
+					e.pinned = false
+					c.entries[k] = e
+					found = true
+				}
+				continue
+			}
 			paths = append(paths, e.path)
 			c.total -= e.size
 			delete(c.entries, k)
@@ -845,14 +1195,16 @@ func (c *Cache) RemoveTrack(trackID string) bool {
 		}
 	}
 	for k := range c.metas {
-		if strings.HasPrefix(k, pref) {
+		if strings.HasPrefix(k, pref) && c.held[trackID] != k {
 			delete(c.metas, k)
 			found = true
 		}
 	}
 	if found {
-		c.saveIndexLocked()
+		_ = c.saveIndexLocked() // entries without a file are dropped when it is read
+		changes.Add(1)
 	}
+	done()
 	c.mu.Unlock()
 	for _, p := range paths {
 		_ = removeFile(p)
@@ -867,26 +1219,47 @@ func (c *Cache) GetMeta(key string) (StreamMeta, bool) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.refreshLocked()
 	m, ok := c.metas[key]
 	return m, ok
 }
 
-// GetMetaForTrack returns metadata for the first key with the prefix
-// "<trackID>." (so callers do not need to know the exact format under which a
-// track was cached). Returns ok=false when absent.
-func (c *Cache) GetMetaForTrack(trackID string) (StreamMeta, bool) {
+// GetMetaForTrack is Playable under its older name: metadata alone can't play,
+// so a key whose body is not cached does not count.
+func (c *Cache) GetMetaForTrack(trackID string) (StreamMeta, bool) { return c.Playable(trackID) }
+
+// Playable returns the metadata of a format of trackID whose complete body is
+// on disk too, which is what playing with zero network needs. Metadata whose
+// body is gone does not count. A body file deleted behind the cache's back is
+// only noticed when Get opens it. Of several formats the most recently used one
+// is returned.
+func (c *Cache) Playable(trackID string) (StreamMeta, bool) {
 	if trackID == "" {
 		return StreamMeta{}, false
 	}
 	pref := trackID + "."
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.refreshLocked()
+	var (
+		best  StreamMeta
+		seq   uint64
+		found bool
+	)
 	for k, m := range c.metas {
-		if strings.HasPrefix(k, pref) {
-			return m, true
+		if !strings.HasPrefix(k, pref) {
+			continue
 		}
+		e, ok := c.entries[k]
+		if !ok || (found && e.accessSeq < seq) {
+			continue
+		}
+		// The player looks the body up under "<id>.<Format>": name the format
+		// the body is stored under.
+		m.Format = strings.TrimPrefix(k, pref)
+		best, seq, found = m, e.accessSeq, true
 	}
-	return StreamMeta{}, false
+	return best, found
 }
 
 // -----------------------------------------------------------------------------

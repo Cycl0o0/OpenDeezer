@@ -1,15 +1,12 @@
 import Foundation
+import SwiftUI
 
-/// Drives the premium-only "Download track" action and its transient status
-/// toast (rendered by `MainTabView`). Downloads save the full track to the
-/// engine's shared folder off the main thread; the result — the saved path or
-/// an error — is surfaced as a self-dismissing note.
+/// Offline pins use the cache. File downloads open a separate queue.
 @MainActor
 final class DownloadStore: ObservableObject {
     static let shared = DownloadStore()
 
-    /// Transient status: the in-flight "Downloading…" note, the saved path on
-    /// success, or an error on failure. `nil` hides the toast.
+    /// Short notices for offline pins and cache errors.
     @Published var status: String?
 
     /// Track ids cached for offline playback this session (populated as
@@ -18,16 +15,76 @@ final class DownloadStore: ObservableObject {
 
     private var token = 0
 
+    struct Warning: Identifiable {
+        let id = UUID()
+        let name: String
+        let proceed: (() -> Void)?
+    }
+
+    @Published var warning: Warning?
+    @Published var exportSheet: FileExportSheet?
+    /// The downloads or the question about mobile data are over the page.
+    var isAsking: Bool { exportSheet != nil || warning != nil }
+
+    func openExports(kind: String? = nil, id: String = "", title: String = "") {
+        let session = SessionStore.shared
+        let owner = Engine.libraryListener
+        guard exportSheet == nil, !owner.isEmpty, owner == session.savedOwner,
+              let epoch = session.listenerEpoch, session.account?.premium == true else { return }
+        exportSheet = FileExportSheet(listener: owner, epoch: epoch, kind: kind, source: id, title: title)
+    }
+
+    private func request(_ name: String, pin: Bool = false,
+                         run: @escaping (DownloadApproval) async -> Void) {
+        let network = DownloadNetwork.shared
+        let permit = network.capture()
+        guard !permit.listener.isEmpty, permit.listener == SessionStore.shared.savedOwner else { return }
+        // The binding can still pin a complete local body on a blocked path.
+        guard network.allowed || pin else {
+            warning = Warning(name: name, proceed: nil)
+            return
+        }
+        let begin: () -> Void = {
+            Task { @MainActor in
+                guard permit.revision == network.revision else {
+                    self.setStatus(String(localized: "Download stopped. Check your connection and try again."))
+                    return
+                }
+                await run(permit)
+            }
+        }
+        if network.allowed && network.route.metered {
+            warning = Warning(name: name, proceed: begin)
+        } else {
+            begin()
+        }
+    }
+
     private init() {}
 
     /// Whether `id` has been cached for offline playback.
     func isOffline(_ id: String) -> Bool { offlineTrackIDs.contains(id) }
 
+    /// The listener leaves: closes what was opened for them. The engine ends the downloads.
+    func cancelForSessionChange() {
+        exportSheet = nil
+        warning = nil
+        offlineTrackIDs = []
+        dismiss()
+    }
+
     /// Seed/sync offline track ids from the engine media cache so badges
     /// survive restarts and reflect Settings removals immediately.
-    func refreshOfflineIDs() async {
+    ///
+    /// Returns false when a commit landed or the listener changed during the read. The set
+    /// is left unchanged: publishing it would put an evicted track's badge back.
+    @discardableResult
+    func refreshOfflineIDs() async -> Bool {
+        let version = Engine.cacheVersion(), epoch = SessionStore.shared.listenerEpoch
         let songs = await Engine.cachedSongs()
+        if Engine.cacheVersion() != version || epoch != SessionStore.shared.listenerEpoch { return false }
         offlineTrackIDs = Set(songs.map(\.id))
+        return true
     }
 
     /// Cache `track`'s stream for offline playback (premium-only, and needs the
@@ -38,80 +95,48 @@ final class DownloadStore: ObservableObject {
             setStatus(String(localized: "Requires a paid Deezer plan"))
             return
         }
-        if isOffline(track.id) {
-            setStatus(String(localized: "“\(track.name)” is already available offline"))
-            return
-        }
+        // The badge set can still name a track the cache has evicted. Asking
+        // the engine is the check; it answers already_cached when the body is there.
         let name = track.name
-        let id = track.id
-        setStatus(String(localized: "Saving “\(name)” for offline…"), autoDismiss: false)
-        Task {
-            let result = await Engine.downloadForOffline(id: id)
-            if let error = result.error, !error.isEmpty {
-                setStatus(error)
+        let id = track.id, epoch = SessionStore.shared.listenerEpoch
+        request(name, pin: true) { permit in
+            self.setStatus(String(localized: "Saving “\(name)” for offline…"), autoDismiss: false)
+            let result = await Engine.downloadForOffline(id: id, permit: permit)
+            guard epoch == SessionStore.shared.listenerEpoch else { return }
+            if result.code == "network_policy" {
+                let policy = DownloadNetwork.shared
+                self.setStatus(policy.allowed ? String(localized: "Download stopped. Check your connection and try again.") : policy.reason)
                 return
             }
-            offlineTrackIDs.insert(id)
-            if let cached = result.cachedTrackID { offlineTrackIDs.insert(cached) }
-            setStatus(String(localized: "“\(name)” is available offline"))
-        }
-    }
-
-    /// Download `track` into the shared default folder. Premium-only: Free
-    /// accounts stream (standard 128 kbps) but can't download, so we guard here
-    /// as well as hiding the menu item.
-    func download(_ track: Track, isPremium: Bool) {
-        guard isPremium else {
-            setStatus(String(localized: "Requires a paid Deezer plan"))
-            return
-        }
-        let name = track.name
-        setStatus(String(localized: "Downloading “\(name)”…"), autoDismiss: false)
-        Task {
-            let result = await Engine.download(id: track.id)
-            if let path = result.path, !path.isEmpty {
-                setStatus(String(localized: "Saved to \(path)"))
-            } else if let error = result.error, !error.isEmpty {
-                setStatus(error)
+            if let error = result.error, !error.isEmpty {
+                self.setStatus(error)
+                return
+            }
+            await self.refreshOfflineIDs()
+            guard epoch == SessionStore.shared.listenerEpoch else { return }
+            // Inserting this id does not put an evicted track back. A read that
+            // was discarded left the previous set in place; the playback poll
+            // replaces it on the next tick.
+            self.offlineTrackIDs.insert(id)
+            if let cached = result.cachedTrackID { self.offlineTrackIDs.insert(cached) }
+            if result.status == "already_cached" {
+                self.setStatus(String(localized: "“\(name)” is already available offline"))
             } else {
-                setStatus(String(localized: "Download failed."))
+                self.setStatus(String(localized: "“\(name)” is available offline"))
             }
         }
     }
 
-    /// Download every track of `album` into the shared folder. Premium-only, the
-    /// same gate as single-track downloads; the batch summary replaces the
-    /// in-flight note when it finishes.
+    func download(_ track: Track, isPremium: Bool) {
+        if isPremium { openExports(kind: "track", id: track.id, title: track.name) }
+    }
+
     func downloadAlbum(id: String, name: String, isPremium: Bool) {
-        downloadBatch(name: name, isPremium: isPremium) { await Engine.downloadAlbum(id: id) }
+        if isPremium { openExports(kind: "album", id: id, title: name) }
     }
 
-    /// Download every track of `playlist` into the shared folder (premium-only).
     func downloadPlaylist(id: String, name: String, isPremium: Bool) {
-        downloadBatch(name: name, isPremium: isPremium) { await Engine.downloadPlaylist(id: id) }
-    }
-
-    private func downloadBatch(name: String, isPremium: Bool,
-                               _ run: @escaping () async -> Engine.BatchDownloadResult) {
-        guard isPremium else {
-            setStatus(String(localized: "Requires a paid Deezer plan"))
-            return
-        }
-        setStatus(String(localized: "Downloading “\(name)”…"), autoDismiss: false)
-        Task {
-            let result = await run()
-            setStatus(Self.batchSummary(result))
-        }
-    }
-
-    /// Human summary of a batch download: the engine error when nothing saved
-    /// (e.g. the premium gate on a Free account), else a saved/failed tally.
-    private static func batchSummary(_ r: Engine.BatchDownloadResult) -> String {
-        if r.saved == 0 && r.failed == 0 && !r.error.isEmpty { return r.error }
-        if r.failed > 0 {
-            return String(localized: "Saved \(r.saved), \(r.failed) failed")
-        }
-        return String(localized: "Saved \(r.saved) tracks")
+        if isPremium { openExports(kind: "playlist", id: id, title: name) }
     }
 
     /// Show a status note. `autoDismiss` (default) clears it after a few seconds;
@@ -130,4 +155,22 @@ final class DownloadStore: ObservableObject {
     }
 
     func dismiss() { setStatus(nil) }
+}
+
+extension View {
+    @MainActor func downloadWarning(_ store: DownloadStore, active: Bool = true) -> some View {
+        sheet(item: Binding(get: { active ? store.exportSheet : nil },
+                            set: { if active { store.exportSheet = $0 } })) { draft in
+            FileExportView(draft: draft).id(draft.id).modifier(QueueEndedAlert())
+        }
+        .alert(item: Binding(get: { active ? store.warning : nil }, set: { if active { store.warning = $0 } })) { request in
+            guard let proceed = request.proceed else {
+                return Alert(title: Text("Download unavailable"), message: Text(DownloadNetwork.shared.reason))
+            }
+            return Alert(title: Text("Download on a metered connection?"),
+                         message: Text(verbatim: request.name) + Text(verbatim: "\n") + Text("This download uses your data allowance. Charges may apply."),
+                         primaryButton: .default(Text("Download"), action: proceed),
+                         secondaryButton: .cancel())
+        }
+    }
 }

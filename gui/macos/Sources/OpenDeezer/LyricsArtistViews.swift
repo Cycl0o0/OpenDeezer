@@ -2,11 +2,12 @@ import SwiftUI
 
 // MARK: - Lyrics
 
-// LyricsView — a Liquid Glass sheet showing the now-playing track's lyrics.
+// LyricsView — a side panel with the now-playing track's lyrics.
 // Synced lyrics highlight the active line and auto-scroll, driven by the same
-// periodic UI tick that advances the progress bar (AppState.positionMs).
+// periodic UI tick that advances the progress bar (PlaybackClock).
 struct LyricsView: View {
     @EnvironmentObject var app: AppState
+    @ObservedObject var clock: PlaybackClock
 
     private var synced: [LyricLine] { app.currentLyrics?.synced ?? [] }
     private var isSynced: Bool { (app.currentLyrics?.isSynced ?? false) && !synced.isEmpty }
@@ -15,7 +16,7 @@ struct LyricsView: View {
     // The active line is the last one whose timestamp has been reached.
     private var activeIndex: Int? {
         guard isSynced else { return nil }
-        let pos = app.positionMs
+        let pos = clock.positionMs
         var idx: Int?
         for (i, line) in synced.enumerated() {
             if line.timeMs <= pos { idx = i } else { break }
@@ -29,10 +30,8 @@ struct LyricsView: View {
             Divider().overlay(DZ.hairline)
             content
         }
-        .frame(width: 460, height: 600)
-        .background(DZ.windowBG)
         .onAppear { app.loadLyricsIfNeeded() }
-        // Refetch when the track changes while the sheet is open.
+        // Refetch when the track changes while the panel is open.
         .onChange(of: app.current?.id) { _, _ in app.loadLyricsIfNeeded() }
     }
 
@@ -50,15 +49,13 @@ struct LyricsView: View {
                     .font(.system(size: 12)).foregroundStyle(DZ.textSec).lineLimit(1)
             }
             Spacer()
-            Button(L("Done")) { app.showLyrics = false }
-                .buttonStyle(.glass).tint(DZ.accent)
         }
         .padding(16)
     }
 
     @ViewBuilder private var content: some View {
         if app.lyricsLoading {
-            centered { ProgressView().controlSize(.large).tint(DZ.accent) }
+            centered { ProgressView().controlSize(.large).tint(DZ.fill) }
         } else if isSynced {
             syncedBody
         } else if !plain.isEmpty {
@@ -93,7 +90,7 @@ struct LyricsView: View {
                             .foregroundStyle(i == activeIndex ? DZ.textPri : DZ.textSec)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
-                            .onTapGesture { app.seek(toMs: line.timeMs) } // click to seek
+                            .rowButton(isCurrent: i == activeIndex) { app.seek(toMs: line.timeMs) }
                             .id(i)
                     }
                 }
@@ -118,41 +115,24 @@ struct LyricsView: View {
 
 // MARK: - Artist
 
-// ArtistView — a Liquid Glass sheet for an artist's profile (DZArtistProfileJSON):
-// top tracks (playable), albums (open the album), related artists (open them).
+// ArtistView — an artist's page (DZArtistProfileJSON): top tracks (playable),
+// albums (open the album), related artists (open them).
 struct ArtistView: View {
     @EnvironmentObject var app: AppState
+    @ObservedObject var page: ArtistPage
 
     var body: some View {
-        VStack(spacing: 0) {
-            toolbar
-            Divider().overlay(DZ.hairline)
-            if app.artistLoading && app.artistProfile == nil {
-                VStack { Spacer()
-                    ProgressView().controlSize(.large).tint(DZ.accent)
-                    Spacer() }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let p = app.artistProfile {
+        Group {
+            if let p = page.profile {
                 profileBody(p)
+            } else if page.loading {
+                ProgressView().controlSize(.large).tint(DZ.fill)
             } else {
-                VStack { Spacer()
-                    Text(L("Couldn't load this artist."))
-                        .font(.system(size: 14)).foregroundStyle(DZ.textSec)
-                    Spacer() }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(L("Couldn't load this artist."))
+                    .font(.system(size: 14)).foregroundStyle(DZ.textSec)
             }
         }
-        .frame(width: 720, height: 640)
-        .background(DZ.windowBG)
-    }
-
-    private var toolbar: some View {
-        HStack {
-            Spacer()
-            Button(L("Done")) { app.showArtist = false }
-                .buttonStyle(.glass).tint(DZ.accent)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func profileBody(_ p: ArtistProfile) -> some View {
@@ -173,16 +153,14 @@ struct ArtistView: View {
                     }
                 }
 
-                if !p.albums.isEmpty {
-                    sectionHeader(L("Albums"))
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 18) {
-                            ForEach(p.albums) { a in
-                                AlbumCard(album: a) { app.openAlbumFromArtist(a) }
-                            }
-                        }
-                        .padding(.horizontal, 24)
-                    }
+                // The profile's albums show until the whole discography is here.
+                if page.releases.isEmpty {
+                    albumRail(L("Albums"), p.albums.map { ($0, $0.artistLine) })
+                } else {
+                    albumRail(L("Albums"), releases("album"))
+                    albumRail(L("EPs"), releases("ep"))
+                    albumRail(L("Singles"), releases("single"))
+                    albumRail(L("Compilations"), releases("compile"))
                 }
 
                 if !p.related.isEmpty {
@@ -216,17 +194,38 @@ struct ArtistView: View {
                         .font(.title3).foregroundStyle(DZ.textPri.opacity(0.9))
                 }
                 // Start an "artist radio" mix seeded from this artist — loads +
-                // plays it through the same code path Flow uses (dismisses the
-                // sheet into the shared track-list screen).
+                // plays it on a page of its own.
                 Button { app.startArtistRadio(id: a.id, name: a.name) } label: {
                     Label(L("Start radio"), systemImage: "dot.radiowaves.left.and.right")
                 }
-                .buttonStyle(.glassProminent).tint(DZ.accent).controlSize(.large)
+                .buttonStyle(.glassProminent).tint(DZ.fill).controlSize(.large)
                 .padding(.top, 4)
+                HStack(spacing: 8) {
+                    DeezerLinkButtons(kind: "artist", id: a.id)
+                }
             }
             Spacer()
         }
-        .padding(.horizontal, 24).padding(.top, 8)
+        .padding(.horizontal, 24).padding(.top, 24)
+    }
+
+    // The newest first, as they come. The year tells them apart, not the artist.
+    private func releases(_ type: String) -> [(album: Album, caption: String)] {
+        page.releases.filter { $0.type == type }.map { ($0.album, String($0.releaseDate.prefix(4))) }
+    }
+
+    @ViewBuilder private func albumRail(_ title: String, _ items: [(album: Album, caption: String)]) -> some View {
+        if !items.isEmpty {
+            sectionHeader(title)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 18) {
+                    ForEach(items, id: \.album.id) { item in
+                        AlbumCard(album: item.album, caption: item.caption) { app.openAlbum(item.album) }
+                    }
+                }
+                .padding(.horizontal, 24)
+            }
+        }
     }
 
     private func sectionHeader(_ t: String) -> some View {
@@ -239,6 +238,7 @@ struct ArtistView: View {
 // AlbumCard — a tappable artwork tile used in the artist sheet's Albums rail.
 private struct AlbumCard: View {
     let album: Album
+    let caption: String
     let onOpen: () -> Void
     @State private var hover = false
 
@@ -249,7 +249,7 @@ private struct AlbumCard: View {
                     Artwork(url: album.artworkUrl, size: 150, radius: 8)
                         .shadow(radius: 6, y: 4)
                     if hover {
-                        Circle().fill(DZ.accent).frame(width: 36, height: 36)
+                        Circle().fill(DZ.fill).frame(width: 36, height: 36)
                             .overlay(Image(systemName: "play.fill").foregroundStyle(.white))
                             .shadow(radius: 4).padding(8)
                             .transition(.scale.combined(with: .opacity))
@@ -257,18 +257,22 @@ private struct AlbumCard: View {
                 }
                 Text(album.name).font(.system(size: 13, weight: .medium))
                     .foregroundStyle(DZ.textPri).lineLimit(1)
-                Text(album.artistLine).font(.caption).foregroundStyle(DZ.textSec).lineLimit(1)
+                Text(caption).font(.caption).foregroundStyle(DZ.textSec).lineLimit(1)
             }
             .frame(width: 150, alignment: .leading)
         }
         .buttonStyle(.plain)
         .scaleEffect(hover ? 1.03 : 1)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .contextMenu {
+            LinkedPageItems(kind: "album", id: album.id, title: album.name, artwork: album.artworkUrl)
+        }
     }
 }
 
 // ArtistAvatar — a circular, tappable related-artist tile.
 private struct ArtistAvatar: View {
+    @EnvironmentObject private var app: AppState
     let artist: ArtistInfo
     let onOpen: () -> Void
     @State private var hover = false
@@ -286,5 +290,8 @@ private struct ArtistAvatar: View {
         .buttonStyle(.plain)
         .scaleEffect(hover ? 1.04 : 1)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .contextMenu {
+            deezerLinkMenuItems(kind: "artist", id: artist.id, app: app)
+        }
     }
 }

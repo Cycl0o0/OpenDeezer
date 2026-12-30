@@ -1,5 +1,6 @@
 package fr.cyclooo.opendeezer.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -90,7 +91,7 @@ fun LyricsContent(player: PlayerController, modifier: Modifier = Modifier) {
             lyr == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            syncedLines.isNotEmpty() -> SyncedLyrics(syncedLines, position)
+            syncedLines.isNotEmpty() -> SyncedLyrics(syncedLines, position, onSeek = player::seek)
             lyr.plain.isNotBlank() -> Text(
                 lyr.plain,
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -104,7 +105,7 @@ fun LyricsContent(player: PlayerController, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SyncedLyrics(lines: List<LyricLine>, positionMs: Long) {
+private fun SyncedLyrics(lines: List<LyricLine>, positionMs: Long, onSeek: (Long) -> Unit) {
     // The active line is the last one whose timestamp is <= current position.
     val activeIndex = remember(positionMs, lines) {
         lines.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
@@ -123,7 +124,10 @@ private fun SyncedLyrics(lines: List<LyricLine>, positionMs: Long) {
             val active = index == activeIndex
             Text(
                 line.text,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSeek(line.timeMs) } // plays from this line
+                    .padding(vertical = 12.dp),
                 color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                 fontSize = if (active) 20.sp else 16.sp,

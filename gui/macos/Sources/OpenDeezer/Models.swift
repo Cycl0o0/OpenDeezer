@@ -39,6 +39,15 @@ struct Playlist: Codable, Hashable, Identifiable {
     let owner: String
     let trackCount: Int
     let artworkUrl: String
+    var ownerId: String?
+    var canEdit: Bool?
+}
+
+struct LibrarySnapshot: Decodable {
+    let listener: String
+    let albums: [Album]?
+    let artists: [ArtistInfo]?
+    let playlists: [Playlist]?
 }
 
 // Family profile (DZProfilesJSON). pictureUrl may be empty.
@@ -71,6 +80,16 @@ struct CachedTrackInfo: Codable, Hashable, Identifiable {
     let bytes: Int64
     let title: String
     let artist: String
+    let durationMs: Int64?   // 0 when unknown
+
+    // The cached song as a queue entry, for playing it without a login. Only
+    // what was recorded with the audio is known; the name falls back to the id
+    // like the Settings cache list does.
+    var asTrack: Track {
+        Track(id: id, name: title.isEmpty ? id : title, durationMs: durationMs ?? 0,
+              artists: [], artistLine: artist, albumName: "", artworkUrl: "",
+              explicit: false)
+    }
 }
 
 struct CacheSnapshot: Codable {
@@ -88,8 +107,17 @@ struct SearchResponse: Codable {
     // Artist entities (jArtistInfo). Optional/tolerant: the current engine's
     // DZSearchJSON omits them, so the UI hides the Artists section when empty.
     let artists: [ArtistInfo]?
+    let podcasts: [Podcast]?
+    let next: [String: Int]? // the types with more results, and where those begin
 }
+struct RecentSearchesResponse: Codable { let searches: [String] }
 struct ErrorResponse: Codable { let error: String }
+
+// One resolved Deezer link ({"kind","id"}).
+struct ResolvedLink: Codable {
+    let kind: String
+    let id: String
+}
 
 // Result of DZCreatePlaylist ({"id":"..."}).
 struct CreatedPlaylist: Codable { let id: String }
@@ -112,9 +140,48 @@ struct Episode: Codable, Hashable, Identifiable {
     let artworkUrl: String
     let durationMs: Int64
     let releaseDate: String
+    var podcastName: String? = nil
 
     var durationText: String { Track.timeText(durationMs) }
 }
+// Every decoded shelf identifies one read, even after switching back to
+// the same listener. A retained button must still refer to that read.
+final class PodcastShelf: Decodable, Sendable {
+    struct Show: Codable {
+        let id: String
+        let name: String
+        let artworkUrl: String?
+
+        var podcast: Podcast {
+            Podcast(id: id, name: name, description: "", artworkUrl: artworkUrl ?? "", episodeCount: 0)
+        }
+    }
+
+    struct Progress: Decodable {
+        let positionMs: Int64?
+        let played: Bool?
+
+        func resume(_ duration: Int64) -> Int64 {
+            guard played != true, let ms = positionMs, ms > 0, duration <= 0 || ms < duration else { return 0 }
+            return ms
+        }
+    }
+
+    struct Request: Encodable {
+        let action: String
+        var show: Show?
+        var id: String?
+    }
+
+    let listener: String
+    let shows: [Show]
+    let episodes: [String: Progress]
+    let latest: [Episode]?
+    let missing: Int
+
+    func follows(_ id: String) -> Bool { shows.contains { $0.id == id } }
+}
+
 struct EpisodesResponse: Codable { let episodes: [Episode] }
 
 // Audio output device (DZAudioDevicesJSON). id "" == system default.
@@ -133,8 +200,19 @@ struct Device: Codable, Hashable, Identifiable {
     let addr: String     // control API host:port
     let client: String   // client/platform id (tui, darwin/macos, windows, …)
     let version: String  // OpenDeezer version
+    // Players of the tailnet only.
+    var provider: String?
+    var reachable: Bool?
+    var paired: Bool?
 
     var id: String { addr }
+
+    // The second line of its row in the picker.
+    var detail: String {
+        guard provider == "tailnet" else { return "\(typeLabel) · OpenDeezer \(version)" }
+        if reachable == false { return L("Not reachable") }
+        return paired == true ? L("Paired") : L("Asks for a pairing code")
+    }
 
     // Human device type from the engine's client id.
     var typeLabel: String {
@@ -268,16 +346,6 @@ struct HistoryStats: Codable {
     let topTracks: [TrackStat]
     let topArtists: [ArtistStat]
     let totalSeconds: Int64
-}
-
-// Result of DZDownloadAlbum / DZDownloadPlaylist — a batch summary. `error` is
-// empty on full success; on a partial download `failed` counts the per-track
-// failures and `error` carries the batch message.
-struct BatchDownloadResult: Codable {
-    let saved: Int
-    let failed: Int
-    let dir: String?
-    let error: String?
 }
 
 // Update-check result (DZCheckUpdateJSON) — GitHub's latest OpenDeezer release

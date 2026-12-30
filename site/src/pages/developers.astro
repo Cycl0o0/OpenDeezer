@@ -1,23 +1,15 @@
 ---
 import Base from '../layouts/Base.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 import { REPO } from '../data/clients';
-import { words } from '../data/words';
+import { answers, endpointGroups, mcpTools } from '../data/control';
+import { prose, words } from '../data/words';
 
 const sdkPackages = [
   { path: 'sdk/deezer', purpose: 'The Deezer client: sign-in, browse, library edits, track resolution, decrypt and download.' },
   { path: 'sdk/connect', purpose: 'OpenDeezer Connect: find devices on the LAN, drive one, or host one yourself.' },
   { path: 'sdk/control', purpose: 'The control API, both sides: a server to be driven and a client to drive.' },
   { path: 'sdk/player', purpose: 'In-process audio playback (needs cgo).' },
-];
-
-const endpoints = [
-  { method: 'GET', path: '/whoami', action: 'Account name and auth mode (no auth needed)' },
-  { method: 'GET', path: '/status', action: 'Playback snapshot: state, track, position, volume, queue' },
-  { method: 'GET', path: '/playlists, /search?q=', action: 'Browse' },
-  { method: 'POST', path: '/playpause /next /prev /stop /restart', action: 'Transport' },
-  { method: 'POST', path: '/repeat /shuffle', action: 'Cycle repeat, toggle shuffle' },
-  { method: 'POST', path: '/seek?ms= /volume?v=', action: 'Position, volume (0 to 1)' },
-  { method: 'POST', path: '/play/track?id= /play/playlist?id=', action: 'Play by id' },
 ];
 
 const sdkExample = `import dz "github.com/Cycl0o0/OpenDeezer/v4/sdk/deezer"
@@ -30,11 +22,19 @@ plan, _ := client.PrepareStream("3135556") // resolve and key the stream
 f, _ := os.Create("track.mp3")
 dz.DownloadTrack(plan, f)                  // fetch, decrypt, write`;
 
-const controlEnable = `export OPENDEEZER_CONTROL=1      # localhost only (127.0.0.1:7654)
-export OPENDEEZER_CONTROL=:7654  # every interface, for a LAN remote`;
+// No shell comments in these: zsh, the default on macOS, does not accept them in
+// a pasted command.
+const enableLocal = 'export OPENDEEZER_CONTROL=1';
+const enableLan = 'export OPENDEEZER_CONTROL=:7654';
 
-const peers = `# one host[:port] per line, port 7654 by default
-echo "100.78.213.67:7654" >> ~/.config/opendeezer/connect-peers.txt`;
+const controlExample = `curl http://127.0.0.1:7654/status
+curl -X POST 'http://127.0.0.1:7654/play/track?id=3135556'
+curl -N http://127.0.0.1:7654/events`;
+
+const pairExample = `curl -X POST http://192.168.1.20:7654/pair -d '{"code":"123456"}'
+curl -H 'X-OpenDeezer-Session: the-token-it-answers' http://192.168.1.20:7654/status`;
+
+const peers = 'echo "100.78.213.67:7654" >> ~/.config/opendeezer/connect-peers.txt';
 
 const mcpConfig = `{
   "mcpServers": {
@@ -56,6 +56,7 @@ const toc = [
   { id: 'connect', label: 'Connect' },
   { id: 'mcp', label: 'MCP server' },
   { id: 'discord', label: 'Discord presence' },
+  { id: 'source', label: 'Read the source' },
 ];
 ---
 <Base
@@ -67,8 +68,8 @@ const toc = [
     <h1>Build on the engine.</h1>
     <p class="hero-sub">
       Everything the apps do runs in one Go engine, and that engine is public: a Go SDK, a local
-      HTTP API, device discovery on your network, and an MCP server. These notes summarise the
-      README; the source is the reference.
+      HTTP API, device discovery on your network, and an MCP server. Where these notes and the
+      source disagree, the source is right.
     </p>
     <nav class="toc" aria-label="On this page">
       <ul>
@@ -78,13 +79,6 @@ const toc = [
   </div>
 
   <div class="doc-shell wrap">
-  <nav class="rail" aria-label="Sections">
-    <p class="engraved rail-legend">On this page</p>
-    <ol>
-      {toc.map((t) => <li><a href={`#${t.id}`}>{t.label}</a></li>)}
-      <li><a href="#source">Read the source</a></li>
-    </ol>
-  </nav>
   <article class="doc">
     <section id="sdk" aria-labelledby="sdk-h">
       <h2 class="engraved section-legend" id="sdk-h">Go SDK</h2>
@@ -97,15 +91,15 @@ const toc = [
         <pre id="dev-go-get" set:html={words('go get github.com/Cycl0o0/OpenDeezer/v4')} />
         <button class="copy" type="button" data-copy="dev-go-get">Copy</button>
       </div>
-      <table>
+      <table class="packages">
         <caption class="visually-hidden">SDK packages</caption>
         <thead><tr><th scope="col">Package</th><th scope="col">What it gives you</th></tr></thead>
         <tbody>
-          {sdkPackages.map((p) => <tr><td><code>{p.path}</code></td><td>{p.purpose}</td></tr>)}
+          {sdkPackages.map((p) => <tr><td><code class="token">{p.path}</code></td><td>{p.purpose}</td></tr>)}
         </tbody>
       </table>
       <p>Download one track, decrypted, in a few lines:</p>
-      <div class="display code"><pre><code>{sdkExample}</code></pre></div>
+      <CodeBlock id="dev-sdk" code={sdkExample} what="the SDK example" />
       <p>
         Control works both ways: <code>control.Client</code> and <code>connect.RemoteClient</code>
         drive another device, <code>control.Server</code> and <code>connect.Host</code> let one drive
@@ -124,14 +118,54 @@ const toc = [
         Any client, the terminal one or a native app, can expose a small HTTP and JSON API so another
         OpenDeezer client or an AI assistant can drive playback. It is off by default.
       </p>
-      <div class="display code"><pre><code>{controlEnable}</code></pre></div>
-      <table>
+      <p>For programs on the same machine, on <code>127.0.0.1:7654</code>:</p>
+      <CodeBlock id="dev-enable-local" code={enableLocal} what="the command for this machine only" />
+      <p>For other devices on your network too:</p>
+      <CodeBlock id="dev-enable-lan" code={enableLan} what="the command for your network" />
+      <p>
+        Or write the same value to <code>control.txt</code> in <code>~/.config/opendeezer/</code>,
+        which also reaches an app you start from an icon. Then, from the same machine:
+      </p>
+      <CodeBlock id="dev-control-example" code={controlExample} what="the control API example" />
+
+      <h3>Endpoints</h3>
+      <p>
+        Reads are <code>GET</code>, commands are <code>POST</code>, and parameters go in the query
+        string.
+      </p>
+      <table class="endpoints">
         <caption class="visually-hidden">Control API endpoints</caption>
-        <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Action</th></tr></thead>
+        <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">What it does</th></tr></thead>
+        {endpointGroups.map((group) => (
+          <tbody>
+            <tr class="group"><th scope="rowgroup" colspan="3">{group.name}</th></tr>
+            {group.endpoints.map((e) => (
+              <tr>
+                <td><code class="token">{e.method}</code></td>
+                <td><span class="paths">{e.paths.map((path) => <code class="token">{path}</code>)}</span></td>
+                <td set:html={prose(e.action)} />
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+
+      <h3>Answers</h3>
+      <p>
+        Answers are JSON, except the phone remote’s page, the event stream and the 404 of a path that
+        does not exist. An error says what went wrong in <code>error</code>. The apps answer
+        <code>/play/track</code> and <code>/play/playlist</code> once the music has started, or with
+        409 when it can’t. The terminal client answers 200 as soon as it has accepted the command,
+        before it knows; watch <code>/events</code> or <code>/status</code> for the result.
+      </p>
+      <table class="answers">
+        <caption class="visually-hidden">Status codes of the control API</caption>
+        <thead><tr><th scope="col">Code</th><th scope="col">Meaning</th></tr></thead>
         <tbody>
-          {endpoints.map((e) => <tr><td><code>{e.method}</code></td><td class="paths">{e.path.split(' ').map((token) => <code class="token">{token}</code>)}</td><td>{e.action}</td></tr>)}
+          {answers.map((a) => <tr><td><code class="token">{a.code}</code></td><td set:html={prose(a.meaning)} /></tr>)}
         </tbody>
       </table>
+
       <h3>Who may drive it</h3>
       <ul>
         <li>
@@ -147,8 +181,8 @@ const toc = [
         <li>
           <strong>Pairing</strong>, optional and off by default: set
           <code>OPENDEEZER_CONTROL_REQUIRE_PAIRING=1</code> and other machines need the 6-digit code
-          the player shows, not just the account id. A pairing lasts 12 hours. Among the apps, only
-          the terminal client can type the code.
+          the player shows, not just the account id. A pairing lasts 12 hours. Every app asks
+          for the code when a device requires it.
         </li>
         <li><strong>None</strong>: only for a localhost bind.</li>
       </ul>
@@ -156,6 +190,20 @@ const toc = [
         Changes need <code>POST</code> and are refused when a request carries a browser
         <code>Origin</code>, so a web page you visit cannot drive your player. The server refuses to
         start unauthenticated on a non-loopback address.
+      </p>
+
+      <h3>Pair with a code</h3>
+      <p>
+        Turn on the phone remote on the player to get a code. It works once, for five minutes.
+        Send it to <code>POST /pair</code>; the answer holds a <code>token</code>, which goes in
+        <code>X-OpenDeezer-Session</code> from then on:
+      </p>
+      <CodeBlock id="dev-pair" code={pairExample} what="the pairing example" />
+      <p>
+        A session lasts 12 hours. It ends sooner when the player restarts, the phone remote is
+        turned off, or another account or Family profile signs in, and the event streams opened
+        with it end too. A browser’s <code>EventSource</code> can’t set headers, so
+        <code>/events</code>, and only that path, also takes the token as <code>?session=</code>.
       </p>
     </section>
 
@@ -167,8 +215,9 @@ const toc = [
         The apps find each other on your LAN by UDP multicast and broadcast, then cast and control
         through the control API. VPN meshes such as Tailscale carry neither, and some routers filter
         them between Wi-Fi and Ethernet; list those peers by hand and they always show in the picker.
+        One <code>host[:port]</code> per line, port 7654 by default:
       </p>
-      <div class="display code"><pre><code>{peers}</code></pre></div>
+      <CodeBlock id="dev-peers" code={peers} what="the peer command" />
       <p>
         The environment variable <code>OPENDEEZER_CONNECT_PEERS</code> takes the same list, comma
         separated. Connect authenticates to discovered devices with the account id only, never the
@@ -186,18 +235,19 @@ const toc = [
         <code>go build ./cmd/opendeezer-mcp</code>, enable the control API, then register it with your
         MCP client:
       </p>
-      <div class="display code"><pre><code>{mcpConfig}</code></pre></div>
+      <CodeBlock id="dev-mcp" code={mcpConfig} what="the MCP configuration" />
+      <p>Its {mcpTools.reduce((n, g) => n + g.tools.length, 0)} tools:</p>
+      <dl class="tools">
+        {mcpTools.map((g) => (
+          <div>
+            <dt>{g.group}</dt>
+            <dd class="paths">{g.tools.map((tool) => <code class="token">{tool}</code>)}</dd>
+          </div>
+        ))}
+      </dl>
       <p>
-        Tools: <code>get_status</code>, <code>play_pause</code>, <code>next</code>,
-        <code>prev</code>, <code>stop</code>, <code>restart</code>, <code>cycle_repeat</code>,
-        <code>toggle_shuffle</code>, <code>set_repeat</code>, <code>set_shuffle</code>,
-        <code>set_volume</code>, <code>seek</code>, <code>play_track</code>,
-        <code>play_playlist</code>, <code>play_album</code>, <code>play_mix_track</code>,
-        <code>play_mix_artist</code>, <code>queue_add</code>, <code>queue_jump</code>,
-        <code>queue_remove</code>, <code>queue_move</code>, <code>history_recent</code>,
-        <code>search</code>, <code>list_playlists</code>, <code>set_sleep_timer</code>,
-        <code>cancel_sleep_timer</code>, <code>whoami</code>, <code>list_devices</code>,
-        <code>select_device</code>, <code>get_eq</code>, <code>set_eq</code>.
+        <code>select_device</code> only accepts devices that <code>list_devices</code> found, peers
+        you listed yourself, and the player the server was started with.
       </p>
     </section>
 
@@ -212,7 +262,7 @@ const toc = [
         the file lives in <code>~/Library/Application Support/opendeezer/</code>, on Windows in
         <code>%AppData%\opendeezer\</code>.
       </p>
-      <div class="display code"><pre><code>{discord}</code></pre></div>
+      <CodeBlock id="dev-discord" code={discord} what="the Discord command" />
     </section>
 
     <hr class="seam" />
@@ -229,8 +279,46 @@ const toc = [
       </p>
     </section>
   </article>
+  <nav class="rail" aria-label="Sections">
+    <p class="engraved rail-legend">On this page</p>
+    <ol>
+      {toc.map((t) => <li><a href={`#${t.id}`}>{t.label}</a></li>)}
+    </ol>
+  </nav>
   </div>
 </Base>
+
+<script>
+  // The rail marks the section being read: the last one whose top has passed
+  // the upper third of the window. The page ends before the last ones get there:
+  // then it is the one that was asked for, while it shows, or the last of all.
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.rail a')];
+  const sections = links.map((a) => document.getElementById(a.hash.slice(1)));
+  function markSection() {
+    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+    const top = (i: number) => sections[i]?.getBoundingClientRect().top ?? 0;
+    let now = sections.length - 1;
+    if (atEnd) {
+      const asked = links.findIndex((a) => a.hash === location.hash);
+      if (asked >= 0 && top(asked) >= 0) now = asked;
+    } else {
+      while (now > 0 && top(now) > innerHeight / 3) now--;
+    }
+    links.forEach((a, i) => {
+      if (i === now) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
+    });
+  }
+  let queued = false;
+  addEventListener('scroll', () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; markSection(); });
+  }, { passive: true });
+  addEventListener('resize', markSection);
+  addEventListener('hashchange', markSection);
+  markSection();
+</script>
 
 <style>
   .dev-hero { padding-top: clamp(2.25rem, 1rem + 3.5vw, 4rem); display: grid; gap: 1.25rem; justify-items: start; }
@@ -252,25 +340,27 @@ const toc = [
     align-items: start;
     padding-top: var(--section);
   }
-  .rail { position: sticky; top: 1.5rem; order: 2; display: grid; gap: 0.75rem; padding-left: 1.25rem; border-left: 2px solid var(--ink); }
+  .rail { position: sticky; top: 1.5rem; display: grid; gap: 0.75rem; padding-left: 1.25rem; border-left: 2px solid var(--ink); }
   .rail-legend { font-size: 0.72rem; }
   .rail ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
   .rail a { text-decoration: none; color: var(--ink-2); }
   .rail a:hover { color: var(--ink); text-decoration: underline; }
+  .rail a[aria-current] { color: var(--ink); font-weight: 650; }
   .doc { display: grid; gap: clamp(3rem, 2rem + 3vw, 5rem); min-width: 0; }
   @media (max-width: 900px) {
     .doc-shell { grid-template-columns: minmax(0, 1fr); }
     .rail { display: none; }
+  }
+  /* One list of sections at a time: the keys on small screens, the rail beside the text on large ones. */
+  @media (min-width: 901px) {
+    .toc { display: none; }
   }
   .doc section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; max-width: 52rem; scroll-margin-top: 1.5rem; }
   .doc p, .doc li { max-width: var(--read); color: var(--ink-2); }
   .doc strong { color: var(--ink); }
   .doc h3 { font-size: var(--step-1); font-variation-settings: 'wdth' 112; font-weight: 680; margin-top: 0.75rem; }
   .doc ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.6rem; }
-  .doc :not(pre) > code { font-size: 0.82em; color: var(--ink); background: oklch(0 0 0 / 0.07); padding: 0.08em 0.35em; border-radius: 3px; }
-
-  .code { padding: 1rem 1.1rem; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--readout-2) var(--glass); }
-  .code pre { margin: 0; color: var(--readout); font-size: 0.8rem; line-height: 1.7; }
+  .doc :not(pre) > code { overflow-wrap: anywhere; font-size: 0.82em; color: var(--ink); background: oklch(0 0 0 / 0.07); padding: 0.08em 0.35em; border-radius: 3px; }
 
   .doc table { width: 100%; border-collapse: collapse; border-top: 2px solid var(--ink); }
   .doc th, .doc td { text-align: left; padding: 0.75rem 1rem 0.75rem 0; border-bottom: 1px solid oklch(0 0 0 / 0.18); vertical-align: top; color: var(--ink-2); font-size: 0.95rem; }
@@ -281,17 +371,30 @@ const toc = [
     letter-spacing: 0.1em;
     text-transform: uppercase;
   }
-  .doc td code { white-space: nowrap; }
+  .doc table :global(code) { overflow-wrap: anywhere; font-size: 0.82em; color: var(--ink); background: oklch(0 0 0 / 0.07); padding: 0.08em 0.35em; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+
+  /* A group of endpoints opens with its name, ruled off like the table itself. */
+  .doc .group th { padding-top: 1.75rem; border-bottom: 2px solid var(--ink); color: var(--ink); font-size: 1rem; font-variation-settings: 'wdth' 112; font-weight: 680; }
+
+  .tools { margin: 0; border-top: 2px solid var(--ink); }
+  .tools div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 0.35rem 1rem; padding-block: 0.75rem; border-bottom: 1px solid oklch(0 0 0 / 0.18); }
+  .tools dt { font-weight: 650; }
+  .tools dd { margin: 0; }
   .links { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
   .paths { display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; }
   .token { white-space: nowrap; }
   @media (max-width: 640px) {
-    .doc table, .doc tbody, .doc tr, .doc td { display: block; }
+    .doc table, .doc tbody, .doc tr, .doc td, .doc .group th { display: block; }
     .doc thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .doc tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.35rem 0.75rem; padding-block: 0.75rem; border-bottom: 1px solid oklch(0 0 0 / 0.18); }
+    .doc tr { display: grid; gap: 0.35rem 0.75rem; padding-block: 0.75rem; border-bottom: 1px solid oklch(0 0 0 / 0.18); }
     .doc td { padding: 0; border: 0; }
-    .doc td:last-child { grid-column: 1 / -1; }
-    .doc td.paths { display: flex; }
+    .packages tr { grid-template-columns: minmax(0, 1fr); }
+    .answers tr { grid-template-columns: 3rem minmax(0, 1fr); }
+    .endpoints tr { grid-template-columns: 3rem minmax(0, 1fr); }
+    .endpoints td:last-child { grid-column: 2; }
+    .doc .group { display: block; padding-block: 1.25rem 0; border-bottom: 0; }
+    .doc .group th { padding-block: 0 0.5rem; }
+    .tools div { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

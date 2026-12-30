@@ -5,7 +5,23 @@ import Darwin
 
 // Section is the sidebar selection.
 enum Section: Hashable {
-    case home, liked, playlists, search, charts, flow, podcasts, history
+    case home, liked, playlists, search, charts, explore, flow, podcasts, history, savedLists, downloads
+
+    var title: String {
+        switch self {
+        case .home: L("Home")
+        case .liked: L("Liked Songs")
+        case .playlists: L("Playlists")
+        case .search: L("Search")
+        case .charts: L("Charts")
+        case .explore: L("Explore")
+        case .flow: "Flow"
+        case .podcasts: L("Podcasts")
+        case .history: L("Recently played")
+        case .savedLists: L("Offline collections")
+        case .downloads: L("Downloads")
+        }
+    }
 }
 
 enum RepeatMode: Int {
@@ -27,6 +43,13 @@ enum RepeatMode: Int {
 // Liked / Flow / Charts / radio (which aren't a single downloadable entity).
 enum ListKind: Equatable { case album, playlist }
 
+/// Where the song is. Apart from the rest, because it moves all the time: only the scrubber
+/// and the lyrics watch it, and nothing else in the window is drawn again for it.
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published var positionMs: Int64 = 0
+}
+
 @MainActor
 final class AppState: ObservableObject {
     @Published var loggedIn = false
@@ -37,13 +60,18 @@ final class AppState: ObservableObject {
     // on a successful login (finishLogin) or when a retry reveals a real auth
     // failure (attemptLogin drops back to LoginGate).
     @Published var noInternet = false
+    // Offline start: the engine has no Deezer session (DZOfflineMode) and plays
+    // only what the media cache holds. `offlineTracks` is that list as queue
+    // entries, shown under the No-Internet screen; empty whenever the engine is
+    // not in offline mode, which leaves that screen as it was.
+    @Published var offlineTracks: [Track] = []
+    private var offlineMode = false
     @Published var busy = false
     @Published var userID = ""
     @Published var account: Account?            // plan + entitlements (DZAccountJSON)
     @Published var replayGain = false           // loudness normalization (engine-owned)
     @Published var sleepMode = 0                 // sleep timer: 0 off · N min · -1 end of track (engine-owned)
     @Published var showCredits = false
-    @Published var showSettings = false
 
     // Update check (GitHub releases) — silent + non-intrusive: checked once in
     // the background on launch (see start()); a small dismissible banner
@@ -67,34 +95,70 @@ final class AppState: ObservableObject {
     let nowPlaying = NowPlayingController()
     let tray = TrayController()
 
-    @Published var section: Section = .home
+    @Published var section: Section = .home {
+        didSet {
+            path = []
+            if section != oldValue { tracks = [] } // not the last section's under a new title
+            if oldValue == .flow && section != .flow { leaveFlow() }
+        }
+    }
+    // Pages opened on top of the section. The sheet that moves a song goes with its page.
+    @Published var path: [Page] = [] {
+        didSet { if let draft = moveDraft, path.last !== draft.page { cancelMove(draft) } }
+    }
+    @Published private(set) var flowPage: FlowPage?
+    @Published var flowChange: FlowChange?
+    @Published var flowOptions = false
+    @Published private(set) var flowWorking = false
+    private var playingFlow: FlowPage?
+    private var flowRead = UUID()
+    private var flowOpening = false
+    private var flowTail: Int?
+    private var flowRefill: String?
+    private var flowStart: Task<Void, Never>?
     @Published var homeData: HomeResponse?       // loaded by loadHome() / DZHomeJSON
     @Published var homeLoading = false
+    @Published var homeSections: [HomeSection]?  // what Deezer picks; nil until it answered
+    var homeSectionsAskedAt: Date?
+    @Published var homeFailed = false
+    // A browse fetch failed. The previous rows stay. Retry re-runs listRetry.
+    @Published var listFailed = false
+    @Published var podcastsFailed = false
+    private var listRetry: (() -> Void)?
     @Published var tracks: [Track] = []          // browsed track list (play queue is separate)
+    @Published private(set) var moveDraft: PlaylistMove?
     @Published var listTitle = L("Liked Songs")
     @Published var listArtwork = ""              // hero artwork (empty => Liked gradient)
     @Published var listIsLiked = true            // hero style: gradient vs artwork
     @Published var listHeroSymbol = "heart.fill" // glyph drawn on the gradient hero
     @Published var listSubtitle = ""
-    // When the track-list screen shows a downloadable album/playlist these carry
-    // its kind + id so the hero's "Download album/playlist" action targets it.
-    // Cleared (nil) for Liked / Flow / Charts / radio.
-    @Published var listDownloadKind: ListKind?
-    @Published var listDownloadID = ""
-    // True only when the open track list is a playlist this listener owns.
-    // Removal is offered there and nowhere else. Default false.
-    @Published var listPlaylistOwned = false
     @Published var playlists: [Playlist] = []
     @Published var searchTracks: [Track] = []
+    @Published var library: LibrarySnapshot?
+    @Published var libraryLoading = false
+    @Published var libraryFailed = false
     @Published var searchAlbums: [Album] = []
     @Published var searchArtists: [ArtistInfo] = []
     @Published var searchPlaylists: [Playlist] = []
     @Published var searchFocusRequest = 0
     @Published var query = ""
+    @Published var searched = ""               // what the results are for
+    @Published var searching = false
+    @Published var searchFailed = false
+    @Published var searchPodcasts: [Podcast] = []
+    @Published var searchNext: [String: Int] = [:] // see SearchResponse
+    @Published var recentSearches: [String] = []
+    var searchAsked = ""                       // the last text sent
+    var searchPause: Task<Void, Never>?
 
     // Liked-track ids — seeded from favorites, toggled locally for the heart UI.
     // (No is-liked query exists; this is a best-effort local mirror.)
     @Published var likedIDs: Set<String> = []
+    // Goes up when a heart changes and when Deezer has answered: likes that were
+    // asked for before may not have that change yet.
+    private var likeChanges = 0
+    private var likesUnderWay = 0
+    private var likesOutdated = false // an answer was dropped: read the likes again
 
     // Charts (DZChartsJSON): tracks drive the shared hero/track-list, the rest
     // render as rails below.
@@ -102,28 +166,32 @@ final class AppState: ObservableObject {
     @Published var chartArtists: [ArtistInfo] = []
     @Published var chartPlaylists: [Playlist] = []
 
-    // Add-to-playlist picker (track action).
-    @Published var showAddToPlaylist = false
-    @Published var addTarget: Track?
-    @Published var pickerPlaylists: [Playlist] = []
-    @Published var pickerLoading = false
+    @Published var songSheet: Track? // the song whose details show
+    @Published private(set) var playlistPicker: PlaylistPicker?
 
     // Playlist management (create / rename / delete on the Playlists view).
-    @Published var showCreatePlaylist = false
-    @Published var renameTarget: Playlist?
+    @Published var playlistForm: PlaylistForm?
+    private var additionRead = 0
+    private var playlistRead = 0
+    private var libraryRead = 0
     @Published var deleteTarget: Playlist?
 
     // Recently played + listening stats (DZHistoryRecentJSON / DZHistoryStatsJSON).
     @Published var historyEntries: [HistoryEntry] = []
     @Published var historyStats: HistoryStats?
     @Published var historyLoading = false
+    @Published var historyDays = 30         // period of the stats, 0 = everything
 
     // Podcasts browse.
     @Published var podcastQuery = ""
     @Published var podcasts: [Podcast] = []
-    @Published var podcastEpisodes: [Episode] = []
-    @Published var openedPodcast: Podcast?
     @Published var podcastsLoading = false
+    @Published private(set) var podcastShelf: PodcastShelf?
+    @Published private(set) var podcastSaving = false
+    @Published private(set) var podcastLibraryLoading = false
+    @Published private(set) var podcastFeedLoading = false
+    private var podcastRead = UUID()
+    private var shelfRead = UUID()
 
     // Audio output devices (Settings).
     @Published var audioDevices: [AudioDevice] = []
@@ -139,36 +207,48 @@ final class AppState: ObservableObject {
     @Published var noticeBody = ""
     @Published var showDevicePicker = false
     @Published var devices: [Device] = []
+    @Published var devicesFromTailnet = false // they come from Tailscale, not from this network
     @Published var devicesLoading = false
+    private var deviceScan: Int32 = 0
     @Published var connectedDeviceAddr = ""   // "" => playing on this computer
+    // Pairing prompt of the device picker. `pairingAddr` is the device a connect
+    // was refused for, kept while its code is typed and checked so a refused
+    // code can be typed again; `pairingFailed` switches the prompt's message.
+    @Published var showPairingPrompt = false
+    @Published var pairingFailed = false
+    private var pairingAddr = ""
 
-    // Lyrics sheet (current track's lyrics; synced highlight driven by `tick`).
-    @Published var showLyrics = false
+    @Published var panel: SidePanel?          // beside the page: Up Next or the lyrics
+
+    // The current track's lyrics; synced highlight driven by `tick`.
     @Published var currentLyrics: Lyrics?     // lyrics for `lyricsTrackID`; nil => none/loading
     @Published var lyricsLoading = false
     private var lyricsCache: [String: Lyrics] = [:]   // per-track-id cache
     private var lyricsTrackID: String?                 // which track currentLyrics belongs to
 
-    // Artist detail sheet (DZArtistProfileJSON).
-    @Published var showArtist = false
-    @Published var artistProfile: ArtistProfile?
-    @Published var artistLoading = false
-
     // playback
     @Published var current: Track?
     @Published var state: PlayerState = .stopped
     @Published var outputFormat = "" // human label of the current stream format
-    @Published var positionMs: Int64 = 0
+    let clock = PlaybackClock()
+    var positionMs: Int64 {
+        get { clock.positionMs }
+        set { if newValue != clock.positionMs { clock.positionMs = newValue } }
+    }
     @Published var durationMs: Int64 = 0
     @Published var volume: Double = 1
     @Published var shuffle = false
     @Published var repeatMode: RepeatMode = .off
     @Published var playingEpisode = false   // current item is a podcast episode (standalone)
+    @Published var autoplayAsk = false
+    private var autoplayBusy = false
+    private var autoplayClosing = false
+    private var autoplayEndedID = ""
+    private var lastAutoplayMiss = 0
+    @Published private var hadOwnMusic = false
     @Published var isPreview = false        // current track is a 30-second preview (engine truth, polled by tick)
 
-    // Transient download status toast (RootView renders it): the file path on
-    // success, an error message on failure, or the in-flight "Downloading…"
-    // note. nil hides it. Auto-dismissed by setDownloadStatus.
+    // Transient feedback for offline saves and queue changes.
     @Published var downloadStatus: String?
 
     // Play queue — playback advances through this, independent of `tracks`
@@ -177,18 +257,39 @@ final class AppState: ObservableObject {
     // edit / advance; still private — the editor reads it through the accessors
     // below and mutates it only via the queue-edit methods (which keep queueIndex
     // + current correct and re-mirror into the engine).
-    @Published private var queue: [Track] = []
-    @Published private var queueIndex = 0
+    @Published private var queue: [Track] = [] { didSet { savedQueueRevision &+= 1 } }
+    @Published private var queueIndex = 0 { didSet { savedQueueRevision &+= 1 } }
+    // Peer queue shown in Up Next while casting. `queue` stays the list this
+    // Mac sends. Copying the peer snapshot (often one track) over it would
+    // stop an album after that track.
+    @Published private var castQueue: [Track] = []
+    @Published private var castQueueIndex = -1
+    private var seenQueueVersion: Int64 = -1
+    // A local edit may still be waiting for its engine version.
+    private var savedQueueRevision = 0
+    func savedPlaybackGuard() -> () -> Bool {
+        let revision = savedQueueRevision
+        let version = Core.queueVersion
+        return { [weak self] in
+            guard let self else { return false }
+            return self.savedQueueRevision == revision && !self.queuePushInFlight &&
+                self.connectedDeviceAddr.isEmpty && Core.queueVersion == version
+        }
+    }
 
-    // Up-Next editor sheet + read-only views of the play queue for it.
-    @Published var showQueue = false
-    var queueTracks: [Track] { queue }
-    var currentQueueIndex: Int { queueIndex }
+    private var queuePushInFlight = false
+    private var castEditInFlight = false
+
+    // Read-only views of the play queue for the Up-Next panel.
+    // While casting, the panel shows the other device.
+    var queueTracks: [Track] { isConnectedRemote ? castQueue : queue }
+    var currentQueueIndex: Int { isConnectedRemote ? castQueueIndex : queueIndex }
 
     // Track ids cached for zero-network playback (DZDownloadForOffline). Populated
     // from a successful offline download; drives the "available offline" badge.
     @Published var offlineIDs: Set<String> = []
     @Published var cacheSnapshot: CacheSnapshot?
+    @Published private(set) var cacheChanges = 0
     // True once the queue has been mirrored into the engine (DZQueueSet). While
     // set, the engine owns auto-advance for natural finishes (DZFinishedCount
     // stops bumping for those) and tick() follows the engine's now-playing track
@@ -202,14 +303,43 @@ final class AppState: ObservableObject {
     private var lastFinished = 0
     private var lastState: PlayerState = .stopped
     private var timer: Timer?
+    // Last DZCacheVersion whose track list was published. -1 forces the next
+    // tick to read again. cacheReloadGen drops a read that a newer one replaced.
+    private var lastCacheVersion: Int64 = -1
+    private var cacheReloadGen = 0
     private var lastEngineTruthID = ""  // engine now-playing id seen last tick (adoption gate)
     private var preloadedID: String?    // track id armed for a gapless/crossfade swap
+    // Changes whenever the listener does (login, profile switch, sign-out): see
+    // forListener.
+    @Published private(set) var listenerGen = 0
+    private(set) var listenerKey = "" { didSet { bindExports() } }
+    // Whose saved lists show. After a start without a network too, when nobody is logged in.
+    @Published private(set) var savedOwner = ""
+    var saveRequest: SavedSource?
+    // Names of the songs in `saveRequest`: Deezer gives only the id of one it leaves out.
+    private(set) var saveNames: [String: String] = [:]
+
+    func reviewOffline(_ source: SavedSource, songs: [Track]) {
+        guard loggedIn, !busy, !savedOwner.isEmpty else { return }
+        saveRequest = source
+        saveNames = Dictionary(songs.map { ($0.id, $0.name) }, uniquingKeysWith: { name, _ in name })
+        section = .savedLists
+    }
     // Coalesced volume sender — remote-routed DZSetVolume is a blocking HTTP
     // round-trip, so a slider drag must never queue one call per pixel.
     private var pendingVolume: Double?
     private var volumeSendInFlight = false
+    var volumeBeforeMute = 0.0
 
     // MARK: login
+
+    // Saves and deletes the login, one after the other. Not on the main thread: the
+    // keychain may ask for its password first.
+    private let loginKeeper = DispatchQueue(label: "login")
+    // Meanwhile the listener can log in on the web.
+    @Published private(set) var waitsForSavedARL = false
+    // A login that found no internet, and is not saved: Retry takes it.
+    private var unsavedARL: String?
 
     // start() runs once on launch. If a saved ARL exists we auto-log-in;
     // otherwise we drop the user on LoginGate to log in with Deezer (or paste an
@@ -219,10 +349,36 @@ final class AppState: ObservableObject {
         started = true
         Self.tightenConfig()
         checkForUpdates() // silent, backgrounded — never blocks startup
-        guard let arl = Self.loadARL(), !arl.isEmpty else {
-            return // no saved ARL — LoginGate offers the login options
+        // Quitting right after signing out must not leave the login behind.
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil, queue: nil) { [loginKeeper] _ in
+            let done = DispatchSemaphore(value: 0)
+            loginKeeper.async { done.signal() }
+            _ = done.wait(timeout: .now() + 2)
         }
-        attemptLogin(arl: arl, persist: false)
+        loginWithSavedARL()
+    }
+
+    // Without a saved login this ends at LoginGate, which offers the ways to log in.
+    // The keychain may ask for its password first, so this can take a while.
+    private func loginWithSavedARL() {
+        busy = true
+        waitsForSavedARL = true
+        Task.detached {
+            let (arl, refused) = Core.savedARL()
+            await MainActor.run {
+                guard self.waitsForSavedARL else { return } // logged in on the web meanwhile
+                self.waitsForSavedARL = false
+                self.busy = false
+                guard arl.isEmpty else {
+                    self.attemptLogin(arl: arl, persist: false)
+                    return
+                }
+                self.noInternet = false
+                self.loginError = refused
+                    ? L("Your saved login could not be read: the system's keychain may be locked.") : nil
+            }
+        }
     }
 
     // User tapped "Log in with Deezer": open the embedded Deezer login webview.
@@ -238,7 +394,7 @@ final class AppState: ObservableObject {
     // the error banner so the user can retry or cancel into manual entry.
     func webLoginCaptured(arl: String) {
         let v = arl.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !v.isEmpty, !webLoginAttempted, !busy else { return }
+        guard !v.isEmpty, !webLoginAttempted, !busy || waitsForSavedARL else { return }
         webLoginAttempted = true
         attemptLogin(arl: v, persist: true) { ok in
             if ok { self.showLoginWeb = false }
@@ -253,17 +409,13 @@ final class AppState: ObservableObject {
         attemptLogin(arl: v, persist: true)
     }
 
-    // "Retry" on the No-Internet screen: re-run the SAME launch login flow start()
-    // used (the saved ARL). On success the app opens; a repeat no-internet keeps
-    // the screen; any other failure drops back to LoginGate. If there's no saved
-    // ARL to retry with, fall through to the login gate.
+    // "Retry" on the No-Internet screen: try the login again that was typed or captured,
+    // else the launch login flow start() used (the saved ARL). On success the app opens;
+    // a repeat no-internet keeps the screen; any other failure drops back to LoginGate.
+    // If there's no saved ARL to retry with, fall through to the login gate.
     func retryLogin() {
         guard !busy else { return }
-        guard let arl = Self.loadARL(), !arl.isEmpty else {
-            noInternet = false
-            return
-        }
-        attemptLogin(arl: arl, persist: false)
+        if let arl = unsavedARL { attemptLogin(arl: arl, persist: true) } else { loginWithSavedARL() }
     }
 
     // Shared login path: DZInit off the main thread, then wire up the session on
@@ -272,6 +424,9 @@ final class AppState: ObservableObject {
     private func attemptLogin(arl: String, persist: Bool,
                               completion: ((Bool) -> Void)? = nil) {
         busy = true
+        accountEpoch = nil
+        waitsForSavedARL = false
+        unsavedARL = nil
         loginError = nil
         Task.detached {
             let ok = Core.initialize(arl: arl)
@@ -281,15 +436,26 @@ final class AppState: ObservableObject {
             let kind = ok ? 0 : Core.loginErrorKind()
             // Plan/entitlements are populated by login; fetch off the main thread.
             let acct = ok ? Core.account() : nil
+            // No network and nobody logged in: the engine can still play what the
+            // media cache holds, so read that list for the No-Internet screen.
+            let offline = kind == 2 && Core.offlineMode()
+            let cache = offline ? Core.cacheJSON() : nil
+            let saved = offline ? Core.savedOwner() : ""
             await MainActor.run {
                 self.busy = false
+                self.accountEpoch = UUID()
                 if ok {
-                    if persist { Self.saveARL(arl) }
+                    if persist { self.loginKeeper.async { Core.saveARL(arl) } }
                     self.finishLogin(account: acct)
                 } else if kind == 2 {
                     // Network loss, not a bad ARL: show the retriable No-Internet
                     // screen instead of wrongly claiming the ARL expired.
                     self.noInternet = true
+                    self.unsavedARL = persist ? arl : nil
+                    self.loginError = L("Check your connection and try again.") // for the web login over it
+                    // Switching accounts without a network leaves this listener logged in.
+                    if !self.loggedIn { self.savedOwner = saved }
+                    self.beginOffline(offline, cache: cache)
                 } else {
                     // Genuine auth failure (or other): drop to the login gate with
                     // the error, clearing any No-Internet state left from a retry.
@@ -326,8 +492,30 @@ final class AppState: ObservableObject {
         tray.closeToTray = settings.closeToTray
         tray.attach(app: self)
         startTimer()
+        // Songs started from the No-Internet screen keep playing through the
+        // login (the engine does not stop them), so their queue stays with them:
+        // it came from the cache every profile shares, not from another listener.
+        let carried = offlineMode && hasPlayed
+            ? (queue: queue, index: queueIndex, current: current, state: state,
+               positionMs: positionMs, durationMs: durationMs)
+            : nil
+        offlineMode = false
+        offlineTracks = []
         // A new login must not keep the previous listener's queue on screen.
         isolateListenerUI()
+        listenerKey = Core.listenerKey
+        savedOwner = listenerKey
+        section = .home // the only one that is read again here
+        if let carried {
+            queue = carried.queue
+            queueIndex = carried.index
+            queueSynced = true
+            hasPlayed = true
+            current = carried.current
+            state = carried.state
+            positionMs = carried.positionMs
+            durationMs = carried.durationMs
+        }
         loadHome()
         refreshResumeOffer()
         refreshOfflineIDs()
@@ -335,73 +523,125 @@ final class AppState: ObservableObject {
         // the like button is accurate on every track — even ones played from
         // Search / Charts / a shared link before the Liked view is ever opened.
         // Off the main thread (it hits the network); toggleLike reconciles later.
+        refreshLikedIDs()
+    }
+
+    // The account's favourites, for the heart on every track. Off the main
+    // thread (it hits the network).
+    private func refreshLikedIDs() {
+        let changes = likeChanges
+        forListener({ Core.favoriteIDs() }) { self.gotLikedIDs($0, askedAt: changes) }
+    }
+
+    private func gotLikedIDs(_ ids: [String]?, askedAt changes: Int) {
+        guard let ids else { return } // not read: the hearts stay
+        if changes == likeChanges, likesUnderWay == 0 {
+            likedIDs = Set(ids)
+            return
+        }
+        likesOutdated = likesUnderWay > 0 // then the last answer reads them again
+        if !likesOutdated { refreshLikedIDs() }
+    }
+
+    // Offline start, called each time a launch login or a Retry ends on "no
+    // network". With cached songs to play it wires the same transport a login
+    // does (poll timer, media keys, tray), so playing them goes through the
+    // usual play(_:in:at:) path. Nothing that needs Deezer is started. Without
+    // cached songs, or when the engine is not in offline mode, nothing changes.
+    private func beginOffline(_ offline: Bool, cache: CacheSnapshot?) {
+        offlineMode = offline
+        guard offline else {
+            offlineTracks = []
+            return
+        }
+        // A repeat Retry keeps the list it already shows: the cache lists the
+        // most recently played first, and rows should not move under the pointer.
+        if offlineTracks.isEmpty { applyCache(cache) }
+        guard !offlineTracks.isEmpty, timer == nil else { return }
+        volume = Core.volume
+        Core.setGapless(settings.gapless)
+        Core.setCrossfadeMS(settings.crossfadeMS)
+        nowPlaying.registerCommands(app: self)
+        tray.closeToTray = settings.closeToTray
+        tray.attach(app: self)
+        startTimer()
+    }
+
+    // A login handed over in DEEZER_ARL wins over the saved one at every launch,
+    // and nothing the app does can remove it.
+    static var loginFromEnvironment: Bool {
+        !(ProcessInfo.processInfo.environment["DEEZER_ARL"] ?? "").isEmpty
+    }
+
+    // MARK: sign out
+
+    // "Sign Out…" in the app menu. Asks first: it stops the music and forgets
+    // the login. An app-modal alert, so it also shows over an open sheet.
+    func confirmSignOut() {
+        guard loggedIn, !busy, accountEpoch != nil else { return }
+        let alert = NSAlert()
+        alert.messageText = L("Sign out of OpenDeezer?")
+        alert.informativeText = L("Playback stops and this Mac forgets your Deezer login. You will need to log in again to listen.")
+        alert.addButton(withTitle: L("Sign Out"))
+        alert.addButton(withTitle: L("Cancel"))
+        alert.window.appearance = NSAppearance(named: .darkAqua)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        signOut()
+    }
+
+    // Leave the account: stop what is playing, forget the saved login and the
+    // web session, drop everything of this listener from the UI, and go back to
+    // the login screen. The engine ends its own session too (Core.logout): it
+    // closes remote control and the phone remote and lets go of the login, so
+    // nothing can keep using this account while the login screen is showing.
+    func signOut() {
+        guard loggedIn, !busy, accountEpoch != nil else { return }
+        timer?.invalidate()
+        timer = nil
+        // The keychain may ask for its password first, so what is left is said later.
+        loginKeeper.async {
+            let kept = Core.forgetARL()
+            Task { @MainActor in self.sayLoginIsKept(kept) }
+        }
+        DeezerWebView.forgetStoredSession()
+        loggedIn = false
+        noInternet = false // left from switching accounts
+        unsavedARL = nil
+        isolateListenerUI()
+        userID = ""
+        account = nil
+        section = .home
+        manualARL = ""
+        loginError = nil
+        connectedDeviceAddr = ""
+        nowPlaying.update(track: nil, state: .stopped, positionMs: 0, durationMs: 0)
+        // No login may start before the engine has let go of this listener: its
+        // logout would otherwise run into the new session and empty that one.
+        busy = true
         Task.detached {
-            let ids = Core.favoriteIDs()
-            await MainActor.run { self.likedIDs = Set(ids) }
+            // Saves the resume point, then stops and empties the queue, so that
+            // nothing saves this listener's session a second time from a stopped
+            // player (position 0) at the next login or on quit. Then closes the
+            // control API and forgets the login.
+            Core.logout()
+            await MainActor.run { self.busy = false }
         }
     }
 
-    static func loadARL() -> String? {
-        if let v = ProcessInfo.processInfo.environment["DEEZER_ARL"], !v.isEmpty { return v }
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        // Prefer the new config dir; fall back to the legacy one.
-        for dir in ["opendeezer", "deezertui"] {
-            let path = home.appendingPathComponent(".config/\(dir)/arl.txt")
-            if let s = (try? String(contentsOf: path, encoding: .utf8))?
-                .trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
-                return s
-            }
+    // Signed out here, but not forgotten: say so, and what brings the login back,
+    // instead of letting the next launch sign in again unexplained.
+    private func sayLoginIsKept(_ kept: [String]) {
+        guard !loggedIn else { return } // logged in again meanwhile
+        if !kept.isEmpty {
+            showNotice(
+                L("Your login is still saved"),
+                Lf("OpenDeezer couldn't delete your saved login, so it will sign in again the next time it opens. Delete this file to stay signed out: %@",
+                   kept.joined(separator: ", ")))
+        } else if Self.loginFromEnvironment {
+            showNotice(
+                L("Your login is still set"),
+                L("OpenDeezer was started with a login in the DEEZER_ARL environment variable, so it will sign in again the next time it opens. Remove that variable to stay signed out."))
         }
-        return nil
-    }
-
-    // Persist the ARL to the SAME file loadARL() reads first (~/.config/opendeezer
-    // /arl.txt) so the next launch auto-logs-in without the webview. Written
-    // atomically via mkstemp (0600 from creation) inside a 0700 directory so the
-    // session cookie is never world-readable, even briefly.
-    static func saveARL(_ arl: String) {
-        let dir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/opendeezer", isDirectory: true)
-        try? FileManager.default.createDirectory(
-            at: dir, withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
-        )
-        tightenConfig()
-        var template = Array((dir.path + "/arl.txt.tmp.XXXXXX").utf8CString)
-        let fd = template.withUnsafeMutableBufferPointer { ptr -> Int32 in
-            guard let base = ptr.baseAddress else { return -1 }
-            return mkstemp(base)
-        }
-        guard fd >= 0 else { return }
-        _ = fchmod(fd, mode_t(0o600))
-        let payload = Data((arl.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8)
-        var ok = true
-        payload.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return }
-            var off = 0
-            while off < raw.count {
-                let n = write(fd, base.advanced(by: off), raw.count - off)
-                if n <= 0 {
-                    if n < 0 && errno == EINTR { continue }
-                    ok = false
-                    break
-                }
-                off += n
-            }
-        }
-        if ok && fsync(fd) != 0 { ok = false }
-        if close(fd) != 0 { ok = false }
-        let tmpPath = String(cString: template)
-        let destPath = dir.appendingPathComponent("arl.txt").path
-        if ok {
-            let moved = tmpPath.withCString { src in
-                destPath.withCString { dst in rename(src, dst) == 0 }
-            }
-            if !moved { _ = tmpPath.withCString { unlink($0) } }
-        } else {
-            _ = tmpPath.withCString { unlink($0) }
-        }
-        tightenConfig()
     }
 
     // Owner-only modes for the config directories, credentials, and session files.
@@ -508,59 +748,100 @@ final class AppState: ObservableObject {
 
     // MARK: browse
 
-    // loadHome fetches the Home aggregator (DZHomeJSON) off the main thread.
-    // Best-effort: empty sections simply show nothing on the home screen.
-    func loadHome() {
-        homeLoading = true
+    // Runs `fetch` off the main thread and hands its result to `apply`, unless
+    // another account or Family profile took over in the meantime: a slow answer
+    // would otherwise put the previous one's lists back on screen, or start their
+    // music. A switch reaches the engine before it reaches this window, so an answer
+    // counts only while the engine still plays for the listener on screen. What does
+    // not come through here is the same for everybody, names its listener itself, or
+    // belongs to something that ends with them: a page, a sheet, a model.
+    func forListener<T>(_ fetch: @escaping @Sendable () -> T,
+                        then apply: @escaping @MainActor (T) -> Void) {
+        let gen = listenerGen, shown = listenerKey
         Task.detached {
-            let h = Core.home()
+            let result = fetch()
+            let theirs = shown.isEmpty || Core.listenerKey == shown // after the fetch, not before
             await MainActor.run {
-                self.homeData = h
-                self.homeLoading = false
+                guard theirs, gen == self.listenerGen else { return }
+                apply(result)
             }
         }
     }
+
+    // loadHome fetches the Home aggregator (DZHomeJSON) off the main thread.
+    // Best-effort: empty sections simply show nothing on the home screen.
+    func loadHome() {
+        loadHomeSections()
+        homeLoading = true
+        forListener({ Core.home() }) { h in
+            // Home can swallow a charts failure into an empty payload, so an
+            // all-empty home is a failed load. Albums alone are a real home.
+            let empty = h == nil || (
+                h?.topTracks.isEmpty == true &&
+                h?.topAlbums.isEmpty == true &&
+                h?.playlists.isEmpty == true
+            )
+            if empty {
+                self.homeFailed = true
+            } else {
+                self.homeData = h
+                self.homeFailed = false
+            }
+            self.homeLoading = false
+        }
+    }
+
+    func retryList() { listRetry?() }
 
     func loadFavorites() {
         listTitle = L("Liked Songs")
         listArtwork = ""
         listIsLiked = true
         listHeroSymbol = "heart.fill"
-        listDownloadKind = nil          // Liked isn't a single downloadable entity
-        listPlaylistOwned = false
+        listFailed = false
         busy = true
-        Task.detached {
-            let ts = Core.favorites()
-            // Re-seed the heart UI from the authoritative favorite-id set rather
-            // than only the displayed rows, so it stays complete (and correct for
-            // tracks played elsewhere) after favorites (re)load.
-            let ids = Core.favoriteIDs()
-            await MainActor.run {
+        let changes = likeChanges
+        // Re-seed the heart UI from the authoritative favorite-id set rather
+        // than only the displayed rows, so it stays complete (and correct for
+        // tracks played elsewhere) after favorites (re)load.
+        forListener({ (Core.favorites(), Core.favoriteIDs()) }) { ts, ids in
+            self.busy = false
+            self.gotLikedIDs(ids, askedAt: changes)
+            guard self.section == .liked else { return } // another section is open by now
+            if let ts {
                 self.tracks = ts
-                self.likedIDs = Set(ids)
-                self.busy = false
+                self.listFailed = false
+            } else {
+                self.listFailed = true
+                self.listRetry = { self.loadFavorites() }
             }
         }
     }
     func loadPlaylists() {
-        tracks = []                  // show the grid, not a stale track list
+        listFailed = false
         busy = true
-        Task.detached {
-            let ps = Core.playlists()
-            await MainActor.run { self.playlists = ps; self.busy = false }
+        playlistRead += 1
+        let request = playlistRead
+        forListener({ Core.playlists() }) { ps in
+            guard request == self.playlistRead else { return }
+            self.busy = false
+            if let ps { self.playlists = ps }
+            guard self.section == .playlists else { return } // the note is not another section's
+            if ps != nil {
+                self.listFailed = false
+            } else {
+                self.listFailed = true
+                self.listRetry = { self.loadPlaylists() }
+            }
         }
     }
+    // Default is not owned. Callers that know the list is this listener's pass true.
     func openPlaylist(_ p: Playlist, owned: Bool = false) {
-        section = .playlists
-        listTitle = p.name
-        listArtwork = p.artworkUrl
-        listIsLiked = false
-        listSubtitle = p.owner.isEmpty ? L("Playlist") : Lf("Playlist · %@", p.owner)
-        listDownloadKind = .playlist    // enables the hero's "Download playlist"
-        listDownloadID = p.id
-        // Default is not owned. Callers that know the list is this listener's pass true.
-        listPlaylistOwned = owned
-        runList { Core.playlistTracks(p.id) }
+        open(ListPage(title: p.name, subtitle: p.owner.isEmpty ? L("Playlist") : Lf("Playlist · %@", p.owner),
+                      artwork: p.artworkUrl, symbol: "music.note.list", kind: .playlist, id: p.id, owned: owned,
+                      count: p.trackCount)) {
+            Core.playlistTracks(p.id)
+        }
     }
     // Global charts: tracks drive the shared hero/track-list; albums, artists and
     // playlists render as rails below (see ChartsView).
@@ -569,118 +850,309 @@ final class AppState: ObservableObject {
         listTitle = L("Charts")
         listIsLiked = false
         listSubtitle = L("Top worldwide")
-        listDownloadKind = nil
-        listPlaylistOwned = false
+        listFailed = false
         busy = true
-        Task.detached {
-            let c = Core.charts()
-            await MainActor.run {
-                self.tracks = c?.tracks ?? []
-                self.chartAlbums = c?.albums ?? []
-                self.chartArtists = c?.artists ?? []
-                self.chartPlaylists = c?.playlists ?? []
-                self.listArtwork = self.tracks.first?.artworkUrl ?? ""
-                self.busy = false
+        forListener({ Core.charts() }) { c in
+            self.busy = false
+            guard self.section == .charts else { return }
+            guard let c else {
+                self.listFailed = true
+                self.listRetry = { self.loadCharts() }
+                return
+            }
+            self.tracks = c.tracks
+            self.chartAlbums = c.albums
+            self.chartArtists = c.artists
+            self.chartPlaylists = c.playlists
+            self.listArtwork = self.tracks.first?.artworkUrl ?? ""
+            self.listFailed = false
+        }
+    }
+
+    // Browsing a mix leaves the playing queue alone until a play gesture.
+    func loadFlow(_ choice: FlowChoice? = nil) {
+        guard loggedIn, !listenerKey.isEmpty, !flowWorking else { return }
+        let source = flowPage
+        if let choice, source?.choices.contains(where: { $0.id == choice.id }) != true { return }
+        leaveFlow(preservePreview: choice != nil)
+        section = .flow
+        listTitle = choice?.title ?? "Flow"
+        listArtwork = ""
+        listIsLiked = true
+        listHeroSymbol = "infinity"
+        listSubtitle = ""
+        listFailed = false
+        tracks = []
+        busy = true
+        flowOpening = true
+        let key = listenerKey, request = flowRead
+        let previous = flowStart
+        // The bridge has a single preview slot. Preserve the order of taps
+        // even if the worker for the first tap hasn't started yet.
+        flowStart = Task {
+            await previous?.value
+            guard request == flowRead else {
+                if let source, source.id != playingFlow?.id { source.close() }
+                return
+            }
+            let command = FlowRequest(action: choice == nil ? "start" : "tune",
+                                      handle: choice == nil ? nil : source?.id, tuner: choice?.id)
+            let result = await Task.detached { Core.flowRequest(key, command) }.value
+            if let source, source.id != playingFlow?.id { source.close() }
+            let page = result?.handle.map { FlowPage(id: $0, listener: key) }
+            guard request == flowRead, section == .flow else {
+                page?.close()
+                return
+            }
+            flowOpening = false
+            busy = false
+            guard result?.status == "ok", let page, let rows = result?.tracks, !rows.isEmpty else {
+                showNotice("Flow", L("No mix available"))
+                return
+            }
+            tracks = rows
+            flowPage = page
+            let reply = await page.request(.init(action: "tuners"))
+            guard request == flowRead, flowPage?.id == page.id else { return }
+            if reply?.status == "ok" || reply?.status == "partial" {
+                flowPage?.choices = reply?.tuners ?? []
             }
         }
     }
 
-    // Flow: load the personalized stream and start playing immediately.
-    func loadFlow() {
-        section = .flow
-        listTitle = "Flow"
-        listArtwork = ""
-        listIsLiked = true            // gradient hero
-        listHeroSymbol = "infinity"
-        listSubtitle = ""
-        listDownloadKind = nil        // Flow is an endless stream, not downloadable
-        listPlaylistOwned = false
-        busy = true
-        Task.detached {
-            let ts = Core.flow()
-            await MainActor.run {
-                self.tracks = ts
-                self.busy = false
-                if let first = ts.first {
-                    self.applyShuffle(false)
-                    self.play(first, in: ts)
-                }
-            }
+    // A failed switch keeps listenerGen and the same library. Revoke account
+    // controls separately so queued edits cannot outlive the switch attempt.
+    // nil while a switch or a login is under way: no switch and no sign-out begins
+    // then. `busy` does not tell, a list that loads meanwhile ends it.
+    @Published private(set) var accountEpoch: UUID? = UUID()
+
+    /// For the Settings window. `dismiss` is called when the setting is not this listener's any more.
+    func settingsFilter(dismiss: @escaping () -> Void) -> AIContentSetting? {
+        guard let epoch = accountEpoch else { return nil }
+        guard loggedIn, !offlineMode, !listenerKey.isEmpty else { return nil }
+        let generation = listenerGen, owner = listenerKey
+        return AIContentSetting(owner: owner, current: { [weak self] in
+            guard let self else { return false }
+            return self.accountEpoch == epoch &&
+                self.listenerGen == generation && self.listenerKey == owner &&
+                self.loggedIn && !self.offlineMode
+        }, dismiss: dismiss)
+    }
+
+    @Published var recommendations: RecommendationReview? // its sheet, over the main window
+
+    func recommendationReview() -> RecommendationReview? {
+        guard loggedIn, !offlineMode, !busy, !listenerKey.isEmpty else { return nil }
+        let generation = listenerGen, owner = listenerKey
+        return RecommendationReview(owner: owner) { [weak self] in
+            guard let self else { return false }
+            return self.listenerGen == generation && self.listenerKey == owner && self.loggedIn && !self.offlineMode
         }
     }
+
+    private func leaveFlow(preservePreview: Bool = false) {
+        if flowOpening { busy = false }
+        flowOpening = false
+        flowWorking = false
+        flowRead = UUID()
+        flowChange = nil
+        flowOptions = false
+        if !preservePreview, let page = flowPage, page.id != playingFlow?.id { page.close() }
+        flowPage = nil
+    }
+
+    private func endFlowQueue() {
+        if let active = playingFlow {
+            if flowPage?.id == active.id { leaveFlow() }
+            active.close()
+        }
+        playingFlow = nil
+        flowRefill = nil
+        flowTail = nil
+    }
+
+    func playSelection(_ index: Int, shuffled: Bool? = nil) {
+        guard tracks.indices.contains(index) else { return }
+        guard let page = flowPage else {
+            if let shuffled { applyShuffle(shuffled) }
+            play(tracks[index], in: tracks, at: index)
+            return
+        }
+        guard !flowWorking, page.listener == listenerKey, !listenerKey.isEmpty else { return }
+        guard !isConnectedRemote else {
+            showNotice("Flow", L("Play Flow on this Mac to keep the mix going."))
+            return
+        }
+        if let version = page.version {
+            guard Core.queueVersion == version, playingFlow?.id == page.id else { endFlowQueue(); return }
+            if let shuffled { applyShuffle(shuffled) }
+            jumpToQueueIndex(index)
+            return
+        }
+        let version = Core.queueVersion
+        flowWorking = true
+        Task {
+            let result = await page.request(.init(action: "activate", version: version, index: index))
+            guard flowPage?.id == page.id else { return }
+            flowWorking = false
+            guard result?.status == "ok", let installed = result?.version,
+                  Core.queueVersion == installed, !isConnectedRemote,
+                  let snap = Core.queueJSON(), snap.version == installed, snap.index == index,
+                  snap.tracks.indices.contains(index), tracks.indices.contains(index),
+                  snap.tracks[index].id == tracks[index].id, Core.queueVersion == installed else {
+                showNotice("Flow", L("The queue changed. Open Flow again."))
+                return
+            }
+            queueSynced = true
+            queue = snap.tracks
+            queueIndex = snap.index
+            flowPage?.version = installed
+            playingFlow = flowPage
+            flowRefill = nil
+            flowTail = nil
+            applyShuffle(shuffled ?? false)
+            playCurrent()
+        }
+    }
+
+    // Only the engine appends. A tail reply can update the list and preload
+    // but must never trigger Play, even if the last song ended while waiting.
+    private func refillFlow() {
+        guard let page = playingFlow, let version = page.version, flowRefill == nil else { return }
+        guard !isConnectedRemote, !playingEpisode, Core.queueVersion == version else {
+            endFlowQueue()
+            return
+        }
+        guard !shuffle, repeatMode == .off, state == .playing,
+              queue.indices.contains(queueIndex), queue.count - queueIndex <= 3 else {
+            flowTail = nil
+            return
+        }
+        guard flowTail != queueIndex else { return }
+        flowTail = queueIndex
+        flowRefill = page.id
+        Task {
+            let result = await page.request(.init(action: "next", version: version))
+            guard flowRefill == page.id, playingFlow?.id == page.id else { return }
+            flowRefill = nil
+            if result?.status == "paused" || result?.status == "busy" {
+                // A pause or cursor move during the request can end before
+                // the reply reaches the main actor. Let the next tick retry.
+                flowTail = nil
+                return
+            }
+            guard result?.status == "ok", let installed = result?.version,
+                  let snap = Core.queueJSON(), snap.version == installed, Core.queueVersion == installed,
+                  snap.tracks.indices.contains(snap.index) else {
+                if result?.status == "changed" || result?.status == "listener" || Core.queueVersion != version {
+                    endFlowQueue()
+                } else {
+                    playingFlow?.version = nil
+                }
+                return
+            }
+            playingFlow?.version = installed
+            queue = snap.tracks
+            queueIndex = snap.index
+            if flowPage?.id == page.id {
+                flowPage?.version = installed
+                tracks = snap.tracks
+            }
+            reconcilePreload()
+        }
+    }
+
+    func submitFlowChange(_ change: FlowChange) {
+        guard flowChange?.id == change.id, flowPage?.id == change.page.id,
+              !flowWorking, listenerKey == change.page.listener else { return }
+        flowChange = nil
+        flowWorking = true
+        Task {
+            let result = await change.page.request(.init(action: change.block ? "ban" : "allow",
+                                                         track: change.track.id, confirmed: true))
+            guard flowPage?.id == change.page.id else { return }
+            flowWorking = false
+            showNotice("Flow", result?.status == "ok" ? L("Flow preferences saved.") : L("Could not confirm the Flow change."))
+        }
+    }
+
     func openAlbum(_ a: Album) {
-        // Search renders its own results screen; route to the shared track-list
-        // screen so the opened album is actually visible.
-        if section == .search { section = .playlists }
-        listTitle = a.name
-        listArtwork = a.artworkUrl
-        listIsLiked = false
-        listSubtitle = a.artistLine.isEmpty ? L("Album") : Lf("Album · %@", a.artistLine)
-        listDownloadKind = .album       // enables the hero's "Download album"
-        listDownloadID = a.id
-        listPlaylistOwned = false
-        runList { Core.albumTracks(a.id) }
+        guard (path.last as? ListPage)?.isAlbum(a.id) != true else { return } // already there
+        let page = ListPage(title: a.name,
+                            subtitle: a.artistLine.isEmpty ? L("Album") : Lf("Album · %@", a.artistLine),
+                            artwork: a.artworkUrl, kind: .album, id: a.id)
+        open(page) { Core.albumTracks(a.id) }
+        loadDetails(of: page)
+    }
+
+    // Shows the page at once and fills it when its tracks arrive.
+    private func open(_ page: ListPage, then: (([Track]) -> Void)? = nil,
+                      fetch: @escaping @Sendable () -> [Track]?) {
+        path.append(page)
+        fill(page, then: then, fetch: fetch)
+    }
+    func fill(_ page: ListPage, then: (([Track]) -> Void)? = nil,
+              fetch: @escaping @Sendable () -> [Track]?) {
+        page.loading = true
+        page.failed = false
+        page.retry = { [weak page] in
+            if let page { self.fill(page, then: then, fetch: fetch) }
+        }
+        let epoch = accountEpoch, edition = page.edition
+        forListener(fetch) { ts in
+            page.loading = false
+            guard edition == page.edition else { return } // newer rows are there already
+            guard let ts else { page.failed = true; return }
+            self.show(ts, in: page)
+            if page.count == ts.count { self.allowMoves(in: page, since: epoch) }
+            then?(ts)
+        }
+    }
+
+    func goBack() {
+        if !path.isEmpty { path.removeLast() }
     }
 
     // MARK: radio (v2.2)
 
     // Start radio: fetch a track/artist "mix" (same {tracks:[…]} wire shape as
-    // Flow) then load + play it through the EXACT Flow code path (surface the
-    // mix in the shared track-list screen and play the first track).
+    // Flow), show it on a page and play its first track.
     func startTrackRadio(_ track: Track) {
-        beginRadio(title: Lf("%@ Radio", track.name), symbol: "dot.radiowaves.left.and.right",
-                   fetch: { [id = track.id] in Core.trackMix(id) })
+        beginRadio(title: Lf("%@ Radio", track.name)) { [id = track.id] in Core.trackMix(id) }
     }
     func startArtistRadio(id: String, name: String) {
         guard !id.isEmpty else { return }
-        beginRadio(title: Lf("%@ Radio", name), symbol: "dot.radiowaves.left.and.right",
-                   fetch: { Core.artistMix(id) })
+        beginRadio(title: Lf("%@ Radio", name)) { Core.artistMix(id) }
     }
 
-    // Shared radio launcher — mirrors loadFlow(): gradient-hero track-list screen
-    // that starts playing immediately once the mix loads.
-    private func beginRadio(title: String, symbol: String,
-                            fetch: @escaping @Sendable () -> [Track]) {
-        showArtist = false            // dismiss the artist sheet if it launched this
-        section = .flow               // routes to the shared TrackListScreen
-        listTitle = title
-        listArtwork = ""
-        listIsLiked = true            // gradient hero
-        listHeroSymbol = symbol
-        listSubtitle = ""
-        listDownloadKind = nil
-        listPlaylistOwned = false
-        busy = true
-        Task.detached {
-            let ts = fetch()
-            await MainActor.run {
-                self.tracks = ts
-                self.busy = false
-                if let first = ts.first {
-                    self.applyShuffle(false)
-                    self.play(first, in: ts)
-                }
-            }
-        }
+    func startStation(_ s: Theme) {
+        beginRadio(title: s.name) { Core.stationTracks(s.id) }
+    }
+
+    private weak var radioPage: ListPage? // plays when its songs are here
+    private func beginRadio(title: String, fetch: @escaping @Sendable () -> [Track]?) {
+        let page = ListPage(title: title, symbol: "dot.radiowaves.left.and.right")
+        radioPage = page
+        open(page, then: { [weak page] ts in
+            // Back, or something else started, before its songs were here: what plays goes on.
+            guard let page, page === self.radioPage, self.path.contains(page), let first = ts.first else { return }
+            self.applyShuffle(false)
+            self.play(first, in: ts)
+        }, fetch: fetch)
     }
 
     // MARK: recently played + stats (v2.2)
 
-    // Load the machine-local listening history (newest first) plus the 30-day
-    // stats summary off the main thread; both back the Recently-played screen.
+    // Load the machine-local listening history (newest first) plus the
+    // stats of the chosen period off the main thread; both back the Recently-played screen.
     func loadHistory() {
         section = .history
-        listDownloadKind = nil
-        listPlaylistOwned = false
         historyLoading = true
-        Task.detached {
-            let recent = Core.historyRecent(100)
-            let stats = Core.historyStats(sinceDays: 30)
-            await MainActor.run {
-                self.historyEntries = recent
-                self.historyStats = stats
-                self.historyLoading = false
-            }
+        let days = historyDays
+        forListener({ (Core.historyRecent(100), Core.historyStats(sinceDays: days)) }) { recent, stats in
+            self.historyLoading = false
+            self.historyEntries = recent
+            if self.historyDays == days { self.historyStats = stats }
         }
     }
 
@@ -709,17 +1181,9 @@ final class AppState: ObservableObject {
     // Replay a podcast-episode history row via the episode play path (mirrors
     // playEpisode(_:), but sourced from a HistoryEntry rather than an Episode).
     private func playHistoryEpisode(_ entry: HistoryEntry) {
-        playingEpisode = true
-        let t = Track(id: entry.trackId, name: entry.title, durationMs: 0, artists: [],
-                      artistLine: entry.artist,
-                      albumName: entry.album ?? "", artworkUrl: "", explicit: false)
-        current = t
-        durationMs = 0
-        positionMs = 0
-        lastState = .loading
-        nowPlaying.update(track: t, state: .loading, positionMs: 0, durationMs: 0)
-        let id = entry.trackId
-        Task.detached { Core.playEpisode(id, durationMs: 0) }
+        playEpisode(Track(id: entry.trackId, name: entry.title, durationMs: 0, artists: [],
+                          artistLine: entry.artist,
+                          albumName: entry.album ?? "", artworkUrl: "", explicit: false))
     }
 
     // Play a top-track stat row by track id (single-track queue).
@@ -731,38 +1195,75 @@ final class AppState: ObservableObject {
     }
 
     // Play-all / shuffle-all from a hero header.
-    func playAll() {
+    // `mix` is the Flow they are the songs of: it plays through its own queue.
+    func playAll(_ tracks: [Track], of mix: FlowPage? = nil) {
+        if mix != nil { playSelection(0, shuffled: false); return }
         guard let first = tracks.first else { return }
         applyShuffle(false)
         play(first, in: tracks)
     }
-    func shuffleAll() {
+    func shuffleAll(_ tracks: [Track], of mix: FlowPage? = nil) {
         guard !tracks.isEmpty else { return }
+        if mix != nil { playSelection(Int.random(in: tracks.indices), shuffled: true); return }
         applyShuffle(true)
         play(tracks.randomElement()!, in: tracks)
     }
-    func runSearch() {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return }
-        busy = true
-        Task.detached {
-            let r = Core.search(q)
-            await MainActor.run {
-                self.searchTracks = r?.tracks ?? []
-                self.searchAlbums = r?.albums ?? []
-                self.searchArtists = r?.artists ?? []
-                self.searchPlaylists = r?.playlists ?? []
-                self.busy = false
+    func refreshLibrary() {
+        guard !libraryLoading, loggedIn else { return }
+        libraryLoading = true
+        libraryFailed = false
+        libraryRead += 1
+        let request = libraryRead
+        forListener({ Core.library() }) { result in
+            guard request == self.libraryRead else { return }
+            self.library = result
+            self.libraryLoading = false
+            self.libraryFailed = result?.albums == nil || result?.artists == nil || result?.playlists == nil
+        }
+    }
+
+    func changeFavorite(_ kind: String, id: String, on: Bool) {
+        guard let listener = library?.listener, !libraryLoading, !busy else { return }
+        libraryLoading = true
+        forListener({ Core.setFavorite(listener, kind: kind, id: id, on: on) }) { confirmed in
+            self.libraryLoading = false
+            if !confirmed {
+                self.showNotice(L("Library"), L("Couldn't confirm the change."))
+            }
+            // A failed acknowledgement may still have changed the account.
+            // Re-read membership without repeating the mutation.
+            self.library = nil
+            self.refreshLibrary()
+            if kind == "playlist" {
+                self.playlists = []
             }
         }
     }
 
-    private func runList(_ fetch: @escaping @Sendable () -> [Track]) {
-        busy = true
-        Task.detached {
-            let ts = fetch()
-            await MainActor.run { self.tracks = ts; self.busy = false }
+    /// Opens a resolved link. False when this app does not play that kind.
+    /// A link has only the id: `song` is what Deezer says about a track, if it does.
+    /// The title of an album, playlist, or show stays blank.
+    func openResolved(_ link: ResolvedLink, song: Track?) -> Bool {
+        switch link.kind {
+        case "track":
+            let t = song ?? Track(id: link.id, name: "", durationMs: 0, artists: [],
+                          artistLine: "", albumName: "", artworkUrl: "", explicit: false)
+            play(t, in: [t])
+        case "episode":
+            playEpisode(Track(id: link.id, name: "", durationMs: 0, artists: [],
+                              artistLine: "", albumName: "", artworkUrl: "", explicit: false))
+        case "album":
+            openAlbum(Album(id: link.id, name: "", artists: [], artworkUrl: ""))
+        case "playlist":
+            openPlaylist(Playlist(id: link.id, name: "", owner: "", trackCount: 0, artworkUrl: ""))
+        case "artist":
+            openArtist(link.id)
+        case "show":
+            openPodcast(Podcast(id: link.id, name: "", description: "", artworkUrl: "", episodeCount: 0))
+        default:
+            return false
         }
+        return true
     }
 
     // MARK: lyrics
@@ -783,30 +1284,27 @@ final class AppState: ObservableObject {
         }
         currentLyrics = nil
         lyricsLoading = true
-        Task.detached {
-            let ly = Core.lyrics(id)
-            await MainActor.run {
-                self.lyricsLoading = false
-                // Ignore a stale fetch if the track changed meanwhile.
-                guard self.lyricsTrackID == id else { return }
-                if let ly { self.lyricsCache[id] = ly }
-                self.currentLyrics = ly
-            }
+        forListener({ Core.lyrics(id) }) { ly in
+            self.lyricsLoading = false
+            // Ignore a stale fetch if the track changed meanwhile.
+            guard self.lyricsTrackID == id else { return }
+            if let ly { self.lyricsCache[id] = ly }
+            self.currentLyrics = ly
         }
     }
 
     // MARK: artist
 
     func openArtist(_ id: String) {
-        guard !id.isEmpty else { return }
-        showArtist = true
-        artistProfile = nil
-        artistLoading = true
+        guard !id.isEmpty, (path.last as? ArtistPage)?.id != id else { return }
+        let page = ArtistPage(id: id)
+        path.append(page)
+        loadReleases(of: page)
         Task.detached {
             let p = Core.artistProfile(id)
             await MainActor.run {
-                self.artistLoading = false
-                self.artistProfile = p
+                page.profile = p
+                page.loading = false
             }
         }
     }
@@ -815,21 +1313,6 @@ final class AppState: ObservableObject {
     func openArtistForCurrent() {
         guard let id = current?.artists.first?.id else { return }
         openArtist(id)
-    }
-
-    // Navigate from the artist sheet into an album, surfacing it in the main
-    // detail column (reuses the existing album-tracks path).
-    func openAlbumFromArtist(_ a: Album) {
-        showArtist = false
-        if section == .search { section = .playlists }  // ensure the track list shows
-        openAlbum(a)
-    }
-
-    // Open an album from the Charts rails. Route to the shared track-list screen
-    // (the charts screen itself only renders chart data).
-    func openAlbumFromChart(_ a: Album) {
-        section = .playlists
-        openAlbum(a)
     }
 
     // MARK: likes
@@ -843,16 +1326,24 @@ final class AppState: ObservableObject {
     // Like/unlike with optimistic local state, reconciled against the engine:
     // flip the heart immediately, then revert if the add/remove call fails so the
     // UI never claims a like the account doesn't actually have.
+    // The key is the listener's whose page this is: the engine refuses the change
+    // once somebody else is listening.
     func toggleLike(_ track: Track) {
-        let id = track.id
+        guard accountEpoch != nil, !listenerKey.isEmpty else { return }
+        let id = track.id, key = listenerKey
         let wasLiked = likedIDs.contains(id)
         if wasLiked { likedIDs.remove(id) } else { likedIDs.insert(id) }
-        Task.detached {
-            let ok = wasLiked ? Core.removeFavorite(id) : Core.addFavorite(id)
+        likeChanges += 1
+        likesUnderWay += 1
+        forListener({ Core.setFavorite(key, kind: "track", id: id, on: !wasLiked) }) { ok in
+            self.likeChanges += 1
+            self.likesUnderWay -= 1
             if !ok {
-                await MainActor.run {
-                    if wasLiked { self.likedIDs.insert(id) } else { self.likedIDs.remove(id) }
-                }
+                if wasLiked { self.likedIDs.insert(id) } else { self.likedIDs.remove(id) }
+            }
+            if self.likesOutdated, self.likesUnderWay == 0 {
+                self.likesOutdated = false
+                self.refreshLikedIDs()
             }
         }
     }
@@ -863,63 +1354,52 @@ final class AppState: ObservableObject {
 
     // MARK: downloads
 
-    // Result of DZDownloadTrack — {"path":"..."} on success, {"error":"..."} else.
-    private struct DownloadResult: Decodable {
-        let path: String?
-        let error: String?
+    @Published private(set) var exportSession: FileDownloads?
+    @Published private(set) var exportDraft: ExportDraft?
+
+    private func bindExports() {
+        exportDraft = nil
+        exportSession?.retire()
+        exportSession = listenerKey.isEmpty ? nil : FileDownloads(owner: listenerKey)
     }
 
-    // Download a track to the shared download folder off the main thread, then
-    // surface a transient status toast with the result. Premium-only: free
-    // accounts can browse/play (standard 128 kbps) but can't download, so guard
-    // here as well as disabling the menu item.
-    func download(_ track: Track) {
+    // Not stopped by `busy`: that can be the section under the page, still loading.
+    private func prepareExport(_ kind: String, _ id: String, _ title: String) {
+        guard loggedIn, !offlineMode, !id.isEmpty, exportDraft == nil,
+              let session = exportSession, !session.retired else { return }
         guard isPremium else {
             setDownloadStatus(L("Requires a paid Deezer plan"))
             return
         }
-        let id = track.id
-        let name = track.name
-        setDownloadStatus(Lf("Downloading “%@”…", name), autoDismiss: false)
-        Task.detached {
-            let js = Core.download(id, to: "")
-            let res = try? JSONDecoder().decode(DownloadResult.self, from: Data(js.utf8))
-            await MainActor.run {
-                if let path = res?.path, !path.isEmpty {
-                    self.setDownloadStatus(Lf("Saved “%@”", name))
-                } else {
-                    self.setDownloadStatus(res?.error ?? L("Download failed."))
-                }
-            }
-        }
-    }
-
-    // Download every track of the album/playlist currently shown in the
-    // track-list screen (listDownloadKind/listDownloadID). Blocking + premium-
-    // only like the single-track download, so it runs on a background queue and
-    // surfaces the batch {saved,failed,error} summary as a toast.
-    func downloadCurrentList() {
-        guard let kind = listDownloadKind, !listDownloadID.isEmpty else { return }
-        guard isPremium else {
-            setDownloadStatus(L("Requires a paid Deezer plan"))
+        guard session.ready || session.issue != "unconfirmed" else {
+            section = .downloads
             return
         }
-        let id = listDownloadID
-        setDownloadStatus(Lf("Downloading “%@”…", listTitle), autoDismiss: false)
-        Task.detached {
-            let js = kind == .album ? Core.downloadAlbum(id) : Core.downloadPlaylist(id)
-            let res = try? JSONDecoder().decode(BatchDownloadResult.self, from: Data(js.utf8))
-            await MainActor.run {
-                guard let res else { self.setDownloadStatus(L("Download failed.")); return }
-                if res.saved == 0, let err = res.error, !err.isEmpty {
-                    self.setDownloadStatus(err)
-                } else if res.failed > 0 {
-                    self.setDownloadStatus(Lf("Saved %1$d, %2$d failed", res.saved, res.failed))
-                } else {
-                    self.setDownloadStatus(Lp("Saved %d tracks", res.saved))
-                }
-            }
-        }
+        exportDraft = ExportDraft(session: session, kind: kind, source: id, title: title)
+    }
+
+    func download(_ track: Track, session: FileDownloads?) {
+        guard let session, exportSession === session, let id = UInt64(track.id), id > 0 else { return }
+        prepareExport("track", track.id, track.name)
+    }
+
+    /// Every song of the album or playlist that `page` shows.
+    func downloadList(_ page: ListPage, session: FileDownloads?) {
+        guard let session, exportSession === session, let kind = page.kind else { return }
+        prepareExport(kind == .album ? "album" : "playlist", page.id, page.title)
+    }
+
+    var exportBinding: Binding<ExportDraft?> {
+        let presented = exportDraft
+        return Binding(get: { self.exportDraft }, set: { value in
+            if value == nil, let presented { self.endExport(presented) }
+        })
+    }
+
+    func endExport(_ draft: ExportDraft, showJobs: Bool = false) {
+        guard exportDraft?.id == draft.id, exportSession === draft.session else { return }
+        exportDraft = nil
+        if showJobs { section = .downloads }
     }
 
     // MARK: offline download (cache-for-offline)
@@ -936,31 +1416,29 @@ final class AppState: ObservableObject {
 
     // Cache a track's ciphertext for offline (zero-network) playback via
     // DZDownloadForOffline, off the main thread, with a status toast. Premium-only
-    // + gated exactly like download(_:). On success (freshly "downloaded" or
-    // already "cached") the id joins offlineIDs, lighting the "available offline"
-    // badge on its rows.
+    // + gated exactly like download(_:). offlineIDs is not consulted: a badge can
+    // outlive the body. The engine answers "cached" when the body is still there.
     func downloadForOffline(_ track: Track) {
         guard isPremium else {
             setDownloadStatus(L("Requires a paid Deezer plan"))
             return
         }
         let name = track.name
-        if offlineIDs.contains(track.id) {
-            setDownloadStatus(Lf("“%@” is available offline", name))
-            return
-        }
         let id = track.id
         setDownloadStatus(Lf("Saving “%@” for offline…", name), autoDismiss: false)
-        Task.detached {
-            let js = Core.downloadForOffline(id)
-            let res = try? JSONDecoder().decode(OfflineResult.self, from: Data(js.utf8))
-            await MainActor.run {
-                if let status = res?.status, status == "downloaded" || status == "cached" {
-                    self.offlineIDs.insert(id)
-                    self.setDownloadStatus(Lf("“%@” available offline", name))
-                } else {
-                    self.setDownloadStatus(res?.error ?? L("Offline download failed."))
-                }
+        forListener({
+            try? JSONDecoder().decode(OfflineResult.self, from: Data(Core.downloadForOffline(id).utf8))
+        }) { res in
+            if let status = res?.status, status == "downloaded" || status == "cached" {
+                // The id just pinned. A discarded reload leaves the previous
+                // set; this does not put a different track back.
+                self.offlineIDs.insert(id)
+                self.refreshOfflineIDs()
+                self.setDownloadStatus(status == "cached"
+                    ? Lf("“%@” is available offline", name)
+                    : Lf("“%@” available offline", name))
+            } else {
+                self.setDownloadStatus(res?.error ?? L("Offline download failed."))
             }
         }
     }
@@ -987,115 +1465,320 @@ final class AppState: ObservableObject {
     // MARK: add-to-playlist
 
     func beginAddToPlaylist(_ track: Track) {
-        addTarget = track
-        pickerPlaylists = []
-        pickerLoading = true
-        showAddToPlaylist = true
-        Task.detached {
-            let ps = Core.playlists()
-            await MainActor.run {
-                self.pickerPlaylists = ps
-                self.pickerLoading = false
+        presentPicker(.track(track.id), title: track.name, artwork: track.artworkUrl)
+    }
+
+    func addAlbumToPlaylist(id: String, title: String, artwork: String) {
+        presentPicker(.album(id), title: title, artwork: artwork)
+    }
+
+    func saveQueueAsPlaylist() {
+        guard !queue.isEmpty else { return }
+        // Capture every occurrence, including the playing track and earlier rows.
+        let ids = queue.map(\.id)
+        presentPicker(.queue(ids), title: Lf("%d in queue", ids.count), artwork: queue.first?.artworkUrl ?? "")
+    }
+
+    private func presentPicker(_ source: PlaylistPicker.Source, title: String, artwork: String) {
+        guard loggedIn, !listenerKey.isEmpty, playlistPicker == nil, playlistForm == nil else { return }
+        playlistPicker = PlaylistPicker(source: source, title: title, artwork: artwork,
+                                        listener: listenerKey) { [weak self] picker, destination in
+            self?.refreshAfterAddition(picker, destination: destination)
+        }
+    }
+
+    // An old dismissal cannot close a new picker.
+    var playlistPickerBinding: Binding<PlaylistPicker?> {
+        let presented = playlistPicker
+        return Binding(get: { self.playlistPicker }, set: { value in
+            if value == nil, let presented { self.closePlaylistPicker(presented) }
+        })
+    }
+
+    func closePlaylistPicker(_ picker: PlaylistPicker) {
+        guard playlistPicker === picker else { return }
+        playlistPicker = nil
+        picker.close()
+    }
+
+    func refreshAfterAddition(_ picker: PlaylistPicker, destination: String?) {
+        guard playlistPicker === picker, picker.listener == listenerKey else { return }
+        // Reading back a possibly successful write must not repeat it or
+        // navigate away from the album, search results or queue that launched it.
+        libraryRead += 1
+        libraryLoading = false
+        library = nil
+        refreshLibrary()
+        let key = listenerKey
+        // A foreground grid read owns busy until it finishes.
+        additionRead += 1
+        let request = additionRead
+        let read = playlistRead
+        let open = path.lazy.compactMap { $0 as? ListPage }
+            .first { $0.kind == .playlist && $0.id == destination }
+        let edition = open?.edition
+        let epoch = accountEpoch
+        let reads = open != nil
+        forListener({
+            (Core.playlistRows(key), reads ? destination.flatMap { Core.playlistTracks($0) } : nil)
+        }) { lists, rows in
+            guard self.playlistRead == read, self.additionRead == request else { return }
+            if let lists { self.playlists = lists }
+            // Rows that changed meanwhile are newer than these.
+            if let rows, !rows.isEmpty, let open, open.edition == edition {
+                self.show(rows, in: open)
+                if let p = lists?.first(where: { $0.id == destination }), p.canEdit == true, p.trackCount == rows.count {
+                    self.allowMoves(in: open, since: epoch)
+                }
             }
         }
     }
-    func addTargetTrack(toPlaylist playlistID: String) {
-        guard let t = addTarget else { return }
-        let tid = t.id
-        showAddToPlaylist = false
-        addTarget = nil
-        Task.detached { Core.addToPlaylist(playlistID, tid) }
+
+    // MARK: playlist order
+
+    // Other rows for a page. A song that is being moved in the old ones stays where it is.
+    private func show(_ rows: [Track], in page: ListPage) {
+        if let draft = moveDraft, draft.page === page { cancelMove(draft) }
+        page.tracks = rows
+        page.failed = false
     }
-    func createPlaylistAndAddTarget(title: String) {
-        let name = title.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, let t = addTarget else { return }
-        let tid = t.id
-        showAddToPlaylist = false
-        addTarget = nil
-        Task.detached {
-            if let pid = Core.createPlaylist(name) { Core.addToPlaylist(pid, tid) }
+
+    // Songs can be moved in a page that shows a playlist just as Deezer has it.
+    // `epoch` is from before its rows were asked for.
+    private func allowMoves(in page: ListPage, since epoch: UUID?) {
+        guard loggedIn, !offlineMode, page.owned, page.kind == .playlist,
+              let epoch, epoch == accountEpoch else { return }
+        page.order = PlaylistOrder(owner: listenerKey, playlist: page.id, rows: page.tracks)
+    }
+
+    // For a profile switch, also one that fails.
+    private func retireOrders() {
+        if let draft = moveDraft { cancelMove(draft) }
+        for case let page as ListPage in path { page.order = nil }
+    }
+
+    private func canMove(_ order: PlaylistOrder, in page: ListPage) -> Bool {
+        loggedIn && !offlineMode && !busy && path.last === page &&
+            page.order === order && order.owner == listenerKey
+    }
+
+    func beginMove(_ order: PlaylistOrder, in page: ListPage, from: Int) {
+        guard canMove(order, in: page), moveDraft == nil else { return }
+        moveDraft = PlaylistMove(order: order, page: page, from: from)
+    }
+
+    func cancelMove(_ draft: PlaylistMove) {
+        guard moveDraft === draft else { return }
+        draft.close()
+        moveDraft = nil
+    }
+
+    var moveBinding: Binding<PlaylistMove?> {
+        let presented = moveDraft
+        return Binding(get: { self.moveDraft }, set: { value in
+            if value == nil, let presented { self.cancelMove(presented) }
+        })
+    }
+
+    func saveMove(_ draft: PlaylistMove, to destination: Int) async {
+        let page = draft.page, order = draft.order
+        guard moveDraft === draft, canMove(order, in: page) else { cancelMove(draft); return }
+        let owner = order.owner, id = order.playlist, epoch = accountEpoch
+        let result = await Task.detached { () -> (String, [String]?, [Track]?)? in
+            guard Core.listenerKey == owner else { return ("listener", nil, nil) }
+            guard let request = draft.claim(destination) else { return nil }
+            let reply = Core.playlistForm(owner, request)
+            guard reply?.status != "listener", Core.listenerKey == owner else { return ("listener", nil, nil) }
+            let rows = Core.playlistTracks(id)
+            guard Core.listenerKey == owner else { return ("listener", nil, nil) }
+            if reply?.status == "ok" {
+                // A later edit can supersede even a verified gateway move.
+                let expected = draft.preview(destination).map(\.id)
+                guard reply?.id == id, reply?.order == expected else { return ("unconfirmed", nil, rows) }
+                guard rows?.map(\.id) == expected else { return ("changed", nil, rows) }
+            }
+            return (reply?.status ?? "unconfirmed", reply?.order, rows)
+        }.value
+        // A second Save cannot dismiss the sheet that owns the first reply.
+        guard let (status, ids, fresh) = result else { return }
+        cancelMove(draft)
+        // The page can be under another one by now: the rows it comes back with are these.
+        guard path.contains(page) else { return }
+        guard status != "listener" else { page.order = nil; return }
+        additionRead += 1
+        if status == "readonly" { page.owned = false }
+        // Browse again for names and artwork. A filtered or lagging browse
+        // response must not re-enable moves against a different order.
+        if let fresh {
+            show(fresh, in: page)
+            if let ids, ids == fresh.map(\.id) { allowMoves(in: page, since: epoch) }
+        } else {
+            page.tracks = []
+            page.failed = true
+            page.count = nil // what Retry gets can still be the old order
         }
+        let message: String
+        switch status {
+        case "ok": return
+        case "changed": message = L("The playlist changed. Review the order before moving a song.")
+        case "readonly": message = L("You can’t edit this playlist.")
+        case "repeated": message = L("You can’t move songs in a playlist with repeated tracks.")
+        default: message = L("Check Playlists before trying again. Deezer didn’t confirm the change.")
+        }
+        showNotice(L("Playlists"), message)
     }
 
     // MARK: playlist management
 
-    func beginRename(_ p: Playlist) { renameTarget = p }
+    func beginPlaylistForm(_ playlist: Playlist? = nil) {
+        guard !busy, !libraryLoading, !listenerKey.isEmpty, playlistForm == nil else { return }
+        if let playlist, userID.isEmpty || playlist.ownerId != userID { return }
+        playlistForm = PlaylistForm(listener: listenerKey, playlistID: playlist?.id)
+    }
 
-    func createPlaylist(title: String) {
-        let name = title.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
-        busy = true
-        Task.detached {
-            _ = Core.createPlaylist(name)
-            let ps = Core.playlists()
-            await MainActor.run { self.playlists = ps; self.busy = false }
-        }
+    func finishPlaylistForm(_ form: PlaylistForm) {
+        guard playlistForm?.id == form.id, listenerKey == form.listener else { return }
+        playlistForm = nil
+        // Discard any shelf read started before the settings were saved.
+        libraryRead += 1
+        libraryLoading = false
+        library = nil
+        loadPlaylists()
     }
-    func renamePlaylist(_ p: Playlist, to title: String) {
-        let name = title.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
-        let id = p.id
-        Task.detached {
-            Core.renamePlaylist(id, name)
-            let ps = Core.playlists()
-            await MainActor.run { self.playlists = ps }
-        }
-    }
+
     func deletePlaylist(_ p: Playlist) {
-        let id = p.id
-        Task.detached {
-            Core.deletePlaylist(id)
-            let ps = Core.playlists()
-            await MainActor.run { self.playlists = ps }
+        guard p.ownerId == userID else { return }
+        editAndReload(.delete, p.id)
+    }
+
+    private func editAndReload(_ action: Core.PlaylistAction, _ item: String, _ value: String = "") {
+        guard !busy, !listenerKey.isEmpty else { return }
+        busy = true
+        let key = listenerKey
+        forListener({ Core.editPlaylist(key, action, item, value) }) { ok in
+            self.busy = false
+            if ok {
+                self.library = nil
+                self.loadPlaylists()
+            }
         }
     }
 
     // MARK: podcasts
 
+    func refreshPodcasts(feed: Bool = false) {
+        // A show also opens over other sections: from Search, from Home, from a link.
+        guard !podcastSaving, !listenerKey.isEmpty,
+              section == .podcasts || path.contains(where: { $0 is PodcastPage }) else { return }
+        let key = listenerKey, request = UUID()
+        shelfRead = request
+        podcastLibraryLoading = podcastShelf == nil
+        podcastFeedLoading = feed
+        forListener({ Core.podcastShelf(key, .init(action: feed ? "feed" : "library")) }) { shelf in
+            guard self.shelfRead == request else { return }
+            self.podcastShelf = shelf
+            self.podcastLibraryLoading = false
+            self.podcastFeedLoading = false
+        }
+    }
+
+    func isActiveEpisode(_ id: String) -> Bool {
+        playingEpisode && current?.id == id && (state == .playing || state == .paused || state == .loading)
+    }
+
+    func changePodcast(_ request: PodcastShelf.Request, from displayed: PodcastShelf) {
+        let owner = displayed.listener
+        guard !busy, !podcastSaving, owner == listenerKey, podcastShelf === displayed else { return }
+        // Playback may have started since the row was drawn. Its checkpoints
+        // now own this marker until playback ends or the episode is replaced.
+        if let id = request.id, isActiveEpisode(id) { return }
+        shelfRead = UUID()
+        podcastLibraryLoading = false
+        podcastFeedLoading = false
+        podcastSaving = true
+        forListener({ Core.podcastShelf(owner, request) }) { result in
+            self.podcastSaving = false
+            self.podcastShelf = result
+            if result == nil {
+                self.showNotice(L("Couldn’t update podcasts"), L("Refresh"))
+            } else if self.showsLatestEpisodes {
+                self.refreshPodcasts(feed: true)
+            }
+        }
+    }
+
+    enum PodcastTab { case shows, latest, search }
+    @Published var podcastTab: PodcastTab = .shows
+    var podcastLatest: Bool { podcastTab == .latest }
+    private var showsLatestEpisodes: Bool { podcastLatest && section == .podcasts && path.isEmpty }
+
     func runPodcastSearch() {
         let q = podcastQuery.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
-        openedPodcast = nil
-        podcastEpisodes = []
+        podcastTab = .search
+        cancelPodcastSearch()
+        let request = podcastRead
         podcastsLoading = true
         Task.detached {
             let ps = Core.searchPodcasts(q)
             await MainActor.run {
-                self.podcasts = ps
+                guard self.podcastRead == request else { return }
+                self.podcasts = ps ?? []
+                self.podcastsFailed = ps == nil
                 self.podcastsLoading = false
             }
         }
     }
+
     func openPodcast(_ p: Podcast) {
-        openedPodcast = p
-        podcastEpisodes = []
-        podcastsLoading = true
+        let page = PodcastPage(show: p)
+        path.append(page)
+        loadEpisodes(of: page)
+    }
+
+    private func loadEpisodes(of page: PodcastPage) {
+        page.loading = true
+        page.failed = false
+        page.retry = { [weak page] in
+            if let page { self.loadEpisodes(of: page) }
+        }
         Task.detached {
-            let eps = Core.podcastEpisodes(p.id)
+            let eps = Core.podcastEpisodes(page.show.id)
             await MainActor.run {
-                self.podcastEpisodes = eps
-                self.podcastsLoading = false
+                page.episodes = eps ?? []
+                page.failed = eps == nil
+                page.loading = false
             }
         }
     }
-    func closePodcast() { openedPodcast = nil; podcastEpisodes = [] }
+
+    // Drops a search that is still under way.
+    func cancelPodcastSearch() {
+        podcastRead = UUID()
+        podcastsLoading = false
+        podcastsFailed = false
+    }
 
     // Play a podcast episode via the plain-stream path. Episodes are standalone
     // (not part of the music queue), so the finished-count handler stops rather
     // than advancing into `tracks`.
-    func playEpisode(_ e: Episode) {
+    func playEpisode(_ e: Episode, of show: Podcast? = nil) {
+        let name = e.podcastName ?? show?.name ?? ""
+        playEpisode(Track(id: e.id, name: e.title, durationMs: e.durationMs,
+                          artists: [], artistLine: name.isEmpty ? L("Podcast") : name,
+                          albumName: name, artworkUrl: e.artworkUrl,
+                          explicit: false))
+    }
+    private func playEpisode(_ t: Track) {
+        if refusedByDevice() { return }
+        endFlowQueue()
         playingEpisode = true
-        let t = Track(id: e.id, name: e.title, durationMs: e.durationMs,
-                      artists: [], artistLine: openedPodcast?.name ?? L("Podcast"),
-                      albumName: openedPodcast?.name ?? "", artworkUrl: e.artworkUrl,
-                      explicit: false)
         current = t
-        durationMs = e.durationMs
+        durationMs = t.durationMs
         positionMs = 0
         lastState = .loading
-        nowPlaying.update(track: t, state: .loading, positionMs: 0, durationMs: e.durationMs)
-        let id = e.id, dur = e.durationMs
-        Task.detached { Core.playEpisode(id, durationMs: dur) }
+        nowPlaying.update(track: t, state: .loading, positionMs: 0, durationMs: t.durationMs)
+        Task.detached { Core.playEpisode(t.id, durationMs: t.durationMs) }
     }
 
     // MARK: audio output devices
@@ -1122,38 +1805,78 @@ final class AppState: ObservableObject {
         devices.first(where: { $0.addr == connectedDeviceAddr })?.name ?? connectedDeviceAddr
     }
 
-    // Run a LAN discovery probe and refresh the connected-device state.
+    func cancelDeviceScan() {
+        Core.cancelDeviceScan(deviceScan)
+        deviceScan = 0
+        devicesLoading = false
+    }
+
+    // Look for devices and refresh the connected-device state.
     func discoverDevices() {
+        cancelDeviceScan()
+        let id = Core.newDeviceScan()
+        deviceScan = id
         devices = []
         devicesLoading = true
         Task.detached {
-            let ds = Core.discoverDevices()
+            let tailnet = Core.tailnetStatus()?.on ?? false
+            let ds = Core.discoverDevices(id)
             let cur = Core.connectedDevice
             await MainActor.run {
+                guard self.deviceScan == id else { return }
+                self.deviceScan = 0
                 self.devices = ds
+                self.devicesFromTailnet = tailnet
                 self.connectedDeviceAddr = cur
                 self.devicesLoading = false
             }
         }
     }
     // Route playback to a device; the existing transport then drives it remotely.
-    func connectDevice(_ d: Device) {
-        let addr = d.addr
-        Task.detached {
+    func connectDevice(_ d: Device) { connect(to: d.addr) }
+
+    // A device that requires pairing keeps the picker open and asks for its code
+    // there (DevicePickerView); any other outcome closes the picker.
+    private func connect(to addr: String) {
+        forListener({
             let ok = Core.connectDevice(addr)
-            let needsPair = !ok && Core.connectNeedsPairing()
-            let cur = Core.connectedDevice
-            await MainActor.run {
-                if ok {
-                    self.connectedDeviceAddr = cur
-                } else if needsPair {
-                    self.showNotice(
-                        L("Pairing required"),
-                        L("This device requires pairing. This computer cannot enter a pairing code."))
-                }
-                self.showDevicePicker = false
+            return (ok, !ok && Core.connectNeedsPairing(), Core.connectedDevice)
+        }) { ok, needsPair, cur in
+            if ok {
+                self.connectedDeviceAddr = cur
+            } else if needsPair, self.showDevicePicker {
+                self.pairingAddr = addr
+                self.pairingFailed = false
+                self.showPairingPrompt = true
+                return
+            }
+            self.pairingAddr = ""
+            self.showDevicePicker = false
+        }
+    }
+
+    // Confirmed pairing prompt: trade the typed code for a session (blocking, so
+    // off the main thread), then run the normal connect again. A refused code
+    // reopens the prompt for the same device; the engine gives no reason.
+    func submitPairingCode(_ typed: String) {
+        let code = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let addr = pairingAddr
+        guard !code.isEmpty, !addr.isEmpty else { return }
+        forListener({ Core.pairDevice(addr, code: code) }) { paired in
+            if paired {
+                self.connect(to: addr)
+            } else if self.showDevicePicker {
+                self.pairingFailed = true
+                self.showPairingPrompt = true
+            } else {
+                self.pairingAddr = ""
             }
         }
+    }
+
+    func cancelPairing() {
+        pairingAddr = ""
+        pairingFailed = false
     }
     // Return playback to this computer.
     func disconnectDevice() {
@@ -1174,34 +1897,43 @@ final class AppState: ObservableObject {
     }
 
     func refreshResumeOffer() {
-        Task.detached {
-            let offer = Core.sessionJSON()
-            await MainActor.run { self.resumeOffer = offer }
-        }
+        forListener({ Core.sessionJSON() }) { self.resumeOffer = $0 }
     }
 
     func resumeSavedSession() {
-        guard !busy else { return }
+        guard !busy, accountEpoch != nil else { return }
         busy = true
-        Task.detached {
-            let ok = Core.sessionResume()
-            let snap = ok ? Core.queueJSON() : nil
-            await MainActor.run {
-                self.busy = false
-                guard ok, let snap, !snap.tracks.isEmpty else {
-                    self.showNotice(L("Couldn't resume"),
-                                    L("The saved session couldn't be started."))
-                    return
-                }
-                self.adoptResumedQueue(snap)
+        let listener = listenerKey
+        forListener({ Core.sessionResume(listener) ? Core.queueJSON() : nil }) { snap in
+            self.busy = false
+            guard let snap, !snap.tracks.isEmpty else {
+                self.showNotice(L("Couldn't resume"),
+                                L("The saved session couldn't be started."))
+                return
+            }
+            self.adoptResumedQueue(snap)
+        }
+    }
+
+    func dismissSavedSession() {
+        guard accountEpoch != nil else { return } // the engine may have the next listener
+        let listener = listenerKey
+        forListener({ Core.sessionClear(listener) }) { ok in
+            if ok {
+                self.resumeOffer = nil
+            } else {
+                self.showNotice(L("Couldn't delete the saved session"), "")
             }
         }
     }
 
     private func adoptResumedQueue(_ snap: Core.QueueSnapshot) {
+        endFlowQueue()
         queue = snap.tracks
         queueIndex = min(max(snap.index, 0), max(snap.tracks.count - 1, 0))
         queueSynced = true
+        seenQueueVersion = snap.version
+        queuePushInFlight = false
         hasPlayed = true
         if queueIndex < queue.count {
             current = queue[queueIndex]
@@ -1214,46 +1946,51 @@ final class AppState: ObservableObject {
     func loadProfiles() {
         profilesLoading = true
         showProfiles = true
-        Task.detached {
-            let ps = Core.profiles()
-            await MainActor.run {
-                self.profiles = ps
-                self.profilesLoading = false
-            }
+        forListener({ Core.profiles() }) {
+            self.profiles = $0
+            self.profilesLoading = false
         }
     }
 
     func switchProfile(_ id: String) {
-        guard !busy, !id.isEmpty else { return }
+        guard !busy, accountEpoch != nil, !id.isEmpty else { return }
+        retireOrders()
+        accountEpoch = nil
+        // A failed switch can retire the queue even when the owner ID survives.
+        exportDraft = nil
+        exportSession?.retire()
+        exportSession = nil
         busy = true
-        let played = hasPlayed
         Task.detached {
-            if played { _ = Core.sessionSave() }
+            // It saves the outgoing session itself, before it switches.
             let code = Core.switchProfile(id)
+            let newKey = code != 0 ? Core.listenerKey : ""
             let newUID = code != 0 ? Core.userID : ""
             let newAcct = code != 0 ? Core.account() : nil
             let offer = code != 0 ? Core.sessionJSON() : nil
             let cache = code != 0 ? Core.cacheJSON() : nil
             await MainActor.run {
                 self.busy = false
+                self.accountEpoch = UUID()
                 if code == 0 {
+                    self.bindExports()
                     self.showNotice(
                         L("Couldn't switch profile"),
                         L("Deezer didn't let OpenDeezer open this profile. Check your connection and try again."))
                     return
                 }
                 self.isolateListenerUI()
+                // Otherwise Control Center goes on showing the song.
+                self.nowPlaying.update(track: nil, state: .stopped, positionMs: 0, durationMs: 0)
+                self.listenerKey = newKey
+                self.savedOwner = newKey
                 self.userID = newUID
                 self.account = newAcct
                 self.resumeOffer = offer
                 self.applyCache(cache)
-                self.showProfiles = false
                 self.section = .home
                 self.loadHome()
-                Task.detached {
-                    let ids = Core.favoriteIDs()
-                    await MainActor.run { self.likedIDs = Set(ids) }
-                }
+                self.refreshLikedIDs()
                 if code == 2 {
                     self.showNotice(
                         L("Profile not saved"),
@@ -1263,53 +2000,141 @@ final class AppState: ObservableObject {
         }
     }
 
-    func removeFromOpenPlaylist(_ track: Track) {
-        guard listPlaylistOwned, listDownloadKind == .playlist, !listDownloadID.isEmpty else { return }
-        let pid = listDownloadID
+    func remove(_ track: Track, from page: ListPage) {
+        guard page.owned, page.kind == .playlist, !page.id.isEmpty else { return }
+        let pid = page.id
         let tid = track.id
-        Task.detached {
-            let ok = Core.removeFromPlaylist(pid, tid)
-            await MainActor.run {
-                guard ok else {
-                    self.showNotice(L("Couldn't remove"), L("The track stayed in the playlist."))
-                    return
-                }
-                self.tracks.removeAll { $0.id == tid }
+        let key = listenerKey
+        forListener({ Core.editPlaylist(key, .remove, pid, tid) }) { ok in
+            guard ok else {
+                self.showNotice(L("Couldn't remove"), L("The track stayed in the playlist."))
+                return
             }
+            let rows = page.tracks.filter { $0.id != tid }
+            guard rows.count < page.tracks.count else { return } // read again meanwhile
+            let ordered = page.order != nil && rows.count == page.tracks.count - 1
+            self.show(rows, in: page)
+            if ordered { self.allowMoves(in: page, since: self.accountEpoch) }
         }
     }
 
     func refreshOfflineIDs() {
-        Task.detached {
-            let cache = Core.cacheJSON()
-            await MainActor.run { self.applyCache(cache) }
-        }
+        reloadOfflineIDs(force: true)
     }
 
     func removeCached(_ id: String) {
         Task.detached {
             _ = Core.cacheRemove(id)
-            let cache = Core.cacheJSON()
-            await MainActor.run { self.applyCache(cache) }
+            await MainActor.run { self.cacheChanged() }
         }
     }
 
     func clearCache() {
         Task.detached {
             _ = Core.cacheClear()
-            let cache = Core.cacheJSON()
-            await MainActor.run { self.applyCache(cache) }
+            await MainActor.run { self.cacheChanged() }
+        }
+    }
+
+    func setCacheMB(_ mb: Int) {
+        Task.detached {
+            _ = Core.setMediaCacheMB(mb)
+            await MainActor.run { self.cacheChanged() }
+        }
+    }
+
+    // Settings changed what is stored, or how much can be: the saved lists read it again.
+    private func cacheChanged() {
+        cacheChanges += 1
+        refreshOfflineIDs()
+    }
+
+    // force reads even when the counter has not moved (a profile switch just
+    // cleared the set). A commit during the read is not published.
+    private func reloadOfflineIDs(force: Bool) {
+        let version = Core.cacheVersion
+        if !force && version == lastCacheVersion { return }
+        cacheReloadGen += 1
+        let gen = cacheReloadGen
+        if !force { lastCacheVersion = version }
+        forListener({ (Core.cacheVersion, Core.cacheJSON(), Core.cacheVersion) }) { seen, cache, after in
+            guard gen == self.cacheReloadGen else { return }
+            if after != seen {
+                self.lastCacheVersion = -1
+                return
+            }
+            self.lastCacheVersion = seen
+            self.applyCache(cache)
         }
     }
 
     private func applyCache(_ cache: CacheSnapshot?) {
         cacheSnapshot = cache
         offlineIDs = Set(cache?.tracks.map(\.id) ?? [])
+        // The No-Internet screen lists the same songs, so a removal made in
+        // Settings while offline leaves it too.
+        if offlineMode { offlineTracks = cache?.tracks.map(\.asTrack) ?? [] }
     }
 
-    // Drop the previous listener's visible queue, likes, and resume. Does not
-    // push that queue into the engine, and does not touch resume.json.
+    // Drop everything of the previous listener from the UI: the queue, the
+    // library, likes, resume, what they searched for, what they listened to and
+    // what was open. The one place that does it, for a login, a profile switch and
+    // a sign-out alike; results still on their way for that listener are dropped
+    // when they arrive (forListener), so what waits for them ends here too. Does not
+    // push the queue into the engine, and does not touch resume.json.
     private func isolateListenerUI() {
+        leaveFlow()
+        endFlowQueue()
+        listenerGen += 1
+        busy = false
+        homeLoading = false
+        historyLoading = false
+        profilesLoading = false
+        castEditInFlight = false
+        autoplayBusy = false
+        autoplayAsk = false
+        autoplayEndedID = ""
+        panel = nil
+        songSheet = nil
+        showProfiles = false
+        showDevicePicker = false
+        showPairingPrompt = false
+        pairingAddr = ""
+        noticeTitle = nil
+        setDownloadStatus(nil)
+        lyricsTrackID = nil
+        currentLyrics = nil
+        lyricsLoading = false
+        listenerKey = ""
+        savedOwner = ""
+        saveRequest = nil
+        saveNames = [:]
+        recommendations?.close()
+        recommendations = nil
+        playlistForm = nil
+        deleteTarget = nil
+        playlistPicker?.close()
+        playlistPicker = nil
+        library = nil
+        libraryLoading = false
+        libraryFailed = false
+        query = ""
+        clearSearch()
+        recentSearches = []
+        cancelPodcastSearch()
+        podcastShelf = nil
+        podcastSaving = false
+        podcastFeedLoading = false
+        podcastLibraryLoading = false
+        podcastTab = .shows
+        podcastQuery = ""
+        podcasts = []
+        historyEntries = []
+        historyStats = nil
+        chartAlbums = []
+        chartArtists = []
+        chartPlaylists = []
+        profiles = []
         queue = []
         queueIndex = 0
         queueSynced = false
@@ -1319,16 +2144,21 @@ final class AppState: ObservableObject {
         positionMs = 0
         durationMs = 0
         playingEpisode = false
+        preloadedID = nil
         tracks = []
         likedIDs = []
+        likesUnderWay = 0
+        likesOutdated = false
         playlists = []
         homeData = nil
+        homeSections = nil
+        homeSectionsAskedAt = nil
         resumeOffer = nil
         offlineIDs = []
         cacheSnapshot = nil
-        listPlaylistOwned = false
-        listDownloadKind = nil
-        listDownloadID = ""
+        path = []
+        lastCacheVersion = -1
+        cacheReloadGen += 1
     }
 
     // MARK: gapless / crossfade (persisted + applied to the engine)
@@ -1368,6 +2198,7 @@ final class AppState: ObservableObject {
     // duplicate track (the same id appearing more than once in `list`) starts
     // from the row the user actually clicked, not firstIndex's first match.
     func play(_ track: Track, in list: [Track], at index: Int? = nil) {
+        if refusedByDevice() { return }
         queue = list
         if let index, index >= 0, index < list.count {
             queueIndex = index
@@ -1386,12 +2217,21 @@ final class AppState: ObservableObject {
     // leave the engine queue untouched. Runs off the main thread (DZQueueSet is
     // a blocking call when routed to a remote device).
     private func syncQueueToEngine() {
+        endFlowQueue()
         let q = queue
         let i = queueIndex
         queueSynced = true
+        queuePushInFlight = true
         Task.detached {
+            // DZQueueSet writes this Mac's queue. It does not replace the peer,
+            // so the album this Mac is sending survives a cast.
             Core.queueSet(q)
             Core.queueSetIndex(i)
+            let ver = Core.queueVersion
+            await MainActor.run {
+                if !self.isConnectedRemote { self.seenQueueVersion = ver }
+                self.queuePushInFlight = false
+            }
         }
     }
 
@@ -1404,7 +2244,7 @@ final class AppState: ObservableObject {
     }
 
     private func playCurrent() {
-        guard queueIndex >= 0, queueIndex < queue.count else { return }
+        guard queueIndex >= 0, queueIndex < queue.count, !refusedByDevice() else { return }
         hasPlayed = true
         playingEpisode = false
         let t = queue[queueIndex]
@@ -1461,13 +2301,39 @@ final class AppState: ObservableObject {
     // Transport calls are a blocking HTTP round-trip (up to the control client's
     // timeout) when routed to a remote device — keep them off the main thread
     // and update the UI optimistically; tick() reconciles against engine truth.
+    /// Replays the current episode, or the current queue row. Toggle-pause does
+    /// not restart an errored stream.
+    func retryPlayback() {
+        if playingEpisode, let t = current {
+            playEpisode(t)
+            return
+        }
+        playCurrent()
+    }
+
     func togglePause() {
+        if state == .errored {
+            retryPlayback()
+            return
+        }
         if state == .playing { state = .paused }
         else if state == .paused { state = .playing }
         Task.detached { Core.togglePause() }
     }
 
+    // A connected player of the tailnet plays its own queue: Next and Previous move
+    // it there, and it takes no songs from here.
+    var deviceHasOwnMusic: Bool { isConnectedRemote && Core.connectedOwnMusic }
+
+    private func refusedByDevice() -> Bool {
+        guard deviceHasOwnMusic else { return false }
+        showNotice(L("This player chooses its own songs"),
+                   L("Over Tailscale you control what a player is playing. Choose the songs on the player itself."))
+        return true
+    }
+
     func next() {
+        if deviceHasOwnMusic { Task.detached { Core.deviceNext() }; return }
         guard !queue.isEmpty else { return }
         if shuffle && queue.count > 1 {
             var n = queueIndex
@@ -1483,6 +2349,7 @@ final class AppState: ObservableObject {
     }
 
     func prev() {
+        if deviceHasOwnMusic { Task.detached { Core.devicePrev() }; return }
         guard !queue.isEmpty else { return }
         if queueIndex > 0 { queueIndex -= 1 }
         syncQueueIndexToEngine()
@@ -1491,13 +2358,108 @@ final class AppState: ObservableObject {
 
     // MARK: queue editing (Up-Next editor)
 
-    // Every edit mutates the app-owned play queue (the list playback actually
-    // walks) and re-mirrors it into the engine via syncQueueToEngine — matching
-    // how AppState already manages the queue (DZQueueSet + DZQueueSetIndex). One
-    // source of truth, so what's audible and what the editor shows never diverge.
+    // Locally, an edit mutates the list playback walks and mirrors it with
+    // DZQueueSet. While casting, the sheet's rows are the other device. Those
+    // edits run off the main thread and the sheet re-reads that device. The
+    // list this Mac sends is left alone.
+
+    private enum CastEdit {
+        case remove(Int)
+        case move([(Int, Int)])
+        case insert(Track)
+        case add(String)
+        case jump(Int)
+        case clear(count: Int, current: Int)
+    }
+
+    nonisolated private static func applyCast(_ edit: CastEdit) {
+        switch edit {
+        case .remove(let i):
+            Core.queueRemove(i)
+        case .move(let pairs):
+            for pair in pairs { Core.queueMove(from: pair.0, to: pair.1) }
+        case .insert(let track):
+            Core.queueInsertNext(track)
+        case .add(let id):
+            Core.queueAdd(id)
+        case .jump(let i):
+            Core.queueJump(i)
+        case .clear(let n, let cur):
+            if cur < 0 {
+                if n > 0 {
+                    for i in stride(from: n - 1, through: 0, by: -1) { Core.queueRemove(i) }
+                }
+            } else if n > cur {
+                for i in stride(from: n - 1, to: cur, by: -1) { Core.queueRemove(i) }
+            }
+        }
+    }
+
+    // A refused edit leaves the id sequence unchanged. A jump only moves the
+    // cursor, so that one also checks the index. `expect` is the id sequence a
+    // drag should land on.
+    private func startCastEdit(_ edit: CastEdit, expect: [String]? = nil, indexOnly: Bool = false) {
+        guard !castEditInFlight else {
+            setDownloadStatus(L("Couldn't update the queue"))
+            return
+        }
+        castEditInFlight = true
+        let before = castQueue.map(\.id)
+        let beforeIndex = castQueueIndex
+        forListener({ () -> Core.QueueSnapshot? in
+            Self.applyCast(edit)
+            return Core.queueJSON()
+        }) { snap in
+            self.castEditInFlight = false
+            guard let snap else {
+                self.setDownloadStatus(L("Couldn't update the queue"))
+                return
+            }
+            let after = snap.tracks.map(\.id)
+            self.castQueue = snap.tracks
+            self.castQueueIndex = snap.index
+            self.seenQueueVersion = snap.version
+            let refused: Bool
+            if let expect {
+                refused = after != expect
+            } else if indexOnly {
+                refused = after == before && snap.index == beforeIndex
+            } else {
+                refused = after == before
+            }
+            if refused { self.setDownloadStatus(L("Couldn't update the queue")) }
+        }
+    }
+
+    // SwiftUI's destination is an index in the list before the removal. The
+    // engine move takes the index the row lands on.
+    private func castMoves(from source: IndexSet, to destination: Int, ids: [String]) -> (moves: [(Int, Int)], expect: [String])? {
+        var work = ids
+        let moving = source.sorted().compactMap { $0 >= 0 && $0 < work.count ? work[$0] : nil }
+        guard moving.count == source.count else { return nil }
+        for i in source.sorted(by: >) { work.remove(at: i) }
+        let dest = destination - source.filter { $0 < destination }.count
+        guard dest >= 0, dest <= work.count else { return nil }
+        work.insert(contentsOf: moving, at: dest)
+        var current = ids
+        var moves: [(Int, Int)] = []
+        for i in 0..<work.count where current[i] != work[i] {
+            guard let j = current[i...].firstIndex(of: work[i]) else { return nil }
+            moves.append((j, i))
+            let item = current.remove(at: j)
+            current.insert(item, at: i)
+        }
+        return (moves, work)
+    }
 
     // Tap-to-jump: start the queue row at `i`.
     func jumpToQueueIndex(_ i: Int) {
+        if radioPage?.loading == true { radioPage = nil }
+        if isConnectedRemote {
+            guard i >= 0, i < castQueue.count, i != castQueueIndex else { return }
+            startCastEdit(.jump(i), indexOnly: true)
+            return
+        }
         guard i >= 0, i < queue.count else { return }
         queueIndex = i
         syncQueueIndexToEngine()
@@ -1508,6 +2470,11 @@ final class AppState: ObservableObject {
     // audio would outlive the queue) — the editor hides remove on it, and this
     // guards it too.
     func removeFromQueue(at i: Int) {
+        if isConnectedRemote {
+            guard i >= 0, i < castQueue.count, i != castQueueIndex else { return }
+            startCastEdit(.remove(i))
+            return
+        }
         guard i >= 0, i < queue.count, i != queueIndex else { return }
         queue.remove(at: i)
         if i < queueIndex { queueIndex -= 1 }
@@ -1515,14 +2482,19 @@ final class AppState: ObservableObject {
         reconcilePreload()
     }
 
-    // Drag-to-reorder. Keep the cursor on the same audible track by following its
-    // id across the move, so playback and Next/Prev stay correct.
+    // Drag-to-reorder. The cursor follows its row, not its track id: the same
+    // song can be queued twice.
     func moveQueue(from source: IndexSet, to destination: Int) {
-        let curID = (queueIndex >= 0 && queueIndex < queue.count) ? queue[queueIndex].id : nil
-        queue.move(fromOffsets: source, toOffset: destination)
-        if let curID, let idx = queue.firstIndex(where: { $0.id == curID }) {
-            queueIndex = idx
+        if isConnectedRemote {
+            guard let plan = castMoves(from: source, to: destination, ids: castQueue.map(\.id)),
+                  !plan.moves.isEmpty else { return }
+            startCastEdit(.move(plan.moves), expect: plan.expect)
+            return
         }
+        var order = Array(queue.indices)
+        order.move(fromOffsets: source, toOffset: destination)
+        queue.move(fromOffsets: source, toOffset: destination)
+        queueIndex = order.firstIndex(of: queueIndex) ?? queueIndex
         syncQueueToEngine()
         reconcilePreload()
     }
@@ -1530,6 +2502,11 @@ final class AppState: ObservableObject {
     // "Play next": splice `track` in right after the playing row. With nothing
     // queued yet, just start it.
     func playNext(_ track: Track) {
+        if isConnectedRemote {
+            guard !castQueue.isEmpty else { play(track, in: [track]); return }
+            startCastEdit(.insert(track))
+            return
+        }
         guard !queue.isEmpty else { play(track, in: [track]); return }
         queue.insert(track, at: min(queueIndex + 1, queue.count))
         syncQueueToEngine()
@@ -1538,6 +2515,11 @@ final class AppState: ObservableObject {
 
     // "Add to queue": append `track` to the end (or start it if the queue's empty).
     func addToQueue(_ track: Track) {
+        if isConnectedRemote {
+            guard !castQueue.isEmpty else { play(track, in: [track]); return }
+            startCastEdit(.add(track.id))
+            return
+        }
         guard !queue.isEmpty else { play(track, in: [track]); return }
         queue.append(track)
         syncQueueToEngine()
@@ -1547,6 +2529,11 @@ final class AppState: ObservableObject {
     // "Clear": drop everything but the currently-playing track so playback keeps
     // going with an empty up-next. Empties the queue outright when nothing plays.
     func clearQueue() {
+        if isConnectedRemote {
+            guard castQueue.count > 1 || castQueueIndex < 0 else { return }
+            startCastEdit(.clear(count: castQueue.count, current: castQueueIndex))
+            return
+        }
         if queueIndex >= 0, queueIndex < queue.count {
             queue = [queue[queueIndex]]
             queueIndex = 0
@@ -1639,6 +2626,41 @@ final class AppState: ObservableObject {
 
     // MARK: polling
 
+    // Pull one snapshot when the engine's queue version moves. While casting
+    // that snapshot is the other device and only the sheet adopts it. Locally
+    // it replaces the list and the cursor together, and does not start playback.
+    // Returns true when the local list's ids changed, so the now-playing
+    // follow does not first-id-match over the snapshot's index.
+    private func adoptEngineQueueIfNeeded() -> Bool {
+        if isConnectedRemote {
+            guard !castEditInFlight else { return false }
+            let ver = Core.queueVersion
+            guard ver != seenQueueVersion, let snap = Core.queueJSON() else { return false }
+            castQueue = snap.tracks
+            castQueueIndex = snap.index
+            seenQueueVersion = snap.version
+            return false
+        }
+        guard !queuePushInFlight else { return false }
+        let ver = Core.queueVersion
+        guard ver != seenQueueVersion, let snap = Core.queueJSON() else { return false }
+        let sameIDs = snap.tracks.map(\.id) == queue.map(\.id)
+        if !sameIDs || snap.index != queueIndex || (snap.tracks.isEmpty && !queue.isEmpty) {
+            queue = snap.tracks
+            if snap.tracks.isEmpty {
+                queueIndex = 0
+            } else if snap.index >= 0, snap.index < snap.tracks.count {
+                queueIndex = snap.index
+            } else {
+                queueIndex = 0
+            }
+            queueSynced = !snap.tracks.isEmpty
+            reconcilePreload()
+        }
+        seenQueueVersion = snap.version
+        return !sameIDs
+    }
+
     private func startTimer() {
         // Idempotent: finishLogin() runs on every successful login, including a
         // "Switch account" re-login, so drop any existing timer before scheduling
@@ -1651,18 +2673,23 @@ final class AppState: ObservableObject {
     }
 
     private func tick() {
+        reloadOfflineIDs(force: false)
         let s = Core.state
         positionMs = Core.positionMs
-        durationMs = Core.durationMs
+        // Each of these draws the whole window again: only when it has changed.
+        let duration = Core.durationMs
+        if duration != durationMs { durationMs = duration }
         // Only re-publish to the OS when the playback state actually changes —
         // the system extrapolates elapsed time from the rate between pushes.
         if s != lastState {
             lastState = s
             nowPlaying.updatePlayback(state: s, positionMs: positionMs, durationMs: durationMs)
         }
-        state = s
-        outputFormat = Core.format
-        isPreview = Core.isPreview()
+        if s != state { state = s }
+        let format = Core.format
+        if format != outputFormat { outputFormat = format }
+        let preview = Core.isPreview()
+        if preview != isPreview { isPreview = preview }
         // Mirror volume changed externally (phone remote / control API / remote
         // device) while no local send is pending, so the slider tracks reality
         // and the next local nudge can't snap audio to a stale value.
@@ -1685,12 +2712,22 @@ final class AppState: ObservableObject {
             repeatMode = engRepeat
             reconcilePreload()
         }
+        // Next and Previous in the menu follow a device that plays its own music.
+        if deviceHasOwnMusic != hadOwnMusic { hadOwnMusic = deviceHasOwnMusic }
         // Casting truth: another client (or a dropped remote) can change the
         // routed device out from under us, so mirror the engine's connected
         // device each tick — this drives the "Playing on <device>" chip and keeps
         // the Connect button's active state honest.
         let dev = Core.connectedDevice
-        if dev != connectedDeviceAddr { connectedDeviceAddr = dev }
+        if dev != connectedDeviceAddr {
+            connectedDeviceAddr = dev
+            seenQueueVersion = -1
+            if dev.isEmpty {
+                castQueue = []
+                castQueueIndex = -1
+            }
+        }
+        let adoptedContent = adoptEngineQueueIfNeeded()
         // Engine-truth now-playing sync. DZNowPlayingJSON reports the track the
         // engine is ACTUALLY playing — started here via the control API, or, when
         // routed through OpenDeezer Connect, the REMOTE device's current track.
@@ -1714,17 +2751,23 @@ final class AppState: ObservableObject {
             // track so Next/Prev + preload stay correct without the app also
             // advancing. Keyed off the now-playing id (not the raw cursor) so it
             // never fights an app-driven advance already reflected in `current`.
-            if queueSynced, !playingEpisode,
+            if !adoptedContent, !isConnectedRemote, queueSynced, !playingEpisode,
                let idx = queue.firstIndex(where: { $0.id == npID }) {
                 queueIndex = idx
                 reconcilePreload()
             }
         }
         lastEngineTruthID = npID
+        refillFlow()
         let f = Core.finishedCount
         if f != lastFinished {
             lastFinished = f
             handleAdvance()
+        }
+        let miss = Core.autoplayMissCount
+        if miss != lastAutoplayMiss {
+            lastAutoplayMiss = miss
+            if miss > 0 { showNotice(L("Couldn't find similar tracks"), "") }
         }
         // Clear the sleep-timer mirror once the engine's timer has fired (it
         // pauses and disarms itself) so the Settings picker doesn't show a stale
@@ -1737,7 +2780,10 @@ final class AppState: ObservableObject {
     // Decide what to do when the engine reports a track finished.
     private func handleAdvance() {
         // Episodes are standalone: stop at the end rather than entering the queue.
-        if playingEpisode { return }
+        if playingEpisode {
+            refreshPodcasts(feed: showsLatestEpisodes)
+            return
+        }
         if repeatMode == .one { playCurrent(); return }
         // If a seamless transition was armed and the engine is STILL playing, it
         // already swapped to the preloaded next track. Advance the UI's queue
@@ -1758,7 +2804,75 @@ final class AppState: ObservableObject {
                 Task.detached { Core.preload(next.id, durationMs: next.durationMs) }
             }
         } else {
+            let before = queueIndex
+            let count = queue.count
             next()
+            // Repeat-all of a single row leaves the index put and already replayed.
+            if queueIndex == before && queue.count == count && repeatMode != .all {
+                considerAutoplay()
+            }
+        }
+    }
+
+    // A natural end whose next() did not move. The Next button does not call this.
+    private func considerAutoplay() {
+        if autoplayAsk || autoplayBusy || playingEpisode || isConnectedRemote || Core.sleepEndOfTrack() { return }
+        guard queueIndex >= 0, queueIndex < queue.count else { return }
+        let seed = queue[queueIndex]
+        let offer = Core.autoplayOffer
+        if !offer.isEmpty || (!Core.autoplay && !Core.autoplayOffered) {
+            autoplayEndedID = seed.id
+            autoplayAsk = true
+            return
+        }
+        if Core.autoplay { startSimilar(seed) }
+    }
+
+    func acceptAutoplay() {
+        autoplayClosing = true
+        autoplayAsk = false
+        let ended = autoplayEndedID
+        autoplayEndedID = ""
+        // Settings can clear the offer while this question is open. An empty
+        // id starts nothing, so Play reads it again.
+        let offer = Core.autoplayOffer
+        if !offer.isEmpty {
+            Core.answerAutoplay(true)
+        } else {
+            Core.setAutoplay(true)
+            if !ended.isEmpty, queueIndex >= 0, queueIndex < queue.count, queue[queueIndex].id == ended {
+                startSimilar(queue[queueIndex])
+            }
+        }
+        autoplayClosing = false
+    }
+
+    func declineAutoplay() {
+        if autoplayClosing || !autoplayAsk { return }
+        autoplayAsk = false
+        autoplayEndedID = ""
+        Core.answerAutoplay(false)
+    }
+
+    private func startSimilar(_ seed: Track) {
+        if autoplayBusy || seed.id.isEmpty { return }
+        autoplayBusy = true
+        let seedID = seed.id
+        forListener({ Core.trackMix(seedID) ?? [] }) { mix in
+            self.autoplayBusy = false
+            guard self.queueIndex >= 0, self.queueIndex < self.queue.count,
+                  self.queue[self.queueIndex].id == seedID else { return }
+            let have = Set(self.queue.map(\.id))
+            let fresh = mix.filter { !$0.id.isEmpty && !have.contains($0.id) }
+            guard !fresh.isEmpty else {
+                self.showNotice(L("Couldn't find similar tracks"), "")
+                return
+            }
+            let at = self.queue.count
+            self.queue.append(contentsOf: fresh)
+            self.queueIndex = at
+            self.syncQueueToEngine()
+            self.playCurrent()
         }
     }
 }

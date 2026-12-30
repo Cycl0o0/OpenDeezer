@@ -8,7 +8,7 @@ this layer is UI only.
 
 ## Look
 
-- **Fluent + Mica:** a `NavigationView` shell (Liked Songs / Flow / Playlists /
+- **Fluent + Mica:** a `NavigationView` shell (Liked Songs / Flow / Library /
   Charts / Podcasts / Search) with a Mica backdrop, a track `ListView`, album-art
   `GridView`s, an Artist/Lyrics view, and a bottom now-playing transport bar.
 - **Deezer purple (`#A238FF`):** an `AccentBrush` resource used on the play button
@@ -18,6 +18,30 @@ this layer is UI only.
   launches. (The previous code-only C++/WinRT build never merged it, so the first
   theme-brush lookup threw `0x80004005` at startup.) The window content tree is
   built in code-behind (`MainWindow.xaml.cs`), a direct port of the old C++ UI.
+
+## Keyboard
+
+| Keys | |
+|---|---|
+| Space | play / pause |
+| Ctrl+Left, Ctrl+Right | previous, next (in an episode 15 seconds back, 30 seconds forward) |
+| Shift+Left, Shift+Right | 10 seconds back, forward |
+| Ctrl+Up, Ctrl+Down, Ctrl+M | volume, mute |
+| Ctrl+Shift+L, Ctrl+L | like, lyrics |
+| Alt+Left | back (also the mouse's Back button) |
+| Ctrl+F | search |
+| Alt+Up, Alt+Down, Delete, Enter | move, remove or play the chosen song in Up Next |
+
+A text field or a focused button keeps the keys it needs, Space first of all.
+The buttons show their key in the tooltip. See `PlaybackKeys.cs`.
+
+## Move a song
+
+In an editable playlist, right-click a song or press Shift+F10 and choose
+**Move song…**. Pick a position, check the numbered preview and select
+**Save**. Up Next keeps its order. This works for 2–40 distinct songs.
+If a song appears twice, the service may move the wrong copy. **Reload**
+checks the saved playlist after an uncertain result without saving again.
 
 ## Build & run
 
@@ -34,7 +58,7 @@ prints the final exe path (under `bin\x64\Release\net8.0-windows10.0.19041.0\win
 ### Prerequisites
 
 - **.NET 8 SDK** on PATH (`dotnet`).
-- **Go 1.24+** on PATH.
+- **Go 1.26+** on PATH.
 - **MinGW-w64 gcc** (`x86_64-w64-mingw32-gcc`) on PATH — `c-shared` needs cgo.
   Get it from [WinLibs](https://winlibs.com/) or MSYS2 (`pacman -S mingw-w64-x86_64-gcc`).
   Override the compiler with `$env:CC` if your binary has a different name.
@@ -53,9 +77,9 @@ an embedded **WebView2** (`Microsoft.UI.Xaml.Controls.WebView2`) pointed at the
 Deezer web login; once you sign in, OpenDeezer polls the `CoreWebView2`
 cookie store (`CookieManager.GetCookiesAsync`) for the `arl` cookie — which is
 `HttpOnly`, so it is only readable there, not via `document.cookie` — captures it
-automatically, starts the session with `DZInit`, and writes it to
-`%APPDATA%\opendeezer\arl.txt` so the next launch logs in automatically. No manual
-ARL copy needed.
+automatically, starts the session with `DZInit`, and saves it in the Credential
+Manager (`opendeezer:arl`) so the next launch logs in automatically. No manual ARL copy
+needed.
 
 This needs the **Microsoft Edge WebView2 Runtime** (the Evergreen runtime ships
 with Windows 11 / current Edge and is preinstalled on the CI runner). The WebView2
@@ -65,7 +89,8 @@ package.
 ### Manual ARL (fallback)
 
 You can still log in by ARL directly: choose **"Enter ARL manually"** in the
-chooser, or pre-seed `%DEEZER_ARL%` / `%APPDATA%\opendeezer\arl.txt` before launch.
+chooser, or pre-seed `%DEEZER_ARL%` / `%APPDATA%\opendeezer\arl.txt` before launch
+(the file moves into the Credential Manager).
 Your ARL is the `arl` cookie from an authenticated `deezer.com` session — treat it
 like a password.
 
@@ -76,9 +101,22 @@ gui/windows/
   App.xaml / App.xaml.cs        Application + the XamlControlsResources merge (the launch fix)
   MainWindow.xaml               Window shell: Mica backdrop + empty root Grid
   MainWindow.xaml.cs            full UI tree built in code + all logic (nav, playback,
-                                poll, login, SMTC, tray, Connect, settings)
+                                poll, login, SMTC, tray, Connect, equalizer)
+  Pages.cs                      Back, and what each page keeps while another is open
+  Search.cs                     results while typing, one type at a time, recent searches
+  Home.cs                       the sections Deezer picks for the listener, on Home
+  Explore.cs                    genres, radios and picked albums; the charts of a genre
+  Details.cs                    album line, releases by type, the details of a song
+  SettingsPage.cs               the Settings page; every change applies at once
+  PlayerBar.cs                  window size, and the player bar in a narrow window
+  HistoryPeriod.cs              the period of the listening stats, and their export
+  PlaybackKeys.cs               playback keys, and Up Next from the keyboard
   DeezerCore.cs                 P/Invoke to libdeezercore.dll (DZ* exports) + marshaling helpers
   Models.cs                     wire structs + System.Text.Json parsers + config/settings I/O
+  PlaylistMove.cs               position preview and verified playlist order
+  PlaylistForm.cs               listener-bound settings, ordered additions and repeat review
+  LibraryFiles.cs               exports, imports and backups of the library, on the Settings page
+  RowMarks.cs                   what plays and what is liked, in every list; the likes
   Interop.cs                    Win32 tray (Shell_NotifyIcon) + SMTC GetForWindow interop
   OpenDeezer.csproj             unpackaged, self-contained C# WinUI 3 (.NET 8) project
   app.manifest                  per-monitor-v2 DPI awareness, asInvoker

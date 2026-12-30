@@ -13,12 +13,14 @@ import (
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/playguard"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/queue"
 )
 
 // resetEngineQueue restores the engine queue to its pristine (unsynced) state
 // so tests can't leak queue contents / repeat / shuffle into each other.
 func resetEngineQueue() {
+	guard = playguard.New() // or a Stop in one test would void the finishes of the next
 	queueMu.Lock()
 	engineQ.Set(nil, 0)
 	engineQ.SetRepeat(queue.RepeatOff)
@@ -373,7 +375,7 @@ func TestPlayCommandsRequireEngine(t *testing.T) {
 // TestEnginePlayFetchedRejectsEmpty proves an album/mix that resolves to zero
 // tracks errors instead of clearing the queue and "succeeding" silently.
 func TestEnginePlayFetchedRejectsEmpty(t *testing.T) {
-	if err := enginePlayFetched("album", nil, nil); err == nil {
+	if err := enginePlayFetched("album", func() ([]deezer.Track, error) { return nil, nil }); err == nil {
 		t.Fatal("empty track list must error")
 	}
 }
@@ -404,6 +406,60 @@ func TestQueueJSONExport(t *testing.T) {
 	}
 	if got.Version == 0 {
 		t.Fatal("QueueJSON version missing (Set must bump it)")
+	}
+}
+
+// TestRoutedQueueJSONIsThePeer proves QueueJSON reports the connected device's
+// queue, and that a cursor-only status does not bump QueueVersion.
+func TestRoutedQueueJSONIsThePeer(t *testing.T) {
+	t.Cleanup(resetEngineQueue)
+	t.Cleanup(clearRemote)
+	if err := SetQueueJSON(`[{"id":"local","name":"Mine"}]`); err != nil {
+		t.Fatal(err)
+	}
+
+	mu.Lock()
+	remoteCli = control.NewClient("http://127.0.0.1:1", "", "")
+	remoteQueueVer = 4
+	remoteSt = control.State{
+		Track: &control.Track{ID: "b", Title: "Bee"},
+		Queue: []control.Track{{ID: "a", Title: "Ay"}, {ID: "b", Title: "Bee"}},
+	}
+	mu.Unlock()
+
+	var got struct {
+		Version uint64 `json:"version"`
+		Index   int    `json:"index"`
+		Tracks  []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"tracks"`
+	}
+	if err := json.Unmarshal([]byte(QueueJSON()), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != 4 || got.Index != 1 || len(got.Tracks) != 2 || got.Tracks[0].ID != "a" || got.Tracks[1].Name != "Bee" {
+		t.Fatalf("routed QueueJSON = %+v", got)
+	}
+
+	mu.Lock()
+	assignRemoteState(control.State{
+		Track: &control.Track{ID: "a", Title: "Ay"},
+		Queue: []control.Track{{ID: "a", Title: "Ay"}, {ID: "b", Title: "Bee"}},
+	})
+	mu.Unlock()
+	if QueueVersion() != 4 || QueueIndex() != 0 {
+		t.Fatalf("cursor-only: version %d index %d", QueueVersion(), QueueIndex())
+	}
+
+	mu.Lock()
+	assignRemoteState(control.State{
+		Queue: []control.Track{{ID: "c", Title: "Cee"}},
+		Track: &control.Track{ID: "c", Title: "Cee"},
+	})
+	mu.Unlock()
+	if QueueVersion() != 5 || QueueIndex() != 0 {
+		t.Fatalf("id change: version %d index %d", QueueVersion(), QueueIndex())
 	}
 }
 
@@ -557,7 +613,7 @@ func TestGaplessPromoteUnsyncedQueueUsesArmedPreload(t *testing.T) {
 
 	// A drains; the player promotes B and keeps playing. The onFinish callback
 	// records A (noteTrackFinished), then runs the promote bookkeeping.
-	noteTrackFinished()
+	noteTrackFinished(audio.Finish{PlayedMS: 3000, Swapped: true})
 	advanceNowPlayingOnGaplessPromote()
 	if got := currentTrack().ID; got != "B" {
 		t.Fatalf("currentTrack after promote = %q, want B (the armed preload)", got)
@@ -572,7 +628,7 @@ func TestGaplessPromoteUnsyncedQueueUsesArmedPreload(t *testing.T) {
 	}
 
 	// B finishes naturally later: its own listen is recorded — NOT A again.
-	noteTrackFinished()
+	noteTrackFinished(audio.Finish{PlayedMS: 4000})
 
 	entries := waitHistory(t, 2)
 	ids := make([]string, len(entries))
@@ -677,6 +733,7 @@ func clearRemote() {
 	remoteCli = nil
 	remoteSt = control.State{}
 	remoteAddr = ""
+	remoteQueueVer = 0
 	if remoteStop != nil {
 		close(remoteStop)
 		remoteStop = nil
@@ -687,6 +744,8 @@ func clearRemote() {
 // resetControlGlobals closes and clears the shared control-server globals so a
 // server a test published (or built) never leaks into another test.
 func resetControlGlobals() {
+	hosts.StopAll()
+	dynamicLAN, phoneClient, lanClient = false, nil, nil
 	mu.Lock()
 	srv, adv := ctrlSrv, hostAdv
 	ctrlSrv, ctrlSrvClient, hostAdv = nil, nil, nil
@@ -913,36 +972,49 @@ func TestMobileServerListening(t *testing.T) {
 	}
 }
 
-// TestIsErroredFinish proves the B4 gate used by BOTH the onFinish closure and
-// noteTrackFinished: an errored finish (Errored state, or a stored LastError)
-// with ~0 played is classified as "skip" (no history, no advance), while a clean
-// finish, a gapless promote (Playing, no error) and a mid-track error that
-// already played real audio are all classified as genuine finishes.
-func TestIsErroredFinish(t *testing.T) {
-	cases := []struct {
-		name    string
-		state   audio.State
-		lastErr string
-		posMS   int64
-		want    bool
+// TestFinishCountsWhatWasPlayed: what the history gets, and whether the queue moves
+// on, for each way a track can end.
+func TestFinishCountsWhatWasPlayed(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		f     audio.Finish
+		sec   int64 // listened to, 0 for no entry
+		index int   // of the queue afterwards
+		count int   // finishes the app sees
 	}{
-		{"clean stopped finish", audio.Stopped, "", 0, false},
-		{"gapless promote (playing, no error)", audio.Playing, "", 0, false},
-		{"errored finish, nothing played", audio.Stopped, "decode failed", 0, true},
-		{"device-loss Errored, nothing played", audio.Errored, "device lost", 0, true},
-		{"errored state, nothing played, empty msg", audio.Errored, "", 0, true},
-		{"error after real playback", audio.Stopped, "late decode error", 65000, false},
-		{"errored state but played a lot", audio.Errored, "", 65000, false},
-	}
-	for _, c := range cases {
-		if got := isErroredFinish(c.state, c.lastErr, c.posMS); got != c.want {
-			t.Errorf("%s: isErroredFinish(%v,%q,%d) = %v, want %v",
-				c.name, c.state, c.lastErr, c.posMS, got, c.want)
-		}
-	}
-	// erroredFinish tolerates a nil player (pre-Init / tests): never errored.
-	if erroredFinish(nil) {
-		t.Fatal("erroredFinish(nil) must be false")
+		{"played to its end", audio.Finish{PlayedMS: 200000, Swapped: true}, 200, 1, 1},
+		{"broke off after a minute", audio.Finish{Err: "bad frame", PlayedMS: 60000, Swapped: true}, 60, 1, 1},
+		// The promoted track is at 0 ms by now. That used to pass for a failed start.
+		{"broke off at once, the next one plays", audio.Finish{Err: "bad frame", PlayedMS: 400, Swapped: true}, 0, 1, 1},
+		{"a preview of a longer track", audio.Finish{PlayedMS: 30000, Swapped: true}, 30, 1, 1},
+		{"stopped at the end", audio.Finish{PlayedMS: 200000}, 200, 0, 1}, // the app advances
+		{"never started", audio.Finish{Err: "CDN returned 403"}, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, log := useSlowEngine(t)
+			setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+			ts := []deezer.Track{{ID: "1", DurationMS: 200000}, {ID: "2", DurationMS: 200000}}
+			if err := engineLoadAndPlay(guard.Begin(), curClient(), curPlayer(), ts, 0); err != nil {
+				t.Fatal(err)
+			}
+			setPreloadedTrack(ts[1])
+			before := FinishedCount()
+			onFinish(tc.f)
+			if QueueIndex() != tc.index || currentTrackID() != ts[tc.index].ID {
+				t.Errorf("queue at %d, playing %q, want row %d", QueueIndex(), currentTrackID(), tc.index)
+			}
+			if got := FinishedCount() - before; got != tc.count {
+				t.Errorf("the app saw %d finishes, want %d", got, tc.count)
+			}
+			if tc.sec > 0 {
+				if e := waitHistory(t, 1)[0]; e.TrackID != "1" || e.DurationPlayedSec != tc.sec {
+					t.Errorf("history has %q for %d s, want 1 for %d s", e.TrackID, e.DurationPlayedSec, tc.sec)
+				}
+			} else if es, _ := historyStore().Recent(5); len(es) != 0 { // decided before any write
+				t.Errorf("recorded %+v, want nothing", es)
+			}
+			log.want(t, "1")
+		})
 	}
 }
 
@@ -984,8 +1056,7 @@ func TestEngineCommandsWiresSetQueueHook(t *testing.T) {
 
 // TestOnFinishNotifyWiresNaturalOnly proves NotifyFinished is invoked from
 // onFinish only on natural (non-errored) finishes. We drive the extracted
-// onFinish after arranging a clean player state; errored path is covered by
-// isErroredFinish + guard in onFinish.
+// onFinish; the failed path is covered by TestFinishCountsWhatWasPlayed.
 func TestOnFinishNotifyWiresNaturalOnly(t *testing.T) {
 	t.Cleanup(resetControlGlobals)
 	t.Cleanup(func() { setCurrentTrack(deezer.Track{}) })
@@ -993,8 +1064,7 @@ func TestOnFinishNotifyWiresNaturalOnly(t *testing.T) {
 	srv := startTestControlServer(t)
 	_ = srv // presence proves a server is listening for notifies
 
-	// Arrange a live player (NewPlayer succeeds in test envs) so onFinish is
-	// safe; default state post-New is Stopped + no LastError => natural.
+	// Arrange a live player (NewPlayer succeeds in test envs).
 	p, err := audio.NewPlayer()
 	if err != nil {
 		t.Skip("audio.NewPlayer unavailable in this test env")
@@ -1006,14 +1076,14 @@ func TestOnFinishNotifyWiresNaturalOnly(t *testing.T) {
 	setCurrentTrack(deezer.Track{ID: "nat-finish", DurationMS: 120000})
 
 	before := FinishedCount()
-	onFinish()
+	onFinish(audio.Finish{PlayedMS: 120000})
 	if got := FinishedCount(); got <= before {
 		t.Fatalf("natural onFinish did not bump finished (%d -> %d)", before, got)
 	}
 	// The NotifyFinished call (for "nat-finish") is exercised inside onFinish
 	// (nil-safe, and server is non-nil here). We do not assert delivery here
 	// to avoid pulling SSE machinery into this unit test; the call site + guard
-	// + isErroredFinish coverage is the contract.
+	// + TestFinishCountsWhatWasPlayed is the contract.
 }
 
 // TestQueueEditExports proves the three new gomobile exports for Android/iOS
@@ -1085,14 +1155,15 @@ func TestDownloadForOfflineAndCachedPlanPreference(t *testing.T) {
 		Preview:   false,
 	}
 	keyForBody := "off42.MP3_320"
-	if e := mc.PutMeta(keyForBody, meta); e != nil {
-		t.Fatalf("PutMeta: %v", e)
-	}
-	// Also populate a (fake) body so Get succeeds and DownloadForOffline takes
-	// the clean CDN=="" + body-present short-circuit (no force PrepareStream).
+	// Populate a (fake) body, then its meta (metadata needs its body), so Get
+	// succeeds and DownloadForOffline takes the clean CDN=="" + body-present
+	// short-circuit (no force PrepareStream).
 	if wc, e := mc.Put(keyForBody); e == nil {
 		_, _ = wc.Write([]byte("fake-cipher-bytes-for-test"))
 		_ = wc.Close()
+	}
+	if e := mc.PutMeta(keyForBody, meta); e != nil {
+		t.Fatalf("PutMeta: %v", e)
 	}
 
 	// Install cache and a dummy client (hit path must not call into client).
@@ -1154,7 +1225,7 @@ func TestAttachMediaCacheReachesOfflineDownloads(t *testing.T) {
 	}
 	var sink cacheSink
 	mu.Lock()
-	attachMediaCache(&sink)
+	applyMediaCache(&sink, MediaCacheMB())
 	mu.Unlock()
 	if curMediaCache() == nil {
 		t.Fatal("the engine did not keep the cache it created")
@@ -1181,7 +1252,9 @@ func TestPlayPlaylistCommandForwardsToRoutedDevice(t *testing.T) {
 	remoteCli = control.NewClient("http://"+host.Addr(), "", "")
 	mu.Unlock()
 
-	engineCommands().PlayPlaylist("908622995")
+	if err := engineCommands().StartPlaylist("908622995"); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case id := <-got:
 		if id != "908622995" {

@@ -1,6 +1,7 @@
 package control
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -22,9 +23,14 @@ func sameAccountServer(strict bool) *Server {
 
 // ask sends one request as if it came from the given address.
 func ask(s *Server, method, path, from string, headers map[string]string, body string) *httptest.ResponseRecorder {
+	return askCtx(context.Background(), s, method, path, from, headers, body)
+}
+
+// askCtx is ask for a request that may be cancelled.
+func askCtx(ctx context.Context, s *Server, method, path, from string, headers map[string]string, body string) *httptest.ResponseRecorder {
 	mux := http.NewServeMux()
 	s.routes(mux)
-	r := httptest.NewRequest(method, "http://192.168.1.2:7654"+path, strings.NewReader(body))
+	r := httptest.NewRequestWithContext(ctx, method, "http://192.168.1.2:7654"+path, strings.NewReader(body))
 	r.RemoteAddr = from
 	for k, v := range headers {
 		r.Header.Set(k, v)
@@ -282,6 +288,52 @@ func TestClientPairs(t *testing.T) {
 	}
 	if _, err := c.Pair(code); err == nil {
 		t.Fatal("the code is single-use")
+	}
+}
+
+func TestPairingCodeFold(t *testing.T) {
+	if got := pairingCode(" 12-34 56 "); got != "123456" {
+		t.Fatalf("spaced code = %q", got)
+	}
+	if got := pairingCode("١٢٣٤٥٦"); got != "123456" {
+		t.Fatalf("arabic-indic = %q", got)
+	}
+	if got := pairingCode("०९६६५४"); got != "096654" {
+		t.Fatalf("devanagari = %q", got)
+	}
+	if got := pairingCode("１２３４５６７"); got != "1234567" {
+		t.Fatalf("fullwidth = %q", got)
+	}
+	// Mathematical bold digits are five adjacent runs. The fifth of the first
+	// run must stay 5, not walk into the run before it.
+	if got := pairingCode(string(rune(0x1D7CE + 5))); got != "5" {
+		t.Fatalf("mathematical bold = %q", got)
+	}
+	if got := pairingCode("no digits"); got != "" {
+		t.Fatalf("letters = %q", got)
+	}
+}
+
+func TestClientPairsOtherDigits(t *testing.T) {
+	s := New(Config{Addr: "127.0.0.1:0", WebRemote: true}, func() State { return State{State: "playing"} },
+		func() Account { return Account{UserID: "42"} }, Commands{}, nil)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	code := s.EnablePairing()
+	var arabic strings.Builder
+	for _, r := range code {
+		arabic.WriteRune('٠' + (r - '0'))
+	}
+	c := NewClient("http://"+s.Addr(), "", "")
+	tok, err := c.Pair(arabic.String())
+	if err != nil {
+		t.Fatalf("arabic digits of %q: %v", code, err)
+	}
+	c.SetSession(tok, nil)
+	if _, err := c.Status(); err != nil {
+		t.Fatalf("paired status: %v", err)
 	}
 }
 

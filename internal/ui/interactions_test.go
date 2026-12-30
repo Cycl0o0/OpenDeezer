@@ -216,12 +216,14 @@ func TestFavoritesViewRefreshesLikedCache(t *testing.T) {
 
 func TestAddToPlaylistPickerFlow(t *testing.T) {
 	m := interactionModel(screenList)
+	m.client = loggedInFakeClient(t, "42", nil)
+	m.acct.UserID = "42"
 	setTrackList(m, testTracks(2))
 
 	// The picker opens over the browse list (snapshot + restore like devices).
-	_, _ = m.Update(playlistPickMsg{
-		playlists: []deezer.Playlist{{ID: "p1", Name: "Mix"}},
-		track:     m.browse[0],
+	_, _ = m.Update(playlistPickMsg{editor: m.client.PlaylistEditor(),
+		playlists: []deezer.Playlist{{ID: "p1", Name: "Mix", OwnerID: "42"}},
+		ids:       []string{m.browse[0].ID},
 	})
 	if m.screen != screenPlaylistPick {
 		t.Fatalf("screen = %v, want playlist picker", m.screen)
@@ -241,33 +243,37 @@ func TestAddToPlaylistPickerFlow(t *testing.T) {
 	}
 }
 
-func TestNewPlaylistEntryOpensTitlePrompt(t *testing.T) {
+func TestNewPlaylistEntryOpensSettings(t *testing.T) {
 	m := interactionModel(screenList)
-	setTrackList(m, testTracks(1))
-	_, _ = m.Update(playlistPickMsg{playlists: nil, track: m.browse[0]})
+	m.client = loggedInFakeClient(t, "42", nil)
+	m.acct = m.client.Account()
+	setTrackList(m, []deezer.Track{{ID: "98", Name: "Seed"}})
+	_, _ = m.Update(playlistPickMsg{editor: m.client.PlaylistEditor(), playlists: nil, ids: []string{m.browse[0].ID}})
 	_, _ = m.activate() // index 0 = "New playlist…"
-	if m.screen != screenPlaylistPrompt || m.plPrompt != plCreateWithTrack {
-		t.Fatalf("new-playlist entry: screen=%v prompt=%v", m.screen, m.plPrompt)
+	if m.screen != screenPlaylistPrompt || m.form == nil || len(m.form.seed) != 1 || m.form.seed[0] != m.browse[0].ID {
+		t.Fatalf("new-playlist entry: screen=%v form=%p", m.screen, m.form)
 	}
-	// Enter with a title dispatches the create and leaves the prompt.
-	m.search.SetValue("Road trip")
+	// Enter with a title dispatches the create and locks the draft until acknowledgement.
+	m.form.title.SetValue("Road trip")
 	_, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd == nil || m.screen == screenPlaylistPrompt {
-		t.Fatalf("prompt enter should create and close (screen=%v)", m.screen)
+	if cmd == nil || m.form == nil || !m.form.saving {
+		t.Fatalf("prompt enter should create once (screen=%v)", m.screen)
 	}
 }
 
 func TestPlaylistOpsKeysOnOwnPlaylistsScreen(t *testing.T) {
 	m := interactionModel(screenMenu)
-	_, _ = m.Update(playlistsMsg{title: "My Playlists", playlists: []deezer.Playlist{{ID: "p1", Name: "Mix"}}})
+	m.client = loggedInFakeClient(t, "42", nil)
+	m.acct = m.client.Account()
+	_, _ = m.Update(playlistsMsg{title: "My Playlists", playlists: []deezer.Playlist{{ID: "p1", Name: "Mix", OwnerID: "42"}}})
 	if !m.ownPlaylists || m.screen != screenList {
 		t.Fatalf("playlists view: own=%v screen=%v", m.ownPlaylists, m.screen)
 	}
 
-	// R opens the rename prompt prefilled with the current title.
+	// R opens the settings form prefilled with the current title.
 	keyRunes(m, 'R')
-	if m.screen != screenPlaylistPrompt || m.plPrompt != plRename || m.search.Value() != "Mix" {
-		t.Fatalf("rename prompt: screen=%v prompt=%v value=%q", m.screen, m.plPrompt, m.search.Value())
+	if m.screen != screenPlaylistPrompt || m.form == nil || !m.form.reading || m.form.title.Value() != "Mix" {
+		t.Fatalf("settings form: screen=%v form=%p value=%q", m.screen, m.form, m.form.title.Value())
 	}
 	_, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
 	if m.screen != screenList {
@@ -292,8 +298,8 @@ func TestPlaylistOpsKeysOnOwnPlaylistsScreen(t *testing.T) {
 	// N opens the create prompt.
 	m.loading = false
 	keyRunes(m, 'N')
-	if m.screen != screenPlaylistPrompt || m.plPrompt != plCreateEmpty {
-		t.Fatalf("N should open the new-playlist prompt: screen=%v prompt=%v", m.screen, m.plPrompt)
+	if m.screen != screenPlaylistPrompt || m.form == nil || len(m.form.seed) != 0 {
+		t.Fatalf("N should open the new-playlist form: screen=%v form=%p", m.screen, m.form)
 	}
 }
 
@@ -484,3 +490,118 @@ var errFake = errFakeT{}
 type errFakeT struct{}
 
 func (errFakeT) Error() string { return "fake failure" }
+
+func TestQueueEditsPreserveBrowseList(t *testing.T) {
+	for _, start := range []string{"activate", "play now"} {
+		t.Run(start, func(t *testing.T) {
+			m := interactionModel(screenList)
+			if start == "activate" {
+				setTrackList(m, testTracks(3))
+				_, _ = m.activate()
+			} else {
+				_, _ = m.Update(playNowMsg{tracks: testTracks(3)})
+			}
+			m.queueRemove(1)
+			m.queueMove(1, 0)
+			for i, want := range testTracks(3) {
+				if m.browse[i].ID != want.ID {
+					t.Errorf("browse row %d = %s, want %s", i, m.browse[i].ID, want.ID)
+				}
+			}
+			m.list.Select(1)
+			_, _ = m.activate()
+			if got, _ := m.q.Current(); got.ID != "b" {
+				t.Fatalf("selected b, playing %q", got.ID)
+			}
+		})
+	}
+}
+
+func TestMissingBrowseRowKeepsQueue(t *testing.T) {
+	m := interactionModel(screenList)
+	m.q.Set(testTracks(3), 2)
+	setTrackList(m, testTracks(2))
+	m.list.Select(1)
+	m.browse = m.browse[:1]
+	_, cmd := m.activate()
+	if got, _ := m.q.Current(); got.ID != "c" || cmd != nil || m.status == "" {
+		t.Fatalf("stale row changed playback or gave no error: current=%q cmd=%v status=%q", got.ID, cmd, m.status)
+	}
+}
+
+func TestUpdateDismissalPrecedesPlaylistDelete(t *testing.T) {
+	m := interactionModel(screenMenu)
+	m.acct.UserID = "42"
+	_, _ = m.Update(playlistsMsg{playlists: []deezer.Playlist{{ID: "1", Name: "Mix", OwnerID: "42"}}})
+	m.updateInfo.HasUpdate = true
+	keyRunes(m, 'X')
+	if m.plConfirm || !m.updateDismissed {
+		t.Fatal("X should only dismiss the update on the playlists screen")
+	}
+	keyRunes(m, 'X')
+	if !m.plConfirm {
+		t.Fatal("a separate X should ask to delete the playlist")
+	}
+}
+
+func TestPlaylistRemovalIgnoresStaleConfirmation(t *testing.T) {
+	m := interactionModel(screenList)
+	_, _ = m.Update(tracksMsg{playlist: deezer.Playlist{ID: "1"}, tracks: testTracks(2)})
+	keyRunes(m, 'X')
+	_, _ = m.Update(tracksMsg{playlist: deezer.Playlist{ID: "2"}, tracks: testTracks(2)})
+	_, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	if cmd != nil || m.plConfirm {
+		t.Fatal("confirmation survived a change of playlist")
+	}
+}
+
+func TestPlaylistRemovalIgnoresHiddenConfirmation(t *testing.T) {
+	m := interactionModel(screenList)
+	_, _ = m.Update(tracksMsg{playlist: deezer.Playlist{ID: "1"}, tracks: testTracks(2)})
+	keyRunes(m, 'X')
+	_, _ = m.Update(statusMsg{text: "another status"})
+	_, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	if cmd != nil || m.plConfirm {
+		t.Fatal("y confirmed a removal after another status replaced the question")
+	}
+}
+
+func TestPlaylistMembershipDoesNotGrantManagement(t *testing.T) {
+	m := interactionModel(screenMenu)
+	m.client = loggedInFakeClient(t, "42", nil)
+	m.acct = m.client.Account()
+	lists := []deezer.Playlist{
+		{ID: "1", OwnerID: "42"},
+		{ID: "2", OwnerID: "7", Collaborative: true},
+		{ID: "3", OwnerID: "7"},
+		{ID: "4"},
+	}
+	_, _ = m.Update(playlistsMsg{playlists: lists})
+	for i, p := range lists {
+		m.list.Select(i)
+		if _, ok := m.selectedOwnPlaylist(); ok != (i == 0) {
+			t.Errorf("wrong management access for %s", p.ID)
+		}
+	}
+	m.client = loggedInFakeClient(t, m.acct.UserID, nil)
+	_, _ = m.Update(playlistPickMsg{editor: m.client.PlaylistEditor(), playlists: lists, ids: []string{"77"}})
+	items := m.list.Items()
+	if len(items) != 3 || items[1].(row).playlist.ID != "1" || items[2].(row).playlist.ID != "2" {
+		t.Fatalf("unexpected contribution choices: %d", len(items))
+	}
+}
+
+func TestPlaylistDeleteChecksOwnerAgainAtConfirmation(t *testing.T) {
+	m := interactionModel(screenMenu)
+	m.acct.UserID = "42"
+	_, _ = m.Update(playlistsMsg{playlists: []deezer.Playlist{{ID: "5", Name: "Mix", OwnerID: "42"}}})
+	keyRunes(m, 'X')
+	if !m.plConfirm {
+		t.Fatal("missing confirmation")
+	}
+	m.acct.UserID = "7"
+	_, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	if cmd != nil || m.plConfirm {
+		t.Fatal("previous listener's confirmation survived a profile switch")
+	}
+}

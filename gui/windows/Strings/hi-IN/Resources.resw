@@ -67,9 +67,6 @@
   <data name="Nav_Flow" xml:space="preserve">
     <value>Flow</value>
   </data>
-  <data name="Nav_Playlists" xml:space="preserve">
-    <value>प्लेलिस्ट</value>
-  </data>
   <data name="Nav_Charts" xml:space="preserve">
     <value>चार्ट</value>
   </data>
@@ -112,14 +109,11 @@
   <data name="Btn_OK" xml:space="preserve">
     <value>ठीक है</value>
   </data>
-  <data name="Btn_Save" xml:space="preserve">
-    <value>सहेजें</value>
-  </data>
   <data name="Btn_Close" xml:space="preserve">
     <value>बंद करें</value>
   </data>
-  <data name="Btn_Quit" xml:space="preserve">
-    <value>बाहर निकलें</value>
+  <data name="Btn_Dismiss" xml:space="preserve">
+    <value>खारिज करें</value>
   </data>
   <data name="Btn_Delete" xml:space="preserve">
     <value>मिटाएँ</value>
@@ -153,9 +147,6 @@
   </data>
   <data name="Search_TracksHeader" xml:space="preserve">
     <value>ट्रैक</value>
-  </data>
-  <data name="Search_AlbumsPlaylistsHeader" xml:space="preserve">
-    <value>एल्बम और प्लेलिस्ट</value>
   </data>
   <data name="Podcast_SearchPlaceholder" xml:space="preserve">
     <value>पॉडकास्ट खोजें…</value>
@@ -214,11 +205,17 @@
   <data name="Menu_Like" xml:space="preserve">
     <value>पसंद करें</value>
   </data>
+  <data name="Menu_Unlike" xml:space="preserve">
+    <value>पसंद हटाएँ</value>
+  </data>
+  <data name="Row_NowPlaying" xml:space="preserve">
+    <value>अभी चल रहा है</value>
+  </data>
+  <data name="Like_Fail" xml:space="preserve">
+    <value>पसंदीदा गाने अपडेट नहीं हो सके</value>
+  </data>
   <data name="Menu_AddToPlaylist" xml:space="preserve">
     <value>प्लेलिस्ट में जोड़ें…</value>
-  </data>
-  <data name="Menu_Rename" xml:space="preserve">
-    <value>नाम बदलें…</value>
   </data>
   <data name="Menu_Delete" xml:space="preserve">
     <value>मिटाएँ…</value>
@@ -228,9 +225,6 @@
   </data>
   <data name="Status_LoginFailed" xml:space="preserve">
     <value>साइन इन विफल</value>
-  </data>
-  <data name="Status_CheckingAccount" xml:space="preserve">
-    <value>खाता जाँचा जा रहा है…</value>
   </data>
   <data name="Status_NotPlaying" xml:space="preserve">
     <value>कुछ नहीं चल रहा</value>
@@ -328,32 +322,14 @@
   <data name="Dialog_PlaylistNamePlaceholder" xml:space="preserve">
     <value>प्लेलिस्ट का नाम</value>
   </data>
-  <data name="Dialog_RenamePlaylistTitle" xml:space="preserve">
-    <value>प्लेलिस्ट का नाम बदलें</value>
-  </data>
   <data name="Dialog_DeletePlaylistTitle" xml:space="preserve">
     <value>प्लेलिस्ट मिटाएँ</value>
   </data>
   <data name="Dialog_DeletePlaylistBodyFormat" xml:space="preserve">
     <value>“{0}” मिटाएँ? इसे पूर्ववत नहीं किया जा सकता।</value>
   </data>
-  <data name="Dialog_CreateFailTitle" xml:space="preserve">
-    <value>प्लेलिस्ट नहीं बन सकी</value>
-  </data>
-  <data name="Dialog_CreateFailBody" xml:space="preserve">
-    <value>प्लेलिस्ट नहीं बनाई जा सकी।</value>
-  </data>
   <data name="Dialog_AddFailTitle" xml:space="preserve">
     <value>प्लेलिस्ट में नहीं जोड़ा जा सका</value>
-  </data>
-  <data name="Dialog_AddFailBody" xml:space="preserve">
-    <value>ट्रैक नहीं जोड़ा जा सका।</value>
-  </data>
-  <data name="Dialog_RenameFailTitle" xml:space="preserve">
-    <value>नाम नहीं बदला जा सका</value>
-  </data>
-  <data name="Dialog_RenameFailBody" xml:space="preserve">
-    <value>प्लेलिस्ट का नाम नहीं बदला जा सका।</value>
   </data>
   <data name="Dialog_DeleteFailTitle" xml:space="preserve">
     <value>मिटाया नहीं जा सका</value>
@@ -379,6 +355,15 @@
   <data name="Action_Retry" xml:space="preserve">
     <value>पुनः प्रयास करें</value>
   </data>
+  <data name="Play_Failed" xml:space="preserve">
+    <value>यह ट्रैक नहीं चल सका</value>
+  </data>
+  <data name="Load_Failed" xml:space="preserve">
+    <value>यह सूची लोड नहीं हो सकी</value>
+  </data>
+  <data name="Queue_UpdateFailed" xml:space="preserve">
+    <value>कतार अपडेट नहीं हो सकी</value>
+  </data>
   <data name="Update_TitleFormat" xml:space="preserve">
     <value>OpenDeezer {0} उपलब्ध है</value>
   </data>
@@ -390,9 +375,6 @@
   </data>
   <data name="Tray_Quit" xml:space="preserve">
     <value>बाहर निकलें</value>
-  </data>
-  <data name="Settings_Title" xml:space="preserve">
-    <value>सेटिंग्स</value>
   </data>
   <data name="Settings_AudioQuality" xml:space="preserve">
     <value>ऑडियो गुणवत्ता</value>
@@ -439,9 +421,6 @@
   <data name="Settings_Equalizer" xml:space="preserve">
     <value>इक्वलाइज़र</value>
   </data>
-  <data name="Settings_EqualizerBtn" xml:space="preserve">
-    <value>इक्वलाइज़र…</value>
-  </data>
   <data name="Settings_EqualizerDesc" xml:space="preserve">
     <value>10-बैंड इक्वलाइज़र, प्रीएम्प और मोनो ऑडियो।</value>
   </data>
@@ -474,12 +453,6 @@
   </data>
   <data name="Settings_RemoteDesc" xml:space="preserve">
     <value>अपने नेटवर्क के किसी अन्य डिवाइस से प्लेबैक नियंत्रित करें।</value>
-  </data>
-  <data name="Settings_RemoteOn" xml:space="preserve">
-    <value>रिमोट कंट्रोल चालू</value>
-  </data>
-  <data name="Settings_RemoteOff" xml:space="preserve">
-    <value>रिमोट कंट्रोल बंद</value>
   </data>
   <data name="Settings_RemoteLanOn" xml:space="preserve">
     <value>लोकल नेटवर्क पर पहुँच योग्य</value>
@@ -610,18 +583,6 @@
   <data name="Btn_Browse" xml:space="preserve">
     <value>ब्राउज़ करें…</value>
   </data>
-  <data name="Dialog_DownloadDoneTitle" xml:space="preserve">
-    <value>डाउनलोड पूर्ण</value>
-  </data>
-  <data name="Dialog_DownloadDoneBodyFormat" xml:space="preserve">
-    <value>यहाँ सहेजा गया: {0}</value>
-  </data>
-  <data name="Dialog_DownloadFailTitle" xml:space="preserve">
-    <value>डाउनलोड विफल</value>
-  </data>
-  <data name="Dialog_DownloadFailBody" xml:space="preserve">
-    <value>यह ट्रैक डाउनलोड नहीं हो सका।</value>
-  </data>
   <data name="Preview_Badge" xml:space="preserve">
     <value>पूर्वावलोकन</value>
   </data>
@@ -632,106 +593,100 @@
     <value>Deezer Free विज्ञापन-समर्थित है। आधिकारिक ऐप की तरह अपने प्ले की रिपोर्ट करने से कलाकारों को श्रेय मिलता है और विज्ञापन चलते हैं। इसे बंद करने से विज्ञापन हट जाते हैं लेकिन आपके प्ले की रिपोर्ट होना भी रुक जाता है, जिससे कलाकार अपनी प्ले-गिनती से वंचित रह जाते हैं और Deezer की उपयोग शर्तों का उल्लंघन होता है। अपने जोखिम पर उपयोग करें।</value>
   </data>
   <data name="Nav_Recent" xml:space="preserve">
-    <value>Recent</value>
+    <value>हालिया</value>
   </data>
   <data name="Menu_StartRadio" xml:space="preserve">
-    <value>Start radio</value>
+    <value>रेडियो शुरू करें</value>
   </data>
   <data name="Radio_SongHeader" xml:space="preserve">
-    <value>Song Radio</value>
+    <value>गाने का रेडियो</value>
   </data>
   <data name="Radio_ArtistHeader" xml:space="preserve">
-    <value>Artist Radio</value>
+    <value>कलाकार का रेडियो</value>
   </data>
   <data name="Dialog_RadioFailTitle" xml:space="preserve">
-    <value>Couldn't start radio</value>
+    <value>रेडियो शुरू नहीं हो सका</value>
   </data>
   <data name="Dialog_RadioFailBody" xml:space="preserve">
-    <value>No radio could be started from this.</value>
+    <value>इससे कोई रेडियो शुरू नहीं किया जा सका।</value>
   </data>
   <data name="Section_RecentlyPlayed" xml:space="preserve">
-    <value>Recently played</value>
+    <value>हाल ही में चलाए गए</value>
   </data>
   <data name="Section_TopArtists" xml:space="preserve">
-    <value>Top Artists</value>
+    <value>शीर्ष कलाकार</value>
   </data>
   <data name="Recent_ListenTimeFormat" xml:space="preserve">
-    <value>Listening time (last 30 days): {0}h {1}m</value>
+    <value>सुनने का समय: {0} घं {1} मि</value>
   </data>
   <data name="Recent_Empty" xml:space="preserve">
-    <value>Nothing here yet. Play something to build your history.</value>
+    <value>अभी यहाँ कुछ नहीं है। अपना इतिहास बनाने के लिए कुछ चलाएँ।</value>
   </data>
   <data name="Plays_One" xml:space="preserve">
-    <value>{0} play</value>
+    <value>{0} बार चलाया गया</value>
   </data>
   <data name="Plays_Other" xml:space="preserve">
-    <value>{0} plays</value>
+    <value>{0} बार चलाया गया</value>
   </data>
   <data name="Btn_DownloadAlbum" xml:space="preserve">
-    <value>Download album</value>
+    <value>एल्बम डाउनलोड करें</value>
   </data>
   <data name="Btn_DownloadPlaylist" xml:space="preserve">
-    <value>Download playlist</value>
+    <value>प्लेलिस्ट डाउनलोड करें</value>
   </data>
   <data name="Status_Downloading" xml:space="preserve">
-    <value>Downloading…</value>
-  </data>
-  <data name="Dialog_DownloadBatchDoneFormat" xml:space="preserve">
-    <value>Saved {0}, failed {1}. Folder: {2}</value>
+    <value>डाउनलोड हो रहा है…</value>
   </data>
   <data name="Settings_StreamCache" xml:space="preserve">
-    <value>Stream cache</value>
+    <value>स्ट्रीम कैश</value>
   </data>
   <data name="Settings_StreamCacheDesc" xml:space="preserve">
-    <value>On-disk cache for streamed audio (MB, 0 = off). Applies next launch.</value>
+    <value>स्ट्रीम किए ऑडियो के लिए डिस्क कैश (MB, 0 = बंद)। तुरंत लागू होता है।</value>
   </data>
   <data name="Tooltip_Queue" xml:space="preserve">
-    <value>Up next</value>
+    <value>आगे की कतार</value>
   </data>
   <data name="Queue_Title" xml:space="preserve">
-    <value>Up next</value>
+    <value>आगे की कतार</value>
   </data>
   <data name="Queue_Empty" xml:space="preserve">
-    <value>The queue is empty.</value>
+    <value>कतार खाली है।</value>
   </data>
   <data name="Queue_Clear" xml:space="preserve">
-    <value>Clear</value>
+    <value>साफ़ करें</value>
   </data>
   <data name="Queue_MoveUp" xml:space="preserve">
-    <value>Move up</value>
+    <value>ऊपर ले जाएँ</value>
   </data>
   <data name="Queue_MoveDown" xml:space="preserve">
-    <value>Move down</value>
+    <value>नीचे ले जाएँ</value>
   </data>
   <data name="Queue_Remove" xml:space="preserve">
-    <value>Remove from queue</value>
+    <value>कतार से हटाएँ</value>
   </data>
   <data name="Menu_PlayNext" xml:space="preserve">
-    <value>Play next</value>
+    <value>आगे चलाएँ</value>
   </data>
   <data name="Menu_AddToQueue" xml:space="preserve">
-    <value>Add to queue</value>
+    <value>कतार में जोड़ें</value>
   </data>
   <data name="Menu_DownloadOffline" xml:space="preserve">
-    <value>Download for offline</value>
+    <value>ऑफ़लाइन के लिए डाउनलोड करें</value>
   </data>
   <data name="Tooltip_DownloadOffline" xml:space="preserve">
-    <value>Download for offline</value>
+    <value>ऑफ़लाइन के लिए डाउनलोड करें</value>
   </data>
   <data name="Tooltip_Downloaded" xml:space="preserve">
-    <value>Available offline</value>
+    <value>ऑफ़लाइन उपलब्ध</value>
   </data>
   <data name="Offline_DoneTitle" xml:space="preserve">
-    <value>Downloaded for offline</value>
+    <value>डाउनलोड हो गया</value>
   </data>
   <data name="Offline_DoneBody" xml:space="preserve">
-    <value>This track is now available offline.</value>
+    <value>यह ट्रैक अब ऑफ़लाइन उपलब्ध है।</value>
   </data>
   <data name="Offline_FailTitle" xml:space="preserve">
-    <value>Download failed</value>
-  </data>
-  <data name="Offline_FailBody" xml:space="preserve">
-    <value>This track couldn't be downloaded for offline.</value>
+    <value>डाउनलोड विफल</value>
   </data>
   <data name="Dialog_ProfilesTitle" xml:space="preserve">
     <value>कौन सुन रहा है?</value>
@@ -769,6 +724,9 @@
   <data name="Home_ResumeFormat" xml:space="preserve">
     <value>{0} फिर से शुरू करें</value>
   </data>
+  <data name="Home_DismissFail" xml:space="preserve">
+    <value>सहेजा गया सत्र हटाया नहीं जा सका</value>
+  </data>
   <data name="Dialog_ResumeFailTitle" xml:space="preserve">
     <value>फिर से शुरू नहीं हो सका</value>
   </data>
@@ -799,10 +757,833 @@
   <data name="Settings_CacheClear" xml:space="preserve">
     <value>कैश साफ़ करें</value>
   </data>
+  <data name="Dialog_ClearCacheTitle" xml:space="preserve">
+    <value>कैश साफ़ करें?</value>
+  </data>
+  <data name="Dialog_ClearCacheBody" xml:space="preserve">
+    <value>कैश किए गए गाने और ऑफ़लाइन संग्रह इस कंप्यूटर की हर प्रोफ़ाइल के लिए हटा दिए जाएँगे।</value>
+  </data>
   <data name="Dialog_ConnectNeedsPairingTitle" xml:space="preserve">
     <value>पेयरिंग ज़रूरी है</value>
   </data>
   <data name="Dialog_ConnectNeedsPairingBody" xml:space="preserve">
-    <value>इस डिवाइस के लिए पेयरिंग ज़रूरी है। यह कंप्यूटर पेयरिंग कोड नहीं डाल सकता।</value>
+    <value>इस डिवाइस के लिए पेयरिंग ज़रूरी है। वहाँ फ़ोन रिमोट चालू करें और उसका 6 अंकों का कोड टाइप करें:</value>
+  </data>
+  <data name="Dialog_ConnectPairingRejected" xml:space="preserve">
+    <value>यह कोड स्वीकार नहीं हुआ। जाँचें कि वहाँ फ़ोन रिमोट चालू है और अभी दिख रहा कोड टाइप करें।</value>
+  </data>
+  <data name="Settings_RequirePairing" xml:space="preserve">
+    <value>पेयरिंग अनिवार्य करें</value>
+  </data>
+  <data name="Settings_RequirePairingDesc" xml:space="preserve">
+    <value>दूसरे डिवाइस को इसे नियंत्रित करने से पहले फ़ोन रिमोट का 6 अंकों का कोड चाहिए। पेयरिंग 12 घंटे चलती है और ऐप के दोबारा शुरू होने पर खत्म हो जाती है।</value>
+  </data>
+  <data name="NoInternet_CachedCaption" xml:space="preserve">
+    <value>ये गाने इस डिवाइस पर सहेजे गए हैं और बिना कनेक्शन के चलते हैं।</value>
+  </data>
+  <data name="Settings_Autoplay" xml:space="preserve">
+    <value>ऑटोप्ले</value>
+  </data>
+  <data name="Settings_AutoplaySub" xml:space="preserve">
+    <value>कतार खत्म होने पर मिलते-जुलते ट्रैक चलाते रहें।</value>
+  </data>
+  <data name="Autoplay_Ended" xml:space="preserve">
+    <value>कतार समाप्त हो गई</value>
+  </data>
+  <data name="Autoplay_Question" xml:space="preserve">
+    <value>मिलते-जुलते ट्रैक चलाएँ?</value>
+  </data>
+  <data name="Autoplay_NotNow" xml:space="preserve">
+    <value>अभी नहीं</value>
+  </data>
+  <data name="Autoplay_Play" xml:space="preserve">
+    <value>चलाएँ</value>
+  </data>
+  <data name="Autoplay_None" xml:space="preserve">
+    <value>मिलते-जुलते ट्रैक नहीं मिले</value>
+  </data>
+  <data name="Link_Copy" xml:space="preserve">
+    <value>लिंक कॉपी करें</value>
+  </data>
+  <data name="Link_Copied" xml:space="preserve">
+    <value>लिंक कॉपी हो गया</value>
+  </data>
+  <data name="Link_OpenFailed" xml:space="preserve">
+    <value>यह लिंक नहीं खुला</value>
+  </data>
+  <data name="Impex_LibraryFiles" xml:space="preserve">
+    <value>लाइब्रेरी फ़ाइलें</value>
+  </data>
+  <data name="Impex_ExportLikes" xml:space="preserve">
+    <value>पसंदीदा गाने निर्यात करें</value>
+  </data>
+  <data name="Impex_ExportLikesDesc" xml:space="preserve">
+    <value>उन्हें CSV, M3U या JSON में सहेजें</value>
+  </data>
+  <data name="Impex_Backup" xml:space="preserve">
+    <value>लाइब्रेरी का बैकअप लें</value>
+  </data>
+  <data name="Impex_BackupDesc" xml:space="preserve">
+    <value>पसंदीदा गाने और प्लेलिस्ट एक फ़ाइल में</value>
+  </data>
+  <data name="Impex_Import" xml:space="preserve">
+    <value>एक प्लेलिस्ट आयात करें</value>
+  </data>
+  <data name="Impex_ImportDesc" xml:space="preserve">
+    <value>फ़ाइल देखें, फिर उसे सहेजें</value>
+  </data>
+  <data name="Impex_Restore" xml:space="preserve">
+    <value>बैकअप पुनर्स्थापित करें</value>
+  </data>
+  <data name="Impex_RestoreDesc" xml:space="preserve">
+    <value>फ़ाइल देखें, फिर उसे लिखें</value>
+  </data>
+  <data name="Impex_Format" xml:space="preserve">
+    <value>निर्यात का प्रारूप</value>
+  </data>
+  <data name="Impex_Matching" xml:space="preserve">
+    <value>{1} में से {0} का मिलान</value>
+  </data>
+  <data name="Impex_Matched" xml:space="preserve">
+    <value>मिले: {0}</value>
+  </data>
+  <data name="Impex_NotMatched" xml:space="preserve">
+    <value>नहीं मिले: {0}</value>
+  </data>
+  <data name="Impex_Playlists" xml:space="preserve">
+    <value>प्लेलिस्ट: {0}</value>
+  </data>
+  <data name="Impex_LikedSongs" xml:space="preserve">
+    <value>पसंदीदा गाने: {0}</value>
+  </data>
+  <data name="Impex_ListTitle" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Impex_BadFile" xml:space="preserve">
+    <value>वह फ़ाइल पढ़ी नहीं जा सकी.</value>
+  </data>
+  <data name="Impex_BadFormat" xml:space="preserve">
+    <value>वह प्रारूप CSV, M3U या JSON नहीं है.</value>
+  </data>
+  <data name="Impex_NoMatch" xml:space="preserve">
+    <value>कुछ नहीं मिला.</value>
+  </data>
+  <data name="Impex_NotReady" xml:space="preserve">
+    <value>लॉग इन नहीं है.</value>
+  </data>
+  <data name="Impex_Profile" xml:space="preserve">
+    <value>खाता बदल गया. इसके बाद कुछ नहीं लिखा गया.</value>
+  </data>
+  <data name="Impex_Canceled" xml:space="preserve">
+    <value>रद्द किया गया.</value>
+  </data>
+  <data name="Impex_Failed" xml:space="preserve">
+    <value>उसे लिखा नहीं जा सका.</value>
+  </data>
+  <data name="Impex_UntilConfirm" xml:space="preserve">
+    <value>पुष्टि से पहले कुछ नहीं लिखा जाता.</value>
+  </data>
+  <data name="Impex_RetryStays" xml:space="preserve">
+    <value>जो लिखा जा चुका है वह रहता है. पुनः प्रयास असफल वस्तु से आगे बढ़ता है.</value>
+  </data>
+  <data name="Impex_Saved" xml:space="preserve">
+    <value>प्लेलिस्ट सहेजी गई.</value>
+  </data>
+  <data name="Impex_Restored" xml:space="preserve">
+    <value>पसंदीदा गाने और प्लेलिस्ट पुनर्स्थापित हुए.</value>
+  </data>
+  <data name="Impex_NothingToWrite" xml:space="preserve">
+    <value>लिखने के लिए कुछ नहीं.</value>
+  </data>
+  <data name="Impex_Exported" xml:space="preserve">
+    <value>{0} पसंदीदा गाने निर्यात हुए.</value>
+  </data>
+  <data name="Impex_BackedUp" xml:space="preserve">
+    <value>पसंदीदा गाने और प्लेलिस्ट का बैकअप लिया गया.</value>
+  </data>
+  <data name="Impex_RestoreAction" xml:space="preserve">
+    <value>पुनर्स्थापित करें</value>
+  </data>
+  <data name="Impex_Writing" xml:space="preserve">
+    <value>लिखा जा रहा है…</value>
+  </data>
+  <data name="Impex_Reading" xml:space="preserve">
+    <value>फ़ाइल पढ़ी जा रही है.</value>
+  </data>
+  <data name="Impex_Unknown" xml:space="preserve">
+    <value>अज्ञात</value>
+  </data>
+  <data name="Impex_Playlist" xml:space="preserve">
+    <value>प्लेलिस्ट</value>
+  </data>
+  <data name="Nav_Library" xml:space="preserve">
+    <value>लाइब्रेरी</value>
+  </data>
+  <data name="SaveAlbum" xml:space="preserve">
+    <value>एल्बम सेव करें</value>
+  </data>
+  <data name="UnsaveAlbum" xml:space="preserve">
+    <value>लाइब्रेरी से एल्बम हटाएँ</value>
+  </data>
+  <data name="FollowArtist" xml:space="preserve">
+    <value>कलाकार को फ़ॉलो करें</value>
+  </data>
+  <data name="UnfollowArtist" xml:space="preserve">
+    <value>कलाकार को अनफ़ॉलो करें</value>
+  </data>
+  <data name="FollowPlaylist" xml:space="preserve">
+    <value>प्लेलिस्ट फ़ॉलो करें</value>
+  </data>
+  <data name="UnfollowPlaylist" xml:space="preserve">
+    <value>प्लेलिस्ट अनफ़ॉलो करें</value>
+  </data>
+  <data name="Library_Unconfirmed" xml:space="preserve">
+    <value>बदलाव की पुष्टि नहीं हो सकी। दोबारा कोशिश करने से पहले अपनी लाइब्रेरी देखें।</value>
+  </data>
+  <data name="Playlist_Edit" xml:space="preserve">
+    <value>प्लेलिस्ट में बदलाव करें</value>
+  </data>
+  <data name="Playlist_Description" xml:space="preserve">
+    <value>विवरण</value>
+  </data>
+  <data name="Playlist_Visibility" xml:space="preserve">
+    <value>कौन देख सकता है</value>
+  </data>
+  <data name="Playlist_Private" xml:space="preserve">
+    <value>निजी</value>
+  </data>
+  <data name="Playlist_Public" xml:space="preserve">
+    <value>सार्वजनिक</value>
+  </data>
+  <data name="Playlist_Collaborative" xml:space="preserve">
+    <value>साझा संपादन</value>
+  </data>
+  <data name="Playlist_Reload" xml:space="preserve">
+    <value>फिर से लोड करें</value>
+  </data>
+  <data name="Playlist_Saving" xml:space="preserve">
+    <value>सेव किया जा रहा है…</value>
+  </data>
+  <data name="Playlist_LoadFailed" xml:space="preserve">
+    <value>प्लेलिस्ट की सेटिंग लोड नहीं हो सकीं। फिर से कोशिश करें।</value>
+  </data>
+  <data name="Playlist_ReadOnly" xml:space="preserve">
+    <value>सिर्फ़ प्लेलिस्ट बनाने वाला व्यक्ति ये सेटिंग बदल सकता है।</value>
+  </data>
+  <data name="Playlist_Conflict" xml:space="preserve">
+    <value>प्लेलिस्ट बदल गई है। फिर से लोड करने पर आपके ड्राफ़्ट की जगह नई सेटिंग आ जाएँगी।</value>
+  </data>
+  <data name="Playlist_SaveQueue" xml:space="preserve">
+    <value>कतार सेव करें</value>
+  </data>
+  <data name="Playlist_Album" xml:space="preserve">
+    <value>एल्बम को प्लेलिस्ट में जोड़ें</value>
+  </data>
+  <data name="Playlist_Repeats" xml:space="preserve">
+    <value>दोहराए गए गाने: {0}। क्या दोहराव सहित सभी गाने इसी क्रम में जोड़ें?</value>
+  </data>
+  <data name="Playlist_Keep" xml:space="preserve">
+    <value>दोहराव रखें</value>
+  </data>
+  <data name="Playlist_Added" xml:space="preserve">
+    <value>गाने जोड़ दिए गए।</value>
+  </data>
+  <data name="Playlist_Partial" xml:space="preserve">
+    <value>प्लेलिस्ट बन गई। गाने दोबारा जोड़ने से पहले उसकी जाँच करें।</value>
+  </data>
+  <data name="Playlist_SelectionChanged" xml:space="preserve">
+    <value>प्लेलिस्ट बदल गई है। गाने जाँचें और फिर से चुनें।</value>
+  </data>
+  <data name="Playlist_Destinations" xml:space="preserve">
+    <value>आपकी प्लेलिस्ट लोड नहीं हो सकीं। फिर से कोशिश करने के लिए सूची दोबारा खोलें।</value>
+  </data>
+  <data name="Playlist_CannotAdd" xml:space="preserve">
+    <value>आप इस प्लेलिस्ट में गाने नहीं जोड़ सकते।</value>
+  </data>
+  <data name="Mix_Refresh" xml:space="preserve">
+    <value>यह मिक्स बदल गया है। जारी रखने के लिए नया मिक्स खोलें।</value>
+  </data>
+  <data name="Mix_Review" xml:space="preserve">
+    <value>समूह देखें</value>
+  </data>
+  <data name="Mix_New" xml:space="preserve">
+    <value>नया Flow</value>
+  </data>
+  <data name="Mix_Loading" xml:space="preserve">
+    <value>Flow लोड हो रहा है…</value>
+  </data>
+  <data name="Mix_Failed" xml:space="preserve">
+    <value>मिक्स लोड नहीं हुआ। फिर कोशिश करें।</value>
+  </data>
+  <data name="Mix_Local" xml:space="preserve">
+    <value>इस डिवाइस पर चलाएँ और गाना बदलने तक इंतज़ार करें।</value>
+  </data>
+  <data name="Mix_Considered" xml:space="preserve">
+    <value>शामिल समूह</value>
+  </data>
+  <data name="Mix_Excluded" xml:space="preserve">
+    <value>बाहर रखे गए समूह</value>
+  </data>
+  <data name="Mix_Reset" xml:space="preserve">
+    <value>समूह रीसेट करें</value>
+  </data>
+  <data name="Mix_ConfirmReset" xml:space="preserve">
+    <value>इस मिक्स के मूल समूह वापस लाएँ?</value>
+  </data>
+  <data name="Mix_Uncertain" xml:space="preserve">
+    <value>बदलाव की पुष्टि नहीं हुई। फिर कोशिश करने से पहले सुझाव जाँचें।</value>
+  </data>
+  <data name="Mix_Ban" xml:space="preserve">
+    <value>सुझावों से हटाएँ</value>
+  </data>
+  <data name="Mix_Allow" xml:space="preserve">
+    <value>सुझावों में अनुमति दें</value>
+  </data>
+  <data name="Mix_Saved" xml:space="preserve">
+    <value>सुझाव की पसंद सहेजी गई।</value>
+  </data>
+  <data name="Mix_Edited" xml:space="preserve">
+    <value>बदला गया</value>
+  </data>
+  <data name="Mix_Preview" xml:space="preserve">
+    <value>मिक्स चलाने के लिए गाना चुनें। सुझाव बदलने के लिए गाने पर राइट-क्लिक करें।</value>
+  </data>
+  <data name="Tooltip_Seek" xml:space="preserve">
+    <value>प्लेबैक की स्थिति</value>
+  </data>
+  <data name="Tooltip_Volume" xml:space="preserve">
+    <value>वॉल्यूम</value>
+  </data>
+  <data name="Key_Shift" xml:space="preserve">
+    <value>Shift</value>
+  </data>
+  <data name="Key_Space" xml:space="preserve">
+    <value>Space</value>
+  </data>
+  <data name="Settings_Playback" xml:space="preserve">
+    <value>प्लेबैक</value>
+  </data>
+  <data name="Settings_DownloadsAndCache" xml:space="preserve">
+    <value>डाउनलोड और कैश</value>
+  </data>
+  <data name="Settings_General" xml:space="preserve">
+    <value>सामान्य</value>
+  </data>
+  <data name="Settings_SleepDesc" xml:space="preserve">
+    <value>कुछ समय बाद या ट्रैक समाप्त होने पर प्लेबैक रोकें</value>
+  </data>
+  <data name="Settings_SleepLeftFormat" xml:space="preserve">
+    <value>{0} में रुकेगा</value>
+  </data>
+  <data name="Settings_RemoteLan" xml:space="preserve">
+    <value>लोकल नेटवर्क (LAN) पर अनुमति दें</value>
+  </data>
+  <data name="Settings_DownloadFolderFail" xml:space="preserve">
+    <value>वह डाउनलोड फ़ोल्डर उपयोग नहीं किया जा सका</value>
+  </data>
+  <data name="EQ_Reset" xml:space="preserve">
+    <value>रीसेट करें</value>
+  </data>
+  <data name="EQ_DbFormat" xml:space="preserve">
+    <value>{0} dB</value>
+  </data>
+  <data name="Tooltip_More" xml:space="preserve">
+    <value>और</value>
+  </data>
+  <data name="Period_7Days" xml:space="preserve">
+    <value>पिछले 7 दिन</value>
+  </data>
+  <data name="Period_30Days" xml:space="preserve">
+    <value>पिछले 30 दिन</value>
+  </data>
+  <data name="Period_All" xml:space="preserve">
+    <value>अब तक</value>
+  </data>
+  <data name="Period_Name" xml:space="preserve">
+    <value>अवधि</value>
+  </data>
+  <data name="Btn_Export" xml:space="preserve">
+    <value>निर्यात करें…</value>
+  </data>
+  <data name="Dialog_ExportFailTitle" xml:space="preserve">
+    <value>निर्यात विफल</value>
+  </data>
+  <data name="Dialog_ExportFailBody" xml:space="preserve">
+    <value>{0} में सहेजा नहीं जा सका</value>
+  </data>
+  <data name="Section_EPs" xml:space="preserve">
+    <value>ईपी</value>
+  </data>
+  <data name="Section_Singles" xml:space="preserve">
+    <value>सिंगल</value>
+  </data>
+  <data name="Section_Compilations" xml:space="preserve">
+    <value>संकलन</value>
+  </data>
+  <data name="Menu_GoToAlbum" xml:space="preserve">
+    <value>एल्बम पर जाएँ</value>
+  </data>
+  <data name="Menu_SongDetails" xml:space="preserve">
+    <value>गाने का विवरण</value>
+  </data>
+  <data name="Album_OpenFail" xml:space="preserve">
+    <value>एल्बम नहीं खुल सका</value>
+  </data>
+  <data name="Release_album" xml:space="preserve">
+    <value>एल्बम</value>
+  </data>
+  <data name="Release_ep" xml:space="preserve">
+    <value>ईपी</value>
+  </data>
+  <data name="Release_single" xml:space="preserve">
+    <value>सिंगल</value>
+  </data>
+  <data name="Release_compile" xml:space="preserve">
+    <value>संकलन</value>
+  </data>
+  <data name="Length_Minutes" xml:space="preserve">
+    <value>{0} मि</value>
+  </data>
+  <data name="Length_HoursMinutes" xml:space="preserve">
+    <value>{0} घं {1} मि</value>
+  </data>
+  <data name="Date_Format" xml:space="preserve">
+    <value>d MMMM yyyy</value>
+    <comment>How a date such as "March 7, 2001" is written (.NET date format)</comment>
+  </data>
+  <data name="Details_LoadFail" xml:space="preserve">
+    <value>विवरण लोड नहीं हो सका</value>
+  </data>
+  <data name="Details_Album" xml:space="preserve">
+    <value>एल्बम</value>
+  </data>
+  <data name="Details_ReleaseDate" xml:space="preserve">
+    <value>रिलीज़ की तारीख</value>
+  </data>
+  <data name="Details_TrackNumber" xml:space="preserve">
+    <value>ट्रैक नंबर</value>
+  </data>
+  <data name="Role_composer" xml:space="preserve">
+    <value>संगीतकार</value>
+  </data>
+  <data name="Role_author" xml:space="preserve">
+    <value>गीतकार</value>
+  </data>
+  <data name="Role_producer" xml:space="preserve">
+    <value>निर्माता</value>
+  </data>
+  <data name="Role_vocals" xml:space="preserve">
+    <value>मुख्य गायन</value>
+  </data>
+  <data name="Role_mixing" xml:space="preserve">
+    <value>मिक्सिंग</value>
+  </data>
+  <data name="Role_mastering" xml:space="preserve">
+    <value>मास्टरिंग</value>
+  </data>
+  <data name="Nav_Explore" xml:space="preserve">
+    <value>एक्सप्लोर करें</value>
+  </data>
+  <data name="Explore_Picked" xml:space="preserve">
+    <value>Deezer की पसंद</value>
+  </data>
+  <data name="Explore_Genres" xml:space="preserve">
+    <value>शैलियाँ</value>
+  </data>
+  <data name="Explore_Radios" xml:space="preserve">
+    <value>रेडियो</value>
+  </data>
+  <data name="Results_LoadFail" xml:space="preserve">
+    <value>परिणाम लोड नहीं हो सके</value>
+  </data>
+  <data name="Search_Nothing" xml:space="preserve">
+    <value>कुछ नहीं मिला।</value>
+  </data>
+  <data name="Search_Recent" xml:space="preserve">
+    <value>हाल की खोजें</value>
+  </data>
+  <data name="Search_ClearRecent" xml:space="preserve">
+    <value>हाल की खोजें मिटाएँ</value>
+  </data>
+  <data name="Search_More" xml:space="preserve">
+    <value>और परिणाम</value>
+  </data>
+  <data name="Settings_PrivateListening" xml:space="preserve">
+    <value>निजी मोड में सुनें</value>
+  </data>
+  <data name="Settings_PrivateListeningDesc" xml:space="preserve">
+    <value>निजी मोड में Last.fm, ListenBrainz और Discord पर जानकारी साझा करना रुक जाता है। इस डिवाइस पर इतिहास सेव होता रहता है।</value>
+  </data>
+  <data name="Settings_ServiceSetUpFormat" xml:space="preserve">
+    <value>पहले टर्मिनल ऐप में {0} सेट करें।</value>
+  </data>
+  <data name="PhoneRemote_ConnectCodeFormat" xml:space="preserve">
+    <value>अन्य डिवाइस के लिए कोड: {0}</value>
+  </data>
+  <data name="Btn_Save" xml:space="preserve">
+    <value>सहेजें</value>
+  </data>
+  <data name="Connect_NotReachable" xml:space="preserve">
+    <value>पहुँच में नहीं</value>
+  </data>
+  <data name="Connect_Paired" xml:space="preserve">
+    <value>पेयर किया हुआ</value>
+  </data>
+  <data name="Connect_AsksForCode" xml:space="preserve">
+    <value>पेयरिंग कोड माँगता है</value>
+  </data>
+  <data name="Connect_NoPlayers" xml:space="preserve">
+    <value>अभी कोई प्लेयर नहीं है। सेटिंग्स में “रिमोट कंट्रोल” के नीचे जोड़ें।</value>
+  </data>
+  <data name="Connect_OwnMusic" xml:space="preserve">
+    <value>Tailscale से आप प्लेयर पर चल रहे संगीत को नियंत्रित करते हैं। गाने उसी प्लेयर पर चुनें।</value>
+  </data>
+  <data name="Connect_TailnetNote" xml:space="preserve">
+    <value>Tailscale से आप प्लेयर पर चल रहे संगीत को नियंत्रित करते हैं। आप गाने भी चुन सकते हैं या नहीं, यह उसकी सेटिंग्स तय करती हैं।</value>
+  </data>
+  <data name="Dialog_OwnMusicTitle" xml:space="preserve">
+    <value>यह प्लेयर अपने गाने खुद चुनता है</value>
+  </data>
+  <data name="Dialog_ConnectPlayerBody" xml:space="preserve">
+    <value>प्लेयर पर पेयरिंग खोलें और उसका 6 अंकों का कोड लिखें:</value>
+  </data>
+  <data name="Dialog_ConnectPlayerRejected" xml:space="preserve">
+    <value>यह कोड स्वीकार नहीं हुआ। प्लेयर पर पेयरिंग फिर से खोलें और नया कोड लिखें।</value>
+  </data>
+  <data name="Settings_FindDevices" xml:space="preserve">
+    <value>डिवाइस खोजें</value>
+  </data>
+  <data name="Settings_FindOnNetwork" xml:space="preserve">
+    <value>इस नेटवर्क पर</value>
+  </data>
+  <data name="Settings_FindDevicesDesc" xml:space="preserve">
+    <value>Tailscale के साथ, Connect आपके नेटवर्क में खोजने के बजाय नीचे दिए प्लेयर दिखाता है।</value>
+  </data>
+  <data name="Settings_TailnetPlayers" xml:space="preserve">
+    <value>आपके tailnet के प्लेयर</value>
+  </data>
+  <data name="Settings_PlayerAddress" xml:space="preserve">
+    <value>किसी प्लेयर का पता</value>
+  </data>
+  <data name="Settings_PlayerRefused" xml:space="preserve">
+    <value>प्लेयर पर दिख रहा पूरा HTTPS पता लिखें।</value>
+  </data>
+  <data name="Settings_SaveFail" xml:space="preserve">
+    <value>सेटिंग सहेजी नहीं जा सकी</value>
+  </data>
+  <data name="Settings_TailnetManaged" xml:space="preserve">
+    <value>कुछ सेटिंग environment variables से तय हैं।</value>
+  </data>
+  <data name="Saved_Title" xml:space="preserve">
+    <value>ऑफ़लाइन संग्रह</value>
+  </data>
+  <data name="Saved_Save" xml:space="preserve">
+    <value>ऑफ़लाइन सहेजें…</value>
+  </data>
+  <data name="Saved_Checking" xml:space="preserve">
+    <value>डाउनलोड का आकार जाँचा जा रहा है…</value>
+  </data>
+  <data name="Saved_Counts" xml:space="preserve">
+    <value>{0} गाने · {1} कैश में · {2} बाकी</value>
+  </data>
+  <data name="Saved_Space" xml:space="preserve">
+    <value>{0} चाहिए · {1} उपलब्ध</value>
+  </data>
+  <data name="Saved_Skipped" xml:space="preserve">
+    <value>छोड़े गए: {0}</value>
+  </data>
+  <data name="Saved_Progress" xml:space="preserve">
+    <value>{0} / {1} गाने · {2}</value>
+  </data>
+  <data name="Saved_Full" xml:space="preserve">
+    <value>कैश में पर्याप्त जगह नहीं है।</value>
+  </data>
+  <data name="Saved_Pending" xml:space="preserve">
+    <value>{0} · लंबित</value>
+  </data>
+  <data name="Saved_Available" xml:space="preserve">
+    <value>{0} / {1} गाने ऑफ़लाइन उपलब्ध हैं</value>
+  </data>
+  <data name="Saved_Tracks" xml:space="preserve">
+    <value>सहेजे गए गाने</value>
+  </data>
+  <data name="Saved_Done" xml:space="preserve">
+    <value>डाउनलोड पूरा हुआ</value>
+  </data>
+  <data name="Saved_Cancelled" xml:space="preserve">
+    <value>डाउनलोड रद्द हुआ</value>
+  </data>
+  <data name="Saved_Busy" xml:space="preserve">
+    <value>दूसरा संग्रह डाउनलोड हो रहा है। उसे प्रबंधित करने के लिए ऑफ़लाइन संग्रह खोलें।</value>
+  </data>
+  <data name="Saved_Disabled" xml:space="preserve">
+    <value>सेटिंग्स में मीडिया कैश चालू करें।</value>
+  </data>
+  <data name="Saved_Changed" xml:space="preserve">
+    <value>सूची या कतार बदल गई है। जाँचें और फिर कोशिश करें।</value>
+  </data>
+  <data name="Saved_Local" xml:space="preserve">
+    <value>इस पीसी पर प्लेबैक चुनें और कतार अपडेट होने तक प्रतीक्षा करें।</value>
+  </data>
+  <data name="Saved_Error" xml:space="preserve">
+    <value>काम पूरा नहीं हुआ। फिर से कोशिश करने से पहले सहेजी गई सूची जाँचें।</value>
+  </data>
+  <data name="Saved_Profile" xml:space="preserve">
+    <value>सहेजे गए संग्रह देखने के लिए साइन इन करें।</value>
+  </data>
+  <data name="Saved_Empty" xml:space="preserve">
+    <value>कोई संग्रह नहीं सहेजा। एल्बम, प्लेलिस्ट या पसंदीदा गानों पर ऑफ़लाइन सहेजें चुनें।</value>
+  </data>
+  <data name="Saved_Forget" xml:space="preserve">
+    <value>ऑफ़लाइन कॉपी हटाएँ</value>
+  </data>
+  <data name="Saved_RemoveQuestion" xml:space="preserve">
+    <value>इस पीसी से “{0}” हटाएँ? साझा गाने उपलब्ध रहेंगे।</value>
+  </data>
+  <data name="Saved_Refresh" xml:space="preserve">
+    <value>सहेजी गई कॉपी अपडेट करें…</value>
+  </data>
+  <data name="Saved_Reload" xml:space="preserve">
+    <value>संग्रह फिर से लोड करें</value>
+  </data>
+  <data name="Tune_Title" xml:space="preserve">
+    <value>मेरी सिफ़ारिशें बदलें</value>
+  </data>
+  <data name="Tune_Included" xml:space="preserve">
+    <value>शामिल कलाकार</value>
+  </data>
+  <data name="Tune_Artists" xml:space="preserve">
+    <value>हटाए गए कलाकार</value>
+  </data>
+  <data name="Tune_Tracks" xml:space="preserve">
+    <value>हटाए गए गाने</value>
+  </data>
+  <data name="Tune_ArtistQuestion" xml:space="preserve">
+    <value>इस कलाकार को फिर से सिफ़ारिशों में शामिल करें?</value>
+  </data>
+  <data name="Tune_TrackQuestion" xml:space="preserve">
+    <value>इस गाने को फिर से सुझावों में शामिल होने दें?</value>
+  </data>
+  <data name="Tune_BlockQuestion" xml:space="preserve">
+    <value>इस कलाकार को सिफ़ारिशों से हटाएँ?</value>
+  </data>
+  <data name="Tune_AllowArtist" xml:space="preserve">
+    <value>कलाकार को अनुमति दें</value>
+  </data>
+  <data name="Tune_AllowTrack" xml:space="preserve">
+    <value>गाने को अनुमति दें</value>
+  </data>
+  <data name="Tune_Block" xml:space="preserve">
+    <value>कलाकार को ब्लॉक करें</value>
+  </data>
+  <data name="Tune_Empty" xml:space="preserve">
+    <value>कोई नहीं</value>
+  </data>
+  <data name="Tune_Failed" xml:space="preserve">
+    <value>सिफ़ारिशें लोड नहीं हो सकीं।</value>
+  </data>
+  <data name="Tune_Saved" xml:space="preserve">
+    <value>सिफ़ारिशों की सेटिंग सहेजी गई।</value>
+  </data>
+  <data name="Tune_Uncertain" xml:space="preserve">
+    <value>बदलाव की पुष्टि नहीं हुई। सूची फिर देखें।</value>
+  </data>
+  <data name="Tune_Next" xml:space="preserve">
+    <value>अगला</value>
+  </data>
+  <data name="Tune_Refresh" xml:space="preserve">
+    <value>रीफ़्रेश करें</value>
+  </data>
+  <data name="Tune_Id" xml:space="preserve">
+    <value>आईडी: {0}</value>
+  </data>
+  <data name="Tune_Row" xml:space="preserve">
+    <value>पंक्ति {0}</value>
+  </data>
+  <data name="Tune_Ban" xml:space="preserve">
+    <value>सुझावों से हटाएँ…</value>
+  </data>
+  <data name="Tune_Allow" xml:space="preserve">
+    <value>फिर से सुझाएँ…</value>
+  </data>
+  <data name="Filter_Title" xml:space="preserve">
+    <value>एआई से बनी सामग्री फ़िल्टर करें</value>
+  </data>
+  <data name="Filter_Account" xml:space="preserve">
+    <value>बदलाव आपके Deezer खाते पर तुरंत लागू होता है।</value>
+  </data>
+  <data name="Filter_Saving" xml:space="preserve">
+    <value>सेव हो रहा है…</value>
+  </data>
+  <data name="Filter_Unavailable" xml:space="preserve">
+    <value>सेटिंग लोड नहीं हो सकी।</value>
+  </data>
+  <data name="Filter_Unconfirmed" xml:space="preserve">
+    <value>Deezer ने बदलाव की पुष्टि नहीं की। मौजूदा सेटिंग देखने के लिए रीफ़्रेश करें।</value>
+  </data>
+  <data name="Filter_Rejected" xml:space="preserve">
+    <value>Deezer ने बदलाव अस्वीकार कर दिया।</value>
+  </data>
+  <data name="Filter_Different" xml:space="preserve">
+    <value>Deezer से अलग मान मिला। स्विच वही मान दिखा रहा है।</value>
+  </data>
+  <data name="Pod_Mine" xml:space="preserve">
+    <value>मेरे पॉडकास्ट</value>
+  </data>
+  <data name="Pod_Latest" xml:space="preserve">
+    <value>नए एपिसोड</value>
+  </data>
+  <data name="Pod_Follow" xml:space="preserve">
+    <value>फ़ॉलो करें</value>
+  </data>
+  <data name="Pod_Unfollow" xml:space="preserve">
+    <value>फ़ॉलो करना बंद करें</value>
+  </data>
+  <data name="Pod_Empty" xml:space="preserve">
+    <value>इस पीसी पर एपिसोड देखने के लिए कोई शो खोजकर फ़ॉलो करें।</value>
+  </data>
+  <data name="Pod_NoShows" xml:space="preserve">
+    <value>कोई शो नहीं मिला।</value>
+  </data>
+  <data name="Pod_NoEpisodes" xml:space="preserve">
+    <value>अभी कोई एपिसोड नहीं है।</value>
+  </data>
+  <data name="Pod_Played" xml:space="preserve">
+    <value>सुना गया</value>
+  </data>
+  <data name="Pod_PlayedAction" xml:space="preserve">
+    <value>सुना गया के रूप में चिह्नित करें</value>
+  </data>
+  <data name="Pod_UnplayedAction" xml:space="preserve">
+    <value>अनसुना के रूप में चिह्नित करें</value>
+  </data>
+  <data name="Pod_Partial" xml:space="preserve">
+    <value>कुछ शो लोड नहीं हो सके। फिर से कोशिश करने के लिए रीफ़्रेश करें।</value>
+  </data>
+  <data name="Pod_EditFailed" xml:space="preserve">
+    <value>बदलाव की पुष्टि नहीं हुई। फिर से कोशिश करने से पहले रीफ़्रेश करके जाँचें।</value>
+  </data>
+  <data name="Pod_Back" xml:space="preserve">
+    <value>15 सेकंड पीछे जाएँ</value>
+  </data>
+  <data name="Pod_Forward" xml:space="preserve">
+    <value>30 सेकंड आगे जाएँ</value>
+  </data>
+  <data name="Files_Title" xml:space="preserve">
+    <value>डाउनलोड</value>
+  </data>
+  <data name="Files_Group" xml:space="preserve">
+    <value>कलाकार और ऐल्बम के अनुसार फ़ोल्डर</value>
+  </data>
+  <data name="Files_Tags" xml:space="preserve">
+    <value>अतिरिक्त टैग लाएँ</value>
+  </data>
+  <data name="Files_TagHelp" xml:space="preserve">
+    <value>उपलब्ध होने पर ऐल्बम कलाकार, डिस्क नंबर, शैली और ISRC।</value>
+  </data>
+  <data name="Files_Cancel" xml:space="preserve">
+    <value>डाउनलोड रद्द करें</value>
+  </data>
+  <data name="Files_Check" xml:space="preserve">
+    <value>फिर से कोशिश करने से पहले डाउनलोड सूची जाँचें।</value>
+  </data>
+  <data name="Files_Empty" xml:space="preserve">
+    <value>गाने, एल्बम या प्लेलिस्ट पर डाउनलोड चुनें।</value>
+  </data>
+  <data name="Files_Permission" xml:space="preserve">
+    <value>ऐसा डाउनलोड फ़ोल्डर चुनें जिसमें आप फ़ाइलें सेव कर सकें।</value>
+  </data>
+  <data name="Files_Error" xml:space="preserve">
+    <value>डाउनलोड की सूची अपडेट नहीं हो सकी।</value>
+  </data>
+  <data name="Files_Full" xml:space="preserve">
+    <value>जगह बनाने के लिए पूरे हो चुके डाउनलोड सूची से हटाएँ।</value>
+  </data>
+  <data name="Files_Canceled" xml:space="preserve">
+    <value>डाउनलोड रद्द हुआ</value>
+  </data>
+  <data name="Files_Done" xml:space="preserve">
+    <value>डाउनलोड पूरा हुआ</value>
+  </data>
+  <data name="Files_Failed" xml:space="preserve">
+    <value>डाउनलोड विफल रहा।</value>
+  </data>
+  <data name="Files_Quality" xml:space="preserve">
+    <value>डाउनलोड की गुणवत्ता</value>
+  </data>
+  <data name="Files_Lyrics" xml:space="preserve">
+    <value>गाने के बोल फ़ाइल में जोड़ें</value>
+  </data>
+  <data name="Files_Running" xml:space="preserve">
+    <value>डाउनलोड हो रहा है…</value>
+  </data>
+  <data name="Files_Flac" xml:space="preserve">
+    <value>HiFi (FLAC)</value>
+  </data>
+  <data name="Files_High" xml:space="preserve">
+    <value>उच्च (MP3 320)</value>
+  </data>
+  <data name="Files_Next" xml:space="preserve">
+    <value>अगला पन्ना</value>
+  </data>
+  <data name="Files_Normal" xml:space="preserve">
+    <value>सामान्य (MP3 128)</value>
+  </data>
+  <data name="Files_Keep" xml:space="preserve">
+    <value>बंद रखने पर मौजूदा फ़ाइलों की क्वालिटी और टैग नहीं बदलेंगे।</value>
+  </data>
+  <data name="Files_Pending" xml:space="preserve">
+    <value>लंबित</value>
+  </data>
+  <data name="Files_Playlist" xml:space="preserve">
+    <value>प्लेलिस्ट</value>
+  </data>
+  <data name="Files_Preview" xml:space="preserve">
+    <value>केवल प्रीव्यू</value>
+  </data>
+  <data name="Files_Previous" xml:space="preserve">
+    <value>पिछला पन्ना</value>
+  </data>
+  <data name="Files_Replace" xml:space="preserve">
+    <value>मौजूदा फ़ाइलें बदलें</value>
+  </data>
+  <data name="Files_Changed" xml:space="preserve">
+    <value>डाउनलोड की स्थिति बदल गई। प्रगति देखें।</value>
+  </data>
+  <data name="Files_Track" xml:space="preserve">
+    <value>गाना</value>
+  </data>
+  <data name="Files_Album" xml:space="preserve">
+    <value>एल्बम</value>
+  </data>
+  <data name="Files_Open" xml:space="preserve">
+    <value>फ़ोल्डर खोलें</value>
+  </data>
+  <data name="Files_OpenError" xml:space="preserve">
+    <value>डाउनलोड फ़ोल्डर नहीं खुल सका।</value>
+  </data>
+  <data name="Move_Action" xml:space="preserve">
+    <value>गाने की जगह बदलें…</value>
+  </data>
+  <data name="Move_Title" xml:space="preserve">
+    <value>गाने की जगह बदलें</value>
+  </data>
+  <data name="Move_Position" xml:space="preserve">
+    <value>नई जगह</value>
+  </data>
+  <data name="Move_Preview" xml:space="preserve">
+    <value>प्लेलिस्ट का पूर्वावलोकन</value>
+  </data>
+  <data name="Move_Row" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Move_Repeated" xml:space="preserve">
+    <value>इस प्लेलिस्ट में एक गाना कई बार है। Deezer यह नहीं बताता कि किस कॉपी की जगह बदलेगी।</value>
+  </data>
+  <data name="Move_Changed" xml:space="preserve">
+    <value>सेव करने के बाद प्लेलिस्ट बदल गई। नया क्रम जाँचने के लिए इसे फिर से लोड करें।</value>
+  </data>
+  <data name="Move_Unconfirmed" xml:space="preserve">
+    <value>गाने की जगह बदलने की पुष्टि नहीं हो सकी। दोबारा कोशिश करने से पहले प्लेलिस्ट फिर से लोड करके क्रम जाँचें।</value>
   </data>
 </root>

@@ -49,3 +49,48 @@ func DownloadTrackContext(ctx context.Context, plan *StreamPlan, w io.Writer) er
 func (cl *Client) SaveTrack(ctx context.Context, trackID, dir string) (string, error) {
 	return cl.c.SaveTrack(ctx, trackID, dir)
 }
+
+// DownloadOptions controls file exports. Set Quality to a pointer to a quality
+// constant's value to override playback. Pattern accepts {artist}, {album},
+// {number} and {title} in slash-separated folders and a filename. The engine
+// adds the track ID and actual file extension. Progress may run concurrently.
+// FetchMetadata requests extra recording details. IncludeLyrics embeds text
+// when available. Both lookups are opt-in and best effort on newly saved files.
+type DownloadOptions = internaldeezer.DownloadOptions
+
+// DownloadProgress reports one completed, skipped or failed track.
+type DownloadProgress = internaldeezer.DownloadProgress
+
+// ErrPartialDownload accompanies the successful paths when some tracks failed.
+var ErrPartialDownload = internaldeezer.ErrPartialDownload
+
+// SaveTrackWithOptions exports one track with the requested naming and quality.
+func (cl *Client) SaveTrackWithOptions(ctx context.Context, id, dir string, opts DownloadOptions) (string, error) {
+	return cl.c.SaveTrackWithOptions(ctx, id, dir, opts)
+}
+
+// SaveAlbum exports all tracks in an album.
+func (cl *Client) SaveAlbum(ctx context.Context, id, dir string, opts DownloadOptions) ([]string, error) {
+	return cl.c.SaveAlbum(ctx, id, dir, opts)
+}
+
+// SavePlaylist exports all tracks in a playlist.
+func (cl *Client) SavePlaylist(ctx context.Context, id, dir string, opts DownloadOptions) ([]string, error) {
+	return cl.c.SavePlaylist(ctx, id, dir, opts)
+}
+
+// DownloadQueue serializes file exports with bounded parallelism within a job.
+// See [Client.Downloads]. Use Snapshot to observe changes, Cancel to interrupt
+// a transfer, Retry to retry unfinished rows and Remove to dismiss history.
+type DownloadQueue = internaldeezer.DownloadQueue
+
+// DownloadJob includes the original request and per-song results.
+type DownloadJob = internaldeezer.DownloadJob
+
+// DownloadRow describes the transfer at one position in the original listing.
+type DownloadRow = internaldeezer.DownloadRow
+
+// Downloads shares one in-memory queue per listener session. Login and profile
+// switches cancel outstanding work and retire old handles. Keep the context
+// passed to Enqueue or Retry alive until the job finishes. Close on sign-out.
+func (cl *Client) Downloads() *DownloadQueue { return cl.c.Downloads() }

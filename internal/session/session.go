@@ -42,8 +42,12 @@ func OwnerOf(c *deezer.Client) Owner {
 	return owner(c.Identity())
 }
 
-// owner derives the file name from the id of the account that logged in and the
+// FromIdentity derives the file name from the id of the account that logged in and the
 // id of the profile in use. The former is hashed to keep it out of listings.
+func FromIdentity(root, profile string) Owner {
+	return owner(root, profile)
+}
+
 func owner(root, profile string) Owner {
 	id, err := strconv.ParseUint(profile, 10, 64)
 	if root == "" || root == "0" || err != nil || id == 0 {

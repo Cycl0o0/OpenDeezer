@@ -43,8 +43,17 @@ func (c *Client) SearchPodcasts(query string) ([]Podcast, error) {
 // bounded by maxTracks. Without pagination only the first 100 episodes would
 // be returned and the rest silently lost.
 func (c *Client) PodcastEpisodes(podcastID string) ([]Episode, error) {
+	return c.showEpisodes(podcastID, maxTracks)
+}
+
+// RecentEpisodes limits a refresh of followed shows to one page per show.
+func (c *Client) RecentEpisodes(podcastID string) ([]Episode, error) {
+	return c.showEpisodes(podcastID, albumPageSize)
+}
+
+func (c *Client) showEpisodes(podcastID string, limit int) ([]Episode, error) {
 	var out []Episode
-	for index := 0; index < maxTracks; index += albumPageSize {
+	for index := 0; index < limit; index += albumPageSize {
 		b, err := c.restGet(fmt.Sprintf("/podcast/%s/episodes?limit=%d&index=%d", url.PathEscape(podcastID), albumPageSize, index))
 		if err != nil {
 			return nil, err

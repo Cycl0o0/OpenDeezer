@@ -2,13 +2,18 @@ package ui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/autoplay"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/impex"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/offline"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/podcasts"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/spinner"
@@ -18,8 +23,18 @@ import (
 // menuRows is the home screen. A "Resume" row is prepended when a saved
 // session exists for the logged-in listener.
 func (m *Model) menuRows() []list.Item {
+	if m.offline {
+		return m.offlineMenuRows()
+	}
 	var rows []list.Item
-	if s := session.Load(session.OwnerOf(m.client)); s != nil {
+	if m.unsavedProfile != nil {
+		rows = append(rows, row{
+			kind: rowMenu, action: actRetryProfileSave,
+			title: "⚠  " + i18n.T("Profile not saved — retry"),
+			desc:  i18n.T("The next launch will open your previous profile"),
+		})
+	}
+	if s := session.Load(m.owner()); s != nil {
 		cur := s.Current()
 		desc := cur.ArtistLine + " · " + fmtMS(s.PositionMS) + " / " + fmtMS(cur.DurationMS)
 		if len(s.Tracks) > 1 {
@@ -27,32 +42,99 @@ func (m *Model) menuRows() []list.Item {
 		}
 		rows = append(rows, row{
 			kind: rowMenu, action: actResume,
-			title: "▶  " + i18n.T("Resume") + " — " + cur.Name,
+			title: i18n.T("Resume") + " — " + cur.Name,
 			desc:  desc,
 		})
 	}
 	rows = append(rows,
-		row{kind: rowMenu, title: "❤  " + i18n.T("Liked Songs"), desc: i18n.T("favorites"), action: actLiked},
-		row{kind: rowMenu, title: "≡  " + i18n.T("My Playlists"), desc: i18n.T("your playlists"), action: actPlaylists},
-		row{kind: rowMenu, title: "⚡ Flow", desc: i18n.T("non-stop mix"), action: actFlow},
-		row{kind: rowMenu, title: "📈 " + i18n.T("Charts"), desc: i18n.T("top tracks, albums & artists"), action: actCharts},
-		row{kind: rowMenu, title: "🎙 " + i18n.T("Podcasts"), desc: i18n.T("search shows & episodes"), action: actPodcasts},
-		row{kind: rowMenu, title: "🔍 " + i18n.T("Search"), desc: i18n.T("tracks, albums, artists, playlists"), action: actSearch},
-		row{kind: rowMenu, title: "📊 " + i18n.T("Stats"), desc: i18n.T("recently played & top tracks"), action: actStats},
-		row{kind: rowMenu, title: "📡 " + i18n.T("Remote control"), desc: i18n.T("drive another OpenDeezer client"), action: actRemote},
-		row{kind: rowMenu, title: "📱 " + i18n.T("Web Remote"), desc: i18n.T("control from your phone over Wi-Fi"), action: actWebRemote},
-		row{kind: rowMenu, title: "👤 " + i18n.T("Switch profile"), desc: i18n.T("Deezer Family profiles"), action: actProfiles},
-		row{kind: rowMenu, title: "🌐 " + i18n.T("Language") + ": " + currentLanguageName(), desc: i18n.T("interface language"), action: actLanguage},
+		row{kind: rowMenu, title: i18n.T("Liked Songs"), desc: i18n.T("favorites"), action: actLiked},
+		row{kind: rowMenu, title: i18n.T("My Playlists"), desc: i18n.T("your playlists"), action: actPlaylists},
+		row{kind: rowMenu, title: i18n.T("Saved albums"), desc: i18n.T("F remove from library"), action: actAlbums},
+		row{kind: rowMenu, title: i18n.T("Followed artists"), desc: i18n.T("F remove from library"), action: actArtists},
+		row{kind: rowMenu, title: i18n.T("Export liked songs"), desc: i18n.T("Save them as CSV, M3U, or JSON"), action: actExportLikes},
+		row{kind: rowMenu, title: i18n.T("Back up the library"), desc: i18n.T("Liked songs and playlists in one file"), action: actBackupLibrary},
+		row{kind: rowMenu, title: i18n.T("Import a playlist"), desc: i18n.T("Preview the file, then save it"), action: actImportPlaylist},
+		row{kind: rowMenu, title: i18n.T("Restore a backup"), desc: i18n.T("Preview the file, then write it"), action: actRestoreLibrary},
+		row{kind: rowMenu, title: "Flow", desc: i18n.T("non-stop mix"), action: actFlow},
+		row{kind: rowMenu, title: i18n.T("Tune my recommendations"), desc: i18n.T("Excluded artists and tracks"), action: actRecommendations},
+		row{kind: rowMenu, title: i18n.T("Filter AI-generated content"), desc: i18n.T("This filter applies to your Deezer account."), action: actContentFilter},
+		row{kind: rowMenu, title: i18n.T("For you"), desc: i18n.T("picked for you by Deezer"), action: actForYou},
+		row{kind: rowMenu, title: i18n.T("Charts"), desc: i18n.T("top tracks, albums & artists"), action: actCharts},
+		row{kind: rowMenu, title: i18n.T("Explore"), desc: i18n.T("genres, radios and picked albums"), action: actExplore},
+		row{kind: rowMenu, title: i18n.T("My podcasts"), desc: i18n.T("follow shows, resume & search"), action: actPodcasts},
+		row{kind: rowMenu, title: i18n.T("Search"), desc: i18n.T("tracks, albums, artists, playlists"), action: actSearch},
+		row{kind: rowMenu, title: i18n.T("Stats"), desc: i18n.T("recently played & top tracks"), action: actStats},
+		row{kind: rowMenu, title: i18n.T("Downloads"), desc: i18n.T("D on a track, album or playlist"), action: actDownloads},
+		row{kind: rowMenu, title: i18n.T("Cached tracks"), desc: i18n.T("play without a connection"), action: actCached},
+		row{kind: rowMenu, title: i18n.T("Remote control"), desc: i18n.T("drive another OpenDeezer client"), action: actRemote},
+		row{kind: rowMenu, title: i18n.T("Web Remote"), desc: i18n.T("control from your phone over Wi-Fi"), action: actWebRemote},
+		row{kind: rowMenu, title: i18n.T("Switch profile"), desc: i18n.T("Deezer Family profiles"), action: actProfiles},
+		row{kind: rowMenu, title: i18n.T("Settings"), desc: i18n.T("sound, equalizer, theme, cache"), action: actSettings},
+		row{kind: rowMenu, title: i18n.T("Language") + ": " + currentLanguageName(), desc: i18n.T("interface language"), action: actLanguage},
 	)
+	if m.cache != nil {
+		rows = append(rows, savedMenuItem())
+	}
 	return rows
 }
 
 // Update handles all messages.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.move != nil {
+		// A message may replace the rows while the command is still queued
+		// or reading the playlist. Revoke approval during that same update.
+		defer func() {
+			if m.move != nil && !m.moveCurrent() {
+				m.retireMove()
+			}
+		}()
+		switch msg.(type) {
+		case tea.KeyMsg, tea.MouseMsg:
+			if !m.moveCurrent() {
+				return m, nil
+			}
+		}
+	}
+	if m.contentFilter != nil && !m.filterCurrent() {
+		m.closeFilter()
+	}
+	if m.addition != nil && !m.currentAddition() {
+		m.addition = nil
+		m.status = ""
+	}
+	if m.form != nil && (m.screen != screenPlaylistPrompt || !m.currentPlaylistForm()) {
+		// A listener change can race its profileSwitchedMsg in the event queue.
+		m.form = nil
+		if m.screen == screenPlaylistPrompt {
+			m.returnToMenu()
+			m.list.SetItems(nil)
+			m.status = ""
+		}
+	}
+	if m.exports != nil && (m.screen != screenDownloads || !m.exportsCurrent()) {
+		m.closeExports()
+		// Never replay a command from a retired panel on the home menu.
+		switch msg.(type) {
+		case tea.KeyMsg, tea.MouseMsg:
+			return m, nil
+		}
+	}
 	switch msg := msg.(type) {
 
+	case savedReply:
+		return m, m.savedResponse(msg)
+	case savedTick:
+		if m.screen == screenSaved && m.saved != nil && msg.state == m.saved && msg.seq == m.saved.seq && m.validSaved() {
+			cmd := m.saved.request("status", offline.Source{})
+			m.saved.busy = false // cancellation stays available between progress polls
+			return m, cmd
+		}
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		if m.form != nil {
+			m.form.resize(m.width, m.height)
+		}
 		// View sizes the list against the footer it actually renders. Give it a
 		// usable interim size here so resize messages never leave a zero viewport.
 		m.list.SetSize(max(1, msg.Width), max(1, msg.Height))
@@ -60,29 +142,53 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshCover()
 		return m, nil
 
+	case tailnetMsg:
+		return m, m.tailnetResult(msg)
 	case loginDoneMsg:
+		m.forgetOrder()
+		m.resetFilter(false)
+		m.bindSaved()
 		m.loading = false
 		if msg.err != nil {
 			switch {
+			case errors.Is(msg.err, deezer.ErrNoNetwork) && m.screen == screenLogin:
+				m.status = i18n.T("No internet connection") // what was typed stays
+			case errors.Is(msg.err, deezer.ErrNoNetwork) && m.offline:
+				// Reconnect from the offline home: still nothing.
+				m.status = i18n.T("No internet connection")
+			case errors.Is(msg.err, deezer.ErrNoNetwork) && !m.client.LoggedIn() && (m.cachedCount() > 0 || m.saved != nil && len(m.cache.Collections(m.saved.owner)) > 0):
+				// The launch login found no network, but there is music on disk:
+				// start on it instead of a dead end.
+				m.enterOffline()
 			case errors.Is(msg.err, deezer.ErrNoNetwork):
 				// Connectivity loss, not an auth problem — show the No-Internet
 				// screen with a retry rather than telling the user to re-login.
 				m.screen = screenNoInternet
 				m.status = ""
 			case errors.Is(msg.err, deezer.ErrARLExpired):
-				m.status = i18n.T("ARL expired or invalid — refresh the 'arl' cookie from deezer.com, then `opendeezer -save-arl <arl>`")
+				why := i18n.T("Your login has expired.")
+				if m.loggedOut { // a typed one
+					why = i18n.T("Deezer refused this login.")
+				}
+				m.AskLogin(why)
 			default:
 				m.status = i18n.Tf("Login failed: %s", msg.err.Error())
 			}
 			return m, nil
 		}
+		m.loggedOut = false
+		if m.acct.UserID != "" && m.acct.UserID != m.client.UserID() {
+			_, _ = m.Update(profileSwitchedMsg{}) // an ARL of another account: nothing of the listener before stays
+		}
+		m.offline = false // back online after an offline start; what plays keeps playing
 		m.acct = m.client.Account()
+		m.StartListening()
 		m.publishAccount()                                // identity snapshot for the control API (race-free read)
 		m.client.SetAdsDisabled(config.LoadAdsDisabled()) // free-tier ads opt-out
 		if m.hist != nil {
 			m.hist.SetOwner(session.OwnerOf(m.client).Key())
 		}
-		m.screen = screenMenu
+		m.returnToMenu()
 		if m.acct.Name != "" {
 			m.status = i18n.Tf("Logged in as %s · %s", m.acct.Name, m.acct.Offer)
 		} else {
@@ -98,18 +204,80 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Warn if the chosen quality exceeds the plan's entitlement.
 			m.status += "  " + i18n.T("(plan can't stream that quality — will fall back)")
 		}
-		m.list.Title = "OpenDeezer"
-		m.list.SetItems(m.menuRows())
+		if msg.note != "" {
+			m.status += "  " + msg.note
+		}
 		// Seed the liked-ids cache in the background so the 'f' toggle knows the
 		// current state before the Liked Songs view is ever opened.
-		return m, m.likedIDsCmd()
+		if m.openLink != "" {
+			raw := m.openLink
+			m.openLink = ""
+			m.loading = true
+			m.status = i18n.T("Loading…")
+			return m, tea.Batch(m.likedIDsCmd(), m.startTailnet(), m.openLinkCmd(raw))
+		}
+		return m, tea.Batch(m.likedIDsCmd(), m.startTailnet())
+
+	case shelfResult:
+		if m.client == nil || msg.reader != m.client.LibraryReader() || !msg.reader.Current() || msg.result == nil {
+			return m, nil
+		}
+		return m.Update(msg.result)
+	case musicShelfMsg:
+		m.showMusicShelf(msg)
+		return m, nil
+	case libraryEditMsg:
+		m.finishLibraryEdit(msg)
+		return m, nil
+	case listenerMsg:
+		if msg.gen != m.listenerGen || msg.msg == nil {
+			return m, nil
+		}
+		// The client may already be the next listener's, whose pages these then are.
+		if m.client != nil && !m.onScreen(m.client.UserID()) {
+			return m, nil
+		}
+		return m.Update(msg.msg)
 
 	case likedIDsMsg:
 		m.likedIDs = msg.ids
 		return m, nil
 
+	case contentFilterMsg:
+		m.finishContentFilter(msg)
+		return m, nil
+
+	case recommendationMsg:
+		return m, m.finishRecommendation(msg)
+
+	case flowPanelMsg:
+		m.finishFlowPanel(msg)
+		return m, nil
+
+	case flowTunersMsg:
+		if m.screen != screenList || m.browseFlow != msg.source || !msg.source.Current() || len(m.list.Items()) != len(m.browse) {
+			return m, nil
+		}
+		var refresh tea.Cmd
+		for _, tuner := range msg.options {
+			refresh = m.list.InsertItem(len(m.list.Items()), row{kind: rowMenu, title: "Flow · " + tuner.Title, action: actFlow, tuner: &tuner})
+		}
+		return m, refresh
+
+	case flowBatchMsg:
+		return m, m.finishFlowBatch(msg)
+
+	case songMoveMsg:
+		return m, m.finishMove(msg)
 	case tracksMsg:
+		if msg.orderPage != nil && (msg.orderPage != m.orderAsked || msg.orderPage.loaded || !m.activeEditor(msg.orderPage.editor)) {
+			return m, nil
+		}
+		m.flowPanel = nil
 		m.loading = false
+		if msg.flow != nil && !msg.flow.Current() {
+			return m, nil
+		}
 		items := make([]list.Item, len(msg.tracks))
 		for i, t := range msg.tracks {
 			items[i] = trackRow(t)
@@ -120,89 +288,71 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Browsing must not touch the live play queue — hold the tracks aside and
 		// only commit to the queue on an explicit play (see activate).
-		m.browse = msg.tracks
-		m.ownPlaylists = false
-		m.openPlaylist = msg.playlist
-		m.pageArtist = deezer.ArtistInfo{}
-		m.list.Title = msg.title
-		m.list.SetItems(items)
-		m.list.ResetSelected()
-		m.screen = screenList
-		m.status = ""
+		if msg.orderPage != nil {
+			m.orderAsked = nil
+			msg.orderPage.loaded = true
+		}
+		m.openPage(page{title: msg.title, key: msg.key, items: items, browse: msg.tracks, flow: msg.flow, openPlaylist: msg.playlist, orderPage: msg.orderPage})
+		if msg.flow != nil && len(msg.tracks) > 0 {
+			return m, flowTunersCmd(msg.flow)
+		}
+		if id, ok := strings.CutPrefix(msg.key, albumKey); ok {
+			return m, m.albumDetailsCmd(id)
+		}
+		return m, nil
+
+	case albumDetailsMsg:
+		return m, m.showAlbumDetails(msg)
+
+	case exploreMsg:
+		m.openPage(explorePage(msg.page))
+		return m, nil
+
+	case forYouMsg:
+		m.openPage(forYouPage(msg.sections))
+		return m, nil
+
+	case trackDetailsMsg:
+		m.openPage(trackPage(msg.details))
 		return m, nil
 
 	case artistPageMsg:
 		m.loading = false
 		p := msg.page
-		var items []list.Item
-		if len(p.Top) > 0 {
-			items = append(items, sectionRow(i18n.T("Top tracks")))
-			for _, t := range p.Top {
-				items = append(items, trackRow(t))
-			}
+		items := section(i18n.T("Top tracks"), p.Top, trackRow)
+		if len(msg.releases) > 0 {
+			items = append(items, releaseItems(msg.releases)...)
+		} else {
+			items = append(items, section(i18n.T("Albums"), p.Albums, albumRow)...)
 		}
-		if len(p.Albums) > 0 {
-			items = append(items, sectionRow(i18n.T("Albums")))
-			for _, a := range p.Albums {
-				items = append(items, albumRow(a))
-			}
-		}
-		if len(p.Related) > 0 {
-			items = append(items, sectionRow(i18n.T("Related artists")))
-			for _, a := range p.Related {
-				items = append(items, artistRow(a))
-			}
-		}
+		items = append(items, section(i18n.T("Related artists"), p.Related, artistRow)...)
 		// Only the top tracks are the playable context (playBrowsed maps rows to
 		// the browse slice by id, so header/album/artist rows never shift plays).
-		m.browse = p.Top
-		m.ownPlaylists = false
-		m.openPlaylist = deezer.Playlist{}
-		m.pageArtist = p.Artist // 'm' with no seed row starts this artist's radio
-		m.list.Title = "♪ " + p.Artist.Name
-		m.list.SetItems(items)
-		m.list.ResetSelected()
-		if len(items) > 1 {
-			m.list.Select(1) // start on the first entry, not the section header
+		// 'm' with no seed row starts this artist's radio.
+		m.openPage(page{title: p.Artist.Name, key: "artist " + p.Artist.ID, items: items, browse: p.Top, pageArtist: p.Artist})
+		return m, nil
+
+	case episodeSaveMsg:
+		if msg.err != nil && msg.session == m.episodeSession {
+			m.episodeSavedMS = 0
+			m.status = podcastError(msg.err)
 		}
-		m.screen = screenList
-		m.status = ""
 		return m, nil
 
 	case podcastsMsg:
-		m.loading = false
-		items := make([]list.Item, len(msg.podcasts))
-		for i, p := range msg.podcasts {
-			items[i] = podcastRow(p)
+		if msg.owner != podcasts.For(m.client) {
+			return m, nil
 		}
-		m.ownPlaylists = false
-		m.openPlaylist = deezer.Playlist{}
-		m.pageArtist = deezer.ArtistInfo{}
-		m.list.Title = msg.title
-		m.list.SetItems(items)
-		m.list.ResetSelected()
-		m.screen = screenList
-		m.status = ""
+		m.loading = false
+		m.showPodcasts(msg)
 		return m, nil
 
 	case episodesMsg:
-		m.loading = false
-		items := make([]list.Item, len(msg.episodes))
-		browse := make([]deezer.Track, len(msg.episodes))
-		for i, e := range msg.episodes {
-			items[i] = episodeRow(e)
-			browse[i] = e.AsTrack()
+		if msg.owner != podcasts.For(m.client) {
+			return m, nil
 		}
-		// Held aside until the user plays a row — see tracksMsg.
-		m.browse = browse
-		m.ownPlaylists = false
-		m.openPlaylist = deezer.Playlist{}
-		m.pageArtist = deezer.ArtistInfo{}
-		m.list.Title = msg.title
-		m.list.SetItems(items)
-		m.list.ResetSelected()
-		m.screen = screenList
-		m.status = ""
+		m.loading = false
+		m.showEpisodes(msg)
 		return m, nil
 
 	case statusMsg:
@@ -210,34 +360,75 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.status = msg.text
 		return m, nil
 
-	case downloadDoneMsg:
-		m.downloading = false
-		switch {
-		case msg.err == nil:
-			m.status = i18n.Tf("Saved to %s", msg.path)
-		case deezer.IsPremiumRequired(msg.err):
-			m.status = i18n.T("Downloads need a paid Deezer plan")
-		default:
-			m.status = i18n.Tf("Download failed: %s", msg.err.Error())
+	case openLinkMsg:
+		m.loading = false
+		if msg.err != nil || msg.link.ID == "" {
+			m.status = i18n.T("That link could not be opened")
+			return m, nil
 		}
-		return m, nil
+		m.loading = true
+		m.status = i18n.T("Loading…")
+		switch msg.link.Kind {
+		case "track":
+			return m, m.playTrackByIDCmd(msg.link.ID)
+		case "album":
+			return m, m.albumTracksCmd(deezer.Album{ID: msg.link.ID})
+		case "playlist":
+			return m, m.playlistTracksCmd(deezer.Playlist{ID: msg.link.ID}, false)
+		case "artist":
+			return m, m.artistPageCmd(deezer.ArtistInfo{ID: msg.link.ID})
+		case "show":
+			return m, m.episodesCmd(deezer.Podcast{ID: msg.link.ID})
+		case "episode":
+			return m, m.openEpisodeCmd(msg.link.ID)
+		default:
+			m.loading = false
+			m.status = i18n.T("That link could not be opened")
+			return m, nil
+		}
+
+	case episodeOpenMsg:
+		m.mixAsked++
+		m.q.Set([]deezer.Track{msg.track}, 0)
+		m.episodeMode = true
+		m.loading = true
+		return m, m.playCurrent()
+
+	case playlistAdditionMsg:
+		return m, m.finishAddition(msg)
+
+	case playlistFormMsg:
+		return m, m.finishPlaylistForm(msg)
 
 	case playlistsMsg:
+		if msg.status != "" {
+			// A background refresh must not steal focus or a newer load.
+			if m.screen != screenList || !m.ownPlaylists || m.loading || m.plConfirm {
+				return m, nil
+			}
+			if msg.refreshFailed {
+				m.status = msg.status + " · " + i18n.T("Could not load your library.")
+				return m, nil
+			}
+		}
+		if m.form != nil {
+			return m, nil
+		}
 		m.loading = false
+		if msg.reload && !m.ownPlaylists {
+			return m, nil // the user has left the list; it is reloaded on the way back
+		}
+		m.playlistsStale = false
 		items := make([]list.Item, len(msg.playlists))
 		for i, p := range msg.playlists {
-			items[i] = playlistRow(p)
+			r := playlistRow(p)
+			r.fromLibrary = true
+			items[i] = r
 		}
-		// This list is the user's own playlists (the only producer is
-		// playlistsCmd), so the N/R/X playlist write ops apply here.
-		m.ownPlaylists = true
-		m.openPlaylist = deezer.Playlist{}
-		m.pageArtist = deezer.ArtistInfo{}
-		m.list.Title = msg.title
-		m.list.SetItems(items)
-		m.list.ResetSelected()
-		m.screen = screenList
-		m.status = ""
+		// This shelf includes followed playlists. Check the creator on
+		// each row before offering management actions.
+		m.openPage(page{title: msg.title, items: items, ownPlaylists: true})
+		m.status = msg.status
 		return m, nil
 
 	case favToggleMsg:
@@ -255,13 +446,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.liked {
-			m.status = "❤ " + i18n.Tf("Liked: %s", msg.name)
+			m.status = i18n.Tf("Liked: %s", msg.name)
 		} else {
 			m.status = i18n.Tf("Unliked: %s", msg.name)
 		}
 		return m, nil
 
 	case playlistPickMsg:
+		if !m.activeEditor(msg.editor) || m.addition != nil || m.form != nil {
+			return m, nil
+		}
 		// Snapshot the list the picker replaces (it borrows m.list), exactly like
 		// the device picker — see devicesMsg for the prevScreen rationale.
 		if m.screen != screenPlaylistPick {
@@ -274,15 +468,22 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.prevScreen = m.screen
 			}
 		}
-		m.pickTrack = msg.track
+		m.pickIDs = msg.ids
+		m.pickEditor = msg.editor
+		desc := i18n.T("create a playlist with this track")
+		if len(msg.ids) > 1 {
+			desc = i18n.Tf("Tracks: %d", len(msg.ids))
+		}
 		items := []list.Item{row{
 			kind: rowMenu, action: actNewPlaylist,
-			title: "✚  " + i18n.T("New playlist…"), desc: i18n.T("create a playlist with this track"),
+			title: i18n.T("New playlist…"), desc: desc,
 		}}
 		for _, p := range msg.playlists {
-			items = append(items, playlistRow(p))
+			if p.EditableBy(m.acct.UserID) {
+				items = append(items, playlistRow(p))
+			}
 		}
-		m.list.Title = "➕ " + i18n.T("Add to playlist")
+		m.list.Title = i18n.T("Add to playlist")
 		m.list.SetItems(items)
 		m.list.ResetSelected()
 		m.screen = screenPlaylistPick
@@ -299,9 +500,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.status = msg.status
 		// Reload the playlists list so the op is visible immediately, but only
 		// when it is what's on screen (create-from-picker returns to a browse list).
+		m.playlistsStale = m.playlistsStale || msg.refresh
 		if msg.refresh && m.screen == screenList && m.ownPlaylists {
 			m.loading = true
-			return m, m.playlistsCmd()
+			return m, m.reloadPlaylistsCmd()
 		}
 		return m, nil
 
@@ -322,7 +524,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				updated = append(updated, t)
 			}
+			m.browseFlow = nil
 			m.browse = updated
+			if removed && m.openPlaylist.TrackCount > 0 {
+				m.openPlaylist.TrackCount--
+			}
 			items := make([]list.Item, len(updated))
 			for i, t := range updated {
 				items[i] = trackRow(t)
@@ -338,8 +544,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case profilesMsg:
 		m.loading = false
 		if msg.err != nil {
-			m.status = i18n.Tf("Error: %s", msg.err.Error())
-			return m, nil
+			return m.Update(errMsg{msg.err})
 		}
 		if len(msg.profiles) == 0 {
 			m.status = i18n.T("No Family profiles available")
@@ -359,7 +564,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for i, p := range msg.profiles {
 			items[i] = profileRow(p)
 		}
-		m.list.Title = "👤 " + i18n.T("Switch profile")
+		m.list.Title = i18n.T("Switch profile")
 		m.list.SetItems(items)
 		m.list.ResetSelected()
 		m.screen = screenProfiles
@@ -367,22 +572,53 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case profileSwitchedMsg:
+		m.forgetOrder()
+		m.closeExports()
+		m.resetFilter(false)
+		m.recommendations = nil
+		m.bindSaved()
+		m.flowPanel = nil
+		if m.form != nil {
+			m.leavePlaylistForm("")
+		}
+		m.pickIDs = nil
+		m.pickEditor = deezer.PlaylistEditor{}
+		m.addition = nil
 		m.loading = false
+		m.StartListening()
 		if msg.err != nil {
 			m.status = i18n.Tf("Error: %s", msg.err.Error())
 			return m, nil
 		}
+		m.histSyncPos()
+		if m.histEpisode {
+			m.historyFlushNow()
+		}
+		m.episodeMode = false
 		if m.player != nil {
 			m.player.Stop()
 		}
+		m.listenerGen++
 		m.playing, m.played = false, false
+		m.playSeq++
+		m.mixAsked++
+		m.flow = nil
 		m.q.Set(nil, 0)
-		m.browse = nil
-		m.ownPlaylists = false
-		m.openPlaylist = deezer.Playlist{}
+		// What was open or half typed belongs to the previous listener. returnToMenu
+		// below drops the pages.
+		m.plTarget, m.plConfirm, m.plRemove = deezer.Playlist{}, false, nil
+		m.autoplayAsk, m.autoplaySeed = false, deezer.Track{}
+		m.libSeq++
+		m.libKind, m.libGen, m.libStatus, m.libJob = libNone, 0, impex.Status{}, nil
+		m.recents = nil
+		m.closeLibraryField()
 		m.likedIDs = nil
+		m.shelfBusy = false
 		m.lyrics = nil
 		m.lyricsTrack = ""
+		m.lyricsGen++
+		m.lyricsPhase = lyricsNone
+		m.lyricsOffset = 0
 		m.curImg = nil
 		m.curCover = ""
 		m.curImgTrack = ""
@@ -392,52 +628,80 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.hist.SetOwner(session.OwnerOf(m.client).Key())
 			}
 		}
+		if msg.saveErr != nil {
+			p := msg.profile
+			m.unsavedProfile = &p
+		} else {
+			m.unsavedProfile = nil
+		}
 		m.publishAccount()
 		m.publishControl()
-		m.list.Title = "OpenDeezer"
-		m.list.SetItems(m.menuRows())
-		m.list.ResetSelected()
-		m.screen = screenMenu
-		m.status = i18n.Tf("Switched to %s", msg.profile.Name)
+		m.returnToMenu()
+		if msg.saveErr != nil {
+			m.status = i18n.Tf("Switched to %s (profile not saved)", msg.profile.Name)
+		} else {
+			m.status = i18n.Tf("Switched to %s", msg.profile.Name)
+		}
 		if m.client != nil {
 			return m, m.likedIDsCmd()
 		}
 		return m, nil
 
-	case searchMsg:
+	case profileSaveRetryMsg:
 		m.loading = false
-		var items []list.Item
-		for _, t := range msg.results.Tracks {
-			items = append(items, trackRow(t))
-		}
-		for _, a := range msg.results.Artists {
-			items = append(items, artistRow(a))
-		}
-		for _, a := range msg.results.Albums {
-			items = append(items, albumRow(a))
-		}
-		for _, p := range msg.results.Playlists {
-			items = append(items, playlistRow(p))
-		}
-		// Tracks are the playable context, held aside until an explicit play.
-		m.browse = msg.results.Tracks
-		m.ownPlaylists = false
-		m.openPlaylist = deezer.Playlist{}
-		m.pageArtist = deezer.ArtistInfo{}
-		m.list.Title = i18n.T("Results")
-		m.list.SetItems(items)
-		m.list.ResetSelected()
-		m.screen = screenList
-		m.status = ""
-		return m, nil
-
-	case streamReadyMsg:
-		m.loading = false
-		// Drop a stale resolve: if the user has since selected a different track,
-		// the queue's current no longer matches — don't override the newer choice.
-		if t, ok := m.q.Current(); !ok || t.ID != msg.track.ID {
+		if msg.err != nil {
+			p := msg.profile
+			m.unsavedProfile = &p
+			m.status = i18n.Tf("Couldn't save profile: %s", msg.err.Error())
 			return m, nil
 		}
+		m.unsavedProfile = nil
+		// The row goes from the home menu, which can lie under a picker or an overlay.
+		switch m.screen {
+		case screenNowPlaying, screenCredits, screenQueue, screenLyrics, screenHelp:
+			if m.prevScreen == screenMenu {
+				m.list.SetItems(m.menuRows())
+			}
+		case screenMenu:
+			m.list.SetItems(m.menuRows())
+			m.list.Select(max(0, m.list.Index()-1))
+		default:
+			if m.atHome() && m.devSavedItems != nil {
+				m.devSavedItems = m.menuRows()
+			}
+		}
+		m.status = i18n.Tf("Saved profile %s", msg.profile.Name)
+		return m, nil
+
+	case searchMsg:
+		m.loading = false
+		r := msg.results
+		items := section(i18n.T("Tracks"), r.Tracks, trackRow)
+		items = append(items, section(i18n.T("Artists"), r.Artists, artistRow)...)
+		items = append(items, section(i18n.T("Albums"), r.Albums, albumRow)...)
+		items = append(items, section(i18n.T("Playlists"), r.Playlists, playlistRow)...)
+		// Tracks are the playable context, held aside until an explicit play.
+		m.openPage(page{title: msg.title, items: items, browse: r.Tracks})
+		return m, nil
+
+	case searchPageMsg:
+		m.openPage(searchPage(msg))
+		return m, nil
+
+	case searchMoreMsg:
+		return m, m.showMoreResults(msg)
+
+	case streamReadyMsg:
+		// The queue of a listener who has just been replaced starts nothing any more.
+		if m.client != nil && !m.onScreen(m.client.UserID()) || m.episodeMode && msg.episodeOwner != podcasts.For(m.client) {
+			return m, nil
+		}
+		// Another request may have selected even the same track again.
+		if t, ok := m.q.Current(); msg.seq != m.playSeq || !ok || t.ID != msg.track.ID {
+			return m, nil
+		}
+		m.loading = false
+		m.noteCacheable(msg.track, msg.plan)
 		if err := m.player.Play(msg.plan, msg.track.DurationMS); err != nil {
 			m.status = i18n.Tf("Playback error: %s", err.Error())
 			return m, nil
@@ -446,14 +710,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.status = ""
 		m.skippedInRow = 0
 		// Resume: seek to the saved position once the stream is live.
-		if m.pendingSeek > 0 {
-			m.player.SeekMS(m.pendingSeek)
-			m.pendingSeek = 0
+		if msg.seekMS > 0 {
+			m.player.SeekMS(msg.seekMS)
 		}
 		cmd := m.onTrackChanged(msg.track)
 		// Preload the next track for a gapless/crossfaded transition, and report the
 		// play to Deezer (log.listen) unless the user disabled ads/reporting.
-		return m, tea.Batch(cmd, m.preloadNextCmd(), m.nowPlayingCmd(msg.track.ID))
+		return m, tea.Batch(cmd, m.prefetchFlow(), m.preloadNextCmd(), m.nowPlayingCmd(msg.track.ID))
 
 	case preloadMsg:
 		if msg.plan == nil {
@@ -462,9 +725,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Drop a stale preload: if repeat/shuffle changed the upcoming track (or made
 		// it non-deterministic) while this resolve was in flight, don't install it —
 		// otherwise it would defeat the ClearPreload() done on those toggles.
-		if t, ok := m.q.PeekNext(); !ok || t.ID != msg.trackID {
+		t, ok := m.q.PeekNext()
+		if !ok || t.ID != msg.trackID {
 			return m, nil
 		}
+		m.noteCacheable(t, msg.plan)
 		m.player.Preload(msg.plan, msg.dur)
 		return m, nil
 
@@ -499,12 +764,19 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case lyricsMsg:
 		m.loading = false
-		if msg.err != nil {
-			m.status = i18n.Tf("Lyrics: %s", msg.err.Error())
+		if msg.gen != m.lyricsGen || msg.trackID != m.lyricsTrack {
 			return m, nil
 		}
-		if msg.trackID == m.lyricsTrack {
-			m.lyrics = msg.lyrics
+		if msg.err != nil {
+			m.lyrics = nil
+			m.lyricsPhase = lyricsFailed
+			return m, nil
+		}
+		m.lyrics = msg.lyrics
+		if msg.lyrics == nil || (!msg.lyrics.IsSynced() && msg.lyrics.Plain == "") {
+			m.lyricsPhase = lyricsEmpty
+		} else {
+			m.lyricsPhase = lyricsReady
 		}
 		return m, nil
 
@@ -515,26 +787,54 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case autoplayMsg:
+		cur, ok := m.q.Current()
+		if !ok || cur.ID != msg.seed {
+			return m, nil
+		}
+		fresh := autoplay.Fresh(m.q.Tracks(), msg.mix)
+		if msg.err != nil || len(fresh) == 0 {
+			m.playing = false
+			m.saveResume()
+			m.status = i18n.T("Couldn't find similar tracks")
+			return m, m.historyFlushCmd()
+		}
+		m.q.Append(fresh...)
+		m.q.SetIndex(m.q.Len() - len(fresh))
+		m.publishControl()
+		m.status = ""
+		return m, m.playCurrent()
+
 	case trackFinishedMsg:
-		// Branch on msg.swapped (captured at the finish signal), not the live player
+		if msg.trackID != "" && msg.Err == "" {
+			m.hosts.NotifyFinished(msg.trackID)
+		}
+		// Branch on msg.Swapped (captured at the finish signal), not the live player
 		// state, which a pause/stop/selection racing the signal could have changed.
+		if m.flow != nil && m.player.State() == audio.Stopped && (!m.playing || m.loading) {
+			// A stopped or replaced play request can leave a finish edge in
+			// the channel even after its refill has arrived.
+			return m, m.waitFinish()
+		}
 		switch {
-		case msg.swapped && m.player.State() != audio.Stopped:
+		case msg.Swapped && m.player.State() != audio.Stopped:
 			// The player gaplessly swapped in the preloaded next, which is always
 			// the deterministic linear next (PeekNext). Advance the cursor to that
 			// same track — NOT via Next(), which would re-evaluate shuffle/repeat at
 			// finish time and could jump to a different track than the audio. No
 			// re-Play(), so a user pause survives the transition.
-			m.histMarkFull() // the outgoing track played to its natural end
+			m.histMarkEnd(msg.PlayedMS) // the outgoing track, as far as it played
+			m.cancelPendingPlay()
 			m.q.AdvanceLinear()
 			m.playing = true
 			if t, ok := m.q.Current(); ok {
-				return m, tea.Batch(m.onTrackChanged(t), m.preloadNextCmd(), m.waitFinish())
+				return m, tea.Batch(m.onTrackChanged(t), m.prefetchFlow(), m.preloadNextCmd(), m.waitFinish())
 			}
 			return m, tea.Batch(m.historyFlushCmd(), m.waitFinish())
 		case m.player.State() == audio.Stopped:
 			// Track ended with no preload and nothing new started: advance + play.
-			m.histMarkFull() // natural end; advance() flushes if playback stops here
+			m.waitForFlow(msg)
+			m.histMarkEnd(msg.PlayedMS) // advance() flushes if playback stops here
 			return m, tea.Batch(m.advance(), m.waitFinish())
 		default:
 			// A user selection is already loading/playing — don't advance over it.
@@ -544,16 +844,38 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case streamFailedMsg:
 		return m, m.onStreamFailed(msg)
 
+	case libResultMsg:
+		return m.gotLibraryResult(msg)
+	case libPreviewMsg:
+		return m.gotLibraryPreview(msg)
+	case libPollMsg:
+		return m.gotLibraryPoll(msg)
+	case libCommitMsg:
+		return m.gotLibraryCommit(msg)
+
 	case errMsg:
 		m.loading = false
 		// A browse/stream call failed because the network dropped: take over with
 		// the No-Internet screen (remembering where to return) instead of leaving a
 		// cryptic error in the footer. The session stays valid, so retry can just
 		// go back once connectivity returns.
+		if errors.Is(msg.err, deezer.ErrNoNetwork) && m.offline {
+			// Already in the offline state: say why, and stay where the music is.
+			m.status = i18n.T("No internet connection")
+			return m, nil
+		}
 		if errors.Is(msg.err, deezer.ErrNoNetwork) && m.screen != screenNoInternet {
 			m.prevScreen = m.screen
 			m.screen = screenNoInternet
 			m.status = ""
+			return m, nil
+		}
+		if errors.Is(msg.err, deezer.ErrARLExpired) {
+			m.AskLogin(i18n.T("Your login has expired."))
+			return m, nil
+		}
+		if m.loggedOut { // Esc closed the screen, and this needs the login
+			m.AskLogin("")
 			return m, nil
 		}
 		m.status = i18n.Tf("Error: %s", msg.err.Error())
@@ -585,6 +907,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tickMsg:
+		if m.screen == screenDownloads {
+			m.refreshExports()
+		}
 		var histFlush tea.Cmd
 		// The end-of-track sleep timer stops the player without firing onFinish (so
 		// the queue can't auto-advance), leaving m.playing stale. Reconcile it so the
@@ -594,17 +919,22 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.playing = false
 			// The player stopped without a track change (end-of-track sleep timer):
 			// close the listening session at the last observed position.
+			if m.histEpisode && m.player.EndedCleanly() {
+				m.histMarkFull()
+			}
 			histFlush = m.historyFlushCmd()
 		}
 		m.histSyncPos() // keep the session's listened-position sample fresh
+		episodeSave := m.checkpointEpisode()
+		m.observeListening()
 		m.publishMedia()
 		m.publishControl()
 		// Poll the peer on the remote-control screen and while viewing its lyrics
 		// (so synced lyrics scroll with the peer's position).
 		if m.remote != nil && (m.screen == screenRemoteCtl || m.screen == screenLyrics) {
-			return m, tea.Batch(tickCmd(), remotePollCmd(m.remote), histFlush)
+			return m, tea.Batch(tickCmd(), remotePollCmd(m.remote), histFlush, episodeSave)
 		}
-		return m, tea.Batch(tickCmd(), histFlush)
+		return m, tea.Batch(tickCmd(), histFlush, episodeSave)
 
 	case remoteConnMsg:
 		m.loading = false
@@ -642,7 +972,32 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = i18n.Tf("Remote: %s", msg.err.Error())
 			return m, nil
 		}
+		prev := ""
+		if m.remoteState.Track != nil {
+			prev = m.remoteState.Track.ID
+		}
 		m.remoteState = msg.state
+		next := ""
+		if m.remoteState.Track != nil {
+			next = m.remoteState.Track.ID
+		}
+		if next != prev {
+			if cmd := m.noteLyricsTrack(next); cmd != nil {
+				return m, cmd
+			}
+		}
+		return m, nil
+
+	case remoteStopDoneMsg:
+		// Don't overwrite status if the user already connected to another peer.
+		if m.remote != nil {
+			return m, nil
+		}
+		if msg.err != nil {
+			m.status = i18n.Tf("Disconnected, but couldn't stop remote: %s", msg.err.Error())
+		} else {
+			m.status = i18n.T("Stopped remote and disconnected")
+		}
 		return m, nil
 
 	case webRemoteMsg:
@@ -651,14 +1006,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = i18n.Tf("Web Remote: %s", msg.errStr)
 			return m, nil
 		}
-		// When the cmd had to close the old loopback server and rebind on LAN,
-		// replace m.ctrl with the new server so publishControl etc. reach it.
-		if msg.replacedCtrl && msg.srv != nil {
-			m.ctrl = msg.srv
-		}
-		if msg.srv != nil {
-			m.webRemoteSrv = msg.srv
-		}
+		m.webRemoteSrv = msg.srv
 		m.webRemoteActive = msg.enabled
 		m.webRemoteCode = msg.code
 		m.webRemoteURL = msg.url
@@ -671,19 +1019,24 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case devicesDiscoveredMsg:
+		if m.scanCancel == nil || msg.id != m.scanID {
+			return m, nil
+		}
+		m.scanCancel = nil
 		m.loading = false
 		items := []list.Item{row{
 			kind: rowMenu, action: actRemoteManual,
-			title: "✎  " + i18n.T("Enter address…"), desc: i18n.T("type a host:port manually"),
+			title: i18n.T("Enter address…"), desc: i18n.T("type a host:port manually"),
 		}}
 		for _, p := range msg.peers {
 			items = append(items, peerRow(p))
 		}
-		m.list.Title = i18n.T("Connect to a device")
-		m.list.SetItems(items)
-		m.list.ResetSelected()
-		m.screen = screenRemote
-		if len(msg.peers) == 0 {
+		m.openPage(page{screen: screenRemote, title: i18n.T("Connect to a device"), items: items})
+		if msg.err != nil {
+			m.status = "Tailscale: " + msg.err.Error()
+		} else if len(msg.peers) == 0 && m.tail.cfg.Provider == "system" {
+			m.status = i18n.T("No player found in your tailnet. Enter its full HTTPS address.")
+		} else if len(msg.peers) == 0 {
 			m.status = i18n.T("No devices found — enable OPENDEEZER_CONTROL=:7654 on the target.")
 		} else {
 			m.status = ""
@@ -699,6 +1052,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "prev":
 			return m, m.prev()
 		case "stop":
+			m.cancelPendingPlay()
 			m.histSyncPos() // sample the position before the player forgets it
 			m.player.Stop()
 			m.playing = false
@@ -713,6 +1067,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case controlCmdMsg:
+		// Always for this player, also while the remote screen shows another one.
+		// Passed on to that one, a command never ends when the players show each
+		// other in a circle: this loop answers before it runs, so nobody waits.
 		var cmd tea.Cmd
 		switch msg.kind {
 		case "playpause":
@@ -722,6 +1079,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "prev":
 			cmd = m.prev()
 		case "stop":
+			m.cancelPendingPlay()
 			m.histSyncPos() // sample the position before the player forgets it
 			m.player.Stop()
 			m.playing = false
@@ -729,39 +1087,19 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "restart":
 			m.player.SeekMS(0)
 		case "repeat":
-			if m.remote != nil {
-				m.publishMedia()
-				m.publishControl()
-				return m, remoteCmd(m.remote.CycleRepeat)
-			}
 			m.q.CycleRepeat()
 			m.player.ClearPreload() // upcoming track may differ under the new mode
 			cmd = m.preloadNextCmd()
 		case "shuffle":
-			if m.remote != nil {
-				m.publishMedia()
-				m.publishControl()
-				return m, remoteCmd(m.remote.ToggleShuffle)
-			}
 			m.q.ToggleShuffle()
 			m.player.ClearPreload()
 			cmd = m.preloadNextCmd()
 		case "repeat-set":
 			// SET variant: absolute repeat mode from a GUI/web/SDK controller.
-			if m.remote != nil {
-				m.publishMedia()
-				m.publishControl()
-				return m, remoteSetRepeatCmd(m.remote, msg.mode)
-			}
 			m.q.SetRepeat(parseRepeatMode(msg.mode))
 			cmd = m.invalidatePreload() // upcoming track may differ under the new mode
 		case "shuffle-set":
 			// SET variant: absolute shuffle state from a GUI/web/SDK controller.
-			if m.remote != nil {
-				m.publishMedia()
-				m.publishControl()
-				return m, remoteSetShuffleCmd(m.remote, msg.on)
-			}
 			m.q.SetShuffle(msg.on)
 			cmd = m.invalidatePreload()
 		case "seek":
@@ -784,36 +1122,37 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case playNowMsg:
-		if len(msg.tracks) == 0 {
+		if len(msg.tracks) == 0 || msg.mix != 0 && msg.mix != m.mixAsked {
 			return m, nil
 		}
+		m.mixAsked++
 		items := make([]list.Item, len(msg.tracks))
 		for i, t := range msg.tracks {
 			items[i] = trackRow(t)
 		}
-		m.q.Set(msg.tracks, 0)
-		m.browse = msg.tracks // keep row activation consistent with the shown list
+		m.flow = nil
+		m.q.Set(slices.Clone(msg.tracks), 0)
 		m.episodeMode = msg.episodes
-		m.ownPlaylists = false
-		m.openPlaylist = deezer.Playlist{}
-		m.pageArtist = deezer.ArtistInfo{}
-		m.list.Title = i18n.T("Now Playing")
-		m.list.SetItems(items)
-		m.list.ResetSelected()
-		m.screen = screenList
+		m.openPage(page{title: i18n.T("Now Playing"), items: items, browse: msg.tracks})
 		return m, m.playCurrent()
 
 	case statsMsg:
 		m.loading = false
-		m.browse = nil // stats rows play by id, not through the browse slice
-		m.ownPlaylists = false
-		m.openPlaylist = deezer.Playlist{}
-		m.pageArtist = deezer.ArtistInfo{}
-		m.list.Title = "📊 " + i18n.T("Stats")
-		m.list.SetItems(statsItems(msg))
-		m.list.ResetSelected()
-		m.screen = screenList
-		m.status = ""
+		// No browse slice: stats rows play by id.
+		p := page{title: i18n.T("Stats"), items: statsItems(msg)}
+		if m.list.Title == p.title {
+			p.cursor = 1 // another period: stay on its row
+		}
+		m.openPage(p)
+		return m, nil
+
+	case statsExportedMsg:
+		m.loading = false
+		if msg.err != nil {
+			m.status = i18n.Tf("Export failed: %s", msg.err.Error())
+		} else {
+			m.status = i18n.Tf("Saved to %s", msg.path)
+		}
 		return m, nil
 
 	case controlQueueEditMsg:
@@ -825,10 +1164,32 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case tea.MouseMsg:
+		if m.move != nil {
+			return m, nil
+		}
+		if m.contentFilter != nil {
+			return m, nil
+		}
+		if m.flowPanel != nil && m.screen == screenList {
+			return m, nil
+		}
+		if m.screen == screenPlaylistPrompt || m.addition != nil {
+			return m, nil
+		}
+		if msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress {
+			m.cancelDeviceScan()
+		}
 		return m.handleMouse(msg)
 
 	case tea.KeyMsg:
-		return m.handleKey(msg)
+		if m.scanCancel != nil {
+			m.cancelDeviceScan()
+			if msg.String() == "esc" || msg.String() == "backspace" {
+				return m, nil
+			}
+		}
+		_, cmd := m.handleKey(msg)
+		return m, tea.Batch(cmd, m.refreshSettings())
 	}
 
 	// Delegate to the active sub-component.
@@ -837,6 +1198,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
+	if m.screen == screenPlaylistPrompt {
+		return m, m.form.input(msg)
+	}
 	if m.screen == screenSearch {
 		m.search, cmd = m.search.Update(msg)
 		return m, cmd
@@ -846,6 +1210,12 @@ func (m *Model) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.move != nil && msg.String() != "ctrl+c" && msg.String() != "q" {
+		return m, m.moveKey(msg.String())
+	}
+	if m.screen == screenDownloads && msg.String() != "ctrl+c" && msg.String() != "q" {
+		return m, m.exportKey(msg)
+	}
 	// No-Internet screen: retry re-establishes the session (a fresh login round-
 	// trip doubles as a connectivity probe); on success loginDoneMsg lands us back
 	// in the app. If the session is still valid (in-session drop), retry still just
@@ -858,12 +1228,43 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			m.loading = true
 			m.status = ""
-			return m, m.loginCmd()
+			return m, m.loginCmd("")
+		case "o":
+			// The network is gone, the cached tracks are not.
+			if m.cachedCount() > 0 && !m.loading {
+				m.openCachedList(0)
+			}
+			return m, nil
 		case "q", "ctrl+c":
 			m.shutdown()
 			return m, tea.Quit
 		}
 		return m, nil
+	}
+
+	if m.screen == screenLogin {
+		return m.handleLoginKey(msg)
+	}
+
+	if m.contentFilter != nil {
+		if m.screen == screenMenu && msg.String() != "ctrl+c" && msg.String() != "q" {
+			return m, m.contentFilterKey(msg.String())
+		}
+		m.closeFilter()
+	}
+
+	if m.recommendations != nil {
+		if m.screen == screenMenu && msg.String() != "ctrl+c" && msg.String() != "q" {
+			return m, m.recommendationKey(msg.String())
+		}
+		m.recommendations = nil
+	}
+
+	if m.flowPanel != nil {
+		if m.screen == screenList && m.browseFlow == m.flowPanel.source && msg.String() != "ctrl+c" && msg.String() != "q" {
+			return m, m.flowPanelKey(msg.String())
+		}
+		m.flowPanel = nil
 	}
 
 	// Remote-control screens own their keys.
@@ -876,10 +1277,8 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.screen == screenRemoteInput {
 		switch msg.String() {
 		case "esc":
-			m.screen = screenMenu
-			m.list.Title = "OpenDeezer"
-			m.list.SetItems(m.menuRows())
-			m.list.ResetSelected()
+			m.search.Blur()
+			m.returnToMenu()
 			m.status = ""
 			return m, nil
 		case "enter":
@@ -899,44 +1298,41 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleWebRemoteKey(msg)
 	}
 
-	// Playlist title prompt (create / rename) — a text input like remote entry.
-	if m.screen == screenPlaylistPrompt {
+	if m.addition != nil && msg.String() != "ctrl+c" && msg.String() != "q" {
+		return m, m.additionKey(msg)
+	}
+	// Library file path and preview own their keys, including letters a path can contain.
+	if m.screen == screenLibraryPath {
+		return m.handleLibraryPathKey(msg)
+	}
+	if m.screen == screenLibraryPreview {
+		return m.handleLibraryPreviewKey(msg)
+	}
+
+	if m.screen == screenDownloadDir {
 		switch msg.String() {
 		case "esc":
 			m.search.Blur()
-			m.plPrompt = plNone
-			m.screen = m.plReturn
-			m.status = ""
+			m.screen, m.status = screenList, ""
 			return m, nil
 		case "enter":
-			title := strings.TrimSpace(m.search.Value())
-			if title == "" {
-				return m, nil
-			}
-			m.search.Blur()
-			prompt := m.plPrompt
-			m.plPrompt = plNone
-			m.screen = m.plReturn
-			m.loading = true
-			m.status = i18n.T("Loading…")
-			switch prompt {
-			case plCreateWithTrack:
-				return m, m.createPlaylistCmd(title, []string{m.pickTrack.ID})
-			case plCreateEmpty:
-				return m, m.createPlaylistCmd(title, nil)
-			case plRename:
-				return m, m.renamePlaylistCmd(m.plTarget, title)
-			}
-			m.loading = false
-			return m, nil
+			return m, m.saveDownloadDir(strings.TrimSpace(m.search.Value()))
 		}
 		var cmd tea.Cmd
 		m.search, cmd = m.search.Update(msg)
 		return m, cmd
 	}
 
+	// Playlist form (create / edit).
+	if m.screen == screenPlaylistPrompt {
+		return m, m.playlistKey(msg)
+	}
+
 	// Search input captures most keys; handle it first.
 	if m.screen == screenSearch {
+		if cmd, ok := m.recentKey(msg.String()); ok {
+			return m, cmd
+		}
 		switch msg.String() {
 		case "esc":
 			m.search.Blur()
@@ -948,6 +1344,10 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.loading = true
+			if !m.searchPodcast && deezer.LooksLikeLink(q) {
+				m.status = i18n.T("Loading…")
+				return m, m.openLinkCmd(q)
+			}
 			if m.searchPodcast {
 				m.status = i18n.T("Searching…")
 				return m, m.podcastSearchCmd(q)
@@ -990,6 +1390,15 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.screen == screenQueue {
 		n := m.q.Len()
 		switch msg.String() {
+		case "N":
+			if n == 0 || m.episodeMode || m.remote != nil || m.loading {
+				return m, nil
+			}
+			ids := make([]string, n)
+			for i, t := range m.q.Tracks() {
+				ids[i] = t.ID
+			}
+			return m, m.openPlaylistForm(deezer.Playlist{}, ids, screenQueue)
 		case "down", "j":
 			if m.queueSel < n-1 {
 				m.queueSel++
@@ -1024,36 +1433,125 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	// Let the list own keys while filtering (so typing works).
+	if m.screen == screenSaved {
+		return m, m.savedKeys(msg)
+	}
 	if m.list.FilterState() == list.Filtering {
 		var cmd tea.Cmd
 		m.list, cmd = m.list.Update(msg)
 		return m, cmd
 	}
 
-	// A playlist delete is awaiting confirmation: y deletes, n/esc cancels,
-	// everything else is swallowed so stray keys can't act while it's pending.
+	// An asynchronous status update may have replaced the question.
+	if m.plConfirm && m.status != m.playlistConfirmation() {
+		m.plConfirm, m.plRemove = false, nil
+	}
+
+	// The footer advertises X while an update is visible, even on an owned playlist.
+	if msg.String() == "X" && m.updateInfo.HasUpdate && !m.updateDismissed {
+		m.updateDismissed = true
+		return m, nil
+	}
+
+	// Both destructive actions require y. Swallow unrelated keys until answered.
 	if m.plConfirm {
 		switch msg.String() {
 		case "y", "Y":
-			m.plConfirm = false
+			track := m.plRemove
+			m.plConfirm, m.plRemove = false, nil
+			w, ok := m.writer()
+			if !ok {
+				m.status = ""
+				return m, nil
+			}
+			if track != nil {
+				// The list may have changed while the question was on screen.
+				it, ok := m.list.SelectedItem().(row)
+				if m.screen != screenList || m.openPlaylist.ID != m.plTarget.ID || !ok || it.kind != rowTrack || it.track.ID != track.ID {
+					m.status = ""
+					return m, nil
+				}
+				m.loading = true
+				m.status = i18n.T("Removing…")
+				return m, m.removeFromPlaylistCmd(w, m.plTarget, *track)
+			}
+			if selected, ok := m.selectedOwnPlaylist(); !ok || selected.ID != m.plTarget.ID {
+				m.status = ""
+				return m, nil
+			}
 			m.loading = true
 			m.status = i18n.T("Deleting…")
-			return m, m.deletePlaylistCmd(m.plTarget)
+			return m, m.deletePlaylistCmd(w, m.plTarget)
 		case "n", "N", "esc":
-			m.plConfirm = false
+			m.plConfirm, m.plRemove = false, nil
 			m.status = ""
 		}
 		return m, nil
 	}
 
+	if m.screen == screenList && (msg.String() == "F" || msg.String() == "P") {
+		if it, ok := m.list.SelectedItem().(row); ok && msg.String() == "F" && (it.kind == rowAlbum || it.kind == rowArtist || it.kind == rowPlaylist) {
+			return m, m.changeLibrary(it)
+		}
+		if it, ok := m.list.SelectedItem().(row); ok && (it.kind == rowPodcast && msg.String() == "F" || it.kind == rowEpisode && msg.String() == "P") {
+			return m, m.podcastKey(it)
+		}
+	}
+	// Same for clearing the cache.
+	if m.cacheConfirm {
+		m.cacheConfirm = false
+		m.status = ""
+		if s := msg.String(); (s == "y" || s == "Y") && m.onCachedList() {
+			m.clearCached()
+		}
+		return m, nil
+	}
+
+	if m.autoplayAsk {
+		switch msg.String() {
+		case "y", "Y":
+			m.autoplayAsk = false
+			_ = config.SaveAutoplay(true)
+			m.status = i18n.T("Autoplay on")
+			return m, m.autoplayCmd(m.autoplaySeed)
+		case "n", "N", "esc":
+			m.autoplayAsk = false
+			_ = config.MarkAutoplayOffered()
+			m.playing = false
+			m.saveResume()
+			m.status = i18n.T("Autoplay off")
+			return m, m.historyFlushCmd()
+		}
+		return m, nil
+	}
+
+	if msg.String() == "O" && (m.screen == screenMenu || m.screen == screenList) && !m.loading {
+		src := m.selectedSave()
+		if src.Kind != "" {
+			if m.offline {
+				m.status = i18n.T("No internet connection")
+				return m, nil
+			}
+			return m, m.openSaved(src)
+		}
+	}
+	if m.offlineBlocked(msg.String()) {
+		return m, nil
+	}
+
 	switch msg.String() {
 	case "ctrl+c", "q":
+		m.retireMove()
 		m.shutdown()
 		return m, tea.Quit
 	case " ":
 		// Driving a peer: transport keys target the peer, not the local player.
 		if m.remote != nil {
 			return m, remoteCmd(m.remote.PlayPause)
+		}
+		_, hasCur := m.q.Current()
+		if spaceRetries(m.player.State(), m.player.LastError(), hasCur) {
+			return m, m.playCurrent()
 		}
 		m.player.TogglePause()
 		return m, nil
@@ -1086,10 +1584,14 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, remoteCmd(m.remote.Prev)
 		}
 		return m, m.prev()
+	case "o":
+		return m.openTrackDetails()
 	case "m":
 		// Start radio: a mix seeded from the selected track/artist (browse lists,
 		// queue view) or the current track (now playing) replaces the queue.
 		return m.startRadio()
+	case "b", "B", "v":
+		return m, m.openFlowPanel(msg.String())
 	case "f":
 		// Toggle like on the highlighted track row, else the current track. The
 		// cached liked set flips optimistically; favToggleMsg rolls back on error.
@@ -1099,6 +1601,14 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		} else if ct, ok := m.q.Current(); ok && !m.episodeMode {
 			t = ct
 		} else {
+			return m, nil
+		}
+		if m.offline {
+			m.status = i18n.T("No internet connection")
+			return m, nil
+		}
+		w, ok := m.writer()
+		if !ok {
 			return m, nil
 		}
 		like := !m.likedIDs[t.ID]
@@ -1112,19 +1622,19 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			delete(m.likedIDs, t.ID)
 			m.status = i18n.T("Unliking…")
 		}
-		return m, m.favToggleCmd(t, like)
+		return m, m.favToggleCmd(w, t, like)
 	case "a":
-		// Add the highlighted track row to a playlist (opens the picker).
-		if it, ok := m.list.SelectedItem().(row); ok && it.kind == rowTrack && m.screen == screenList {
+		if it, ok := m.list.SelectedItem().(row); ok && (it.kind == rowTrack || it.kind == rowAlbum) && m.screen == screenList && !m.loading && !m.filterJobs.switching {
 			m.loading = true
 			m.status = i18n.T("Loading…")
-			return m, m.playlistPickCmd(it.track)
+			return m, m.playlistPickCmd(it)
 		}
 		return m, nil
 	case "r":
 		// Driving a peer: forward the repeat cycle and let the peer's reported
 		// state drive the display — do NOT mutate the local queue (it would drift
-		// from the peer). Mirrors controlCmdMsg's remote handling.
+		// from the peer). A command from the control API is for this player, see
+		// controlCmdMsg.
 		if m.remote != nil {
 			return m, remoteCmd(m.remote.CycleRepeat)
 		}
@@ -1171,6 +1681,9 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.queueSel = max(0, m.q.Index()) // open with the cursor on the playing track
 		}
 		return m, nil
+	case ",":
+		m.openSettings()
+		return m, nil
 	case "t":
 		m.status = i18n.Tf("Theme: %s", m.cycleTheme())
 		return m, nil
@@ -1180,15 +1693,11 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.status = sleepStatus(m.player)
 		return m, nil
 	case "R":
-		// On the playlists screen, R renames the highlighted playlist.
 		if p, ok := m.selectedOwnPlaylist(); ok {
-			m.plPrompt = plRename
-			m.plTarget = p
-			m.plReturn = screenList
-			m.search.SetValue(p.Name)
-			m.search.Focus()
-			m.screen = screenPlaylistPrompt
-			m.status = ""
+			return m, m.openPlaylistForm(p, nil, screenList)
+		}
+		if m.screen == screenList && m.ownPlaylists {
+			// R is reserved for settings here, even on a read-only row.
 			return m, nil
 		}
 		on := !m.player.ReplayGain()
@@ -1263,6 +1772,15 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.status = i18n.T("Gapless off")
 		}
 		return m, nil
+	case "ctrl+a":
+		on, _ := config.LoadAutoplay()
+		_ = config.SaveAutoplay(!on)
+		if !on {
+			m.status = i18n.T("Autoplay on")
+		} else {
+			m.status = i18n.T("Autoplay off")
+		}
+		return m, nil
 	case "l":
 		// Show synced lyrics for the current track. When a remote device is
 		// connected, use the remote's now-playing track instead of the local queue.
@@ -1274,14 +1792,7 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		} else {
 			return m, nil
 		}
-		m.toggleScreen(screenLyrics)
-		if m.screen == screenLyrics && (m.lyrics == nil || m.lyricsTrack != t.ID) {
-			m.lyricsTrack = t.ID
-			m.loading = true
-			m.status = i18n.T("Loading…")
-			return m, m.lyricsCmd(t)
-		}
-		return m, nil
+		return m, m.openLyrics(t)
 	case "+", "=":
 		// Driving a peer: adjust the peer's volume (from its reported state).
 		if m.remote != nil {
@@ -1296,17 +1807,31 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.status = volStatus(m.player.AddVolume(-0.1))
 		return m, nil
 	case "left":
+		if m.changeBand(-1) {
+			return m, nil
+		}
 		// Driving a peer: seek the peer relative to its reported position.
 		if m.remote != nil {
 			return m, remoteSeekCmd(m.remote, m.remoteState.PositionMS-10000)
 		}
-		m.player.SeekMS(m.player.PositionMS() - 10000)
+		if m.histEpisode {
+			m.player.SeekMS(max(0, m.player.PositionMS()-15000))
+		} else {
+			m.player.SeekMS(m.player.PositionMS() - 10000)
+		}
 		return m, nil
 	case "right":
+		if m.changeBand(1) {
+			return m, nil
+		}
 		if m.remote != nil {
 			return m, remoteSeekCmd(m.remote, m.remoteState.PositionMS+10000)
 		}
-		m.player.SeekMS(m.player.PositionMS() + 10000)
+		if m.histEpisode {
+			m.player.SeekMS(m.player.PositionMS() + 30000)
+		} else {
+			m.player.SeekMS(m.player.PositionMS() + 10000)
+		}
 		return m, nil
 	case "h":
 		q := (m.client.Quality() + 1) % 3
@@ -1322,27 +1847,8 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "D":
-		// Download a full track to disk (premium-only). Prefer the highlighted
-		// track row; otherwise fall back to the current track (not podcasts).
-		var t deezer.Track
-		if it, ok := m.list.SelectedItem().(row); ok && it.kind == rowTrack {
-			t = it.track
-		} else if ct, ok := m.q.Current(); ok && !m.episodeMode {
-			t = ct
-		} else {
-			return m, nil
-		}
-		if !m.acct.Premium {
-			m.status = i18n.T("Downloads need a paid Deezer plan")
-			return m, nil
-		}
-		if m.downloading {
-			m.status = i18n.T("A download is already in progress…")
-			return m, nil
-		}
-		m.downloading = true
-		m.status = i18n.Tf("Downloading %s…", t.Name)
-		return m, m.downloadCmd(t)
+		m.openExports(true)
+		return m, nil
 	case "A":
 		// Toggle Deezer Free's play-reporting/ads (free accounts only). Paid plans
 		// have no ads, so it's a no-op there.
@@ -1364,6 +1870,7 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.remote != nil {
 			return m, remoteCmd(m.remote.Stop)
 		}
+		m.cancelPendingPlay()
 		m.histSyncPos() // sample the position before the player forgets it
 		m.player.Stop()
 		m.playing = false
@@ -1373,6 +1880,14 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "c":
 		m.toggleScreen(screenNowPlaying)
+		return m, nil
+	case "y":
+		kind, id := m.shareTarget()
+		if url := deezer.ShareURL(kind, id); url != "" {
+			m.status = url
+		} else {
+			m.status = i18n.T("Nothing to share")
+		}
 		return m, nil
 	case "?":
 		if m.screen != screenHelp {
@@ -1391,40 +1906,61 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.updateDismissed = true
 		}
 		return m, nil
+	case "J", "K":
+		if m.screen == screenList && m.openPlaylist.ID != "" {
+			return m, m.beginMove(msg.String())
+		}
 	case "X", "delete":
-		// On the playlists screen, X deletes the highlighted playlist (after a
-		// y/n confirm). Inside one of your playlists, X/delete removes the
-		// highlighted track from that playlist. Elsewhere X dismisses the update notice.
+		if it, ok := m.list.SelectedItem().(row); ok && m.screen == screenMenu && it.action == actResume {
+			if err := session.Clear(m.owner()); err != nil {
+				m.status = i18n.T("Couldn't delete the saved session")
+				return m, nil
+			}
+			m.list.SetItems(m.menuRows())
+			return m, nil
+		}
+		if m.filterJobs.switching && !m.onCachedList() {
+			return m, nil
+		}
 		if msg.String() == "X" {
 			if p, ok := m.selectedOwnPlaylist(); ok {
 				m.plConfirm = true
 				m.plTarget = p
-				m.status = i18n.Tf("Delete playlist %s? (y/n)", p.Name)
+				m.status = m.playlistConfirmation()
 				return m, nil
 			}
 		}
 		if m.screen == screenList && m.openPlaylist.ID != "" {
 			if it, ok := m.list.SelectedItem().(row); ok && it.kind == rowTrack {
-				m.loading = true
-				m.status = i18n.T("Removing…")
-				return m, m.removeFromPlaylistCmd(m.openPlaylist, it.track)
+				m.plConfirm = true
+				m.plTarget = m.openPlaylist
+				m.plRemove = &it.track
+				m.status = m.playlistConfirmation()
+				return m, nil
 			}
+		}
+		// On the cached-tracks list, X/delete removes the highlighted track
+		// from the disk.
+		if m.onCachedList() {
+			m.removeCached()
+			return m, nil
 		}
 		if msg.String() == "X" {
 			// Dismiss the footer's "update available" notice for this session.
 			m.updateDismissed = true
 		}
 		return m, nil
+	case "C":
+		// On the cached-tracks list, C empties the cache (after a y/n confirm).
+		if m.onCachedList() {
+			m.cacheConfirm = true
+			m.status = i18n.T("Clear cache? Cached tracks and offline collections are deleted for every profile on this computer. (y/n)")
+		}
+		return m, nil
 	case "N":
 		// New empty playlist, from the playlists screen.
 		if m.screen == screenList && m.ownPlaylists {
-			m.plPrompt = plCreateEmpty
-			m.plReturn = screenList
-			m.search.SetValue("")
-			m.search.Focus()
-			m.screen = screenPlaylistPrompt
-			m.status = ""
-			return m, nil
+			return m, m.openPlaylistForm(deezer.Playlist{}, nil, screenList)
 		}
 		return m, nil
 	case "ctrl+f":
@@ -1438,7 +1974,7 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		return m, nil
-	case "esc", "backspace":
+	case "esc", "backspace", "alt+left":
 		// An applied local filter clears first; a second esc then navigates.
 		// (While typing the filter, the FilterState()==Filtering block above owns
 		// esc via the list's cancel binding.)
@@ -1456,11 +1992,7 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.restoreList() // the picker replaced m.list; put the browse list back
 			m.screen = m.prevScreen
 		case screenList, screenRemote:
-			m.openPlaylist = deezer.Playlist{}
-			m.screen = screenMenu
-			m.list.Title = "OpenDeezer"
-			m.list.SetItems(m.menuRows())
-			m.list.ResetSelected()
+			return m, m.back()
 		}
 		return m, nil
 	case "enter":
@@ -1468,7 +2000,9 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	var cmd tea.Cmd
+	before := m.list.Index()
 	m.list, cmd = m.list.Update(msg)
+	m.skipHeader(m.list.Index() >= before)
 	return m, cmd
 }
 
@@ -1520,18 +2054,28 @@ func (m *Model) openSearch(podcasts bool) {
 	m.searchPodcast = podcasts
 	m.search.SetValue("")
 	m.search.Focus()
+	m.loadRecentSearches()
 	m.status = ""
 	m.screen = screenSearch
 }
 
 // activate handles Enter on the selected row.
 func (m *Model) activate() (tea.Model, tea.Cmd) {
+	if m.screen == screenDownloads {
+		return m, m.exportKey(tea.KeyMsg{Type: tea.KeyEnter})
+	}
+	if m.screen == screenSaved {
+		return m, m.savedEnter()
+	}
 	it, ok := m.list.SelectedItem().(row)
 	if !ok {
 		return m, nil
 	}
 	switch it.kind {
 	case rowMenu:
+		if m.screen == screenMenu {
+			m.homeAction = it.action
+		}
 		switch it.action {
 		case actLiked:
 			m.status = i18n.T("Loading…")
@@ -1541,14 +2085,64 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 			m.status = i18n.T("Loading…")
 			m.loading = true
 			return m, m.playlistsCmd()
+		case actAlbums, actArtists:
+			m.status = i18n.T("Loading…")
+			m.loading = true
+			return m, m.shelfCmd(it.action)
+		case actExportLikes:
+			m.openLibraryPath(libExportLikes, false)
+			return m, nil
+		case actBackupLibrary:
+			m.openLibraryPath(libBackup, false)
+			return m, nil
+		case actImportPlaylist:
+			m.openLibraryPath(libImport, false)
+			return m, nil
+		case actRestoreLibrary:
+			m.openLibraryPath(libRestore, false)
+			return m, nil
 		case actCharts:
 			m.status = i18n.T("Loading…")
 			m.loading = true
 			return m, m.chartsCmd()
-		case actFlow:
+		case actForYou:
 			m.status = i18n.T("Loading…")
 			m.loading = true
-			return m, m.flowCmd()
+			return m, m.forYouCmd()
+		case actExplore:
+			m.status = i18n.T("Loading…")
+			m.loading = true
+			return m, m.exploreCmd()
+		case actGenre:
+			m.status = i18n.T("Loading…")
+			m.loading = true
+			return m, m.genreCmd(it.key, it.title)
+		case actStation:
+			m.status = i18n.T("Starting radio…")
+			m.loading = true
+			return m, m.stationCmd(it.key)
+		case actSearchAll:
+			return m, m.openAllResults(it)
+		case actSearchMore:
+			return m, m.searchMoreCmd(it)
+		case actContentFilter:
+			return m, m.openContentFilter()
+		case actRecommendations:
+			return m, m.openRecommendations()
+		case actFlow:
+			var cmd tea.Cmd
+			if it.tuner == nil {
+				cmd = m.flowCmd()
+			} else {
+				mix, err := it.tuner.NewSession()
+				if err != nil {
+					return m, nil
+				}
+				cmd = m.forListener(flowTracksCmd(mix, it.title))
+			}
+			m.status = i18n.T("Loading…")
+			m.loading = true
+			return m, cmd
 		case actSearch:
 			m.openSearch(false)
 			return m, nil
@@ -1556,7 +2150,50 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 			m.status = i18n.T("Loading…")
 			m.loading = true
 			return m, m.statsCmd()
+		case actStatsPeriod:
+			m.statsPeriod = (m.statsPeriod + 1) % len(statsPeriods)
+			m.status = i18n.T("Loading…")
+			m.loading = true
+			return m, m.statsCmd()
+		case actStatsExport:
+			m.status = i18n.T("Loading…")
+			m.loading = true
+			return m, m.statsExportCmd()
+		case actSettings:
+			m.openSettings()
+			return m, nil
+		case actEqualizer:
+			m.openPage(page{title: i18n.T("Equalizer"), key: equalizerPage, items: m.equalizerRows()})
+			return m, nil
+		case actKey:
+			return m.pressSetting(it.key)
+		case actCacheSize:
+			m.nextCacheSize()
+			return m, m.refreshSettings()
+		case actDownloadDir:
+			m.askDownloadDir()
+			return m, nil
+		case actSaved:
+			return m, m.openSaved(offline.Source{})
+		case actDownloads:
+			m.openExports(false)
+			return m, nil
+		case actCached:
+			m.openCachedList(0)
+			return m, nil
+		case actReconnect:
+			return m, m.reconnectCmd()
 		case actPodcasts:
+			m.loading = true
+			return m, m.myPodcasts()
+		case actPodcastFeed:
+			if m.podcastOwner != podcasts.For(m.client) {
+				return m, nil
+			}
+			m.loading = true
+			m.status = i18n.T("Refreshing podcasts…")
+			return m, m.podcastFeed()
+		case actPodcastSearch:
 			m.openSearch(true)
 			return m, nil
 		case actRemote:
@@ -1571,6 +2208,11 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 			m.loading = true
 			m.status = i18n.T("Loading…")
 			return m, m.profilesCmd()
+		case actRetryProfileSave:
+			if m.unsavedProfile == nil {
+				return m, nil
+			}
+			return m, m.retrySaveProfileCmd(*m.unsavedProfile)
 		case actLanguage:
 			// Cycle the UI language and rebuild the home menu so every row
 			// re-renders in the new language (the list holds a static snapshot of
@@ -1590,34 +2232,38 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 			m.status = ""
 			return m, nil
 		case actResume:
-			if s := session.Load(session.OwnerOf(m.client)); s != nil {
+			if s := session.Load(m.owner()); s != nil {
+				m.mixAsked++
+				m.flow = nil
 				m.q.Set(s.Queue(), s.Index)
 				m.episodeMode = false
-				m.pendingSeek = s.PositionMS
-				return m, m.playCurrent()
+				return m, m.playCurrentAt(s.PositionMS)
 			}
 			return m, nil
 		case actNewPlaylist:
-			// "New playlist…" inside the add-to-playlist picker: put the browsed
-			// list back and prompt for a title; the new playlist is seeded with
-			// the picked track.
-			m.plPrompt = plCreateWithTrack
-			m.plReturn = m.prevScreen
 			m.restoreList()
-			m.search.SetValue("")
-			m.search.Focus()
-			m.screen = screenPlaylistPrompt
-			m.status = ""
-			return m, nil
+			m.screen = m.prevScreen
+			if !m.activeEditor(m.pickEditor) {
+				return m, nil
+			}
+			return m, m.openPlaylistForm(deezer.Playlist{}, m.pickIDs, m.prevScreen)
 		}
-	case rowTrack:
+	case rowTrack, rowCached:
+		if it.mix {
+			return m.startRadio()
+		}
 		// Explicit play: commit the browsed list to the play queue at this row.
 		// This is the only place browsing turns into the live queue.
-		m.playBrowsed(it.track.ID, false)
-		return m, m.playCurrent()
+		return m, m.playBrowsed(it.track.ID, false)
 	case rowHistory:
 		// Stats rows carry only the track id — fetch the full track and play it
 		// (same path as the control API's "play track <id>").
+		if it.episode.ID != "" {
+			m.mixAsked++
+			m.q.Set([]deezer.Track{it.episode.AsTrack()}, 0)
+			m.episodeMode = true
+			return m, m.playCurrent()
+		}
 		if it.histID == "" {
 			return m, nil
 		}
@@ -1629,13 +2275,18 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 		m.loading = true
 		return m, m.artistPageCmd(it.artist)
 	case rowPodcast:
+		if m.podcastOwner != podcasts.For(m.client) {
+			return m, nil
+		}
 		m.status = i18n.T("Loading…")
 		m.loading = true
 		return m, m.episodesCmd(it.podcast)
 	case rowEpisode:
+		if m.podcastOwner != podcasts.For(m.client) {
+			return m, nil
+		}
 		// Explicit play: commit the browsed episodes to the play queue at this row.
-		m.playBrowsed(it.episode.ID, true)
-		return m, m.playCurrent()
+		return m, m.playBrowsed(it.episode.ID, true)
 	case rowDevice:
 		if err := m.player.SetDevice(it.deviceID); err != nil {
 			m.status = i18n.Tf("Device error: %s", err.Error())
@@ -1647,7 +2298,15 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 		m.screen = m.prevScreen
 		return m, nil
 	case rowProfile:
+		if m.filterJobs.switching {
+			return m, nil
+		}
 		if it.profile.Current {
+			if m.unsavedProfile != nil && m.unsavedProfile.UserID == it.profile.UserID {
+				m.restoreList()
+				m.screen = m.prevScreen
+				return m, m.retrySaveProfileCmd(it.profile)
+			}
 			m.restoreList()
 			m.screen = m.prevScreen
 			return m, nil
@@ -1657,21 +2316,27 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 		m.saveResume()
 		m.loading = true
 		m.status = i18n.Tf("Switching to %s…", it.profile.Name)
+		// Stop before the asynchronous identity change. A different Family
+		// profile must not inherit either external account or its listening time.
+		m.scrobbler.Pause()
+		m.listenBrainz.Close()
+		m.scrobbler, m.listenBrainz = nil, nil
+		if m.discord != nil {
+			m.discord.Close()
+			m.discord = nil
+		}
 		return m, m.switchProfileCmd(it.profile)
 	case rowPlaylist:
 		// Inside the add-to-playlist picker, enter adds the picked track here
 		// instead of opening the playlist.
 		if m.screen == screenPlaylistPick {
-			t := m.pickTrack
 			m.restoreList()
 			m.screen = m.prevScreen
-			m.loading = true
-			m.status = i18n.T("Loading…")
-			return m, m.addToPlaylistCmd(it.playlist, t)
+			return m, m.startAddition(it.playlist)
 		}
 		m.status = i18n.T("Loading…")
 		m.loading = true
-		return m, m.playlistTracksCmd(it.playlist, m.ownPlaylists)
+		return m, m.playlistTracksCmd(it.playlist, m.ownPlaylists && it.playlist.EditableBy(m.acct.UserID))
 	case rowAlbum:
 		m.status = i18n.T("Loading…")
 		m.loading = true
@@ -1688,13 +2353,23 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 // activated row (mapped by the visible index, falling back to an ID search when
 // filtering or non-track rows shift it), and sets the episode mode. Called only
 // on an explicit play so browsing never clobbers the live queue.
-func (m *Model) playBrowsed(id string, episodes bool) {
+func (m *Model) playBrowsed(id string, episodes bool) tea.Cmd {
 	idx := m.list.Index()
 	if idx < 0 || idx >= len(m.browse) || m.browse[idx].ID != id {
 		idx = m.findInBrowse(id)
 	}
-	m.q.Set(m.browse, idx)
+	if idx < 0 {
+		m.status = i18n.T("Selection no longer in this list")
+		return nil
+	}
+	m.mixAsked++
+	m.flow = nil
+	m.q.Set(slices.Clone(m.browse), idx)
+	if !episodes && m.browseFlow != nil {
+		m.flow = &flowQueue{mix: m.browseFlow, version: m.q.Version()}
+	}
 	m.episodeMode = episodes
+	return m.playCurrent()
 }
 
 func (m *Model) findInBrowse(id string) int {
@@ -1703,7 +2378,7 @@ func (m *Model) findInBrowse(id string) int {
 			return i
 		}
 	}
-	return 0
+	return -1
 }
 
 // restoreList puts back the list the device picker temporarily replaced.
@@ -1719,8 +2394,22 @@ func (m *Model) restoreList() {
 	m.devSavedItems = nil
 }
 
+// A stopped or superseded stream won't clear its loading notice on arrival.
+func (m *Model) cancelPendingPlay() {
+	m.playSeq++
+	if t, ok := m.q.Current(); ok && m.loading && m.status == i18n.Tf("Loading: %s", t.Name) {
+		m.status = ""
+	}
+	m.loading = false
+}
+
 // playCurrent resolves + plays the queue's current track.
 func (m *Model) playCurrent() tea.Cmd {
+	return m.playCurrentAt(0)
+}
+
+func (m *Model) playCurrentAt(seekMS int64) tea.Cmd {
+	m.playSeq++
 	// The player is still on the outgoing track here (the queue cursor already
 	// moved): capture its final position for the listening-history session,
 	// which onTrackChanged flushes once the new stream is live.
@@ -1734,29 +2423,63 @@ func (m *Model) playCurrent() tea.Cmd {
 	if m.episodeMode {
 		return m.episodeStreamCmd(t)
 	}
-	return m.streamCmd(t)
+	return m.streamCmd(t, seekMS)
+}
+
+// shareTarget is the item the link key should name: the selection, or the
+// track that is playing when the selection is not an item.
+func (m *Model) shareTarget() (string, string) {
+	if it, ok := m.list.SelectedItem().(row); ok {
+		switch it.kind {
+		case rowTrack, rowCached:
+			kind := "track"
+			if it.track.Kind == "episode" || (m.episodeMode && it.kind == rowTrack) {
+				kind = "episode"
+			}
+			return kind, it.track.ID
+		case rowHistory:
+			return "track", it.histID
+		case rowAlbum:
+			return "album", it.album.ID
+		case rowPlaylist:
+			return "playlist", it.playlist.ID
+		case rowArtist:
+			return "artist", it.artist.ID
+		case rowPodcast:
+			return "show", it.podcast.ID
+		case rowEpisode:
+			return "episode", it.episode.ID
+		}
+	}
+	if t, ok := m.q.Current(); ok {
+		if t.Kind == "episode" || m.episodeMode {
+			return "episode", t.ID
+		}
+		return "track", t.ID
+	}
+	return "", ""
 }
 
 // playTrackByIDCmd fetches a track by id and plays it (control API).
 func (m *Model) playTrackByIDCmd(id string) tea.Cmd {
-	return func() tea.Msg {
+	return m.forListener(func() tea.Msg {
 		t, err := m.client.Track(id)
 		if err != nil {
 			return errMsg{err}
 		}
 		return playNowMsg{tracks: []deezer.Track{t}}
-	}
+	})
 }
 
 // playPlaylistByIDCmd loads a playlist by id and plays it from the top.
 func (m *Model) playPlaylistByIDCmd(id string) tea.Cmd {
-	return func() tea.Msg {
+	return m.forListener(func() tea.Msg {
 		ts, err := m.client.PlaylistTracks(id)
 		if err != nil {
 			return errMsg{err}
 		}
 		return playNowMsg{tracks: ts}
-	}
+	})
 }
 
 // selectedBrowseTrack returns the highlighted track row on a browse list, for
@@ -1767,20 +2490,27 @@ func (m *Model) selectedBrowseTrack() (deezer.Track, bool) {
 		return deezer.Track{}, false
 	}
 	it, ok := m.list.SelectedItem().(row)
-	if !ok || it.kind != rowTrack {
+	if !ok || (it.kind != rowTrack && it.kind != rowCached) {
 		return deezer.Track{}, false
 	}
 	return it.track, true
 }
 
-// selectedOwnPlaylist returns the highlighted playlist when the user's own
-// playlists screen is showing — the gate for the N/R/X write ops.
+func (m *Model) playlistConfirmation() string {
+	if m.plRemove != nil {
+		return i18n.Tf("Remove %s from %s? (y/n)", m.plRemove.Name, m.plTarget.Name)
+	}
+	return i18n.Tf("Delete playlist %s? (y/n)", m.plTarget.Name)
+}
+
+// selectedOwnPlaylist gates settings and delete. Collaboration only permits
+// changes to the track list.
 func (m *Model) selectedOwnPlaylist() (deezer.Playlist, bool) {
 	if m.screen != screenList || !m.ownPlaylists {
 		return deezer.Playlist{}, false
 	}
 	it, ok := m.list.SelectedItem().(row)
-	if !ok || it.kind != rowPlaylist {
+	if !ok || it.kind != rowPlaylist || it.playlist.OwnerID == "" || it.playlist.OwnerID != m.acct.UserID {
 		return deezer.Playlist{}, false
 	}
 	return it.playlist, true
@@ -1803,6 +2533,7 @@ func (m *Model) queueJump(i int) tea.Cmd {
 	if i < 0 || i >= m.q.Len() || i == m.q.Index() {
 		return nil
 	}
+	m.mixAsked++
 	m.q.SetIndex(i)
 	m.publishControl()
 	// The upcoming track changed with the cursor; drop the stale preload (the
@@ -1855,23 +2586,34 @@ const maxUnavailableSkips = 20
 // player, instead of stopping there. Other failures (network, login) stop
 // playback with the error, since the next track would fail the same way.
 func (m *Model) onStreamFailed(msg streamFailedMsg) tea.Cmd {
-	m.loading = false
 	// Drop a stale failure: the user has since picked another track.
-	if t, ok := m.q.Current(); !ok || t.ID != msg.track.ID {
+	if t, ok := m.q.Current(); msg.seq != m.playSeq || !ok || t.ID != msg.track.ID {
 		return nil
 	}
-	if !deezer.IsUnavailable(msg.err) {
+	m.loading = false
+	// Without a session a track that is not on disk can't be fetched: the queue
+	// moves on to the next one that is, the same way.
+	notOffline := deezer.IsNotOffline(msg.err)
+	if !deezer.IsUnavailable(msg.err) && !notOffline {
 		_, cmd := m.Update(errMsg{msg.err})
 		return cmd
 	}
 	m.skippedInRow++
 	if m.skippedInRow <= maxUnavailableSkips && m.skippedInRow < m.q.Len() && m.q.Next() {
 		cmd := m.playCurrent()
-		m.status = i18n.Tf("Unavailable, skipped: %s", msg.track.Name)
+		if notOffline {
+			m.status = i18n.Tf("Not available offline: %s", msg.track.Name)
+		} else {
+			m.status = i18n.Tf("Unavailable, skipped: %s", msg.track.Name)
+		}
 		return cmd
 	}
 	m.skippedInRow = 0
-	m.status = i18n.Tf("Unavailable on Deezer: %s", msg.track.Name)
+	if notOffline {
+		m.status = i18n.Tf("Not available offline: %s", msg.track.Name)
+	} else {
+		m.status = i18n.Tf("Unavailable on Deezer: %s", msg.track.Name)
+	}
 	return nil
 }
 
@@ -1894,11 +2636,62 @@ func (m *Model) advance() tea.Cmd {
 	if m.q.AdvanceAuto() {
 		return m.playCurrent()
 	}
+	if cmd, asked := m.considerAutoplay(); asked {
+		return cmd
+	}
 	m.playing = false
 	m.saveResume()
 	// End of the queue: nothing new will flush the session — record it now
-	// (histMarkFull already ran on the finish message).
+	// (histMarkEnd already ran on the finish message).
 	return m.historyFlushCmd()
+}
+
+// considerAutoplay runs only after the queue itself has nowhere to go.
+// asked is false when this end is not an autoplay decision, so the caller
+// stops as before. A refill returns the fetch and does not stop yet.
+func (m *Model) considerAutoplay() (tea.Cmd, bool) {
+	if m.remote != nil || m.episodeMode || m.player.SleepEndOfTrack() {
+		return nil, false
+	}
+	cur, ok := m.q.Current()
+	if !ok || cur.ID == "" || cur.Kind == "episode" {
+		return nil, false
+	}
+	enabled, offered := config.LoadAutoplay()
+	switch autoplay.Decide(autoplay.End{
+		Enabled: enabled, Offered: offered, Repeat: m.q.Repeat(),
+		Episode: false, Casting: false, SleepStop: false,
+	}) {
+	case autoplay.Refill:
+		m.playing = false
+		m.autoplaySeed = cur
+		return m.autoplayCmd(cur), true
+	case autoplay.Offer:
+		m.playing = false
+		m.autoplayAsk = true
+		m.autoplaySeed = cur
+		m.status = i18n.T("Play similar tracks? y / n")
+		return nil, true
+	default:
+		return nil, false
+	}
+}
+
+type autoplayMsg struct {
+	seed string
+	mix  []deezer.Track
+	err  error
+}
+
+func (m *Model) autoplayCmd(seed deezer.Track) tea.Cmd {
+	c := m.client
+	return m.forListener(func() tea.Msg {
+		if c == nil || seed.ID == "" {
+			return autoplayMsg{seed: seed.ID}
+		}
+		mix, err := c.TrackMix(seed.ID)
+		return autoplayMsg{seed: seed.ID, mix: mix, err: err}
+	})
 }
 
 // onTrackChanged refreshes now-playing state (media, lyrics, cover) for a newly
@@ -1910,20 +2703,15 @@ func (m *Model) onTrackChanged(t deezer.Track) tea.Cmd {
 	m.status = ""
 	m.publishMedia()
 	m.publishControl()
-	m.lyrics = nil
-	m.lyricsTrack = ""
-	m.lyricsOffset = 0
+	lyrics := m.noteLyricsTrack(t.ID)
 	m.curImg = nil
 	m.curCover = ""
 	m.curImgTrack = t.ID
 	if artworkSupported() && t.ArtworkURL != "" {
 		cover := m.coverCmd(t.ID, t.ArtworkURL)
-		if flush != nil {
-			return tea.Batch(flush, cover)
-		}
-		return cover
+		return tea.Batch(flush, cover, lyrics)
 	}
-	return flush
+	return tea.Batch(flush, lyrics)
 }
 
 // toggleScreen flips to dst (remembering the screen to return to) or back.
@@ -1964,13 +2752,19 @@ func (m *Model) saveResume() {
 	if m.q != nil && m.q.Len() > 0 {
 		ts, idx = m.q.Tracks(), m.q.Index()
 	}
-	_ = session.Save(session.OwnerOf(m.client), session.Snapshot(ts, idx, cur, m.episodeMode, pos))
+	_ = session.Save(m.owner(), session.Snapshot(ts, idx, cur, m.episodeMode, pos))
 }
 
 // shutdown persists resume state and closes every background service. Shared by
 // all quit paths so they can't drift (missing a saveResume or a Close leaks or
 // loses state).
 func (m *Model) shutdown() {
+	m.closeExports()
+	if m.client != nil {
+		m.client.Downloads().Close()
+	}
+	m.resetFilter(true)
+	m.closeSaved()
 	m.histSyncPos()
 	m.historyFlushNow() // synchronous: a goroutine could be killed mid-write on quit
 	m.saveResume()
@@ -1981,12 +2775,10 @@ func (m *Model) shutdown() {
 	if m.discord != nil {
 		m.discord.Close()
 	}
-	if m.ctrl != nil {
-		m.ctrl.Close()
-	}
-	if m.webRemoteSrv != nil && m.webRemoteSrv != m.ctrl {
-		m.webRemoteSrv.Close()
-	}
+	m.listenBrainz.Close()
+	m.scrobbler.Close() // nil-safe; unsent scrobbles stay queued on disk
+	m.stopTailnet()
+	m.hosts.Close()
 	if m.advertiser != nil {
 		m.advertiser.Close()
 	}

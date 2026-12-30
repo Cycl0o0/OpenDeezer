@@ -12,23 +12,28 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-var (
-	accent    = lipgloss.NewStyle().Foreground(lipgloss.Color("213")).Bold(true)
-	dim       = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
-	barFill   = lipgloss.NewStyle().Foreground(lipgloss.Color("213"))
-	barEmpty  = lipgloss.NewStyle().Foreground(lipgloss.Color("238"))
-	footerBox = lipgloss.NewStyle().Border(lipgloss.NormalBorder(), true, false, false, false).
-			BorderForeground(lipgloss.Color("238"))
-	statusSty = lipgloss.NewStyle().Foreground(lipgloss.Color("220"))
-)
-
 // View renders the whole screen.
 func (m *Model) View() string {
 	if !m.ready {
 		return "starting…"
 	}
+	if m.screen == screenDownloads && !m.exportsCurrent() {
+		return i18n.T("Loading…")
+	}
+	if m.screen == screenSaved && !m.validSaved() {
+		return i18n.T("Sign in to access saved lists")
+	}
 	if m.screen == screenNoInternet {
 		return m.noInternetView() // full screen, no playback footer
+	}
+	if m.moveCurrent() {
+		return m.moveView()
+	}
+	if m.currentAddition() {
+		return m.additionView()
+	}
+	if m.screen == screenPlaylistPrompt {
+		return m.playlistPromptView()
 	}
 	footer := m.footer()
 	if m.height <= 1 {
@@ -40,6 +45,15 @@ func (m *Model) View() string {
 	// content below the terminal viewport.
 	m.list.SetSize(max(1, m.width), bodyRows)
 
+	if m.screen == screenMenu && m.contentFilter != nil {
+		return m.contentFilterView(bodyRows) + "\n" + footer
+	}
+	if m.screen == screenMenu && m.recommendations != nil {
+		return m.recommendationsView(bodyRows) + "\n" + footer
+	}
+	if m.screen == screenList && m.flowPanel != nil && m.browseFlow == m.flowPanel.source {
+		return m.flowPanelView(bodyRows) + "\n" + footer
+	}
 	var body string
 	switch m.screen {
 	case screenSearch:
@@ -64,8 +78,14 @@ func (m *Model) View() string {
 		body = m.remoteCtlView(bodyRows)
 	case screenWebRemote:
 		body = m.webRemoteView(bodyRows)
-	case screenPlaylistPrompt:
-		body = m.playlistPromptView(bodyRows)
+	case screenLibraryPath:
+		body = m.libraryPathView(bodyRows)
+	case screenLibraryPreview:
+		body = m.libraryPreviewView(bodyRows)
+	case screenLogin:
+		body = m.loginView(bodyRows)
+	case screenDownloadDir:
+		body = m.downloadDirView(bodyRows)
 	default:
 		body = m.list.View() // incl. the device / add-to-playlist pickers
 	}
@@ -80,11 +100,13 @@ func availableBodyHeight(total int, footer string) int {
 // noInternetView is shown when a login or browse call fails at the transport
 // level (DNS/refused/unreachable/timeout). The session is not dropped — the user
 // stays "logged in" and just retries, which distinguishes a passing outage from
-// an expired ARL (which instead prompts a re-login in the footer).
+// an expired ARL (which instead opens loginView).
 func (m *Model) noInternetView() string {
 	hint := i18n.T("r to retry")
 	if m.loading {
 		hint = i18n.T("Reconnecting…")
+	} else if m.cachedCount() > 0 {
+		hint += "  ·  o " + i18n.T("Cached tracks")
 	}
 	lines := []string{
 		"",
@@ -112,8 +134,13 @@ func (m *Model) searchView(rows int) string {
 		"",
 		m.search.View(),
 		"",
-		dim.Render(i18n.T("enter to search · esc to go back")),
 	}
+	hint := i18n.T("enter to search · esc to go back")
+	if recents := m.recentLines(rows - len(lines) - 1); recents != nil {
+		lines = append(lines, recents...)
+		hint = i18n.T("↑/↓ to choose") + " · " + hint
+	}
+	lines = append(lines, dim.Render(hint))
 	// Pad to roughly fill the list area.
 	for len(lines) < rows {
 		lines = append(lines, "")
@@ -211,16 +238,29 @@ func padTo(lines []string, n int) string {
 	return strings.Join(rendered, "\n")
 }
 
+// spaceRetries is the footer's "space retries" sentence and the space key
+// together. Stop leaves LastError set, and a trailing decode error can end
+// in Stopped, so both states count. An empty queue has nothing to restart,
+// and the sentence is not shown in that case.
+func spaceRetries(st audio.State, lastErr string, hasCur bool) bool {
+	if !hasCur {
+		return false
+	}
+	return st == audio.Errored || (st == audio.Stopped && lastErr != "")
+}
+
 func (m *Model) footer() string {
 	st := m.player.State()
 	var now string
 	cur, hasCur := m.q.Current()
-	if hasCur && (m.playing || st == audio.Playing || st == audio.Paused) {
+	if spaceRetries(st, m.player.LastError(), hasCur) {
+		now = dim.Render("⏹ " + i18n.T("Couldn't play this track — space retries"))
+	} else if hasCur && (m.playing || st == audio.Playing || st == audio.Paused) {
 		t := cur
 		icon := "▶"
 		switch st {
 		case audio.Paused:
-			icon = "⏸"
+			icon = "‖"
 		case audio.Loading:
 			icon = "…"
 		}
@@ -232,10 +272,8 @@ func (m *Model) footer() string {
 		if m.player.IsPreview() {
 			now += dim.Render("  " + i18n.T("· preview"))
 		}
-	} else if e := m.player.LastError(); e != "" {
-		now = dim.Render("⏹ " + i18n.Tf("stopped — %s", e))
 	} else {
-		now = dim.Render("⏹ " + i18n.T("nothing playing"))
+		now = dim.Render("■ " + i18n.T("nothing playing"))
 	}
 
 	bar := m.progressBar()
@@ -277,6 +315,32 @@ func (m *Model) footer() string {
 // shortcut legend run off narrow terminals. The complete legend remains on
 // wide screens and on the dedicated ? help screen.
 func (m *Model) footerHelp(shuffle, repeat string, volume int) string {
+	if m.filterCurrent() {
+		return m.contentFilterHint()
+	}
+	if m.screen == screenDownloads {
+		return m.exportHelp()
+	}
+	if m.screen == screenSaved {
+		return m.savedHelp()
+	}
+	if !m.loading && m.canMoveSong() {
+		if _, reason := m.moveOrder(); reason != "" {
+			return reason
+		}
+		return i18n.T("J/K move track · X remove · ? help")
+	}
+	if !m.offline && m.saved != nil && (m.screen == screenList || m.screen == screenMenu) && m.selectedSave().Kind != "" {
+		return i18n.T("O save offline · enter open · ? help")
+	}
+	if it, ok := m.flowSelection(); ok {
+		if it.tuner != nil {
+			return i18n.T("v view Flow groups · enter play mix · esc back")
+		}
+		if it.kind == rowTrack {
+			return i18n.T("b block · B allow in recommendations · ? help")
+		}
+	}
 	switch {
 	case m.width >= 124:
 		return i18n.Tf(
@@ -313,7 +377,7 @@ func (m *Model) progressBar() string {
 		}
 	}
 	bar := barFill.Render(strings.Repeat("━", filled)) +
-		barEmpty.Render(strings.Repeat("━", barWidth-filled))
+		barEmpty.Render(strings.Repeat("─", barWidth-filled)) // thinner, so it reads without color
 	return bar + " " + times
 }
 
@@ -349,18 +413,22 @@ func (m *Model) queueView(bodyRows int) string {
 	start, visible := m.queueWindow(bodyRows, len(ts))
 	lines := []string{
 		accent.Render(i18n.Tn("Queue (%d track)", "Queue (%d tracks)", len(ts))),
-		dim.Render(i18n.T("enter play · x remove · J/K move · m radio · esc back")),
+		dim.Render(i18n.T("N save queue · enter play · x remove · J/K move · m radio · esc back")),
 	}
 	for i := start; i < len(ts) && i < start+visible; i++ {
 		t := ts[i]
-		marker := "  "
+		// Two columns, the cursor and the playing track: both can be on one row.
+		marker := "   "
 		line := fmt.Sprintf("%2d. %s%s — %s", i+1, t.Name, m.likedSuffix(t.ID), t.ArtistLine())
-		switch i {
-		case cur:
-			marker = accent.Render("▶ ")
+		switch {
+		case i == cur && cur == m.queueSel:
+			marker = accent.Render("›▶ ")
 			line = accent.Render(line)
-		case m.queueSel:
-			marker = accent.Render("› ") // cursor row stays unstyled = brighter than dim
+		case i == cur:
+			marker = accent.Render(" ▶ ")
+			line = accent.Render(line)
+		case i == m.queueSel:
+			marker = accent.Render("›  ") // cursor row stays unstyled = brighter than dim
 		default:
 			line = dim.Render(line)
 		}
@@ -369,16 +437,13 @@ func (m *Model) queueView(bodyRows int) string {
 	return padTo(lines, bodyRows)
 }
 
-// playlistPromptView is the playlist-title input (create / rename).
-func (m *Model) playlistPromptView(rows int) string {
-	title := i18n.T("New playlist")
-	if m.plPrompt == plRename {
-		title = i18n.T("Rename playlist")
-	}
+// downloadDirView is the input for the download folder.
+func (m *Model) downloadDirView(rows int) string {
+	m.search.Placeholder = "" // not the one of the search
 	lines := []string{
-		accent.Render("≡  " + title),
+		accent.Render(i18n.T("Download folder")),
 		"",
-		i18n.T("Playlist title:"),
+		i18n.T("a folder on this computer; empty for the usual one"),
 		"  " + m.search.View(),
 		"",
 		dim.Render(i18n.T("enter save · esc cancel")),
@@ -404,8 +469,8 @@ func (m *Model) lyricsView(bodyRows int) string {
 		return padTo([]string{dim.Render(i18n.T("Nothing playing."))}, bodyRows)
 	}
 	header := accent.Render(t.Name) + dim.Render(" — "+t.ArtistLine())
-	if m.lyrics == nil {
-		return padTo([]string{header, "", dim.Render(i18n.T("(loading lyrics…)"))}, bodyRows)
+	if m.lyricsPhase == lyricsFailed || m.lyricsPhase == lyricsEmpty || m.lyrics == nil {
+		return padTo([]string{header, "", dim.Render(m.lyricsStatusLine())}, bodyRows)
 	}
 	rows := max(3, bodyRows-2)
 
@@ -424,9 +489,9 @@ func (m *Model) lyricsView(bodyRows int) string {
 		for i := start; i < len(m.lyrics.Synced) && len(lines) < rows+2; i++ {
 			ln := m.lyrics.Synced[i].Text
 			if i == active {
-				lines = append(lines, accent.Render(ln))
+				lines = append(lines, accent.Render("▸ "+ln))
 			} else {
-				lines = append(lines, dim.Render(ln))
+				lines = append(lines, dim.Render("  "+ln))
 			}
 		}
 		return padTo(lines, bodyRows)
@@ -450,16 +515,25 @@ func (m *Model) helpView(rows int) string {
 		{"g / G", "jump to top / bottom"},
 		{"enter", "play track / open album·artist·playlist / menu action"},
 		{"/", "search (tracks, artists, albums, playlists)"},
+		{"y", "show a link for the selection"},
 		{"ctrl+f", "filter the current list (esc clears)"},
 		{"space", "play / pause"},
 		{"n / p", "next / previous track"},
 		{"n / e", "browse lists: play selected next / add to queue"},
 		{"m", "start radio from the selected track / artist"},
+		{"o", "the song's album, artists and credits"},
 		{"f", "like / unlike the current or selected track"},
-		{"a", "add the selected track to a playlist"},
-		{"N / R / X", "playlists: new / rename / delete"},
-		{"X / del", "remove selected track from your playlist"},
-		{"D", "download the selected track (paid plans)"},
+		{"F", "save album or follow artist or playlist · remove from library"},
+		{"Flow", "b block · B allow in recommendations · ? help"},
+		{"Flow", "v view Flow groups · enter play mix · esc back"},
+		{"a", "add the selected track or album to a playlist"},
+		{"N / R / X", "playlists: new / edit / delete"},
+		{"X / del", "remove track from playlist (y/n)"},
+		{"X / del", "home: dismiss the saved session"},
+		{"J / K", "playlist: preview a move down / up"},
+		{"O", "save album, playlist or Liked Songs offline"},
+		{"X / C", "cached tracks: remove selected / clear cache"},
+		{"D", "download a track, album or playlist"},
 		{"A", "toggle ads / play-reporting (free accounts)"},
 		{"← / →", "seek −10s / +10s"},
 		{"+ / -", "volume up / down"},
@@ -472,16 +546,19 @@ func (m *Model) helpView(rows int) string {
 		{"d", "choose output device"},
 		{"x", "cycle crossfade (off/3/6/12s)"},
 		{"ctrl+g", "toggle gapless"},
+		{"ctrl+a", "toggle autoplay"},
 		{"l", "lyrics (synced when available)"},
 		{"u", "queue view"},
 		{"enter/x/J/K", "queue: jump / remove / move down / up"},
+		{"N", "save the queue as a new playlist"},
 		{"mouse", "click select · click again play · wheel scroll · click bar seek"},
 		{"c", "now playing / cover"},
 		{"t", "cycle theme"},
+		{",", "settings and equalizer"},
 		{"T", "sleep timer (off → 15/30/45/60m → end of track)"},
 		{"s", "stop"},
 		{"i", "about / credits (u there: check for updates)"},
-		{"U", "open available update in browser · X dismiss notice"},
+		{"U", "open update · X dismisses the notice first"},
 		{"? ", "this help"},
 		{"esc", "back"},
 		{"q", "quit"},

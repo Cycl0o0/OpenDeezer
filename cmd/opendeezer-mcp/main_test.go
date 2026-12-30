@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -365,9 +367,53 @@ func TestSelectDevice(t *testing.T) {
 	}
 }
 
+// TestSelectDeviceThatRefusesUs: a device that answers whoami but not the credentials
+// must not replace a target that works.
+func TestSelectDeviceThatRefusesUs(t *testing.T) {
+	base, _ := startControl(t)
+	refusing := func(cfg control.Config) string {
+		cfg.Addr = "127.0.0.1:0"
+		srv := control.New(cfg, func() control.State { return control.State{} },
+			func() control.Account { return control.Account{UserID: "999", Name: "other"} }, control.Commands{}, nil)
+		if err := srv.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(srv.Close)
+		return srv.Addr()
+	}
+	token := refusing(control.Config{Token: "s3cret"})
+	account := refusing(control.Config{SameAccountOnly: true})
+	t.Setenv("OPENDEEZER_CONNECT_PEERS", token+","+account)
+
+	sel := func(args string) string {
+		return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"select_device","arguments":{` + args + `}}}`
+	}
+	resps := run(t, base,
+		sel(`"url":"`+token+`"`),
+		sel(`"url":"`+token+`","token":"wrong"`),
+		sel(`"url":"`+account+`","account":"1"`),
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_status","arguments":{}}}`,
+		sel(`"url":"`+token+`","token":"s3cret"`),
+	)
+	if len(resps) != 5 {
+		t.Fatalf("got %d responses, want 5", len(resps))
+	}
+	for i, r := range resps[:3] {
+		if r.Result.(map[string]any)["isError"] != true {
+			t.Errorf("selection %d with refused credentials succeeded: %s", i, contentText(t, r))
+		}
+	}
+	if text := contentText(t, resps[3]); !strings.Contains(text, `"title": "Song"`) {
+		t.Fatalf("the working target was lost: %s", text)
+	}
+	if text := contentText(t, resps[4]); !strings.Contains(text, `"name": "other"`) {
+		t.Fatalf("the right token was refused: %s", text)
+	}
+}
+
 // An agent must not be able to point the tools at an arbitrary address.
 func TestSelectDeviceOnlyKnownDevices(t *testing.T) {
-	t.Setenv("OPENDEEZER_CONNECT_PEERS", "192.0.2.7,192.0.2.8:9000")
+	t.Setenv("OPENDEEZER_CONNECT_PEERS", "192.0.2.7,https://192.0.2.8:9000")
 	tgt := newTarget("http://127.0.0.1:7654", "", "")
 	tgt.noteDevices([]discovery.Device{{Addr: "192.0.2.9:7654"}})
 	for addr, want := range map[string]string{
@@ -375,6 +421,8 @@ func TestSelectDeviceOnlyKnownDevices(t *testing.T) {
 		"https://192.0.2.8:9000": "https://192.0.2.8:9000",
 		"192.0.2.9:7654":         "http://192.0.2.9:7654",
 		"127.0.0.1:7654":         "http://127.0.0.1:7654",
+		"192.0.2.8:9000":         "",
+		"https://192.0.2.9:7654": "",
 		"192.0.2.10:7654":        "",
 		"192.0.2.9:80":           "",
 		"file:///etc/passwd":     "",
@@ -437,4 +485,32 @@ func contentText(t *testing.T, r rpcResp) string {
 	}
 	content := res["content"].([]any)
 	return content[0].(map[string]any)["text"].(string)
+}
+
+func TestReadOnlyLibraryTools(t *testing.T) {
+	for name, shelf := range map[string]string{"list_albums": "albums", "list_artists": "artists", "list_liked_tracks": "tracks", "list_playlists": "playlists"} {
+		t.Run(name, func(t *testing.T) {
+			path := "/library/" + shelf
+			if name == "list_playlists" {
+				path = "/playlists"
+			}
+			reply := `{"` + shelf + `":[{"id":"7","name":"Fixture"}]}`
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "GET" || r.URL.RequestURI() != path {
+					t.Errorf("unexpected request %s %s", r.Method, r.URL)
+					w.WriteHeader(404)
+					return
+				}
+				_, _ = w.Write([]byte(reply))
+			}))
+			defer srv.Close()
+			rows := run(t, srv.URL,
+				`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`,
+				`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+				`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"`+name+`","arguments":{}}}`)
+			if len(rows) != 3 || !toolHasReadOnlyHint(t, rows[1], name) || contentText(t, rows[2]) != reply {
+				t.Fatalf("library tool %v", rows)
+			}
+		})
+	}
 }

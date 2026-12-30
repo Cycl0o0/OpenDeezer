@@ -52,592 +52,454 @@ struct AppSettings: Codable {
     }
 }
 
-// SettingsView — a compact Liquid Glass sheet for audio quality and background
-// behaviour. Reachable from the sidebar account row.
+// The Settings window (⌘,): a tab for each kind of setting. Every change applies at
+// once. What the engine owns (equalizer, downloads, caches, ads, remote control) is
+// read when its tab opens, because another client may have changed it.
 struct SettingsView: View {
+    var body: some View {
+        TabView {
+            Tab(L("General"), systemImage: "gearshape") { GeneralSettings() }
+            Tab(L("Playback"), systemImage: "play.circle") { PlaybackSettings() }
+            Tab(L("Equalizer"), systemImage: "slider.vertical.3") { EqualizerSettings() }
+            Tab(L("Downloads"), systemImage: "arrow.down.circle") { DownloadSettings() }
+            Tab(L("Remote control"), systemImage: "antenna.radiowaves.left.and.right") { RemoteSettings() }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560, height: 480)
+    }
+}
+
+/// A setting and, in small print, what it does.
+private struct SettingLabel: View {
+    let title: String
+    let note: String
+    init(_ title: String, _ note: String) { self.title = title; self.note = note }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(note).font(.caption).foregroundStyle(DZ.textSec)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct WarningNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.caption).foregroundStyle(DZ.textPri)
+    }
+}
+
+// MARK: general
+
+private struct GeneralSettings: View {
     @EnvironmentObject var app: AppState
-
-    // Phone Remote state (engine-owned, not persisted to settings.json).
-    @State private var webRemoteEnabled = false
-    @State private var webRemoteCode = ""
-    @State private var webRemoteURL = ""
-    @State private var webRemoteQRImage: NSImage? = nil
-
-    // Remote control (control API) state — read from DZControlConfigJSON on
-    // appear, applied via DZSetControlConfig only on explicit user changes
-    // (applying restarts the server, so it must never fire programmatically).
-    // controlAddr preserves a custom address configured elsewhere (TUI/config);
-    // it is only recomputed when the user actually flips the LAN toggle.
-    @State private var controlEnabled = false
-    @State private var controlLAN = false
-    @State private var controlAddr = ""
-    @State private var controlToken = ""
-
-    // Download folder — engine-owned (single source of truth in config, not in
-    // settings.json). Loaded from Core.downloadDir() on appear; changed via the
-    // Choose… panel below. Empty means the engine's default folder.
-    @State private var downloadFolder = ""
-
-    // Free-tier ads / play-reporting opt-out — engine-owned, shown only for a
-    // Deezer Free account (premium plans have no ads). Loaded on appear.
     @State private var adsDisabled = false
 
-    // On-disk raw-stream cache budget in MB (engine-owned, media.json; 0 = off).
-    // Loaded on appear; a change applies at the next launch (the cache is
-    // attached to the player once at startup).
-    @State private var mediaCacheMB = 0
-    private let mediaCachePresets = [128, 256, 512, 1024, 2048]
+    var body: some View {
+        Form {
+            Toggle(isOn: Binding(get: { app.settings.closeToTray }, set: { app.setCloseToTray($0) })) {
+                SettingLabel(L("Keep playing in background"),
+                             L("Closing the window hides it to the menu bar instead of quitting."))
+            }
+            .accessibilityLabel(L("Keep playing in background"))
 
-    // Sleep timer remaining, refreshed once a second while the sheet is open.
-    // The armed mode itself lives in AppState (app.sleepMode); the engine owns
-    // the countdown, so we only mirror the "12:34" display here.
+            // Premium plans carry no ads.
+            if !app.isPremium {
+                Toggle(isOn: Binding(
+                    get: { adsDisabled },
+                    set: { on in
+                        adsDisabled = on
+                        Task.detached { Core.setAdsDisabled(on) }
+                    })) {
+                    SettingLabel(L("Disable ads"), L("Deezer Free is ad-supported. Reporting your plays — like the official app — credits artists and drives the ads. Disabling this removes ads but stops reporting your plays, which denies artists their play count and breaks Deezer's terms of use. Use at your own risk."))
+                }
+                .accessibilityLabel(L("Disable ads"))
+            }
+            Recommendations()
+            ListeningPrivacy()
+        }
+        .task {
+            guard !app.isPremium else { return }
+            adsDisabled = await Task.detached { Core.adsDisabled() }.value
+        }
+    }
+}
+
+// What Deezer proposes. Kept in the account, not on this Mac.
+private struct Recommendations: View {
+    @EnvironmentObject var app: AppState
+    @State private var filter: AIContentSetting?
+    @State private var review: RecommendationReview?
+
+    // The window stays open while the listener changes: the switch is then another
+    // account's, or, after a profile switch that failed, has to be read again.
+    private var session: [AnyHashable] { [app.accountEpoch, app.listenerGen] }
+
+    var body: some View {
+        SwiftUI.Section {
+            if let filter { AIContentRow(model: filter).disabled(app.busy) }
+            Button(L("Tune my recommendations")) { review = app.recommendationReview() }
+                .disabled(app.busy || !app.loggedIn || app.savedOwner.isEmpty)
+        }
+        .sheet(item: $review) { RecommendationSheet(model: $0) }
+        .onAppear(perform: read)
+        .onChange(of: session) { read() }
+        .onDisappear(perform: close)
+    }
+
+    private func read() {
+        close()
+        filter = app.settingsFilter { filter = nil }
+        filter?.refresh()
+    }
+
+    private func close() {
+        filter?.close()
+        filter = nil
+    }
+}
+
+private struct AIContentRow: View {
+    @ObservedObject var model: AIContentSetting
+
+    var body: some View {
+        switch model.state {
+        case .confirmed(let enabled), .different(let enabled):
+            Toggle(isOn: Binding(get: { enabled }, set: { model.change(to: $0) })) { label }
+                .accessibilityLabel(L("Filter AI-generated content"))
+        case .loading, .saving:
+            LabeledContent {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel(model.state == .saving ? L("Saving…") : L("Loading filter setting…"))
+            } label: { label }
+        default:
+            LabeledContent { Button(L("Refresh")) { model.refresh() } } label: { label }
+        }
+        if let notice { WarningNote(notice) }
+    }
+
+    private var label: some View {
+        SettingLabel(L("Filter AI-generated content"), L("This filter applies to your Deezer account."))
+    }
+
+    private var notice: String? {
+        switch model.state {
+        case .different: return L("Deezer returned a different setting. The switch shows the current value.")
+        case .unavailable: return L("Couldn’t load the filter setting.")
+        case .rejected: return L("Deezer rejected this change. Refresh to check the setting.")
+        case .unconfirmed: return L("The change may have gone through. Refresh to check the setting.")
+        default: return nil
+        }
+    }
+}
+
+// What leaves this Mac about the songs played.
+private struct ListeningPrivacy: View {
+    @EnvironmentObject var app: AppState
+    // Private listening, Last.fm, ListenBrainz: 1 on, 0 off, -1 not set up.
+    @State private var sharing = (0...2).map { Core.listening($0) }
+    @State private var token = ""
+    @State private var failed = false
+
+    var body: some View {
+        SwiftUI.Section(L("Listening privacy")) {
+            Toggle(isOn: shares(0)) {
+                SettingLabel(L("Private listening"),
+                             L("Private listening pauses Last.fm, ListenBrainz and Discord. Local history stays on."))
+            }
+            .disabled(sharing[0] < 0)
+            .accessibilityLabel(L("Private listening"))
+            Toggle(isOn: shares(1)) {
+                if sharing[1] < 0 {
+                    SettingLabel("Last.fm", L("Set up Last.fm in the terminal app first."))
+                } else {
+                    Text(verbatim: "Last.fm")
+                }
+            }
+            .disabled(sharing[1] < 0 || sharing[0] == 1)
+            .accessibilityLabel(Text(verbatim: "Last.fm"))
+            Toggle(isOn: shares(2)) { Text(verbatim: "ListenBrainz") }
+                .disabled(sharing[2] < 0 || sharing[0] == 1)
+            if sharing[2] < 0 && sharing[0] == 0 {
+                HStack {
+                    SecureField(L("ListenBrainz user token"), text: $token,
+                                prompt: Text(L("ListenBrainz user token")))
+                        .labelsHidden()
+                    Button(L("Connect")) {
+                        failed = !Core.connectListenBrainz(token)
+                        token = ""
+                        read()
+                    }
+                    .disabled(token.isEmpty)
+                }
+            }
+            if failed { WarningNote(L("Couldn't save this. Check your account and settings.")) }
+        }
+        .onChange(of: app.userID) {
+            token = ""
+            failed = false
+            read()
+        }
+    }
+
+    private func shares(_ i: Int) -> Binding<Bool> {
+        Binding(get: { sharing[i] == 1 }, set: { on in
+            failed = !Core.setListening(i, on)
+            read()
+        })
+    }
+    private func read() { sharing = (0...2).map { Core.listening($0) } }
+}
+
+// MARK: playback
+
+private struct PlaybackSettings: View {
+    @EnvironmentObject var app: AppState
+    @State private var mono = false
+    @State private var autoplay = Core.autoplay
+    // The engine owns the countdown; this mirrors its "12:34".
     @State private var sleepRemaining = ""
     private let sleepTick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    // Equalizer state (engine-owned, persisted in ~/.config/opendeezer/eq.json).
-    // Re-read on appear: another client (TUI, phone remote) may have changed it.
-    // Band frequencies and preset names come from the engine so they're never
-    // hardcoded twice; the defaults below only render until the first load.
-    @State private var eqEnabled = false
-    @State private var eqMono = false
-    @State private var eqPreset = "flat"
-    @State private var eqGains = [Double](repeating: 0, count: 10)
-    @State private var eqPreamp = 0.0
-    @State private var eqBands: [Double] = [31.5, 63, 125, 250, 500,
-                                            1000, 2000, 4000, 8000, 16000]
-    @State private var eqPresets = ["flat"]
-    // Coalesces continuous Slider drags into at most one in-flight engine call
-    // (same shape as AppState.flushVolume). No client-side saving: the engine
-    // debounces disk persistence itself.
-    @State private var pendingEQ: (@Sendable () -> Void)? = nil
-    @State private var eqSendInFlight = false
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 22)).foregroundStyle(DZ.accent)
-                Text(L("Settings"))
-                    .font(.system(size: 22, weight: .bold)).foregroundStyle(DZ.textPri)
-                Spacer()
-            }
-            .padding(.bottom, 18)
-
-            ScrollView {
-              VStack(alignment: .leading, spacing: 0) {
-            // Audio quality
-            settingsCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(L("Audio Quality"), systemImage: "waveform")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                    Picker("", selection: Binding(
-                        get: { app.settings.quality },
-                        set: { app.setQuality($0) })) {
-                        Text(L("Normal · MP3 128")).tag(0)
-                        Text(L("High · MP3 320")).tag(1)
-                        Text(L("HiFi · FLAC lossless")).tag(2)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    Text(L("Applied immediately and on next launch."))
-                        .font(.caption).foregroundStyle(DZ.textSec)
-                    if let note = app.qualityEntitlementNote {
-                        Label(note, systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption).foregroundStyle(DZ.accentMag)
-                    }
+        Form {
+            SwiftUI.Section {
+                Picker(L("Audio Quality"), selection: Binding(
+                    get: { app.settings.quality }, set: { app.setQuality($0) })) {
+                    Text(L("Normal · MP3 128")).tag(0)
+                    Text(L("High · MP3 320")).tag(1)
+                    Text(L("HiFi · FLAC lossless")).tag(2)
                 }
-            }
-
-            // Output device
-            settingsCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(L("Output Device"), systemImage: "hifispeaker.fill")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                    Picker("", selection: Binding(
-                        get: { app.currentAudioDeviceID },
-                        set: { app.setAudioDevice($0) })) {
-                        // The engine reports "" as the system default device.
-                        if !app.audioDevices.contains(where: { $0.id == app.currentAudioDeviceID }) {
-                            Text(L("System Default")).tag(app.currentAudioDeviceID)
-                        }
-                        ForEach(app.audioDevices) { d in
-                            Text(d.isDefault ? Lf("%@ (System Default)", d.name) : d.name).tag(d.id)
-                        }
+                if let note = app.qualityEntitlementNote { WarningNote(note) }
+                Picker(selection: Binding(
+                    get: { app.currentAudioDeviceID }, set: { app.setAudioDevice($0) })) {
+                    // The engine reports "" as the system default device.
+                    if !app.audioDevices.contains(where: { $0.id == app.currentAudioDeviceID }) {
+                        Text(L("System Default")).tag(app.currentAudioDeviceID)
                     }
-                    .labelsHidden()
-                    Text(L("Choose where audio plays. Switching takes effect on the next track or seek."))
-                        .font(.caption).foregroundStyle(DZ.textSec)
+                    ForEach(app.audioDevices) { d in
+                        Text(d.isDefault ? Lf("%@ (System Default)", d.name) : d.name).tag(d.id)
+                    }
+                } label: {
+                    SettingLabel(L("Output Device"),
+                                 L("Choose where audio plays. Switching takes effect on the next track or seek."))
                 }
+                .accessibilityLabel(L("Output Device"))
             }
-
-            // Gapless playback
-            settingsCard {
+            SwiftUI.Section {
+                Toggle(isOn: Binding(get: { app.settings.gapless }, set: { app.setGapless($0) })) {
+                    SettingLabel(L("Gapless playback"),
+                                 L("Preloads the next track so albums play with no silence between songs."))
+                }
+                .accessibilityLabel(L("Gapless playback"))
                 Toggle(isOn: Binding(
-                    get: { app.settings.gapless },
-                    set: { app.setGapless($0) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(L("Gapless playback"), systemImage: "forward.end.alt.fill")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                        Text(L("Preloads the next track so albums play with no silence between songs."))
-                            .font(.caption).foregroundStyle(DZ.textSec)
-                    }
+                    get: { autoplay }, set: { autoplay = $0; Core.setAutoplay($0) })) {
+                    SettingLabel(L("Autoplay"), L("Keep playing similar tracks when the queue ends."))
                 }
-                .toggleStyle(.switch)
-                .tint(DZ.accent)
-            }
-
-            // Crossfade
-            settingsCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(L("Crossfade"), systemImage: "wave.3.forward")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                    Picker("", selection: Binding(
-                        get: { app.settings.crossfadeMS },
-                        set: { app.setCrossfadeMS($0) })) {
-                        Text(L("Off")).tag(0)
-                        Text("3s").tag(3000)
-                        Text("6s").tag(6000)
-                        Text("12s").tag(12000)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    Text(L("Fades the end of one track into the start of the next."))
-                        .font(.caption).foregroundStyle(DZ.textSec)
+                .accessibilityLabel(L("Autoplay"))
+                Picker(selection: Binding(
+                    get: { app.settings.crossfadeMS }, set: { app.setCrossfadeMS($0) })) {
+                    Text(L("Off")).tag(0)
+                    Text("3s").tag(3000)
+                    Text("6s").tag(6000)
+                    Text("12s").tag(12000)
+                } label: {
+                    SettingLabel(L("Crossfade"), L("Fades the end of one track into the start of the next."))
                 }
-            }
-
-            // Sleep timer
-            settingsCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(L("Sleep timer"), systemImage: "moon.zzz.fill")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                    Picker("", selection: Binding(
-                        get: { app.sleepMode },
-                        set: { app.setSleepMode($0); updateSleepRemaining() })) {
-                        Text(L("Off")).tag(0)
-                        Text(Lf("%d min", 15)).tag(15)
-                        Text(Lf("%d min", 30)).tag(30)
-                        Text(Lf("%d min", 45)).tag(45)
-                        Text(Lf("%d min", 60)).tag(60)
-                        Text(L("End of track")).tag(-1)
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    Text(sleepTimerNote)
-                        .font(.caption).foregroundStyle(DZ.textSec)
+                .accessibilityLabel(L("Crossfade"))
+                Picker(selection: Binding(
+                    get: { app.sleepMode },
+                    set: { app.setSleepMode($0); updateSleepRemaining() })) {
+                    Text(L("Off")).tag(0)
+                    ForEach([15, 30, 45, 60], id: \.self) { Text(Lf("%d min", $0)).tag($0) }
+                    Text(L("End of track")).tag(-1)
+                } label: {
+                    SettingLabel(L("Sleep timer"), sleepTimerNote)
                 }
+                .accessibilityLabel(L("Sleep timer"))
             }
-
-            // Volume normalization (ReplayGain)
-            settingsCard {
+            SwiftUI.Section {
+                Toggle(isOn: Binding(get: { app.replayGain }, set: { app.setReplayGain($0) })) {
+                    SettingLabel(L("Volume normalization"),
+                                 L("Evens out loudness differences between tracks (ReplayGain)."))
+                }
+                .accessibilityLabel(L("Volume normalization"))
+                // An engine-side downmix, independent of the equalizer switch.
                 Toggle(isOn: Binding(
-                    get: { app.replayGain },
-                    set: { app.setReplayGain($0) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(L("Volume normalization"), systemImage: "speaker.wave.2.fill")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                        Text(L("Evens out loudness differences between tracks (ReplayGain)."))
-                            .font(.caption).foregroundStyle(DZ.textSec)
-                    }
-                }
-                .toggleStyle(.switch)
-                .tint(DZ.accent)
-            }
-
-            // Equalizer — 10-band graphic EQ applied by the shared engine.
-            // The engine owns the state; slider drags call set-band live and
-            // any manual band edit flips the preset to Custom (engine-side).
-            settingsCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle(isOn: Binding(
-                        get: { eqEnabled },
-                        set: { on in
-                            eqEnabled = on
-                            Task.detached { Core.setEQEnabled(on) }
-                        })) {
-                        Label(L("Equalizer"), systemImage: "slider.vertical.3")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                    }
-                    .toggleStyle(.switch)
-                    .tint(DZ.accent)
-
-                    Picker("", selection: Binding(
-                        get: { eqPreset },
-                        set: { selectEQPreset($0) })) {
-                        ForEach(eqPresets, id: \.self) { p in
-                            Text(eqPresetLabel(p)).tag(p)
-                        }
-                        // Display-only entry the selection lands on after a
-                        // manual band edit; selecting it applies nothing.
-                        Text(L("Custom")).tag("custom")
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .disabled(!eqEnabled)
-
-                    HStack(alignment: .bottom, spacing: 4) {
-                        ForEach(0..<10, id: \.self) { i in
-                            eqBandColumn(i)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .disabled(!eqEnabled)
-                    .opacity(eqEnabled ? 1 : 0.45)
-
-                    HStack(spacing: 8) {
-                        Text(L("Preamp")).font(.system(size: 13)).foregroundStyle(DZ.textPri)
-                        Slider(value: Binding(
-                            get: { eqPreamp },
-                            set: { v in
-                                eqPreamp = v
-                                sendEQ { Core.setEQPreamp(v) }
-                            }), in: -12...12)
-                            .tint(DZ.accent)
-                        Text(dbLabel(eqPreamp) + " dB")
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(DZ.textSec)
-                            .frame(width: 56, alignment: .trailing)
-                    }
-                    .disabled(!eqEnabled)
-                    .opacity(eqEnabled ? 1 : 0.45)
-                }
-            }
-
-            // Mono audio — engine-side downmix, independent of the EQ switch.
-            settingsCard {
-                Toggle(isOn: Binding(
-                    get: { eqMono },
+                    get: { mono },
                     set: { on in
-                        eqMono = on
+                        mono = on
                         Task.detached { Core.setEQMono(on) }
                     })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(L("Mono audio"), systemImage: "speaker.wave.1.fill")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                        Text(L("Plays both channels as one — helpful with a single speaker or hearing in one ear."))
-                            .font(.caption).foregroundStyle(DZ.textSec)
-                    }
+                    SettingLabel(L("Mono audio"),
+                                 L("Plays both channels as one — helpful with a single speaker or hearing in one ear."))
                 }
-                .toggleStyle(.switch)
-                .tint(DZ.accent)
+                .accessibilityLabel(L("Mono audio"))
             }
-
-            // Downloads — the folder is owned by the engine (single source of
-            // truth in ~/.config/opendeezer), so we read/write it via Core and
-            // never persist a copy in settings.json. Downloads are premium-only.
-            settingsCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(L("Downloads"), systemImage: "arrow.down.circle")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                    Text(L("Where downloaded tracks are saved."))
-                        .font(.caption).foregroundStyle(DZ.textSec)
-                    HStack(spacing: 8) {
-                        Text(downloadFolder.isEmpty ? L("Default folder") : downloadFolder)
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(DZ.textSec)
-                            .lineLimit(1).truncationMode(.middle)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Button(L("Choose…")) { chooseDownloadFolder() }
-                            .buttonStyle(.glass).tint(DZ.accent)
-                    }
-                    if !app.isPremium {
-                        Label(L("Requires a paid Deezer plan"),
-                              systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption).foregroundStyle(DZ.accentMag)
-                    }
-                }
-            }
-
-            // Stream cache — engine-owned on-disk cache for streamed audio
-            // (media.json; 0 = off). Changing it takes effect at the next launch
-            // (the cache is attached to the player once, before playback).
-            settingsCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(L("Stream cache"), systemImage: "internaldrive")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                    Picker("", selection: Binding(
-                        get: { mediaCacheMB },
-                        set: { v in
-                            mediaCacheMB = v
-                            Task.detached { _ = Core.setMediaCacheMB(v) }
-                        })) {
-                        Text(L("Off")).tag(0)
-                        // Surface a custom value loaded from the engine (set via
-                        // TUI/config) that isn't one of the presets.
-                        if mediaCacheMB != 0 && !mediaCachePresets.contains(mediaCacheMB) {
-                            Text(Lf("%d MB", mediaCacheMB)).tag(mediaCacheMB)
-                        }
-                        ForEach(mediaCachePresets, id: \.self) { mb in
-                            Text(Lf("%d MB", mb)).tag(mb)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    Text(L("On-disk cache for streamed audio (0 = off). Applies at next launch."))
-                        .font(.caption).foregroundStyle(DZ.textSec)
-                }
-            }
-
-            settingsCard {
-                CacheContents(app: app)
-            }
-
-            // Disable ads — Deezer Free only (premium plans carry no ads). The
-            // opt-out is engine-owned; loading on appear and applied immediately.
-            if !app.isPremium {
-                settingsCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Toggle(isOn: Binding(
-                            get: { adsDisabled },
-                            set: { on in
-                                adsDisabled = on
-                                Task.detached { Core.setAdsDisabled(on) }
-                            })) {
-                            Label(L("Disable ads"), systemImage: "megaphone.slash")
-                                .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                        }
-                        .toggleStyle(.switch)
-                        .tint(DZ.accent)
-                        Text(L("Deezer Free is ad-supported. Reporting your plays — like the official app — credits artists and drives the ads. Disabling this removes ads but stops reporting your plays, which denies artists their play count and breaks Deezer's terms of use. Use at your own risk."))
-                            .font(.caption).foregroundStyle(DZ.textSec)
-                    }
-                }
-            }
-
-            // Background playback
-            settingsCard {
-                Toggle(isOn: Binding(
-                    get: { app.settings.closeToTray },
-                    set: { app.setCloseToTray($0) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(L("Keep playing in background"), systemImage: "menubar.arrow.up.rectangle")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                        Text(L("Closing the window hides it to the menu bar instead of quitting."))
-                            .font(.caption).foregroundStyle(DZ.textSec)
-                    }
-                }
-                .toggleStyle(.switch)
-                .tint(DZ.accent)
-            }
-
-            // Remote control — the control API (used by the phone/web remote and
-            // by other OpenDeezer clients on the network) plus the Phone Remote
-            // pairing flow, which runs on the same server.
-            settingsCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(L("Remote control"), systemImage: "antenna.radiowaves.left.and.right")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                    Text(L("Lets other devices control playback over the network."))
-                        .font(.caption).foregroundStyle(DZ.textSec)
-
-                    Toggle(isOn: Binding(
-                        get: { controlEnabled },
-                        set: { on in
-                            controlEnabled = on
-                            applyControlConfig()
-                        })) {
-                        Text(L("Enable")).font(.system(size: 13)).foregroundStyle(DZ.textPri)
-                    }
-                    .toggleStyle(.switch)
-                    .tint(DZ.accent)
-
-                    Toggle(isOn: Binding(
-                        get: { controlLAN },
-                        set: { on in
-                            controlLAN = on
-                            controlAddr = on ? ":7654" : ""
-                            applyControlConfig()
-                        })) {
-                        Text(L("Allow on local network (LAN)"))
-                            .font(.system(size: 13)).foregroundStyle(DZ.textPri)
-                    }
-                    .toggleStyle(.switch)
-                    .tint(DZ.accent)
-                    .disabled(!controlEnabled)
-
-                    HStack(spacing: 8) {
-                        Text(L("Access token")).font(.system(size: 13)).foregroundStyle(DZ.textPri)
-                        TextField(L("None"), text: Binding(
-                            get: { controlToken },
-                            set: { controlToken = $0 }))
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit { applyControlConfig() }
-                    }
-                    .disabled(!controlEnabled)
-                    // No .onChange here: it would fire when loadControlConfig()
-                    // populates the field (silently restarting the server and
-                    // clobbering the config) and on every keystroke. The token
-                    // applies on submit (Enter) instead.
-
-                    Divider().overlay(DZ.hairline).padding(.vertical, 2)
-
-                    Toggle(isOn: Binding(
-                        get: { webRemoteEnabled },
-                        set: { on in
-                            webRemoteEnabled = on
-                            Core.setWebRemoteEnabled(on)
-                            if on {
-                                loadWebRemoteInfo()
-                            } else {
-                                webRemoteCode = ""
-                                webRemoteURL = ""
-                                webRemoteQRImage = nil
-                            }
-                        })) {
-                        Label(L("Phone Remote"), systemImage: "iphone.radiowaves.left.and.right")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                    }
-                    .toggleStyle(.switch)
-                    .tint(DZ.accent)
-
-                    Text(L("Scan with your phone (same Wi-Fi), then enter the code."))
-                        .font(.caption).foregroundStyle(DZ.textSec)
-
-                    if webRemoteEnabled, !webRemoteCode.isEmpty {
-                        VStack(spacing: 8) {
-                            if let img = webRemoteQRImage {
-                                Image(nsImage: img)
-                                    .resizable()
-                                    .interpolation(.none)
-                                    .frame(width: 160, height: 160)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                            }
-                            Text(webRemoteCode)
-                                .font(.system(size: 32, weight: .bold, design: .monospaced))
-                                .foregroundStyle(DZ.textPri)
-                            Text(webRemoteURL)
-                                .font(.caption).foregroundStyle(DZ.textSec)
-                                .textSelection(.enabled)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.top, 4)
-                    }
-                }
-            }
-              }
-            }
-            .scrollContentBackground(.hidden)
-
-            HStack {
-                Text(Lf("Stored in %@", "~/.config/opendeezer/settings.json"))
-                    .font(.caption2).foregroundStyle(DZ.textSec)
-                Spacer()
-                Button(L("Done")) { app.showSettings = false }
-                    .buttonStyle(.glassProminent).tint(DZ.accent).controlSize(.large)
-            }
-            .padding(.top, 18)
         }
-        .padding(24)
-        .frame(width: 440, height: 620)
-        .background(DZ.windowBG)
-        .onAppear {
-            app.loadAudioDevices()
-            loadWebRemoteInfo()
-            loadControlConfig()
-            loadEQState()
-            loadDownloadFolder()
-            loadAdsDisabled()
-            loadMediaCache()
-            app.refreshOfflineIDs()
-            updateSleepRemaining()
-        }
+        .onAppear { app.loadAudioDevices(); updateSleepRemaining() }
         .onReceive(sleepTick) { _ in updateSleepRemaining() }
+        .task { if let st = await Task.detached(operation: { Core.eqState() }).value { mono = st.mono } }
     }
 
-    // MARK: equalizer
-
-    // One EQ band: dB readout on top, a rotated vertical slider, Hz label
-    // below. The inner frame's width becomes the vertical run; the outer frame
-    // reserves the rotated footprint so the HStack lays the columns out evenly.
-    @ViewBuilder
-    private func eqBandColumn(_ i: Int) -> some View {
-        VStack(spacing: 4) {
-            Text(dbLabel(eqGains[i]))
-                .font(.system(size: 9, design: .monospaced)).foregroundStyle(DZ.textSec)
-            Slider(value: eqGainBinding(i), in: -12...12)
-                .tint(DZ.accent)
-                .frame(width: 96)
-                .rotationEffect(.degrees(-90))
-                .frame(width: 24, height: 96)
-            Text(hzLabel(eqBands[i]))
-                .font(.system(size: 9)).foregroundStyle(DZ.textSec)
+    // The live countdown while a minutes-based timer runs, otherwise a short
+    // description of the choice.
+    private var sleepTimerNote: String {
+        if app.sleepMode == -1 {
+            return L("Playback pauses when the current track ends.")
+        } else if app.sleepMode > 0 {
+            return sleepRemaining.isEmpty
+                ? Lp("Fades out and pauses after %d minutes.", app.sleepMode)
+                : Lf("Fades out and pauses in %@.", sleepRemaining)
         }
+        return L("Automatically pause playback after a set time.")
+    }
+
+    private func updateSleepRemaining() {
+        guard app.sleepMode > 0, Core.sleepActive() else { sleepRemaining = ""; return }
+        let ms = Core.sleepRemainingMS()
+        guard ms > 0 else { sleepRemaining = ""; return }
+        let secs = Int(ms / 1000)
+        sleepRemaining = String(format: "%d:%02d", secs / 60, secs % 60)
+    }
+}
+
+// MARK: equalizer
+
+// A 10-band graphic equalizer applied and saved by the engine (eq.json). Band
+// frequencies and preset names come from it as well; the values here only show
+// until the first load.
+private struct EqualizerSettings: View {
+    @State private var enabled = false
+    @State private var preset = "flat"
+    @State private var gains = [Double](repeating: 0, count: 10)
+    @State private var preamp = 0.0
+    @State private var bands: [Double] = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+    @State private var presets = ["flat"]
+    // Coalesces slider drags into at most one engine call at a time.
+    @State private var pending: (@Sendable () -> Void)?
+    @State private var sending = false
+
+    var body: some View {
+        Form {
+            Toggle(L("Equalizer"), isOn: Binding(
+                get: { enabled },
+                set: { on in
+                    enabled = on
+                    Task.detached { Core.setEQEnabled(on) }
+                }))
+            SwiftUI.Section {
+                HStack {
+                    Picker(L("Preset"), selection: Binding(get: { preset }, set: { select($0) })) {
+                        ForEach(presets, id: \.self) { Text(presetLabel($0)).tag($0) }
+                        // Where the selection lands after a manual edit; choosing
+                        // it applies nothing.
+                        Text(L("Custom")).tag("custom")
+                    }
+                    Button(L("Reset")) {
+                        preamp = 0
+                        apply { Core.setEQPreamp(0); Core.setEQPreset("flat") }
+                    }
+                }
+                HStack(spacing: 0) {
+                    ForEach(gains.indices, id: \.self) { band($0) }
+                }
+                .environment(\.layoutDirection, .leftToRight) // low to high in every language
+                LabeledContent(L("Preamp")) {
+                    HStack {
+                        Slider(value: Binding(
+                            get: { preamp },
+                            set: { v in
+                                preamp = v
+                                send { Core.setEQPreamp(v) }
+                            }), in: -12...12)
+                            .accessibilityLabel(L("Preamp"))
+                            .accessibilityValue("\(dbLabel(preamp)) dB")
+                        Text("\(dbLabel(preamp)) dB").monospacedDigit().foregroundStyle(DZ.textSec)
+                            .frame(width: 64, alignment: .trailing)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .disabled(!enabled)
+        }
+        .task { await load() }
+    }
+
+    private func band(_ i: Int) -> some View {
+        VStack(spacing: 4) {
+            Text(dbLabel(gains[i])).monospacedDigit().accessibilityHidden(true)
+            VerticalSlider(value: gain(i), range: -12...12,
+                           label: "\(hzLabel(bands[i])) Hz", valueText: "\(dbLabel(gains[i])) dB")
+                .frame(height: 150)
+            Text(hzLabel(bands[i])).accessibilityHidden(true)
+        }
+        .font(.caption).foregroundStyle(DZ.textSec)
         .frame(maxWidth: .infinity)
     }
 
-    // Gain binding for band i with a soft 0 dB detent (values inside ±0.5 dB
-    // snap to flat, like a hardware EQ's center notch). A manual edit shows the
-    // preset as Custom immediately; the engine flips its own state to match.
-    private func eqGainBinding(_ i: Int) -> Binding<Double> {
+    // Values inside ±0.5 dB snap to flat, like the center notch of a hardware
+    // equalizer. A manual edit turns the preset into Custom, here and in the engine.
+    private func gain(_ i: Int) -> Binding<Double> {
         Binding(
-            get: { eqGains[i] },
+            get: { gains[i] },
             set: { v in
                 let db = abs(v) < 0.5 ? 0 : v
-                guard eqGains[i] != db else { return }
-                eqGains[i] = db
-                eqPreset = "custom"
-                sendEQ { Core.setEQBand(i, gainDb: db) }
+                guard gains[i] != db else { return }
+                gains[i] = db
+                preset = "custom"
+                send { Core.setEQBand(i, gainDb: db) }
             })
     }
 
-    // Applies a preset, then re-reads the engine state so all sliders jump to
-    // the preset's curve. "Custom" is the display-only entry — nothing to apply.
-    private func selectEQPreset(_ name: String) {
-        eqPreset = name
-        guard name != "custom" else { return }
-        Task.detached {
-            Core.setEQPreset(name)
-            let st = Core.eqState()
-            await MainActor.run {
-                guard let st else { return }
-                eqGains = st.gainsDb
-                eqPreset = st.preset
-            }
+    private func select(_ name: String) {
+        preset = name
+        if name != "custom" { apply { Core.setEQPreset(name) } }
+    }
+
+    // Another set of gains altogether: an edit still waiting must not follow it.
+    private func apply(_ call: @escaping @Sendable () -> Void) {
+        pending = nil
+        Task {
+            await Task.detached(operation: call).value
+            await load()
         }
     }
 
-    // Sends at most one EQ engine call at a time, always ending on the latest
-    // value — Slider fires continuously during a drag (same shape as
-    // AppState.flushVolume). Persistence is debounced engine-side.
-    private func sendEQ(_ call: @escaping @Sendable () -> Void) {
-        pendingEQ = call
-        flushEQ()
+    // Always ends on the latest value: a slider reports continuously during a drag.
+    private func send(_ call: @escaping @Sendable () -> Void) {
+        pending = call
+        flush()
     }
 
-    private func flushEQ() {
-        guard !eqSendInFlight, let call = pendingEQ else { return }
-        pendingEQ = nil
-        eqSendInFlight = true
-        Task.detached {
-            call()
-            await MainActor.run {
-                eqSendInFlight = false
-                flushEQ()
-            }
+    private func flush() {
+        guard !sending, let call = pending else { return }
+        pending = nil
+        sending = true
+        Task {
+            await Task.detached(operation: call).value
+            sending = false
+            flush()
         }
     }
 
-    // Populate the Equalizer card from the engine's current state (another
-    // client may have changed it since the sheet was last open).
-    private func loadEQState() {
-        Task.detached {
-            let st = Core.eqState()
-            await MainActor.run {
-                guard let st else { return }
-                eqEnabled = st.enabled
-                eqMono = st.mono
-                eqPreamp = st.preampDb
-                eqPreset = st.preset
-                if st.gainsDb.count == eqGains.count { eqGains = st.gainsDb }
-                if st.bands.count == eqBands.count { eqBands = st.bands }
-                if !st.presets.isEmpty { eqPresets = st.presets }
-            }
-        }
+    private func load() async {
+        guard let st = await Task.detached(operation: { Core.eqState() }).value else { return }
+        enabled = st.enabled
+        preamp = st.preampDb
+        preset = st.preset
+        if st.gainsDb.count == gains.count { gains = st.gainsDb }
+        if st.bands.count == bands.count { bands = st.bands }
+        if !st.presets.isEmpty { presets = st.presets }
     }
 
     // "bass-boost" -> "Bass Boost" for the preset menu.
-    private func eqPresetLabel(_ name: String) -> String {
+    private func presetLabel(_ name: String) -> String {
         name.split(separator: "-")
             .map { $0.prefix(1).uppercased() + $0.dropFirst() }
             .joined(separator: " ")
@@ -652,157 +514,130 @@ struct SettingsView: View {
     private func dbLabel(_ db: Double) -> String {
         db == 0 ? "0" : String(format: "%+.1f", db)
     }
+}
 
-    // Caption under the sleep-timer picker: shows the live countdown while a
-    // minutes-based timer runs, otherwise a short description of the choice.
-    private var sleepTimerNote: String {
-        if app.sleepMode == -1 {
-            return L("Playback pauses when the current track ends.")
-        } else if app.sleepMode > 0 {
-            return sleepRemaining.isEmpty
-                ? Lp("Fades out and pauses after %d minutes.", app.sleepMode)
-                : Lf("Fades out and pauses in %@.", sleepRemaining)
+/// SwiftUI has no vertical slider. This is the system's.
+private struct VerticalSlider: NSViewRepresentable {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let label: String
+    let valueText: String
+
+    final class Coordinator: NSObject {
+        var changed: (Double) -> Void = { _ in }
+        @objc func moved(_ slider: NSSlider) { changed(slider.doubleValue) }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSSlider {
+        let s = NSSlider(value: value, minValue: range.lowerBound, maxValue: range.upperBound,
+                         target: context.coordinator, action: #selector(Coordinator.moved))
+        s.isVertical = true
+        s.trackFillColor = NSColor(DZ.fill)
+        return s
+    }
+
+    func updateNSView(_ s: NSSlider, context: Context) {
+        context.coordinator.changed = { value = $0 }
+        s.doubleValue = value
+        s.isEnabled = context.environment.isEnabled
+        // The cell is what VoiceOver reads.
+        s.cell?.setAccessibilityLabel(label)
+        s.cell?.setAccessibilityValueDescription(valueText)
+    }
+}
+
+// MARK: downloads
+
+private struct DownloadSettings: View {
+    @EnvironmentObject var app: AppState
+    @State private var folder = "" // empty: the engine's default folder
+    @State private var cacheMB = 0
+    private let cachePresets = [128, 256, 512, 1024, 2048]
+
+    var body: some View {
+        Form {
+            SwiftUI.Section {
+                LabeledContent {
+                    Button(L("Choose…")) { chooseFolder() }
+                } label: {
+                    Text(L("Where downloaded tracks are saved."))
+                    Text(folder.isEmpty ? L("Default folder") : folder)
+                        .lineLimit(1).truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+                if !app.isPremium { WarningNote(L("Requires a paid Deezer plan")) }
+            }
+            SwiftUI.Section {
+                Picker(selection: Binding(
+                    get: { cacheMB },
+                    set: { v in
+                        cacheMB = v
+                        app.setCacheMB(v)
+                    })) {
+                    Text(L("Off")).tag(0)
+                    // A size set in another client that is not one of the presets.
+                    if cacheMB != 0 && !cachePresets.contains(cacheMB) {
+                        Text(Lf("%d MB", cacheMB)).tag(cacheMB)
+                    }
+                    ForEach(cachePresets, id: \.self) { Text(Lf("%d MB", $0)).tag($0) }
+                } label: {
+                    SettingLabel(L("Stream cache"),
+                                 L("On-disk cache for streamed audio (0 = off). Applies immediately."))
+                }
+                .accessibilityLabel(L("Stream cache"))
+            }
+            SwiftUI.Section(L("Library files")) { LibraryFilesCard() }
+            CacheContents(app: app)
         }
-        return L("Automatically pause playback after a set time.")
-    }
-
-    // Refresh the "12:34" remaining string from the engine (minutes mode only).
-    private func updateSleepRemaining() {
-        guard app.sleepMode > 0, Core.sleepActive() else { sleepRemaining = ""; return }
-        let ms = Core.sleepRemainingMS()
-        guard ms > 0 else { sleepRemaining = ""; return }
-        let secs = Int(ms / 1000)
-        sleepRemaining = String(format: "%d:%02d", secs / 60, secs % 60)
-    }
-
-    // MARK: downloads
-
-    // Read the engine's current download folder off the main thread.
-    private func loadDownloadFolder() {
-        Task.detached {
-            let dir = Core.downloadDir()
-            await MainActor.run { downloadFolder = dir }
+        .task {
+            app.refreshOfflineIDs()
+            (folder, cacheMB) = await Task.detached { (Core.downloadDir(), Core.mediaCacheMB()) }.value
         }
     }
 
-    // Read the engine's on-disk stream-cache budget (media.json) off the main
-    // thread so the picker shows the persisted value.
-    private func loadMediaCache() {
-        Task.detached {
-            let mb = Core.mediaCacheMB()
-            await MainActor.run { mediaCacheMB = mb }
-        }
-    }
-
-    // Read the engine's free-tier ads opt-out (Deezer Free only) off the main
-    // thread. Skipped for premium accounts, which never show the toggle.
-    private func loadAdsDisabled() {
-        guard !app.isPremium else { return }
-        Task.detached {
-            let on = Core.adsDisabled()
-            await MainActor.run { adsDisabled = on }
-        }
-    }
-
-    // Pick a new download folder; persist it in the engine and refresh the row.
-    private func chooseDownloadFolder() {
+    private func chooseFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = L("Choose")
-        if !downloadFolder.isEmpty {
-            panel.directoryURL = URL(fileURLWithPath: downloadFolder)
-        }
+        if !folder.isEmpty { panel.directoryURL = URL(fileURLWithPath: folder) }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if Core.setDownloadDir(url.path) {
-            downloadFolder = Core.downloadDir()
-        }
-    }
-
-    private func loadWebRemoteInfo() {
-        Task.detached {
-            let info = Core.webRemoteInfo()
-            let qrData = (info?.enabled == true) ? Core.webRemoteQRPNG() : nil
-            let img: NSImage? = qrData.flatMap { NSImage(data: $0) }
-            await MainActor.run {
-                webRemoteEnabled = info?.enabled ?? false
-                webRemoteCode = info?.code ?? ""
-                webRemoteURL = info?.url ?? ""
-                webRemoteQRImage = img
-            }
-        }
-    }
-
-    // Populate the Remote control toggles from the engine's current config.
-    // Only sets @State directly — must never call applyControlConfig(), which
-    // would restart the running server (and drop web-remote pairing) just for
-    // opening the sheet.
-    private func loadControlConfig() {
-        Task.detached {
-            let cfg = Core.controlConfig()
-            await MainActor.run {
-                controlEnabled = cfg?.enabled ?? false
-                controlLAN = cfg?.lan ?? false
-                controlAddr = cfg?.addr ?? ""
-                controlToken = cfg?.token ?? ""
-            }
-        }
-    }
-
-    // Persists + applies the Remote control settings on a user change. The addr
-    // is the loaded one unless the LAN toggle was flipped (":7654" = all
-    // interfaces, "" = localhost only), so a custom address survives edits.
-    private func applyControlConfig() {
-        Core.setControlConfig(enabled: controlEnabled,
-                              addr: controlAddr,
-                              token: controlToken)
-    }
-
-    @ViewBuilder
-    private func settingsCard<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        content()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14))
-            .padding(.bottom, 14)
+        if Core.setDownloadDir(url.path) { folder = Core.downloadDir() }
     }
 }
 
 private struct CacheContents: View {
     @ObservedObject var app: AppState
+    @State private var confirming = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(L("Cached tracks"), systemImage: "arrow.down.circle")
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(DZ.textPri)
-                .accessibilityAddTraits(.isHeader)
+        SwiftUI.Section {
             if let cache = app.cacheSnapshot, !cache.tracks.isEmpty {
-                Text(Lf("%@ stored", Self.byteText(cache.bytes)))
-                    .font(.caption).foregroundStyle(DZ.textSec)
                 ForEach(cache.tracks) { t in
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(t.title.isEmpty ? t.id : t.title)
-                                .font(.system(size: 12)).foregroundStyle(DZ.textPri).lineLimit(1)
-                            Text(t.artist).font(.caption2).foregroundStyle(DZ.textSec).lineLimit(1)
-                        }
-                        Spacer()
+                    LabeledContent {
                         Button(L("Remove")) { app.removeCached(t.id) }
-                            .buttonStyle(.plain)
-                            .font(.caption)
-                            .accessibilityLabel(L("Remove"))
+                            .accessibilityLabel("\(L("Remove")), \(t.title.isEmpty ? t.id : t.title)")
+                    } label: {
+                        Text(t.title.isEmpty ? t.id : t.title).lineLimit(1)
+                        Text(t.artist).lineLimit(1)
                     }
                 }
-                Button(L("Clear cache")) { app.clearCache() }
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                    .foregroundStyle(DZ.accentMag)
-                    .accessibilityLabel(L("Clear cache"))
+                LabeledContent(Lf("%@ stored", Self.byteText(cache.bytes))) {
+                    Button(L("Clear cache")) { confirming = true }
+                        .alert(L("Clear cache?"), isPresented: $confirming) {
+                            Button(L("Clear cache"), role: .destructive) { app.clearCache() }
+                            Button(L("Cancel"), role: .cancel) {}
+                        } message: {
+                            Text(L("Cached tracks and offline collections will be deleted for every profile on this Mac."))
+                        }
+                }
             } else {
-                Text(L("Nothing is cached."))
-                    .font(.caption).foregroundStyle(DZ.textSec)
+                Text(L("Nothing is cached.")).foregroundStyle(DZ.textSec)
             }
+        } header: {
+            Text(L("Cached tracks"))
         }
     }
 
@@ -810,5 +645,215 @@ private struct CacheContents: View {
         let f = ByteCountFormatter()
         f.countStyle = .file
         return f.string(fromByteCount: n)
+    }
+}
+
+// MARK: remote control
+
+// Where Connect looks for players, and the players of the tailnet it lists. The
+// settings are the terminal client's; what an environment variable sets stays as it is.
+private struct TailnetPlayers: View {
+    @State private var on = false
+    @State private var peers: [String] = []
+    @State private var managed: [String] = []
+    @State private var address = ""
+    @State private var refused = false
+
+    var body: some View {
+        SwiftUI.Section {
+            Picker(selection: Binding(get: { on }, set: { on = $0; apply(on: $0) })) {
+                Text(L("On this network")).tag(false)
+                Text(verbatim: "Tailscale").tag(true)
+            } label: {
+                SettingLabel(L("Find devices"),
+                             L("With Tailscale, Connect lists the players below instead of searching your network."))
+            }
+            .accessibilityLabel(L("Find devices"))
+            .disabled(managed.contains("provider"))
+            if on {
+                ForEach(peers, id: \.self) { peer in
+                    HStack {
+                        Text(peer).textSelection(.enabled)
+                        Spacer()
+                        Button(L("Remove")) { apply(remove: peer) }
+                            .accessibilityLabel(L("Remove") + " " + peer)
+                    }
+                }
+                .disabled(managed.contains("peers"))
+                HStack {
+                    TextField(L("Address of a player"), text: $address,
+                              prompt: Text(verbatim: "https://desk.example.ts.net:8443"))
+                        .onSubmit(add)
+                    Button(L("Add"), action: add)
+                        .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .disabled(managed.contains("peers"))
+                if refused {
+                    WarningNote(L("Type the full HTTPS address the player shows."))
+                }
+            }
+            if !managed.isEmpty {
+                Text(L("Partly set by environment variables."))
+                    .font(.caption).foregroundStyle(DZ.textSec)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func add() {
+        let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return }
+        apply(add: typed)
+    }
+
+    // One change at a time, each on the addresses that the one before it saved.
+    private static let changes = DispatchQueue(label: "tailnet settings")
+
+    // The engine checks an address and gives back its exact form.
+    private func apply(on: Bool? = nil, add: String? = nil, remove: String? = nil) {
+        Task {
+            let saved = await withCheckedContinuation { done in
+                Self.changes.async {
+                    var peers: [String]?
+                    if add != nil || remove != nil {
+                        peers = (Core.tailnetStatus()?.config.peers ?? []).filter { $0 != remove }
+                        if let add { peers?.append(add) }
+                    }
+                    done.resume(returning: Core.applyTailnet(on: on, peers: peers))
+                }
+            }
+            refused = !saved
+            if saved, add != nil { address = "" }
+            await load()
+        }
+    }
+
+    private func load() async {
+        guard let s = await Task.detached(operation: { Core.tailnetStatus() }).value else { return }
+        (on, peers, managed) = (s.on, s.config.peers, s.managed)
+    }
+}
+
+// The control API, used by other OpenDeezer clients on the network, and the Phone
+// Remote, which runs on the same server. Applying the configuration restarts that
+// server and drops a paired phone, so it only happens when something changed.
+private struct RemoteSettings: View {
+    private struct Config: Equatable {
+        var enabled = false, lan = false
+        var addr = ""  // a custom address set in another client stays as it is
+        var token = ""
+    }
+    @State private var config = Config()
+    @State private var applied = Config()
+    @FocusState private var tokenFocused: Bool
+
+    @State private var requirePairing = false
+    @State private var phoneOn = false
+    @State private var phoneCode = ""
+    @State private var connectCode = "" // for the other devices, while they need one
+    @State private var phoneURL = ""
+    @State private var phoneQR: NSImage?
+
+    var body: some View {
+        Form {
+            SwiftUI.Section {
+                Toggle(isOn: $config.enabled) {
+                    SettingLabel(L("Remote control"), L("Lets other devices control playback over the network."))
+                }
+                .accessibilityLabel(L("Remote control"))
+                Toggle(L("Allow on local network (LAN)"), isOn: Binding(
+                    get: { config.lan },
+                    set: { config.lan = $0; config.addr = $0 ? ":7654" : "" }))
+                    .disabled(!config.enabled)
+                // Applied when it is complete, not at each letter.
+                TextField(L("Access token"), text: $config.token, prompt: Text(L("None")))
+                    .focused($tokenFocused)
+                    .onSubmit(apply)
+                    .disabled(!config.enabled)
+            }
+            SwiftUI.Section {
+                Toggle(isOn: Binding(
+                    get: { phoneOn },
+                    set: { on in
+                        phoneOn = on
+                        Core.setWebRemoteEnabled(on)
+                        Task { await loadPhone() }
+                    })) {
+                    SettingLabel(L("Phone Remote"),
+                                 L("Scan with your phone (same Wi-Fi), then enter the code."))
+                }
+                .accessibilityLabel(L("Phone Remote"))
+                if phoneOn, !phoneURL.isEmpty {
+                    VStack(spacing: 8) {
+                        if let phoneQR {
+                            Image(nsImage: phoneQR)
+                                .resizable()
+                                .interpolation(.none)
+                                .frame(width: 160, height: 160)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .accessibilityLabel(L("QR code with the address of the remote"))
+                        }
+                        if !phoneCode.isEmpty {
+                            Text(phoneCode).font(.system(size: 32, weight: .bold, design: .monospaced))
+                        }
+                        if !connectCode.isEmpty {
+                            Text(Lf("Code for other devices: %@", connectCode)).monospacedDigit()
+                                .textSelection(.enabled)
+                        }
+                        Text(phoneURL).font(.caption).foregroundStyle(DZ.textSec)
+                            .textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                // Applies at once and leaves the phone paired. Goes back when it
+                // could not be saved.
+                Toggle(isOn: Binding(
+                    get: { requirePairing },
+                    set: { on in
+                        requirePairing = on
+                        Task {
+                            requirePairing = await Task.detached {
+                                Core.setRequirePairing(on) ? on : Core.requirePairing()
+                            }.value
+                            await loadPhone()
+                        }
+                    })) {
+                    SettingLabel(L("Require pairing"),
+                                 L("Other devices need the 6-digit code from the phone remote before they can control this one. A pairing lasts 12 hours and ends when this app restarts."))
+                }
+                .accessibilityLabel(L("Require pairing"))
+            }
+            TailnetPlayers()
+        }
+        .onChange(of: [config.enabled, config.lan]) { apply() }
+        .onChange(of: tokenFocused) { if !tokenFocused { apply() } }
+        .onDisappear(perform: apply)
+        .task {
+            if let c = await Task.detached(operation: { Core.controlConfig() }).value {
+                applied = Config(enabled: c.enabled, lan: c.lan, addr: c.addr, token: c.token)
+                config = applied
+            }
+            requirePairing = await Task.detached { Core.requirePairing() }.value
+            await loadPhone()
+        }
+    }
+
+    private func apply() {
+        guard config != applied else { return }
+        applied = config
+        Core.setControlConfig(enabled: config.enabled, addr: config.addr, token: config.token)
+        Task { await loadPhone() } // the new server has no phone paired
+    }
+
+    private func loadPhone() async {
+        let (info, png) = await Task.detached {
+            let info = Core.webRemoteInfo()
+            return (info, info?.enabled == true ? Core.webRemoteQRPNG() : nil)
+        }.value
+        phoneOn = info?.enabled ?? false
+        phoneCode = info?.code ?? ""
+        connectCode = info?.connectCode ?? ""
+        phoneURL = info?.url ?? ""
+        phoneQR = png.flatMap { NSImage(data: $0) }
     }
 }

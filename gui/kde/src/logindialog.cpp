@@ -1,9 +1,9 @@
 #include "logindialog.h"
+#include "theme.h"
 
+#include <QAccessible>
 #include <QCloseEvent>
 #include <QCoreApplication>
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QFont>
 #include <QFrame>
@@ -11,61 +11,27 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMetaObject>
+#include <QPalette>
 #include <QPointer>
 #include <QProcess>
 #include <QPushButton>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QVBoxLayout>
 #include <QtConcurrent>
 
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#include <utility>
-
-// The Go engine's C API — DZInit + DZTightenConfig are needed here.
+// The Go engine's C API — DZInit + DZSaveARL are needed here.
 extern "C" {
 #include "libdeezercore.h"
 }
-extern "C" void DZTightenConfig(void);
 
 namespace {
 
-const char *kAccent = "#A238FF"; // Deezer "Electric Violet"
-
 char *cstr(const QByteArray &b) { return const_cast<char *>(b.constData()); }
-
-// Write arl.txt with owner-only permissions (0600) under a 0700 directory so
-// the session cookie is never readable by other local accounts, even briefly.
-void writePrivateArl(const QString &path, const QByteArray &arlBytes) {
-    const QString dir = QFileInfo(path).absolutePath();
-    QDir().mkpath(dir);
-    const QByteArray dirUtf8 = QFile::encodeName(dir);
-    ::chmod(dirUtf8.constData(), 0700);
-
-    const QByteArray pathUtf8 = QFile::encodeName(path);
-    const int fd = ::open(pathUtf8.constData(),
-                          O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
-    if (fd >= 0) {
-        ::fchmod(fd, 0600);
-        const QByteArray payload = arlBytes + '\n';
-        qsizetype written = 0;
-        while (written < payload.size()) {
-            const ssize_t n = ::write(fd, payload.constData() + written,
-                                      static_cast<size_t>(payload.size() - written));
-            if (n <= 0)
-                break;
-            written += n;
-        }
-        ::close(fd);
-    }
-    DZTightenConfig();
-}
 
 } // namespace
 
-LoginDialog::LoginDialog(QString arlPath, QWidget *parent)
-    : QDialog(parent), m_arlPath(std::move(arlPath)) {
+LoginDialog::LoginDialog(QWidget *parent) : QDialog(parent) {
     setWindowTitle(tr("Log in — OpenDeezer"));
     setModal(true);
     resize(440, 360);
@@ -90,13 +56,6 @@ LoginDialog::LoginDialog(QString arlPath, QWidget *parent)
     m_webBtn = new QPushButton(tr("Log in with Deezer"));
     m_webBtn->setAccessibleName(tr("Log in with Deezer"));
     m_webBtn->setDefault(true);
-    m_webBtn->setMinimumHeight(40);
-    m_webBtn->setStyleSheet(
-        QString("QPushButton{background:%1;color:white;border:none;border-radius:6px;"
-                "font-weight:bold;padding:8px 16px;}"
-                "QPushButton:hover{background:#B45CFF;}"
-                "QPushButton:disabled{background:#5A4070;color:#CCC;}")
-            .arg(kAccent));
     connect(m_webBtn, &QPushButton::clicked, this, &LoginDialog::runHelper);
     v->addWidget(m_webBtn);
 
@@ -156,7 +115,7 @@ void LoginDialog::runHelper() {
         return;
     }
     setBusy(true);
-    m_status->setStyleSheet(QString());
+    m_status->setPalette(QPalette());
     m_status->setText(tr("Opening Deezer login…"));
     m_status->setVisible(true);
 
@@ -209,7 +168,7 @@ void LoginDialog::tryArl(const QString &arl) {
         return;
     m_verifying = true;
     setBusy(true);
-    m_status->setStyleSheet(QString());
+    m_status->setPalette(QPalette());
     m_status->setText(tr("Verifying your account…"));
     m_status->setVisible(true);
 
@@ -224,20 +183,28 @@ void LoginDialog::tryArl(const QString &arl) {
     QPointer<LoginDialog> self(this);
     QtConcurrent::run([this, self, ab, arl] {
         const int ok = DZInit(cstr(ab));
-        QMetaObject::invokeMethod(qApp, [this, self, ok, arl] {
+        const bool offline = !ok && DZLoginErrorKind() == 2;
+        QMetaObject::invokeMethod(qApp, [this, self, ok, offline, arl] {
             if (!self)
                 return;
             m_verifying = false;
             if (ok) {
                 m_arl = arl;
-                writePrivateArl(m_arlPath, arl.toUtf8());
                 accept();
                 return;
             }
             setBusy(false);
-            showError(tr(
-                "Login failed — the session was invalid or expired. Please try again."));
+            showError(offline ? tr("Check your connection and try again.")
+                              : tr("Login failed — the session was invalid or expired. "
+                                   "Please try again."));
         }, Qt::QueuedConnection);
+        // The wallet may ask for its password first. The app does not wait for that, also
+        // not for this thread, which may be the only one of the pool.
+        if (ok) {
+            QThreadPool::globalInstance()->releaseThread();
+            DZSaveARL(cstr(ab));
+            QThreadPool::globalInstance()->reserveThread();
+        }
     });
 }
 
@@ -251,9 +218,14 @@ void LoginDialog::setBusy(bool busy) {
 }
 
 void LoginDialog::showError(const QString &msg) {
-    m_status->setStyleSheet(QStringLiteral("color:#D32F2F;"));
+    QPalette p;
+    p.setColor(QPalette::WindowText, theme::errorText());
+    m_status->setPalette(p);
     m_status->setText(msg);
     m_status->setVisible(true);
+    // The label never takes focus, so a screen reader has to be told about it.
+    QAccessibleEvent alert(m_status, QAccessible::Alert);
+    QAccessible::updateAccessibility(&alert);
 }
 
 // Refuse to close while a DZInit verify is in flight on a worker thread: the

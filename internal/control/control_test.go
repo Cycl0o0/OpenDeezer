@@ -11,9 +11,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -56,6 +58,57 @@ func TestStatusAndCommandDispatch(t *testing.T) {
 	r2.Body.Close()
 	if played != 1 {
 		t.Fatalf("playpause called %d times, want 1", played)
+	}
+}
+
+func TestPlayLinkDispatchesTheKind(t *testing.T) {
+	var track, album, playlist string
+	_, base := newTestServer(t, Config{}, func() State { return State{State: "stopped"} }, Commands{
+		PlayTrack:    func(id string) { track = id },
+		PlayAlbum:    func(id string) error { album = id; return nil },
+		PlayPlaylist: func(id string) { playlist = id },
+	})
+	post := func(raw string) *http.Response {
+		t.Helper()
+		resp, err := http.Post(base+"/play/link?url="+raw, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	resp := post("https%3A%2F%2Fwww.deezer.com%2Ftrack%2F42")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || track != "42" {
+		t.Fatalf("track status %d id %q", resp.StatusCode, track)
+	}
+	resp = post("https%3A%2F%2Fdeezer.com%2Fen%2Falbum%2F7")
+	resp.Body.Close()
+	if album != "7" {
+		t.Fatalf("album %q", album)
+	}
+	resp = post("deezer%3Aplaylist%3A9")
+	resp.Body.Close()
+	if playlist != "9" {
+		t.Fatalf("playlist %q", playlist)
+	}
+	resp = post("https%3A%2F%2Fevil.example%2Ftrack%2F1")
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("foreign host status %d", resp.StatusCode)
+	}
+	var body struct {
+		Error string `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Error != "bad_host" {
+		t.Fatalf("error %q", body.Error)
+	}
+	resp = post("https%3A%2F%2Fwww.deezer.com%2Fartist%2F3")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || track != "42" || album != "7" {
+		t.Fatalf("artist must not start playback, status %d", resp.StatusCode)
 	}
 }
 
@@ -280,6 +333,51 @@ func TestWhoamiAdvertisesCommandCapabilities(t *testing.T) {
 	}
 	if strings.Join(who.Commands, ",") != strings.Join(want, ",") {
 		t.Fatalf("whoami commands = %#v, want %#v", who.Commands, want)
+	}
+}
+
+// TestPlayCommandsReportFailures: a controller must be able to tell that nothing was
+// played, and must not learn the host's Deezer token from the reason.
+func TestPlayCommandsReportFailures(t *testing.T) {
+	var called string
+	note := func(name string) func(string) { return func(id string) { called += name + id } }
+	start := func(name string, err error) func(string) error {
+		return func(id string) error { called += name + id; return err }
+	}
+	failure := errors.New(`Post "https://www.deezer.com/ajax/gw-light.php?method=x&api_token=S3CRET": timeout`)
+	for _, tc := range []struct {
+		name   string
+		cmds   Commands
+		status int
+		called string
+		has    string // the /whoami capability is advertised
+	}{
+		{"started", Commands{StartTrack: start("start", nil), StartPlaylist: start("start", nil)}, http.StatusOK, "start5", "yes"},
+		{"failed", Commands{StartTrack: start("start", failure), StartPlaylist: start("start", failure)}, http.StatusConflict, "start5", "yes"},
+		{"host with the older callbacks", Commands{PlayTrack: note("play"), PlayPlaylist: note("play")}, http.StatusOK, "play5", "yes"},
+		{"both", Commands{
+			StartTrack: start("start", nil), StartPlaylist: start("start", nil),
+			PlayTrack: note("play"), PlayPlaylist: note("play"),
+		}, http.StatusOK, "start5", "yes"},
+		{"neither", Commands{}, http.StatusNotImplemented, "", ""},
+	} {
+		s := New(Config{}, func() State { return State{} }, nil, tc.cmds, nil)
+		for capability, handle := range map[string]http.HandlerFunc{"playTrack": s.handlePlayTrack, "playPlaylist": s.handlePlayPlaylist} {
+			called = ""
+			rr := httptest.NewRecorder()
+			handle(rr, httptest.NewRequest(http.MethodPost, "/?id=5", nil))
+			if rr.Code != tc.status || called != tc.called {
+				t.Errorf("%s, %s: status %d, called %q, want %d and %q", tc.name, capability, rr.Code, called, tc.status, tc.called)
+			}
+			if body := rr.Body.String(); strings.Contains(body, "S3CRET") || (rr.Code == http.StatusConflict && !strings.Contains(body, "timeout")) {
+				t.Errorf("%s, %s: body %s", tc.name, capability, body)
+			}
+			who := httptest.NewRecorder()
+			s.handleWhoami(who, httptest.NewRequest(http.MethodGet, "/whoami", nil))
+			if strings.Contains(who.Body.String(), `"`+capability+`"`) != (tc.has != "") {
+				t.Errorf("%s: whoami = %s", tc.name, who.Body)
+			}
+		}
 	}
 }
 
@@ -2431,5 +2529,113 @@ func TestSessionRevocation(t *testing.T) {
 	uid = "99" // switch account
 	if code := getWith(t, base+"/status", map[string]string{"X-OpenDeezer-Session": "switchtok1234567890abcdef"}); code != http.StatusUnauthorized {
 		t.Fatalf("post-switch session = %d, want 401 (account switch revokes)", code)
+	}
+}
+
+func TestSeekMSPreservesMilliseconds(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.RequestURI() != "/seek?ms=90567" {
+			t.Errorf("unexpected seek: %s %s", r.Method, r.URL.RequestURI())
+		}
+		_, _ = io.WriteString(w, `{"state":"playing","positionMs":90567}`)
+	}))
+	defer srv.Close()
+	state, err := NewClient(srv.URL, "", "").SeekMS(90567)
+	if err != nil || state.PositionMS != 90567 {
+		t.Fatalf("seek result %v %v", state, err)
+	}
+}
+
+// TestSenderHearsWhoCommands: a host learns where a command comes from before it
+// runs. Reads, refused requests and the web remote don't count.
+func TestSenderHearsWhoCommands(t *testing.T) {
+	var got []string
+	s, base := newTestServer(t, Config{Token: "secret"}, func() State { return State{} }, Commands{
+		Sender: func(ip string) { got = append(got, "from "+ip) },
+		Next:   func() { got = append(got, "next") },
+	})
+	s.injectSession("phone", time.Now().Add(time.Hour))
+	send := func(method, path string, header ...string) {
+		t.Helper()
+		req, err := http.NewRequest(method, base+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+	}
+	send(http.MethodGet, "/status", "X-OpenDeezer-Token", "secret")
+	send(http.MethodPost, "/next") // no credentials
+	send(http.MethodPost, "/next", "X-OpenDeezer-Session", "phone", "Origin", base)
+	send(http.MethodPost, "/next", "X-OpenDeezer-Token", "secret")
+	if want := []string{"next", "from 127.0.0.1", "next"}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestAtHost(t *testing.T) {
+	for _, c := range []struct {
+		addr, ip string
+		want     bool
+	}{
+		{"192.168.1.20:7654", "192.168.1.20", true},
+		{"192.168.1.20:7654", "192.168.1.2", false},
+		{"[fd7a::1]:7654", "fd7a::1", true},
+		{"[::ffff:192.168.1.20]:7654", "192.168.1.20", true},
+		{"localhost:7654", "::1", true},
+		{"localhost:7654", "192.168.1.20", false},
+		{"", "", false},
+		{"unknown:7654", "unknown", false},
+	} {
+		if got := AtHost(c.addr, c.ip); got != c.want {
+			t.Errorf("AtHost(%q, %q) = %v", c.addr, c.ip, got)
+		}
+	}
+}
+
+// TestCommandsInACircleEnd: two hosts, each playing on the other, pass a command on
+// for ever unless the server stops it. The timeout of the first request does not.
+func TestCommandsInACircleEnd(t *testing.T) {
+	var hops atomic.Int64
+	var clients [2]*Client
+	for i := range clients {
+		play := func(id string) error {
+			if hops.Add(1) > 500 {
+				return errors.New("the test had to stop it")
+			}
+			_, err := clients[1-i].PlayTrack(id)
+			return err
+		}
+		_, base := newTestServer(t, Config{}, func() State { return State{} }, Commands{
+			StartTrack: play,
+			Next:       func() { _ = play("next") },
+		})
+		clients[i] = NewClient(base, "", "")
+	}
+
+	_, err := clients[0].PlayTrack("1")
+	if n := hops.Load(); n != 2*maxRunningCommands {
+		t.Errorf("%d hops, want %d", n, 2*maxRunningCommands)
+	}
+	// Not a timeout: the refusal has to come back at once, through all of them.
+	if err == nil || !strings.Contains(err.Error(), "409 Conflict") {
+		t.Fatalf("the caller got %v, want a conflict", err)
+	}
+	if n := len(err.Error()); n > 2*maxErrorBodyBytes {
+		t.Errorf("the error is %d bytes long", n)
+	}
+	// Every command has returned, so the next one gets just as far.
+	hops.Store(0)
+	if _, err := clients[1].Next(); err != nil {
+		t.Errorf("a later command: %v", err)
+	}
+	if n := hops.Load(); n < maxRunningCommands {
+		t.Errorf("a later command got %d hops far, want at least %d", n, maxRunningCommands)
 	}
 }

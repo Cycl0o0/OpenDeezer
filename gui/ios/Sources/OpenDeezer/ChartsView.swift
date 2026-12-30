@@ -1,6 +1,8 @@
 import SwiftUI
 
+/// The charts, or those of a genre.
 struct ChartsView: View {
+    var genre: Theme?
     @State private var charts: ChartsResponse?
     @State private var isLoading = true
     @State private var errorText: String?
@@ -45,7 +47,8 @@ struct ChartsView: View {
                 }
             }
         }
-        .navigationTitle("Charts")
+        .navigationTitle(genre.map { Text(verbatim: $0.name) } ?? Text("Charts"))
+        .opensPages()
         .task { await load() }
         .refreshable { await load() }
     }
@@ -53,7 +56,11 @@ struct ChartsView: View {
     private func load() async {
         isLoading = charts == nil
         do {
-            charts = try await Engine.charts()
+            if let genre {
+                charts = try await Engine.genreCharts(genre.id)
+            } else {
+                charts = try await Engine.charts()
+            }
             errorText = nil
         } catch {
             if charts == nil { errorText = error.localizedDescription }

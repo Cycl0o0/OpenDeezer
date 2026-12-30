@@ -1,5 +1,6 @@
 package fr.cyclooo.opendeezer.tv
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandHorizontally
@@ -7,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -37,12 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.annotation.StringRes
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fr.cyclooo.opendeezer.R
@@ -52,6 +54,7 @@ enum class TvNav(@StringRes val labelRes: Int, val icon: ImageVector) {
     Home(R.string.nav_home, Icons.Filled.Home),
     Search(R.string.search_title, Icons.Filled.Search),
     Library(R.string.nav_library, Icons.Filled.LibraryMusic),
+    Podcasts(R.string.podcasts_title, Icons.Filled.Podcasts),
     History(R.string.history_title, Icons.Filled.History),
     Queue(R.string.queue_title, Icons.AutoMirrored.Filled.QueueMusic),
     Settings(R.string.settings_title, Icons.Filled.Settings),
@@ -108,14 +111,14 @@ private fun TvNavItem(
         selected -> TvPalette.Purple.copy(alpha = 0.20f)
         else -> Color.Transparent
     }
-    val fg = if (focused) Color.White else if (selected) TvPalette.Purple else TvPalette.TextDim
+    val fg = if (focused) Color.White else if (selected) TvPalette.Accent else TvPalette.TextDim
 
     Row(
         Modifier
             .clip(RoundedCornerShape(16.dp))
             .background(bg)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -124,7 +127,7 @@ private fun TvNavItem(
             Modifier
                 .width(4.dp).height(26.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(if (selected && !focused) TvPalette.Purple else Color.Transparent),
+                .background(if (selected && !focused) TvPalette.Accent else Color.Transparent),
         )
         Spacer(Modifier.width(8.dp))
         Icon(item.icon, contentDescription = stringResource(item.labelRes), tint = fg, modifier = Modifier.size(28.dp))

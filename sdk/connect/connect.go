@@ -104,7 +104,7 @@ type RemoteClient struct {
 }
 
 // NewRemoteClient builds a remote-control client for the device at addr
-// (host:port as returned by [Device.Addr]). Provide token or accountID
+// (HTTPS origin or host:port as returned by [Device.Addr]). Provide token or accountID
 // depending on the device's auth mode (see [RemoteClient.Whoami]):
 //
 //   - token auth     → token="<bearer>", accountID=""
@@ -114,17 +114,16 @@ type RemoteClient struct {
 // A device reporting "session" auth only accepts paired controllers: call
 // [RemoteClient.Pair] with the code it shows, then [RemoteClient.SetSession].
 func NewRemoteClient(addr, token, accountID string) *RemoteClient {
-	return &RemoteClient{c: internalcontrol.NewClient("http://"+addr, token, accountID)}
+	return &RemoteClient{c: internalcontrol.NewClient(addr, token, accountID)}
 }
 
 // Pair trades the 6-digit code shown on the host for a session token. Pass the
-// token to SetSession, and store it like a password to skip pairing next time.
+// token to SetSession. Keep manual HTTPS grants in memory for this connection.
 func (rc *RemoteClient) Pair(code string) (token string, err error) { return rc.c.Pair(code) }
 
-// SetSession authenticates with a token from an earlier Pair, next to the
-// credentials given at construction. When the host no longer accepts it (it
-// restarted, 12 hours passed, or the session was revoked) the client drops it,
-// calls onExpired if that is not nil, and retries with the other credentials.
+// SetSession installs a grant for this origin. Expiry or revocation drops it
+// and calls onExpired. Legacy HTTP hosts may retry with their other credentials.
+// Explicit HTTPS peers require fresh pairing and never receive local credentials.
 func (rc *RemoteClient) SetSession(token string, onExpired func()) {
 	rc.c.SetSession(token, onExpired)
 }
@@ -133,9 +132,13 @@ func (rc *RemoteClient) SetSession(token string, onExpired func()) {
 // accepts paired devices.
 func (rc *RemoteClient) NeedsPairing(err error) bool { return rc.c.NeedsPairing(err) }
 
-// Whoami fetches the device's identity and auth mode. This endpoint is
-// unauthenticated and can be called before supplying credentials.
+// Whoami anonymously requests LAN identity or HTTPS service compatibility.
+// A secure player discloses detailed capabilities only through Identity.
 func (rc *RemoteClient) Whoami() (Whoami, error) { return rc.c.Whoami() }
+
+// Identity sends the selected controller's credentials for the full device identity.
+// Use Whoami for anonymous discovery.
+func (rc *RemoteClient) Identity() (Whoami, error) { return rc.c.Identity() }
 
 // Status returns the device's current playback snapshot.
 func (rc *RemoteClient) Status() (State, error) { return rc.c.Status() }
@@ -168,7 +171,7 @@ func (rc *RemoteClient) Stop() (State, error) { return rc.c.Stop() }
 func (rc *RemoteClient) Restart() (State, error) { return rc.c.Restart() }
 
 // SeekMS seeks to ms milliseconds from the start of the current track.
-func (rc *RemoteClient) SeekMS(ms int64) (State, error) { return rc.c.Seek(ms) }
+func (rc *RemoteClient) SeekMS(ms int64) (State, error) { return rc.c.SeekMS(ms) }
 
 // SetVolume sets the volume on the device (0.0 = silent, 1.0 = full).
 func (rc *RemoteClient) SetVolume(v float64) (State, error) { return rc.c.SetVolume(v) }

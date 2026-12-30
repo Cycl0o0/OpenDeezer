@@ -470,6 +470,28 @@ func (q *Queue) AdvanceLinear() bool {
 	return true
 }
 
+// AdvanceTo advances the cursor to the track id, which the player has already
+// swapped in: the deterministic next track when that is it (see AdvanceLinear),
+// else the first row after the cursor that holds it, wrapping around. That second
+// case is a queue edited at the very moment of the swap; following the audio keeps
+// the cursor truthful. Reports false, without moving, when id is not in the queue.
+func (q *Queue) AdvanceTo(id string) bool {
+	n := len(q.tracks)
+	for step := 1; step <= n; step++ {
+		i := (q.index + step) % n
+		if q.tracks[i].ID != id {
+			continue
+		}
+		if q.index >= 0 {
+			q.pushHistory(q.index)
+		}
+		q.index = i
+		q.syncPos()
+		return true
+	}
+	return false
+}
+
 // AdvanceAuto is called when a track ends naturally: RepeatOne replays the
 // current track (reports true, cursor unchanged); otherwise it behaves like
 // Next. Returns whether playback should continue.

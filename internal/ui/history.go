@@ -6,6 +6,7 @@ import (
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/podcasts"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -13,13 +14,13 @@ import (
 // the active one (onTrackChanged) and ends on the next track change, a stop,
 // or quit. The seconds listened come from the playback position the TUI
 // already tracks: the 1s tick keeps histPosMS fresh, playCurrent/stop refresh
-// it just before the player switches away, and a natural finish marks the
-// full duration. Flushing clears the session, so a pause/resume (which never
+// it just before the player switches away, and a finish marks where the track
+// ended. Flushing clears the session, so a pause/resume (which never
 // flushes) cannot double-record a track.
 
 // histSyncPos refreshes the session's last-observed position while the player
 // is still on the session's track. Only live states are sampled so a stopped
-// or swapped player can't clobber a position already marked (e.g. full).
+// or swapped player can't clobber a position already marked (e.g. the end).
 func (m *Model) histSyncPos() {
 	if m.histTrack.ID == "" || m.player == nil {
 		return
@@ -32,10 +33,35 @@ func (m *Model) histSyncPos() {
 	}
 }
 
+func (m *Model) histMarkEnd(playedMS int64) {
+	if m.histEpisode {
+		if m.player != nil && !m.player.EndedCleanly() {
+			if playedMS > 0 {
+				m.histPosMS = playedMS
+			}
+			return
+		}
+		m.histMarkFull()
+		return
+	}
+	if m.histTrack.ID != "" {
+		m.histPosMS = playedMS
+	}
+}
+
 // histMarkFull records that the session's track played to its natural end.
 func (m *Model) histMarkFull() {
+	if m.histEpisode && m.player != nil && !m.player.EndedCleanly() {
+		return
+	}
 	if m.histTrack.ID != "" {
 		m.histPosMS = m.histTrack.DurationMS
+		m.episodeFinished = m.histEpisode
+		if m.histEpisode {
+			// Complete the outgoing episode before repeat or auto-advance can
+			// read its old checkpoint. Stop also flushes without a next track.
+			m.finishEpisode()
+		}
 	}
 }
 
@@ -46,6 +72,12 @@ func (m *Model) histStartSession(t deezer.Track) {
 	m.histPosMS = 0
 	m.histStart = time.Now()
 	m.histEpisode = m.episodeMode
+	m.episodeFinished = false
+	m.episodeSavedMS = 0
+	m.episodeSession = nil
+	if m.histEpisode {
+		m.episodeSession = podcasts.For(m.client).Begin(t.ID)
+	}
 }
 
 // historyFlushCmd ends the current session and returns a tea.Cmd that records
@@ -63,6 +95,10 @@ func (m *Model) historyFlushCmd() tea.Cmd {
 	}
 	started := m.histStart
 	episode := m.histEpisode
+	if episode {
+		m.finishEpisode()
+		m.episodeFinished = false
+	}
 	store := m.hist
 	m.histTrack = deezer.Track{}
 	m.histPosMS = 0

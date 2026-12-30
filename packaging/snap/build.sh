@@ -7,7 +7,20 @@ OUT="$HERE/dist"
 IMAGE="ghcr.io/canonical/snapcraft@sha256:0443273552768a3230c2ede3aa47e567da0242bfbb0a7bb1283093208c404a0c"
 SNAPCRAFT_COMMIT="4a76630698678f9617ccc137a4e6ff93e4eb3e89"
 VERSION="$(sed -n 's/^version: "\([^"]*\)"/\1/p' "$HERE/snapcraft.yaml")"
-SOURCE_REF="v$VERSION"
+SOURCE_REF="refs/tags/v$VERSION"
+
+if [[ $# -eq 1 && "$1" == --local ]]; then
+  SOURCE_REF=HEAD
+  OUT="$OUT/local"
+elif [[ $# -ne 0 ]]; then
+  echo "usage: $0 [--local]" >&2
+  exit 2
+fi
+
+if [[ -z "$VERSION" ]] || ! git -C "$ROOT" rev-parse --verify --quiet "$SOURCE_REF^{commit}" >/dev/null; then
+  echo "missing snap version or source $SOURCE_REF (use --local to test HEAD)" >&2
+  exit 1
+fi
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "docker is required to run the isolated Snapcraft build" >&2
@@ -19,10 +32,6 @@ if ! docker info >/dev/null 2>&1; then
 fi
 if ! command -v curl >/dev/null 2>&1; then
   echo "curl is required to fetch the pinned Snapcraft extension files" >&2
-  exit 1
-fi
-if [[ -z "$VERSION" ]] || ! git -C "$ROOT" rev-parse --verify --quiet "$SOURCE_REF^{commit}" >/dev/null; then
-  echo "snap version must identify an existing source tag (missing $SOURCE_REF)" >&2
   exit 1
 fi
 
@@ -39,8 +48,7 @@ trap cleanup EXIT
 mkdir -p "$WORK/project/snap" "$WORK/output" "$OUT"
 git -C "$ROOT" archive --format=tar "$SOURCE_REF" | tar -xf - -C "$WORK/project"
 
-# Include the working recipe while keeping application source pinned to the tag
-# named by its version. A dirty checkout can never silently alter shipped code.
+# Test the working recipe against committed sources in both modes.
 cp "$HERE/snapcraft.yaml" "$WORK/project/snap/snapcraft.yaml"
 
 # Canonical's 8/core24 OCI image omits these extension resources even though

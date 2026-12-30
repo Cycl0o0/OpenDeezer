@@ -1,22 +1,16 @@
 // OpenDeezer — Settings dialog.
 //
-// A small modal QDialog persisting to the app config dir alongside arl.txt
-// (~/.config/opendeezer/settings.ini) via QSettings(IniFormat). Two settings:
-//   * audio quality — Normal (MP3_128) / High (MP3_320) -> DZSetQuality
-//   * close-to-tray  — keep the engine playing in the background on window close
-// The dialog only edits + persists values; it emits the two signals below on
-// accept so MainWindow can apply them (DZSetQuality / tray behaviour).
-//
-// The Remote control group is different: it talks to the engine directly
-// (DZControlConfigJSON / DZSetControlConfig / DZWebRemote*) and applies on
-// every change rather than waiting for OK, since it's toggling a live server.
-//
-// The Equalizer group (v1.7) works the same way: DSP, persistence (the
-// engine's eq.json) and preset tables all live in the core, so the dialog
-// just mirrors DZEQJSON and pushes edits live through DZSetEQJSON.
+// A modal dialog with a list of pages. Every change applies at once, so it only
+// has a Close button. What belongs to this app (quality, output device, tray …)
+// is kept in ~/.config/opendeezer/settings.ini and signalled to MainWindow; the
+// rest (equalizer, downloads, caches, ads, remote control) is the engine's own
+// state, read from it and handed back to it here.
 #pragma once
 
+#include <functional>
+
 #include <QDialog>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QSet>
 #include <QString>
@@ -25,13 +19,14 @@
 QT_BEGIN_NAMESPACE
 class QComboBox;
 class QCheckBox;
-class QGroupBox;
+class QFormLayout;
+class QLayout;
 class QLineEdit;
 class QLabel;
 class QListWidget;
 class QPushButton;
 class QSlider;
-class QSpinBox;
+class QStackedWidget;
 class QTimer;
 QT_END_NAMESPACE
 
@@ -51,10 +46,12 @@ public:
     // currentDeviceId = the engine's selected device (DZCurrentAudioDevice).
     // premium  = MainWindow's m_premium; the "Disable ads" row is shown only when
     //            false (Free accounts), since Premium has no ads to disable.
+    // listener = the DZListenerKey of who is on screen, for the library files.
     SettingsDialog(const QString &iniPath,
                    const QVector<AudioDevice> &devices,
                    const QString &currentDeviceId,
                    bool premium,
+                   const QByteArray &listener,
                    QWidget *parent = nullptr);
 
     // Read persisted values (used by MainWindow at startup, without a dialog).
@@ -66,17 +63,39 @@ public:
     static int     loadCrossfadeMs(const QString &iniPath);  // 0/3000/6000/12000
 
 signals:
+    void listenerChanging();
     void qualityChanged(int level);       // 0=MP3_128, 1=MP3_320, 2=FLAC
     void replayGainChanged(bool on);      // loudness normalization toggle
     void closeToTrayChanged(bool on);
     void outputDeviceChanged(const QString &deviceId); // "" = default
     void gaplessChanged(bool on);
     void crossfadeChanged(int ms);
+    void recommendationsRequested();
     void cacheChanged(); // emitted after removing a cached track or clearing cache
 
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override; // the wheel, see addPage
+    void keyPressEvent(QKeyEvent *e) override;
+
 private:
-    void save();
+    QWidget *playbackPage(const QVector<AudioDevice> &devices, const QString &currentDeviceId);
+    QWidget *equalizerPage();
+    QWidget *downloadsPage(const QByteArray &listener);
+    QWidget *remotePage();
+    QWidget *generalPage(bool premium);
+    void addPage(std::initializer_list<const char *> icons, const QString &title, QWidget *page);
+    void addField(QFormLayout *form, const QString &name, QWidget *field, QLayout *row = nullptr);
+    void store(const char *key, const QVariant &value); // in settings.ini
+    void applyDownloadDir();
     void applyControlConfig(); // pushes enable/LAN/token to the engine live
+    void showPhoneRemote();
+    void addTailnetRows(QFormLayout *form);
+    // change gets the settings as they are saved and returns those to save.
+    void applyTailnet(std::function<QJsonObject(QJsonObject)> change, bool adds = false);
+    void showTailnet(const QJsonObject &status);
+    // This computer as a player of the tailnet: its address, or why there is none.
+    void showTailnetPlayer(const QJsonObject &status);
+    void pairTailnetDevice();
     void applySleepTimer();    // pushes the chosen sleep-timer preset to the engine live
     void refreshCacheList();   // populates the offline cache list from DZCacheJSON
     void removeSelectedCached();
@@ -86,32 +105,27 @@ private:
     void flushEQ();            // pushes coalesced slider edits via DZSetEQJSON
     static void sendEQ(const QJsonObject &o); // one partial DZSetEQJSON update
 
-    QString    m_iniPath;
-    QString    m_initialDevice;            // to avoid re-applying an unchanged device
-    QComboBox *m_quality     = nullptr;
-    QCheckBox *m_replayGain  = nullptr;
-    QCheckBox *m_tray        = nullptr;
-    QComboBox *m_device      = nullptr;
-    QCheckBox *m_gapless     = nullptr;
-    QComboBox *m_crossfade   = nullptr;
-    QComboBox *m_sleepTimer  = nullptr;    // Off / 15 / 30 / 45 / 60 min / End of track
-    QSpinBox    *m_mediaCache     = nullptr; // engine-owned raw-stream cache MB (DZMediaCacheMB); 0 = off, applies next launch
+    QString         m_iniPath;
+    QListWidget    *m_pages       = nullptr;
+    QStackedWidget *m_stack       = nullptr;
+    QComboBox      *m_sleepTimer  = nullptr; // Off / 15 / 30 / 45 / 60 min / End of track
     QLabel      *m_cacheSummary   = nullptr; // offline cache usage / status from DZCacheJSON
     QListWidget *m_cacheList      = nullptr; // cached tracks playable offline
+    QByteArray   m_listener;                 // whose tracks those are, empty offline
     QPushButton *m_cacheRemoveBtn = nullptr;
     QPushButton *m_cacheClearBtn  = nullptr;
     QLineEdit   *m_downloadDir    = nullptr; // engine-owned (DZDownloadDir/DZSetDownloadDir)
-    QCheckBox *m_disableAds  = nullptr;    // Free-only; engine-owned (DZAdsDisabled/DZSetAdsDisabled)
+    QString      m_appliedDownloadDir;
 
     // ---- Equalizer (v1.7) ----
-    // Engine-owned state (DZEQJSON / DZSetEQJSON), applied live like the
-    // remote-control group — nothing here is persisted through m_iniPath.
+    // Engine-owned state (DZEQJSON / DZSetEQJSON), applied live —
+    // nothing here is persisted through m_iniPath.
     static constexpr int kEQBands = 10;
-    QGroupBox *m_eqBox                = nullptr; // checkable: its checkbox is the on/off switch
+    QCheckBox *m_eqOn                 = nullptr;
     QComboBox *m_eqPreset             = nullptr; // core presets + a trailing "Custom" entry
     QSlider   *m_eqSliders[kEQBands]  = {};      // vertical band sliders, value = dB * 10
     QSlider   *m_eqPreamp             = nullptr; // horizontal output trim, value = dB * 10
-    QCheckBox *m_eqMono               = nullptr; // mono downmix — in the Audio group (independent of EQ on/off)
+    QCheckBox *m_eqMono               = nullptr; // mono downmix — on the Playback page (independent of EQ on/off)
     QTimer    *m_eqFlush              = nullptr; // 33 ms coalescing for per-pixel slider drags
     QSet<int>  m_eqDirtyBands;                   // bands edited since the last flush
     bool       m_eqPreampDirty        = false;
@@ -130,11 +144,33 @@ private:
     QCheckBox *m_ctrlLan      = nullptr;
     QLineEdit *m_ctrlToken    = nullptr;
     QCheckBox *m_phoneRemote  = nullptr;
-    // Last state pushed via DZSetControlConfig (seeded from the engine). save()
-    // compares against these so an untouched remote group is never re-applied:
-    // DZSetControlConfig restarts the control server, which would kill an
-    // active Phone Remote session and persist the control API as enabled.
+    QCheckBox *m_requirePairing = nullptr; // DZRequirePairing/DZSetRequirePairing
+    // Last state pushed via DZSetControlConfig (seeded from the engine), see
+    // applyControlConfig.
     bool    m_appliedCtrlEnable = false;
     bool    m_appliedCtrlLan    = false;
     QString m_appliedCtrlToken;
+
+    // Where Connect finds players: this network, or the user's tailnet. tailnet.json, shared
+    // with the terminal client.
+    QFormLayout *m_tailnetForm    = nullptr;
+    QComboBox   *m_tailnetWhere   = nullptr;
+    QCheckBox   *m_tailnetSearch  = nullptr;
+    QLabel      *m_tailnetSearchHint = nullptr;
+    QListWidget *m_tailnetPeers   = nullptr;
+    QPushButton *m_tailnetRemove  = nullptr;
+    QLayout     *m_tailnetPeerRow = nullptr;
+    QLineEdit   *m_tailnetAddress = nullptr;
+    QLayout     *m_tailnetAddressRow = nullptr;
+    QLabel      *m_tailnetNote    = nullptr; // what is wrong, or what the environment sets
+    QComboBox   *m_tailnetHost    = nullptr; // who may control this computer
+    QLabel      *m_tailnetHostHint = nullptr;
+    QLabel      *m_tailnetState   = nullptr;
+    QPushButton *m_tailnetPair    = nullptr;
+    QPushButton *m_tailnetRevoke  = nullptr;
+    QPushButton *m_tailnetRetry   = nullptr;
+    QWidget     *m_tailnetButtons = nullptr;
+    QTimer      *m_tailnetPoll    = nullptr; // it starts and stops by itself
+    QWidget     *m_tailnetAllow   = nullptr; // a check box for each thing paired devices may do
+    int          m_tailnetTurn    = 0;       // the last change; earlier answers are not shown
 };

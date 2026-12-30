@@ -28,7 +28,7 @@ cd gui/linux
 ```
 
 Needs both toolchains (GTK4 + libadwaita + json-glib dev, Qt6 dev, libasound2-dev,
-meson/ninja, cmake, Go 1.24+, gcc). At **runtime** only the toolkit for your
+meson/ninja, cmake, Go 1.26+, gcc). At **runtime** only the toolkit for your
 backend has to be present — if the preferred one's libraries are missing, the
 launcher falls back to the other.
 

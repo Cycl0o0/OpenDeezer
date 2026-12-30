@@ -30,9 +30,36 @@ internal sealed class Track
     public bool IsExplicit;
 }
 
-internal sealed class Album { public string Id = "", Name = "", ArtistLine = "", ArtworkUrl = ""; }
+internal sealed class Album { public string Id = "", Name = "", ArtistLine = "", ArtworkUrl = "", Type = "album", Year = ""; }
 
-internal sealed class Playlist { public string Id = "", Name = "", Owner = "", ArtworkUrl = ""; public int TrackCount; }
+internal sealed class LibraryShelves
+{
+    public List<Album>? Albums;
+    public List<ArtistInfo>? Artists;
+    public List<Playlist>? Playlists;
+
+    public bool? Saved(string kind, string id, string user, string owner)
+    {
+        if (string.IsNullOrEmpty(id) || id == "0") return null;
+        if (kind == "album") return Albums?.Exists(a => a.Id == id);
+        if (kind == "artist") return Artists?.Exists(a => a.Id == id);
+        if (kind != "playlist" || Playlists == null) return null;
+        var saved = Playlists.Find(p => p.Id == id);
+        if (saved != null) owner = saved.OwnerId;
+        if (!ulong.TryParse(owner, out var creator) || creator == 0 ||
+            !ulong.TryParse(user, out var listener) || listener == 0 || creator == listener) return null;
+        return saved != null;
+    }
+}
+
+internal sealed class Playlist
+{
+    public string Id = "", Name = "", Owner = "", OwnerId = "", ArtworkUrl = "";
+    public int TrackCount;
+    public bool CanEdit;
+
+    public bool OwnedBy(string user) => OwnerId == user && ulong.TryParse(user, out var owner) && owner > 0;
+}
 
 // Premium=false is a Deezer Free account that CANNOT stream on-demand -> the app
 // gates itself behind a block message (see ShowBlocked / FinishLogin).
@@ -43,7 +70,7 @@ internal sealed class Profile { public string UserId = "", Name = "", PictureUrl
 
 internal sealed class Podcast { public string Id = "", Name = "", Description = "", ArtworkUrl = ""; public int EpisodeCount; }
 
-internal sealed class Episode { public string Id = "", Title = "", Description = "", ArtworkUrl = "", ReleaseDate = ""; public long DurationMs; }
+internal sealed class Episode { public string Id = "", Title = "", Description = "", ArtworkUrl = "", ReleaseDate = "", PodcastName = ""; public long DurationMs; }
 
 // jArtistInfo: {id,name,artworkUrl,nbFans} (related artists + artist header)
 internal sealed class ArtistInfo { public string Id = "", Name = "", ArtworkUrl = ""; public long NbFans; }
@@ -58,8 +85,13 @@ internal sealed class ArtistProfile { public ArtistInfo Artist = new(); public L
 // DZAudioDevicesJSON -> {"devices":[{id,name,isDefault}]} (id "" = default).
 internal sealed class AudioDevice { public string Id = "", Name = ""; public bool IsDefault; }
 
-// DZDiscoverDevices -> [{name,addr,client,version}].
-internal sealed class ConnectDevice { public string Name = "", Addr = "", Client = "", Version = ""; }
+// DZDiscoverDevices -> [{name,addr,client,version}]. A player of the tailnet also has
+// provider "tailnet", reachable and paired.
+internal sealed class ConnectDevice { public string Name = "", Addr = "", Client = "", Version = ""; public bool Tailnet, Reachable, Paired; }
+
+// DZTailnetStatusJSON -> {"config":{"provider","peers":[s]},"managed":[s]} and more. On:
+// Connect lists the players of the tailnet. Managed: what an environment variable sets.
+internal sealed class TailnetSettings { public bool On; public List<string> Peers = new(), Managed = new(); }
 
 // DZHomeJSON -> {"topTracks":[T],"topAlbums":[A],"playlists":[P]}
 internal sealed class HomeData { public List<Track> TopTracks = new(); public List<Playlist> Playlists = new(); }
@@ -70,8 +102,17 @@ internal sealed class UpdateInfo { public string Current = "", Latest = "", Url 
 // DZSessionJSON -> {"tracks":[T],"index":I,"positionMs":N} or {}.
 internal sealed class SavedSession { public List<Track> Tracks = new(); public int Index; public long PositionMs; }
 
-// DZCacheJSON -> {"enabled":bool,"bytes":N,"tracks":[{id,format,bytes,title,artist}]}.
-internal sealed class CachedTrack { public string Id = "", Format = "", Title = "", Artist = ""; public long Bytes; }
+// DZQueueJSON -> {"version":N,"index":I,"tracks":[T]}.
+internal sealed class QueueSnapshot
+{
+    public long Version;
+    public int Index = -1;
+    public List<Track> Tracks = new();
+    public bool Valid;
+}
+
+// DZCacheJSON -> {"enabled":bool,"bytes":N,"tracks":[{id,format,bytes,title,artist,durationMs}]}.
+internal sealed class CachedTrack { public string Id = "", Format = "", Title = "", Artist = ""; public long Bytes, DurationMs; }
 internal sealed class CacheInfo { public bool Enabled; public long Bytes; public List<CachedTrack> Tracks = new(); }
 
 // Listening-history stats (DZHistoryStatsJSON). TrackStat/ArtistStat aggregate a
@@ -260,6 +301,67 @@ internal static class Wire
         return outl;
     }
 
+    // Blank, unparseable, or an object with a non-empty "error" string.
+    // {"tracks":[]} is a successful empty list. TryParse turns a blank string
+    // into "{}", so a null engine pointer has to be rejected here, before that.
+    // A bare array is not an error envelope; the list endpoints return objects,
+    // so an array from one of them is still a failure.
+    public static bool LoadFailed(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return true;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return true;
+            if (root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.String
+                && !string.IsNullOrEmpty(err.GetString()))
+                return true;
+            return false;
+        }
+        catch { return true; }
+    }
+
+    // The engine fills a failed Home section with an empty array instead of
+    // failing the page. No top tracks, no top albums and no playlists is the
+    // signal that the load did not land. A brand-new account with nothing on
+    // Home looks the same, so it gets Retry too.
+    public static bool HomeEmpty(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            return ArrayLen(root, "topTracks") == 0
+                && ArrayLen(root, "topAlbums") == 0
+                && ArrayLen(root, "playlists") == 0;
+        }
+        catch { return false; }
+    }
+
+    private static int ArrayLen(JsonElement obj, string name)
+    {
+        if (obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array)
+            return v.GetArrayLength();
+        return 0;
+    }
+
+    public static QueueSnapshot ParseQueueSnapshot(string json)
+    {
+        var s = new QueueSnapshot();
+        using var doc = TryParse(json);
+        if (doc == null || doc.RootElement.ValueKind != JsonValueKind.Object) return s;
+        var root = doc.RootElement;
+        var arr = root.Arr("tracks");
+        if (arr.ValueKind != JsonValueKind.Array) return s;
+        foreach (var v in arr.EnumerateArray()) s.Tracks.Add(TrackFromObj(v));
+        s.Version = root.Num("version");
+        s.Index = (int)root.Num("index", -1);
+        s.Valid = true;
+        return s;
+    }
+
     public static SavedSession ParseSession(string json)
     {
         var s = new SavedSession();
@@ -290,6 +392,7 @@ internal static class Wire
                     Bytes = (long)v.Num("bytes"),
                     Title = v.Str("title"),
                     Artist = v.Str("artist"),
+                    DurationMs = (long)v.Num("durationMs"), // 0 when unknown
                 });
         return c;
     }
@@ -313,46 +416,48 @@ internal static class Wire
         return outl;
     }
 
-    public static List<Album> ParseAlbums(string json)
+    public static Playlist PlaylistFromObj(JsonElement v) => new Playlist
     {
-        var outl = new List<Album>();
-        using var doc = TryParse(json);
-        if (doc == null) return outl;
-        var arr = doc.RootElement.Arr("albums");
-        if (arr.ValueKind == JsonValueKind.Array)
-            foreach (var v in arr.EnumerateArray()) outl.Add(AlbumFromObj(v));
-        return outl;
+        Id = v.Str("id"),
+        Name = v.Str("name"),
+        Owner = v.Str("owner"),
+        OwnerId = v.Str("ownerId"),
+        CanEdit = v.Bool("canEdit"),
+        TrackCount = (int)v.Num("trackCount"),
+        ArtworkUrl = v.Str("artworkUrl"),
+    };
+
+    private static List<T>? Shelf<T>(JsonElement root, string key, Func<JsonElement, T> parse)
+    {
+        var rows = root.Arr(key);
+        if (rows.ValueKind != JsonValueKind.Array) return null;
+        var items = new List<T>();
+        foreach (var row in rows.EnumerateArray()) items.Add(parse(row));
+        return items;
     }
 
-    public static List<Playlist> ParsePlaylists(string json)
+    private static List<T> BrowseRows<T>(string json, string key, Func<JsonElement, T> parse)
     {
-        var outl = new List<Playlist>();
         using var doc = TryParse(json);
-        if (doc == null) return outl;
-        var arr = doc.RootElement.Arr("playlists");
-        if (arr.ValueKind == JsonValueKind.Array)
-            foreach (var v in arr.EnumerateArray())
-                outl.Add(new Playlist
-                {
-                    Id = v.Str("id"),
-                    Name = v.Str("name"),
-                    Owner = v.Str("owner"),
-                    TrackCount = (int)v.Num("trackCount"),
-                    ArtworkUrl = v.Str("artworkUrl"),
-                });
-        return outl;
+        return Shelf(doc?.RootElement ?? default, key, parse) ?? new();
     }
 
-    // Charts / browse "artists":[{id,name,artworkUrl,nbFans}] -> standalone artist tiles.
-    public static List<ArtistInfo> ParseArtists(string json)
+    public static List<Album> ParseAlbums(string json) => BrowseRows(json, "albums", AlbumFromObj);
+    public static List<ArtistInfo> ParseArtists(string json) => BrowseRows(json, "artists", ArtistFromObj);
+    public static List<Playlist> ParsePlaylists(string json) => BrowseRows(json, "playlists", PlaylistFromObj);
+
+    // A null shelf is unavailable. Only an array establishes membership.
+    public static LibraryShelves? ParseLibrary(string json, string listener)
     {
-        var outl = new List<ArtistInfo>();
         using var doc = TryParse(json);
-        if (doc == null) return outl;
-        var arr = doc.RootElement.Arr("artists");
-        if (arr.ValueKind == JsonValueKind.Array)
-            foreach (var v in arr.EnumerateArray()) outl.Add(ArtistFromObj(v));
-        return outl;
+        if (doc == null || listener.Length == 0 || doc.RootElement.Str("listener") != listener) return null;
+        var root = doc.RootElement;
+        return new LibraryShelves
+        {
+            Albums = Shelf(root, "albums", AlbumFromObj),
+            Artists = Shelf(root, "artists", ArtistFromObj),
+            Playlists = Shelf(root, "playlists", PlaylistFromObj),
+        };
     }
 
     public static List<Podcast> ParsePodcasts(string json)
@@ -376,10 +481,14 @@ internal static class Wire
 
     public static List<Episode> ParseEpisodes(string json)
     {
-        var outl = new List<Episode>();
         using var doc = TryParse(json);
-        if (doc == null) return outl;
-        var arr = doc.RootElement.Arr("episodes");
+        if (doc == null) return new();
+        return EpisodeRows(doc.RootElement.Arr("episodes"));
+    }
+
+    internal static List<Episode> EpisodeRows(JsonElement arr)
+    {
+        var outl = new List<Episode>();
         if (arr.ValueKind == JsonValueKind.Array)
             foreach (var v in arr.EnumerateArray())
                 outl.Add(new Episode
@@ -389,6 +498,7 @@ internal static class Wire
                     Description = v.Str("description"),
                     ArtworkUrl = v.Str("artworkUrl"),
                     DurationMs = v.Num("durationMs"),
+                    PodcastName = v.Str("podcastName"),
                     ReleaseDate = v.Str("releaseDate"),
                 });
         return outl;
@@ -442,13 +552,6 @@ internal static class Wire
         return p;
     }
 
-    // DZCreatePlaylist -> {"id":"..."} (or {"error":"..."}); "" on failure.
-    public static string ParseCreatedId(string json)
-    {
-        using var doc = TryParse(json);
-        return doc?.RootElement.Str("id") ?? "";
-    }
-
     public static List<AudioDevice> ParseDevices(string json)
     {
         var outl = new List<AudioDevice>();
@@ -477,8 +580,31 @@ internal static class Wire
                     Addr = v.Str("addr"),
                     Client = v.Str("client"),
                     Version = v.Str("version"),
+                    Tailnet = v.Str("provider") == "tailnet",
+                    Reachable = v.Bool("reachable"),
+                    Paired = v.Bool("paired"),
                 });
         return outl;
+    }
+
+    public static TailnetSettings ParseTailnet(string json)
+    {
+        var t = new TailnetSettings();
+        using var doc = TryParse(json);
+        if (doc == null || doc.RootElement.ValueKind != JsonValueKind.Object) return t;
+        static void Fill(List<string> to, JsonElement from)
+        {
+            if (from.ValueKind != JsonValueKind.Array) return;
+            foreach (var v in from.EnumerateArray())
+                if (v.ValueKind == JsonValueKind.String) to.Add(v.GetString()!);
+        }
+        Fill(t.Managed, doc.RootElement.Arr("managed"));
+        if (doc.RootElement.TryGetProperty("config", out var config) && config.ValueKind == JsonValueKind.Object)
+        {
+            t.On = config.Str("provider") == "system";
+            Fill(t.Peers, config.Arr("peers"));
+        }
+        return t;
     }
 
     // DZHistoryRecentJSON returns a BARE array [{trackId,title,artist,album,kind}].
@@ -628,6 +754,8 @@ internal static class Wire
                     Id = v.Str("id"),
                     Name = v.Str("name"),
                     Owner = v.Str("owner"),
+                    OwnerId = v.Str("ownerId"),
+                    CanEdit = v.Bool("canEdit"),
                     TrackCount = (int)v.Num("trackCount"),
                     ArtworkUrl = v.Str("artworkUrl"),
                 });
@@ -637,7 +765,7 @@ internal static class Wire
 
 // ---- config dir + arl + settings persistence --------------------------------
 // SAME on-disk formats as main.cpp so existing logins/settings carry over:
-//   %APPDATA%\opendeezer\arl.txt      (raw UTF-8 ARL, no BOM)
+//   %APPDATA%\opendeezer\arl.txt      (the login, until it moves into the Credential Manager)
 //   %APPDATA%\opendeezer\settings.json {quality,closeToTray,replayGain,gapless,crossfadeMs,audioDevice}
 internal static class Config
 {
@@ -719,22 +847,14 @@ internal static class Config
         catch { }
     }
 
-    // ARL: %DEEZER_ARL% first, then %APPDATA%\opendeezer\arl.txt.
+    // The login for DZInit: %DEEZER_ARL%, else the one saved last, else "".
     public static string LoadArl()
     {
         TightenPrivate(); // modes/ACL only; does not open arl.txt
-        var env = Environment.GetEnvironmentVariable("DEEZER_ARL");
-        if (!string.IsNullOrWhiteSpace(env)) return env.Trim();
-        try
-        {
-            var path = Path.Combine(ConfigDir(), "arl.txt");
-            if (File.Exists(path)) return File.ReadAllText(path, Encoding.UTF8).Trim();
-        }
-        catch { }
-        return "";
+        return DeezerCore.TakeJson(DeezerCore.DZLoadARL());
     }
 
-    // Persist a captured/entered ARL to the SAME file LoadArl() reads at startup.
+    // Keep a login that worked for the next launch.
     public static void SaveArl(string arl)
     {
         var d = ConfigDir();
@@ -743,10 +863,10 @@ internal static class Config
         {
             Directory.CreateDirectory(d);
             RestrictDir(d); // restrict directory first so new arl.txt inherits owner-only ACL
-            File.WriteAllText(Path.Combine(d, "arl.txt"), arl, new UTF8Encoding(false)); // no BOM
-            TightenPrivate();
         }
         catch { }
+        DeezerCore.DZSaveARL(arl);
+        TightenPrivate();
     }
 
     public static Settings LoadSettings()
@@ -791,4 +911,14 @@ internal static class Config
         }
         catch { }
     }
+}
+
+/// <summary>Shows a slider's millisecond value as m:ss in its thumb tooltip.</summary>
+public sealed partial class TimeTextConverter : Microsoft.UI.Xaml.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, string language) =>
+        Wire.TimeText(value is double ms ? (long)ms : 0);
+
+    public object ConvertBack(object value, Type targetType, object parameter, string language) =>
+        throw new NotSupportedException();
 }

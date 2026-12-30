@@ -11,12 +11,17 @@ import (
 
 // TrackMix returns a mix seeded from one track ("song radio"). Uses the gw
 // song.getSearchTrackMix method; start_with_input_track keeps the seed track
-// as the first entry so playback can begin from the song the user picked.
+// as the first entry so playback can begin from the song the user picked. Deezer
+// sends some 80 songs, or fewer, or none; that is the whole mix.
 func (c *Client) TrackMix(trackID string) ([]Track, error) {
 	if !c.LoggedIn() {
 		return nil, fmt.Errorf("not logged in")
 	}
-	body := fmt.Sprintf(`{"sng_id":%s,"start_with_input_track":"true"}`, jsonEsc(trackID))
+	id := TrackIDOf(trackID)
+	if id == "" {
+		return nil, fmt.Errorf("no song to start a mix with")
+	}
+	body := fmt.Sprintf(`{"sng_id":%s,"start_with_input_track":true}`, jsonEsc(id))
 	b, err := c.gw("song.getSearchTrackMix", body)
 	if err != nil {
 		return nil, err

@@ -13,7 +13,14 @@
 "About OpenDeezer" = "OpenDeezer के बारे में";
 "Settings…" = "सेटिंग्स…";
 "Log in / Switch account…" = "साइन इन करें / खाता बदलें…";
-"Settings" = "सेटिंग्स";
+"Sign Out…" = "साइन आउट करें…";
+"Sign out of OpenDeezer?" = "OpenDeezer से साइन आउट करें?";
+"Playback stops and this Mac forgets your Deezer login. You will need to log in again to listen." = "प्लेबैक रुक जाएगा और यह Mac आपका Deezer लॉगिन भूल जाएगा। सुनने के लिए आपको फिर से साइन इन करना होगा।";
+"Sign Out" = "साइन आउट करें";
+"Your login is still saved" = "आपका लॉगिन अब भी सहेजा हुआ है";
+"OpenDeezer couldn't delete your saved login, so it will sign in again the next time it opens. Delete this file to stay signed out: %@" = "OpenDeezer आपका सहेजा हुआ लॉगिन नहीं हटा सका, इसलिए अगली बार खुलने पर यह फिर से साइन इन करेगा। साइन आउट बने रहने के लिए यह फ़ाइल हटाएँ: %@";
+"Your login is still set" = "आपका लॉगिन अब भी सेट है";
+"OpenDeezer was started with a login in the DEEZER_ARL environment variable, so it will sign in again the next time it opens. Remove that variable to stay signed out." = "OpenDeezer को DEEZER_ARL एनवायरनमेंट वेरिएबल में दिए गए लॉगिन के साथ शुरू किया गया था, इसलिए अगली बार खुलने पर यह फिर से साइन इन करेगा। साइन आउट बने रहने के लिए वह वेरिएबल हटाएँ।";
 
 /* Update banner */
 "OpenDeezer %@ is available" = "OpenDeezer %@ उपलब्ध है";
@@ -68,15 +75,11 @@
 /* Playlist grid + create/rename/delete */
 "New Playlist" = "नई प्लेलिस्ट";
 "Open" = "खोलें";
-"Rename…" = "नाम बदलें…";
 "Delete…" = "मिटाएँ…";
 "Playlist name" = "प्लेलिस्ट का नाम";
 "Create" = "बनाएँ";
 "Cancel" = "रद्द करें";
-"Name your new playlist." = "अपनी नई प्लेलिस्ट को नाम दें।";
-"Rename Playlist" = "प्लेलिस्ट का नाम बदलें";
 "Save" = "सहेजें";
-"Enter a new name." = "नया नाम दर्ज करें।";
 "Delete “%@”?" = "“%@” मिटाएँ?";
 "Delete" = "मिटाएँ";
 "This can't be undone." = "इसे पूर्ववत नहीं किया जा सकता।";
@@ -93,7 +96,6 @@
 "Normal · MP3 128" = "सामान्य · MP3 128";
 "High · MP3 320" = "उच्च · MP3 320";
 "HiFi · FLAC lossless" = "HiFi · FLAC लॉसलेस";
-"Applied immediately and on next launch." = "तुरंत और अगली बार शुरू होने पर लागू।";
 "Output Device" = "आउटपुट डिवाइस";
 "System Default" = "सिस्टम डिफ़ॉल्ट";
 "%@ (System Default)" = "%@ (सिस्टम डिफ़ॉल्ट)";
@@ -119,13 +121,11 @@
 /* Settings — remote control */
 "Remote control" = "रिमोट कंट्रोल";
 "Lets other devices control playback over the network." = "अन्य डिवाइस को नेटवर्क पर प्लेबैक नियंत्रित करने देता है।";
-"Enable" = "सक्षम करें";
 "Allow on local network (LAN)" = "लोकल नेटवर्क (LAN) पर अनुमति दें";
 "Access token" = "एक्सेस टोकन";
 "None" = "कोई नहीं";
 "Phone Remote" = "फ़ोन रिमोट";
 "Scan with your phone (same Wi-Fi), then enter the code." = "अपने फ़ोन से स्कैन करें (वही Wi-Fi), फिर कोड दर्ज करें।";
-"Stored in %@" = "%@ में संग्रहीत";
 
 /* Settings — sleep timer captions */
 "Playback pauses when the current track ends." = "वर्तमान ट्रैक समाप्त होने पर प्लेबैक रुक जाता है।";
@@ -186,6 +186,7 @@
 
 /* AppState — status / errors / list subtitles */
 "Login failed — invalid or expired ARL." = "साइन इन विफल — ARL अमान्य या समाप्त हो गया।";
+"Your saved login could not be read: the system's keychain may be locked." = "आपका सहेजा हुआ लॉगिन पढ़ा नहीं जा सका: सिस्टम का कीचेन शायद लॉक है।";
 "OpenDeezer %@ is available." = "OpenDeezer %@ उपलब्ध है।";
 "You're up to date." = "आप अप टू डेट हैं।";
 "plan" = "प्लान";
@@ -201,6 +202,9 @@
 "No Internet Connection" = "इंटरनेट कनेक्शन नहीं है";
 "Check your connection and try again." = "अपना कनेक्शन जांचें और फिर से प्रयास करें।";
 "Retry" = "पुनः प्रयास करें";
+"Couldn't play this track" = "यह ट्रैक नहीं चल सका";
+"Couldn't update the queue" = "कतार अपडेट नहीं हो सकी";
+"Couldn't load this list" = "यह सूची लोड नहीं हो सकी";
 
 /* Downloads + preview + free tier */
 "Downloads" = "डाउनलोड";
@@ -209,7 +213,6 @@
 "Choose…" = "चुनें…";
 "Choose" = "चुनें";
 "Requires a paid Deezer plan" = "सशुल्क Deezer प्लान आवश्यक है";
-"Downloading “%@”…" = "“%@” डाउनलोड हो रहा है…";
 "Saved “%@”" = "“%@” सहेजा गया";
 "Download failed." = "डाउनलोड विफल रहा।";
 "Preview" = "झलक";
@@ -230,11 +233,17 @@
 "Download playlist" = "प्लेलिस्ट डाउनलोड करें";
 "History" = "इतिहास";
 "Last 30 days" = "पिछले 30 दिन";
+"Last 7 days" = "पिछले 7 दिन";
+"All time" = "अब तक";
+"Period" = "अवधि";
+"Export…" = "निर्यात करें…";
+"Export failed" = "निर्यात विफल";
+"Couldn't save to %@" = "%@ में सहेजा नहीं जा सका";
 "No listening history yet" = "अभी कोई सुनने का इतिहास नहीं";
 "Nothing in the queue" = "कतार में कुछ नहीं";
 "Offline download failed." = "ऑफ़लाइन डाउनलोड विफल।";
 "On" = "चालू";
-"On-disk cache for streamed audio (0 = off). Applies at next launch." = "स्ट्रीम किए गए ऑडियो के लिए डिस्क कैश (0 = बंद)। अगली बार शुरू करने पर लागू होगा।";
+"On-disk cache for streamed audio (0 = off). Applies immediately." = "स्ट्रीम किए गए ऑडियो के लिए डिस्क कैश (0 = बंद)। तुरंत लागू होता है।";
 "One" = "एक";
 "Play a track and it'll show up here." = "कोई ट्रैक चलाएँ और यह यहाँ दिखाई देगा।";
 "Play next" = "आगे चलाएँ";
@@ -243,12 +252,11 @@
 "Recently played" = "हाल ही में चलाए गए";
 "Remove from queue" = "कतार से हटाएँ";
 "Repeat" = "दोहराएँ";
-"Saved %1$d, %2$d failed" = "%1$d सहेजे गए, %2$d विफल";
 "Saving “%@” for offline…" = "“%@” को ऑफ़लाइन के लिए सहेजा जा रहा है…";
 "Start radio" = "रेडियो शुरू करें";
 "Stream cache" = "स्ट्रीम कैश";
 "Total listening time" = "कुल सुनने का समय";
-"Up Next" = "अगला";
+"Up Next" = "आगे की कतार";
 "“%@” available offline" = "“%@” ऑफ़लाइन उपलब्ध";
 "“%@” is available offline" = "“%@” ऑफ़लाइन उपलब्ध है";
 
@@ -257,6 +265,18 @@
 "Resume %@" = "%@ फिर से शुरू करें";
 "Couldn't resume" = "फिर से शुरू नहीं हो सका";
 "The saved session couldn't be started." = "सहेजा गया सत्र शुरू नहीं हो सका।";
+"Dismiss" = "हटाएँ";
+"Remove from List" = "सूची से हटाएँ";
+"Keep the files and remove this entry." = "फ़ाइलें रखें और यह प्रविष्टि हटाएँ।";
+
+/* Playlist order */
+"Move song" = "गाना खिसकाएँ";
+"Move song…" = "गाना खिसकाएँ…";
+"New position" = "नई जगह";
+"You can’t move songs in a playlist with repeated tracks." = "जिस प्लेलिस्ट में कोई गाना एक से ज़्यादा बार है, उसमें गानों की जगह नहीं बदली जा सकती।";
+"The playlist changed. Review the order before moving a song." = "प्लेलिस्ट बदल गई है। गाना खिसकाने से पहले क्रम जाँच लें।";
+"You can’t edit this playlist." = "आप इस प्लेलिस्ट में बदलाव नहीं कर सकते।";
+"Couldn't delete the saved session" = "सहेजा गया सत्र हटाया नहीं जा सका";
 "Who's listening?" = "कौन सुन रहा है?";
 "Kids" = "बच्चे";
 "Admin" = "एडमिन";
@@ -274,5 +294,287 @@
 "%@ stored" = "%@ संग्रहीत";
 "Remove" = "हटाएँ";
 "Clear cache" = "कैश साफ़ करें";
+"Clear cache?" = "कैश साफ़ करें?";
+"Cached tracks and offline collections will be deleted for every profile on this Mac." = "कैश किए गए गाने और ऑफ़लाइन संग्रह इस Mac की हर प्रोफ़ाइल के लिए हटा दिए जाएँगे।";
 "Pairing required" = "पेयरिंग ज़रूरी है";
-"This device requires pairing. This computer cannot enter a pairing code." = "इस डिवाइस के लिए पेयरिंग ज़रूरी है। यह कंप्यूटर पेयरिंग कोड नहीं डाल सकता।";
+
+"Couldn't confirm the change." = "बदलाव की पुष्टि नहीं हो सकी।";
+"No saved albums, artists or playlists." = "कोई एल्बम, कलाकार या प्लेलिस्ट सेव नहीं है।";
+
+/* Playlist settings */
+"Edit Playlist…" = "प्लेलिस्ट में बदलाव करें…";
+"Edit Playlist" = "प्लेलिस्ट में बदलाव करें";
+"Description" = "विवरण";
+"Visibility" = "दिखाई देने की सेटिंग";
+"Private" = "निजी";
+"Public" = "सार्वजनिक";
+"Collaborative" = "सहयोगी";
+"Reload" = "फिर लोड करें";
+"Couldn’t load playlist settings." = "प्लेलिस्ट की सेटिंग लोड नहीं हो सकीं।";
+"Only the owner can edit this playlist." = "सिर्फ़ मालिक इस प्लेलिस्ट में बदलाव कर सकता है।";
+"This playlist changed. Reload to replace your draft with the latest settings." = "प्लेलिस्ट बदल गई है। अपने ड्राफ़्ट की जगह नई सेटिंग पाने के लिए फिर लोड करें।";
+"Check Playlists before trying again. Deezer didn’t confirm the change." = "Deezer ने बदलाव की पुष्टि नहीं की। फिर कोशिश करने से पहले अपनी प्लेलिस्ट देखें।";
+
+/* Save music and review repeated tracks */
+"Playlist created" = "प्लेलिस्ट बन गई";
+"Added to playlist" = "प्लेलिस्ट में जोड़ दिया गया";
+"Playlist created. Check its tracks before adding them again." = "प्लेलिस्ट बन गई है। ट्रैक फिर से जोड़ने से पहले सूची देख लें।";
+"The selection or playlist changed. Open the picker again." = "चयन या प्लेलिस्ट बदल गई है। चयन सूची फिर से खोलें।";
+"You can’t add tracks to this playlist." = "आप इस प्लेलिस्ट में ट्रैक नहीं जोड़ सकते।";
+"Couldn’t read the complete selection." = "चुने हुए सभी ट्रैक पढ़े नहीं जा सके।";
+"Save queue as playlist" = "कतार को प्लेलिस्ट के रूप में सेव करें";
+
+/* Names read by VoiceOver */
+"Pause" = "रोकें";
+"Volume" = "वॉल्यूम";
+"Playback position" = "प्लेबैक की स्थिति";
+"%@ of %@" = "%2$@ में से %1$@";
+"Account" = "खाता";
+"QR code with the address of the remote" = "रिमोट के पते वाला QR कोड";
+"Back" = "वापस";
+"Saving…" = "सेव हो रहा है…";
+"Repeated tracks: %d" = "दोहराए गए ट्रैक: %d";
+"Some tracks are already in the playlist or appear more than once in your selection. Add every occurrence in order?" = "कुछ ट्रैक पहले से प्लेलिस्ट में हैं या आपके चयन में एक से ज़्यादा बार हैं। क्या सभी ट्रैक दोहराव सहित इसी क्रम में जोड़ें?";
+"Keep repeats" = "दोहराव रखें";
+"Editable playlists" = "जिन प्लेलिस्ट में आप बदलाव कर सकते हैं";
+"Couldn’t load your playlists." = "आपकी प्लेलिस्ट लोड नहीं हो सकीं।";
+"No editable playlists." = "ऐसी कोई प्लेलिस्ट नहीं है जिसमें आप बदलाव कर सकें।";
+"Add album to playlist…" = "एल्बम को प्लेलिस्ट में जोड़ें…";
+"Save queue…" = "कतार सेव करें…";
+
+/* Flow */
+"Flow preferences saved." = "Flow की पसंद सेव हो गई।";
+"Could not confirm the Flow change." = "Flow में बदलाव की पुष्टि नहीं हुई।";
+"Could not load Flow settings." = "Flow की सेटिंग लोड नहीं हो सकीं।";
+"This mix has no adjustable groups." = "इस मिक्स में कोई समूह बदला नहीं जा सकता।";
+"Edited" = "बदला गया";
+"Used by Flow" = "Flow में शामिल";
+"Outside this mix" = "इस मिक्स से बाहर";
+"Block this track from recommendations?" = "इस गाने को सुझावों से हटाएँ?";
+"Reset all group changes for this mix?" = "इस मिक्स के सभी समूहों की सेटिंग रीसेट करें?";
+"Allow this track in recommendations again?" = "इस गाने को फिर से सुझावों में शामिल होने दें?";
+"No mix available" = "No mix available";
+"Flow mixes" = "मिक्स फ़्लो";
+"Flow settings…" = "Flow सेटिंग…";
+"New Flow" = "नया Flow";
+"Reset groups" = "समूह रीसेट करें";
+"Block track" = "गाना ब्लॉक करें";
+"Allow track" = "गाने की अनुमति दें";
+"Block from recommendations…" = "सुझावों से हटाएँ…";
+"Allow in recommendations…" = "सुझावों में फिर से शामिल करें…";
+"The queue changed. Open Flow again." = "कतार बदल गई है। Flow फिर से खोलें।";
+"Play Flow on this Mac to keep the mix going." = "मिक्स जारी रखने के लिए इस Mac पर Flow चलाएँ।";
+"Reset groups…" = "समूह रीसेट करें…";
+
+"This device requires pairing. Turn on the phone remote there and type its 6-digit code:" = "इस डिवाइस के लिए पेयरिंग ज़रूरी है। वहाँ फ़ोन रिमोट चालू करें और उसका 6 अंकों का कोड टाइप करें:";
+"That code was not accepted. Check that the phone remote is on there and type the code it shows now." = "यह कोड स्वीकार नहीं हुआ। जाँचें कि वहाँ फ़ोन रिमोट चालू है और अभी दिख रहा कोड टाइप करें।";
+"Require pairing" = "पेयरिंग अनिवार्य करें";
+"Other devices need the 6-digit code from the phone remote before they can control this one. A pairing lasts 12 hours and ends when this app restarts." = "दूसरे डिवाइस को इसे नियंत्रित करने से पहले फ़ोन रिमोट का 6 अंकों का कोड चाहिए। पेयरिंग 12 घंटे चलती है और ऐप के दोबारा शुरू होने पर खत्म हो जाती है।";
+"These songs are kept on this device and play without a connection." = "ये गाने इस डिवाइस पर सहेजे गए हैं और बिना कनेक्शन के चलते हैं।";
+"Autoplay" = "ऑटोप्ले";
+"Keep playing similar tracks when the queue ends." = "कतार खत्म होने पर मिलते-जुलते ट्रैक चलाते रहें।";
+"The queue ended" = "कतार समाप्त हो गई";
+"Play similar tracks?" = "मिलते-जुलते ट्रैक चलाएँ?";
+"Not now" = "अभी नहीं";
+"Couldn't find similar tracks" = "मिलते-जुलते ट्रैक नहीं मिले";
+"Copy link" = "लिंक कॉपी करें";
+"Share" = "साझा करें";
+"Link copied" = "लिंक कॉपी हो गया";
+"That link could not be opened" = "यह लिंक नहीं खुला";
+
+/* Library files */
+"Library files" = "लाइब्रेरी फ़ाइलें";
+"Export liked songs" = "पसंदीदा गाने निर्यात करें";
+"Save them as CSV, M3U, or JSON" = "उन्हें CSV, M3U या JSON में सहेजें";
+"Back up the library" = "लाइब्रेरी का बैकअप";
+"Liked songs and playlists in one file" = "पसंदीदा गाने और प्लेलिस्ट एक फ़ाइल में";
+"Import a playlist" = "प्लेलिस्ट आयात करें";
+"Preview the file, then save it" = "फ़ाइल देखें, फिर सहेजें";
+"Restore a backup" = "बैकअप बहाल करें";
+"Preview the file, then write it" = "फ़ाइल देखें, फिर लिखें";
+"Export format" = "निर्यात प्रारूप";
+"Matching %1$lld of %2$lld" = "%2$lld में से %1$lld का मिलान";
+"Matched: %lld" = "मिले: %lld";
+"Not matched: %lld" = "नहीं मिले: %lld";
+"Playlists: %lld" = "प्लेलिस्ट: %lld";
+"Liked songs: %lld" = "पसंदीदा गाने: %lld";
+"%1$@ (%2$lld)" = "%1$@ (%2$lld)";
+"That file could not be read." = "वह फ़ाइल पढ़ी नहीं जा सकी.";
+"That format is not CSV, M3U, or JSON." = "यह प्रारूप CSV, M3U या JSON नहीं है.";
+"Nothing matched." = "कुछ नहीं मिला.";
+"Not logged in." = "लॉग इन नहीं है.";
+"The account changed. Nothing more was written." = "खाता बदल गया. उसके बाद कुछ नहीं लिखा गया.";
+"Canceled." = "रद्द किया गया.";
+"That could not be written." = "लिखा नहीं जा सका.";
+"Nothing is written until you confirm." = "पुष्टि से पहले कुछ नहीं लिखा जाता.";
+"What was already written stays. Retry continues from the item that failed." = "जो लिख चुका है वह रहता है. फिर कोशिश असफल वस्तु से आगे बढ़ती है.";
+"Saved the playlist." = "प्लेलिस्ट सहेजी गई.";
+"Restored liked songs and playlists." = "पसंदीदा गाने और प्लेलिस्ट बहाल हुए.";
+"Nothing to write." = "लिखने को कुछ नहीं.";
+"Exported %lld liked songs." = "%lld पसंदीदा गाने निर्यात हुए.";
+"Backed up liked songs and playlists." = "लाइब्रेरी का बैकअप सहेजा गया.";
+"Restore" = "बहाल करें";
+"Writing…" = "लिखा जा रहा है…";
+"Reading the file." = "फ़ाइल पढ़ी जा रही है.";
+"Close" = "बंद करें";
+"Unknown" = "अज्ञात";
+
+/* Offline collections */
+"%@ needed · %@ available" = "%@ चाहिए · %@ उपलब्ध";
+"%d of %d tracks · %@" = "%d गाने पूरे, कुल %d · %@";
+"%d rows · %d cached · %d missing" = "%d पंक्तियाँ · %d कैश में · %d बाकी";
+"Another download is running." = "दूसरा डाउनलोड चल रहा है।";
+"Checking download size…" = "डाउनलोड का आकार जाँचा जा रहा है…";
+"Could not verify the download size." = "डाउनलोड का आकार सत्यापित नहीं हो सका।";
+"Download cancelled" = "डाउनलोड रद्द हुआ";
+"Download failed. Refresh to retry." = "डाउनलोड असफल रहा। फिर कोशिश करने के लिए रीफ़्रेश करें।";
+"Download finished" = "डाउनलोड पूरा हुआ";
+"Downloading…" = "डाउनलोड हो रहा है…";
+"No saved collections" = "कोई संग्रह सहेजा नहीं गया";
+"Not enough cache space" = "कैश में जगह कम है";
+"Offline collections" = "ऑफ़लाइन संग्रह";
+"Pending" = "लंबित";
+"Remove saved list?" = "सहेजी गई सूची हटाएँ?";
+"Save offline…" = "ऑफ़लाइन सहेजें…";
+"Shared tracks stay available." = "साझा गाने उपलब्ध रहेंगे।";
+"Sign in to access saved lists" = "सहेजी गई सूचियाँ देखने के लिए साइन इन करें";
+"Skipped: %d" = "छोड़े गए: %d";
+"This estimate expired. Check again." = "अनुमान पुराना है। फिर जाँचें।";
+"Turn on the stream cache in Settings." = "सेटिंग्स में स्ट्रीम कैश चालू करें।";
+"Choose Save offline on an album, playlist or Liked Songs." = "किसी एल्बम, प्लेलिस्ट या पसंदीदा गानों में ऑफ़लाइन सहेजें चुनें।";
+"Unavailable offline" = "ऑफ़लाइन उपलब्ध नहीं";
+
+/* Flow recommendations */
+"Allow artist" = "कलाकार को अनुमति दें";
+"Allow this artist in recommendations again?" = "इस कलाकार को फिर से सिफ़ारिशों में शामिल करें?";
+"Block artist" = "कलाकार को ब्लॉक करें";
+"Block this artist from recommendations?" = "इस कलाकार को सिफ़ारिशों से हटाएँ?";
+"Change unconfirmed. Check the list again." = "बदलाव की पुष्टि नहीं हुई। सूची फिर देखें।";
+"Could not load recommendations." = "सिफ़ारिशें लोड नहीं हो सकीं।";
+"Excluded artists" = "हटाए गए कलाकार";
+"Excluded tracks" = "हटाए गए गाने";
+"Included artists" = "शामिल कलाकार";
+"Row %d" = "पंक्ति %d";
+"Tune my recommendations" = "मेरी सिफ़ारिशें बदलें";
+"Recommendation settings saved." = "सिफ़ारिशों की सेटिंग सहेजी गई।";
+
+/* Deezer account filter */
+"Filter AI-generated content" = "एआई से बनी सामग्री फ़िल्टर करें";
+"Loading filter setting…" = "फ़िल्टर की सेटिंग लोड हो रही है…";
+"This filter applies to your Deezer account." = "यह फ़िल्टर आपके Deezer खाते पर लागू होता है।";
+"Deezer returned a different setting. The switch shows the current value." = "Deezer ने दूसरी सेटिंग भेजी है। स्विच पर मौजूदा स्थिति दिख रही है।";
+"Couldn’t load the filter setting." = "फ़िल्टर की सेटिंग लोड नहीं हो सकी।";
+"Deezer rejected this change. Refresh to check the setting." = "Deezer ने बदलाव अस्वीकार कर दिया। सेटिंग जाँचने के लिए रीफ़्रेश करें।";
+"The change may have gone through. Refresh to check the setting." = "हो सकता है कि बदलाव लागू हो गया हो। सेटिंग जाँचने के लिए रीफ़्रेश करें।";
+
+// Podcasts
+"My podcasts" = "मेरे पॉडकास्ट";
+"Latest episodes" = "नए एपिसोड";
+"Follow a show to see new episodes on this Mac." = "इस Mac पर नए एपिसोड देखने के लिए कोई शो फ़ॉलो करें।";
+"Some shows couldn’t load. Refresh to try again." = "कुछ शो लोड नहीं हो सके। फिर से कोशिश करने के लिए रीफ़्रेश करें।";
+"No episodes yet" = "अभी कोई एपिसोड नहीं है";
+"Follow" = "फ़ॉलो करें";
+"Unfollow" = "फ़ॉलो करना बंद करें";
+"Played" = "सुना गया";
+"Mark as unplayed" = "अनसुना के रूप में चिह्नित करें";
+"Mark as played" = "सुना गया के रूप में चिह्नित करें";
+"Couldn’t update podcasts" = "पॉडकास्ट अपडेट नहीं हो सके";
+"Back 15 seconds" = "15 सेकंड पीछे जाएँ";
+"Forward 30 seconds" = "30 सेकंड आगे जाएँ";
+
+/* Downloads */
+"Preview only" = "केवल प्रीव्यू";
+"Choose a writable download folder in Settings." = "सेटिंग्स में ऐसा डाउनलोड फ़ोल्डर चुनें जिसमें आप फ़ाइलें लिख सकें।";
+"The profile changed. Sign in again to see downloads." = "प्रोफ़ाइल बदल गई है। डाउनलोड देखने के लिए दोबारा साइन इन करें।";
+"The queue is full. Remove finished downloads from the list to make space." = "कतार भर गई है। जगह बनाने के लिए पूरे हो चुके डाउनलोड सूची से हटाएँ।";
+"Check Downloads before trying again." = "फिर से कोशिश करने से पहले डाउनलोड सूची जाँचें।";
+"Refresh to see the latest progress." = "ताज़ा प्रगति देखने के लिए रीफ़्रेश करें।";
+"Download quality" = "डाउनलोड की गुणवत्ता";
+"Download folder" = "डाउनलोड फ़ोल्डर";
+"Loading…" = "लोड हो रहा है…";
+"File name" = "फ़ाइल का नाम";
+"Artist and title" = "कलाकार और शीर्षक";
+"Artist / Album / Number and title" = "कलाकार / एल्बम / क्रमांक और शीर्षक";
+"Fetch extra tags" = "अतिरिक्त टैग लाएँ";
+"Embed lyrics" = "गाने के बोल फ़ाइल में जोड़ें";
+"Replace existing files" = "मौजूदा फ़ाइलें बदलें";
+"Matching files will be overwritten." = "इसी नाम की फ़ाइलों को बदल दिया जाएगा।";
+"Existing files keep their current quality and tags." = "मौजूदा फ़ाइलों की गुणवत्ता और टैग पहले जैसे रहेंगे।";
+"Track %@" = "गाना %@";
+"No downloads" = "कोई डाउनलोड नहीं";
+"Choose Download on a track, album or playlist." = "गाने, एल्बम या प्लेलिस्ट पर डाउनलोड चुनें।";
+"%d of %d tracks" = "%d गाने पूरे हुए, कुल %d";
+"%d failed" = "विफल: %d";
+"Show in Finder" = "Finder में दिखाएँ";
+"Cancel download" = "डाउनलोड रद्द करें";
+"Playback" = "प्लेबैक";
+"Forward 10 Seconds" = "10 सेकंड आगे";
+"Back 10 Seconds" = "10 सेकंड पीछे";
+"Increase Volume" = "वॉल्यूम बढ़ाएँ";
+"Decrease Volume" = "वॉल्यूम घटाएँ";
+"Mute" = "म्यूट करें";
+"Move Up" = "ऊपर ले जाएँ";
+"Move Down" = "नीचे ले जाएँ";
+"General" = "सामान्य";
+"Preset" = "प्रीसेट";
+"Reset" = "रीसेट करें";
+
+/* Albums and songs in detail */
+"EP" = "ईपी";
+"Single" = "सिंगल";
+"Compilation" = "संकलन";
+"EPs" = "ईपी";
+"Singles" = "सिंगल";
+"Compilations" = "संकलन";
+"Go to Album" = "एल्बम पर जाएँ";
+"Song Details" = "गाने का विवरण";
+"Release date" = "रिलीज़ की तारीख";
+"Track number" = "ट्रैक नंबर";
+"Credits" = "श्रेय";
+"Composer" = "संगीतकार";
+"Lyricist" = "गीतकार";
+"Producer" = "निर्माता";
+"Lead vocals" = "मुख्य गायन";
+"Mixing" = "मिक्सिंग";
+"Mastering" = "मास्टरिंग";
+"Couldn't load the details." = "विवरण लोड नहीं हो सका।";
+"Couldn't open the album" = "एल्बम नहीं खुल सका";
+
+/* Explore */
+"Explore" = "एक्सप्लोर करें";
+"Picked by Deezer" = "Deezer की पसंद";
+"Genres" = "शैलियाँ";
+"Radios" = "रेडियो";
+"Nothing to explore right now." = "अभी एक्सप्लोर करने के लिए कुछ नहीं है।";
+"Show All" = "सभी दिखाएँ";
+"Recent Searches" = "हाल की खोजें";
+"Nothing found." = "कुछ नहीं मिला।";
+"Couldn't search." = "खोज नहीं हो सकी।";
+
+/* Settings: listening privacy, pairing */
+"Listening privacy" = "सुनने की गोपनीयता";
+"Private listening" = "निजी मोड में सुनें";
+"Private listening pauses Last.fm, ListenBrainz and Discord. Local history stays on." = "निजी मोड में Last.fm, ListenBrainz और Discord पर जानकारी साझा करना रुक जाता है। इस डिवाइस पर इतिहास सेव होता रहता है।";
+"Set up Last.fm in the terminal app first." = "पहले टर्मिनल ऐप में Last.fm सेट करें।";
+"More" = "और";
+"Connect" = "कनेक्ट करें";
+"ListenBrainz user token" = "ListenBrainz उपयोगकर्ता टोकन";
+"Couldn't save this. Check your account and settings." = "सहेजा नहीं जा सका। अपना खाता और सेटिंग जाँचें।";
+"Code for other devices: %@" = "अन्य डिवाइस के लिए कोड: %@";
+"Find devices" = "डिवाइस खोजें";
+"With Tailscale, Connect lists the players below instead of searching your network." = "Tailscale के साथ, Connect आपके नेटवर्क में खोजने के बजाय नीचे दिए प्लेयर दिखाता है।";
+"On this network" = "इस नेटवर्क पर";
+"Address of a player" = "किसी प्लेयर का पता";
+"Add" = "जोड़ें";
+"Type the full HTTPS address the player shows." = "प्लेयर पर दिख रहा पूरा HTTPS पता लिखें।";
+"Partly set by environment variables." = "कुछ सेटिंग environment variables से तय हैं।";
+"Not reachable" = "पहुँच में नहीं";
+"Paired" = "पेयर किया हुआ";
+"Asks for a pairing code" = "पेयरिंग कोड माँगता है";
+"Players in your tailnet" = "आपके tailnet के प्लेयर";
+"No players yet. Add one in Settings, under Remote control." = "अभी कोई प्लेयर नहीं है। सेटिंग्स में “रिमोट कंट्रोल” के नीचे जोड़ें।";
+"Open pairing on the player and type its 6-digit code:" = "प्लेयर पर पेयरिंग खोलें और उसका 6 अंकों का कोड लिखें:";
+"That code was not accepted. Open pairing on the player again and type the new code." = "यह कोड स्वीकार नहीं हुआ। प्लेयर पर पेयरिंग फिर से खोलें और नया कोड लिखें।";
+"Over Tailscale you control what a player is playing. Choose the songs on the player itself." = "Tailscale से आप प्लेयर पर चल रहे संगीत को नियंत्रित करते हैं। गाने उसी प्लेयर पर चुनें।";
+"Over Tailscale you control what a player is playing. Its settings decide whether you may also choose the songs." = "Tailscale से आप प्लेयर पर चल रहे संगीत को नियंत्रित करते हैं। आप गाने भी चुन सकते हैं या नहीं, यह उसकी सेटिंग्स तय करती हैं।";
+"This player chooses its own songs" = "यह प्लेयर अपने गाने खुद चुनता है";

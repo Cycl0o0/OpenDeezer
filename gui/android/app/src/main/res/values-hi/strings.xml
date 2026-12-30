@@ -7,6 +7,7 @@
     <string name="action_clear">साफ़ करें</string>
     <string name="action_download">डाउनलोड करें</string>
     <string name="action_retry">पुनः प्रयास करें</string>
+    <string name="play_failed">यह ट्रैक नहीं चल सका</string>
     <string name="action_refresh">ताज़ा करें</string>
     <string name="action_ok">ठीक है</string>
     <string name="action_sign_out">साइन आउट करें</string>
@@ -22,10 +23,17 @@
 
     <string name="cd_connect">कनेक्ट करें</string>
     <string name="cd_like">पसंद करें</string>
-    <string name="cd_play_pause">चलाएँ/पॉज़ करें</string>
+    <string name="action_unlike">पसंद हटाएँ</string>
     <string name="cd_shuffle">शफ़ल</string>
     <string name="cd_repeat">दोहराएँ</string>
     <string name="cd_volume">वॉल्यूम</string>
+    <string name="cd_seek">प्लेबैक की स्थिति</string>
+    <string name="cd_seek_value">%2$s में से %1$s</string>
+    <string name="repeat_off">बंद</string>
+    <string name="repeat_all">पूरी कतार</string>
+    <string name="repeat_one">एक गाना</string>
+    <string name="action_move_up">ऊपर ले जाएँ</string>
+    <string name="action_move_down">नीचे ले जाएँ</string>
     <string name="cd_connected">कनेक्ट किया गया</string>
     <string name="cd_now_playing">अभी चल रहा है</string>
     <string name="cd_explicit">अश्लील सामग्री</string>
@@ -44,6 +52,7 @@
     <!-- No internet (retry reuses action_retry) -->
     <string name="no_internet_title">इंटरनेट कनेक्शन नहीं है</string>
     <string name="no_internet_body">अपना कनेक्शन जांचें और फिर से प्रयास करें।</string>
+    <string name="no_internet_cached_caption">ये गाने इस डिवाइस पर सहेजे गए हैं और बिना कनेक्शन के चलते हैं।</string>
 
     <string name="device_type_terminal">टर्मिनल</string>
     <string name="device_type_generic">डिवाइस</string>
@@ -65,6 +74,7 @@
     <string name="home_liked">पसंदीदा गाने</string>
     <string name="section_top_tracks">टॉप ट्रैक</string>
     <string name="section_your_playlists">आपकी प्लेलिस्ट</string>
+    <string name="action_see_all">सभी देखें</string>
 
     <string name="settings_audio_quality">ऑडियो गुणवत्ता</string>
     <string name="quality_normal">सामान्य</string>
@@ -75,6 +85,19 @@
     <string name="setting_replaygain_sub">सभी ट्रैक में लाउडनेस को एक समान करें</string>
     <string name="setting_gapless_title">गैपलेस प्लेबैक</string>
     <string name="setting_gapless_sub">ट्रैक के बीच कोई खामोशी नहीं</string>
+    <string name="setting_autoplay_title">ऑटोप्ले</string>
+    <string name="setting_autoplay_sub">कतार खत्म होने पर मिलते-जुलते ट्रैक चलाते रहें</string>
+    <string name="autoplay_offer_title">कतार समाप्त हो गई</string>
+    <string name="autoplay_offer_body">मिलते-जुलते ट्रैक चलाएँ?</string>
+    <string name="autoplay_not_now">अभी नहीं</string>
+    <string name="autoplay_play">चलाएँ</string>
+    <string name="autoplay_none">मिलते-जुलते ट्रैक नहीं मिले</string>
+    <string name="action_copy_link">लिंक कॉपी करें</string>
+    <string name="action_share">साझा करें</string>
+    <string name="link_copied">लिंक कॉपी हो गया</string>
+    <string name="link_open_failed">यह लिंक नहीं खुला</string>
+    <string name="setting_open_links">Deezer लिंक खोलें</string>
+    <string name="setting_open_links_sub">Deezer लिंक खोलने पर OpenDeezer दिखता है</string>
     <string name="settings_crossfade">क्रॉसफ़ेड</string>
     <string name="crossfade_seconds">%1$d सेकंड</string>
     <string name="settings_eq_sub">10-बैंड EQ, प्रीसेट और मोनो ऑडियो</string>
@@ -131,7 +154,6 @@
     <string name="playlists_empty">आपके पास अभी कोई प्लेलिस्ट नहीं है।</string>
 
     <string name="podcasts_search_hint">शो खोजें</string>
-    <string name="podcasts_empty_prompt">Deezer के पॉडकास्ट खोजें।</string>
     <string name="podcasts_no_results">कोई शो नहीं मिला।</string>
 
     <string name="premium_required">Premium आवश्यक</string>
@@ -141,6 +163,7 @@
     <string name="search_hint">ट्रैक, एल्बम, कलाकार, प्लेलिस्ट</string>
     <string name="search_empty_prompt">Deezer की कैटलॉग खोजें।</string>
     <string name="search_no_results">कोई परिणाम नहीं।</string>
+    <string name="search_recent">हाल की खोजें</string>
 
     <string name="section_tracks">ट्रैक</string>
     <string name="section_albums">एल्बम</string>
@@ -149,8 +172,8 @@
 
     <string name="tracklist_empty">यहाँ अभी कुछ नहीं है।</string>
 
-    <string name="section_related_artists">Related Artists</string>
-    <string name="artist_load_error">Couldn\'t load this artist — check your connection.</string>
+    <string name="section_related_artists">संबंधित कलाकार</string>
+    <string name="artist_load_error">यह कलाकार लोड नहीं हो सका। अपना कनेक्शन जाँचें।</string>
 
     <string name="update_release_notes">रिलीज़ नोट्स</string>
 
@@ -180,7 +203,6 @@
     <string name="tv_login_manual_help">वेब साइन-इन ARL को अपने आप पढ़ लेता है — इसे यहाँ केवल तभी पेस्ट करें जब आपके पास पहले से टोकन हो।</string>
 
     <string name="tv_section_audio">ऑडियो</string>
-    <string name="tv_quality">गुणवत्ता</string>
     <string name="tv_hifi_needs_plan">HiFi के लिए Deezer HiFi प्लान चाहिए।</string>
     <string name="tv_high_hifi_needs_plan">High/HiFi के लिए Deezer HQ या HiFi प्लान चाहिए।</string>
     <string name="eq_custom_edited">कस्टम — बैंड मैन्युअल रूप से बदले गए</string>
@@ -226,8 +248,6 @@
     <string name="download_folder_reset">डिफ़ॉल्ट फ़ोल्डर का उपयोग करें</string>
     <string name="download_requires_premium">सशुल्क Deezer योजना आवश्यक है</string>
     <string name="download_started">%1$s डाउनलोड हो रहा है…</string>
-    <string name="download_saved">%1$s में सहेजा गया</string>
-    <string name="download_saved_generic">%1$s डाउनलोड हो गया</string>
     <string name="download_failed">डाउनलोड विफल: %1$s</string>
     <string name="download_failed_generic">डाउनलोड विफल</string>
     <string name="favorite_update_failed">पसंद अपडेट नहीं हो सकी — अपना कनेक्शन जांचें।</string>
@@ -238,27 +258,36 @@
     <string name="setting_disable_ads_disclaimer">Deezer Free विज्ञापन-समर्थित है. अपने प्ले की रिपोर्ट करना — आधिकारिक ऐप की तरह — कलाकारों को श्रेय देता है और विज्ञापनों को सक्षम बनाता है. इसे बंद करने से विज्ञापन हट जाते हैं लेकिन आपके प्ले की रिपोर्टिंग रुक जाती है, जिससे कलाकार अपनी प्ले गिनती से वंचित हो जाते हैं और Deezer की उपयोग की शर्तों का उल्लंघन होता है. इसे अपने जोखिम पर उपयोग करें.</string>
 
     <!-- v2.2 features (English placeholders) -->
-    <string name="action_start_radio">Start radio</string>
-    <string name="action_download_album">Download album</string>
-    <string name="action_download_playlist">Download playlist</string>
-    <string name="cd_more">More options</string>
-    <string name="cd_decrease">Decrease</string>
-    <string name="cd_increase">Increase</string>
-    <string name="download_batch_saved">Downloaded %1$d tracks</string>
-    <string name="download_batch_partial">Downloaded %1$d tracks, %2$d failed</string>
-    <string name="history_title">Recently played</string>
-    <string name="history_empty">No listening history yet.</string>
-    <string name="history_stats_section">Last 30 days</string>
-    <string name="history_top_artists">Top Artists</string>
-    <string name="history_total">%1$s listened</string>
+    <string name="action_start_radio">रेडियो शुरू करें</string>
+    <string name="action_download_album">एल्बम डाउनलोड करें</string>
+    <string name="action_download_playlist">प्लेलिस्ट डाउनलोड करें</string>
+    <string name="cd_more">ज़्यादा विकल्प</string>
+    <string name="cd_decrease">घटाएँ</string>
+    <string name="cd_increase">बढ़ाएँ</string>
+    <string name="history_title">हाल ही में चलाए गए</string>
+    <string name="history_empty">अभी कोई सुनने का इतिहास नहीं</string>
+    <string name="history_stats_section">पिछले 30 दिन</string>
+    <string name="history_top_artists">शीर्ष कलाकार</string>
+    <string name="history_total">%1$s सुना गया</string>
+    <string name="history_stats">सुनने के आँकड़े</string>
+    <string name="history_last_7_days">पिछले 7 दिन</string>
+    <string name="history_all_time">अब तक</string>
+    <string name="history_export">निर्यात करें</string>
+    <string name="history_export_as">%1$s के रूप में निर्यात करें</string>
+    <string name="history_exported">इतिहास निर्यात हो गया</string>
+    <string name="history_export_failed">निर्यात विफल</string>
     <string name="dur_hm">%1$dh %2$dm</string>
     <string name="dur_m">%1$dm</string>
-    <string name="settings_stream_cache">Stream cache</string>
+    <string name="settings_stream_cache">स्ट्रीम कैश</string>
     <string name="stream_cache_mb">%1$d MB</string>
-    <string name="stream_cache_hint">Applies at next launch. 0 = off.</string>
+    <string name="stream_cache_hint">तुरंत लागू होता है। 0 = बंद।</string>
+    <string name="stream_cache_status_on">चालू · %2$d MB में से %1$s</string>
+    <string name="stream_cache_status_off_stored">बंद · %1$s MB अभी डिस्क पर है</string>
+    <string name="stream_cache_status_not_open">कैश नहीं खुल सका.</string>
+    <string name="stream_cache_status_not_open_stored">कैश नहीं खुल सका · %1$s MB अभी डिस्क पर है</string>
     <plurals name="n_plays">
-        <item quantity="one">%1$d play</item>
-        <item quantity="other">%1$d plays</item>
+        <item quantity="one">%1$d बार चलाया गया</item>
+        <item quantity="other">%1$d बार चलाया गया</item>
     </plurals>
     <!-- कतार संपादक + ऑफ़लाइन डाउनलोड -->
     <string name="action_play_next">अगला चलाएँ</string>
@@ -271,6 +300,10 @@
     <string name="offline_ready">%1$s ऑफ़लाइन उपलब्ध</string>
     <string name="offline_already">%1$s पहले से ऑफ़लाइन</string>
     <string name="offline_needs_cache">ऑफ़लाइन डाउनलोड के लिए सेटिंग में स्ट्रीम कैश सक्षम करें</string>
+    <string name="offline_busy">यह गाना पहले से डाउनलोड हो रहा है</string>
+    <string name="offline_too_large">इस गाने का आकार स्ट्रीम कैश की क्षमता से ज़्यादा है</string>
+    <string name="offline_not_cacheable">इस गाने को ऑफ़लाइन सुनने के लिए सेव नहीं किया जा सकता</string>
+    <string name="offline_full">डाउनलोड किए गाने कैश भर चुके हैं। सीमा बढ़ाएँ या कोई एक हटाएँ।</string>
     <string name="device_self_phone">OpenDeezer (Android)</string>
     <string name="device_self_tv">OpenDeezer (Android TV)</string>
     <string name="settings_connect">OpenDeezer Connect</string>
@@ -281,18 +314,304 @@
     <string name="action_resume">फिर से शुरू करें</string>
     <string name="resume_named">%1$s फिर से शुरू करें</string>
     <string name="resume_failed">सहेजा गया सत्र फिर से शुरू नहीं हो सका</string>
+    <string name="resume_dismiss_failed">सहेजा गया सत्र हटाया नहीं जा सका</string>
     <string name="action_remove_from_playlist">प्लेलिस्ट से हटाएँ</string>
     <string name="settings_cached_tracks">कैश किए गए गाने</string>
     <string name="cache_empty">कैश खाली है।</string>
     <string name="cache_clear">कैश साफ़ करें</string>
     <string name="cache_clear_confirm">कैश साफ़ करें?</string>
-    <string name="cache_clear_body">ऑफ़लाइन सुनने के लिए सहेजे गए गाने इस डिवाइस से हटा दिए जाएँगे।</string>
+    <string name="cache_clear_body">कैश किए गए गाने और ऑफ़लाइन संग्रह इस डिवाइस की हर प्रोफ़ाइल के लिए हटा दिए जाएँगे।</string>
     <string name="cache_remove_named">%1$s को कैश से हटाएँ</string>
     <string name="settings_family">Family प्रोफ़ाइल</string>
     <string name="family_who">कौन सुन रहा है?</string>
     <string name="family_switch">इस प्रोफ़ाइल पर जाएँ</string>
     <string name="profile_kids">बच्चे</string>
     <string name="profile_current">वर्तमान</string>
-    <string name="connect_needs_pairing">उस डिवाइस के लिए पेयरिंग ज़रूरी है, जो यह ऐप अभी नहीं कर सकता</string>
+    <string name="connect_pairing_title">पेयरिंग ज़रूरी है</string>
+    <string name="connect_pairing_body">इस डिवाइस के लिए पेयरिंग ज़रूरी है। वहाँ फ़ोन रिमोट चालू करें और उसका 6 अंकों का कोड टाइप करें:</string>
+    <string name="connect_pairing_failed">यह कोड स्वीकार नहीं हुआ। जाँचें कि वहाँ फ़ोन रिमोट चालू है और अभी दिख रहा कोड टाइप करें।</string>
+    <string name="connect_require_pairing_title">पेयरिंग अनिवार्य करें</string>
+    <string name="connect_require_pairing_sub">दूसरे डिवाइस को इसे नियंत्रित करने से पहले फ़ोन रिमोट का 6 अंकों का कोड चाहिए। पेयरिंग 12 घंटे चलती है और ऐप के दोबारा शुरू होने पर खत्म हो जाती है।</string>
     <string name="profile_switch_failed">प्रोफ़ाइल नहीं बदली जा सकी।</string>
+    <string name="profile_not_saved_title">प्रोफ़ाइल सहेजी नहीं गई</string>
+    <string name="profile_not_saved_body">अब आप इस प्रोफ़ाइल पर हैं, लेकिन OpenDeezer यह चुनाव सहेज नहीं सका। अगली बार आपकी पिछली प्रोफ़ाइल खुलेगी।</string>
+    <string name="library_save">सेव करें</string>
+    <string name="library_follow">फ़ॉलो करें</string>
+    <string name="library_unfollow">अनफ़ॉलो करें</string>
+    <string name="library_change_failed">बदलाव की पुष्टि नहीं हो सकी। अपनी लाइब्रेरी देखें।</string>
+    <string name="playlist_new">नई प्लेलिस्ट</string>
+    <string name="playlist_edit">प्लेलिस्ट में बदलाव करें</string>
+    <string name="playlist_name">प्लेलिस्ट का नाम</string>
+    <string name="playlist_description">विवरण</string>
+    <string name="playlist_private">निजी</string>
+    <string name="playlist_public">सार्वजनिक</string>
+    <string name="playlist_collaborative">साझा संपादन</string>
+    <string name="playlist_create">बनाएँ</string>
+    <string name="playlist_reload">फिर से लोड करें</string>
+    <string name="playlist_changed">प्लेलिस्ट बदल गई है। अपने ड्राफ़्ट की जगह नई सेटिंग पाने के लिए फिर से लोड करें।</string>
+    <string name="playlist_readonly">सिर्फ़ प्लेलिस्ट बनाने वाला व्यक्ति ये सेटिंग बदल सकता है।</string>
+    <string name="playlist_unconfirmed">बदलाव की पुष्टि नहीं हुई। दोबारा कोशिश करने से पहले अपनी प्लेलिस्ट देखें।</string>
+    <string name="playlist_move">गाना खिसकाएँ</string>
+    <string name="playlist_move_menu">गाना खिसकाएँ…</string>
+    <string name="playlist_move_position">%2$d में से स्थान %1$d</string>
+    <string name="playlist_move_repeated">जिस प्लेलिस्ट में कोई गाना एक से ज़्यादा बार है, उसमें गानों की जगह नहीं बदली जा सकती।</string>
+    <string name="playlist_move_denied">आप इस प्लेलिस्ट में बदलाव नहीं कर सकते।</string>
+    <string name="playlist_add">प्लेलिस्ट में जोड़ें</string>
+    <string name="playlist_queue">कतार सेव करें</string>
+    <string name="playlist_repeat_title">दोहराए गए गाने रखें?</string>
+    <string name="playlist_repeats">दोहराए गए गाने: %1$d। सभी गाने इसी क्रम में जोड़ें?</string>
+    <string name="playlist_keep">दोहराव रखें</string>
+    <string name="playlist_added">गाने सेव हो गए।</string>
+    <string name="playlist_partial">प्लेलिस्ट बन गई। गाने दोबारा जोड़ने से पहले उसकी जाँच करें।</string>
+    <string name="playlist_selection_changed">प्लेलिस्ट बदल गई है। गाने जाँचें और फिर से चुनें।</string>
+
+    <!-- Flow preferences -->
+    <string name="mix_new">नया Flow</string>
+    <string name="mix_choose">मिक्स चुनें</string>
+    <string name="mix_review">%1$s की सेटिंग</string>
+    <string name="mix_feedback">सुझाव</string>
+    <string name="mix_feedback_for">%1$s के लिए सुझाव के विकल्प</string>
+    <string name="mix_feedback_body">क्या Deezer को यह गाना सुझाना चाहिए? आपकी पसंद और कतार वैसी ही रहेंगी।</string>
+    <string name="mix_ban">सुझाना बंद करें</string>
+    <string name="mix_allow">सुझाने दें</string>
+    <string name="mix_included">शामिल समूह</string>
+    <string name="mix_excluded">बाहर रखे गए समूह</string>
+    <string name="mix_none">कोई नहीं</string>
+    <string name="mix_on">चालू</string>
+    <string name="mix_off">बंद</string>
+    <string name="mix_edited">%1$s · आपने बदला है</string>
+    <string name="mix_reset">समूह रीसेट करें</string>
+    <string name="mix_reset_title">%1$s के समूह रीसेट करें?</string>
+    <string name="mix_reset_body">इस मिक्स की दोनों सूचियों से आपके बदलाव हट जाएँगे।</string>
+    <string name="mix_saved">Flow की प्राथमिकताएँ सहेजी गईं।</string>
+    <string name="mix_unconfirmed">Deezer ने बदलाव की पुष्टि नहीं की। फिर से कोशिश करने से पहले सेटिंग जाँचें।</string>
+    <string name="mix_read_failed">Flow लोड नहीं हो सका।</string>
+    <string name="mix_options_failed">मिक्स की कुछ सेटिंग उपलब्ध नहीं हैं।</string>
+    <string name="mix_local">मिक्स जारी रखने के लिए इसी डिवाइस पर Flow चलाएँ।</string>
+    <string name="mix_reopen">कतार बदल गई है। Flow फिर से खोलें।</string>
+    <string name="mix_empty">इस मिक्स में कोई नया गाना नहीं है।</string>
+    <string name="action_add_to_playlist">प्लेलिस्ट में जोड़ें</string>
+    <string name="playlist_name_hint">प्लेलिस्ट का नाम</string>
+    <string name="action_create">बनाएँ</string>
+    <string name="action_cancel">रद्द करें</string>
+    <string name="playlist_create_failed">यह प्लेलिस्ट नहीं बन सकी।</string>
+    <string name="action_rename">नाम बदलें</string>
+    <string name="playlist_rename_title">प्लेलिस्ट का नाम बदलें</string>
+    <string name="playlist_rename_failed">इस प्लेलिस्ट का नाम नहीं बदला जा सका।</string>
+    <string name="playlist_delete">प्लेलिस्ट हटाएँ</string>
+    <string name="playlist_delete_confirm">यह प्लेलिस्ट हटाएँ?</string>
+    <string name="playlist_delete_failed">यह प्लेलिस्ट नहीं हटाई जा सकी।</string>
+    <string name="action_delete">हटाएँ</string>
+    <string name="queue_clear_title">क्यू खाली करें?</string>
+    <string name="queue_clear_body">इससे आगे चलने वाले सभी ट्रैक हट जाएँगे।</string>
+    <string name="cd_move_up">ऊपर ले जाएँ</string>
+    <string name="cd_move_down">नीचे ले जाएँ</string>
+    <string name="playlist_add_failed">यह ट्रैक नहीं जोड़ा जा सका।</string>
+    <string name="impex_section">लाइब्रेरी फ़ाइलें</string>
+    <string name="impex_export_likes">पसंदीदा गाने निर्यात करें</string>
+    <string name="impex_export_likes_sub">उन्हें CSV, M3U या JSON में सहेजें</string>
+    <string name="impex_backup">लाइब्रेरी का बैकअप</string>
+    <string name="impex_backup_sub">पसंदीदा गाने और प्लेलिस्ट एक फ़ाइल में</string>
+    <string name="impex_import">प्लेलिस्ट आयात करें</string>
+    <string name="impex_import_sub">फ़ाइल देखें, फिर सहेजें</string>
+    <string name="impex_restore">बैकअप बहाल करें</string>
+    <string name="impex_restore_sub">फ़ाइल देखें, फिर लिखें</string>
+    <string name="impex_format">निर्यात प्रारूप</string>
+    <string name="impex_matching">%2$d में से %1$d का मिलान</string>
+    <string name="impex_matched">मिले: %1$d</string>
+    <string name="impex_unmatched">नहीं मिले: %1$d</string>
+    <string name="impex_playlists">प्लेलिस्ट: %1$d</string>
+    <string name="impex_likes">पसंदीदा गाने: %1$d</string>
+    <string name="impex_untitled">प्लेलिस्ट</string>
+    <string name="impex_list_line">%1$s (%2$d)</string>
+    <string name="impex_bad_file">वह फ़ाइल पढ़ी नहीं जा सकी.</string>
+    <string name="impex_bad_format">यह प्रारूप CSV, M3U या JSON नहीं है.</string>
+    <string name="impex_no_match">कुछ नहीं मिला.</string>
+    <string name="impex_not_ready">लॉग इन नहीं है.</string>
+    <string name="impex_profile">खाता बदल गया. उसके बाद कुछ नहीं लिखा गया.</string>
+    <string name="impex_canceled">रद्द किया गया.</string>
+    <string name="impex_failed">लिखा नहीं जा सका.</string>
+    <string name="impex_wait">पुष्टि से पहले कुछ नहीं लिखा जाता.</string>
+    <string name="impex_kept">जो लिख चुका है वह रहता है. फिर कोशिश असफल वस्तु से आगे बढ़ती है.</string>
+    <string name="impex_saved">प्लेलिस्ट सहेजी गई.</string>
+    <string name="impex_restored">पसंदीदा गाने और प्लेलिस्ट बहाल हुए.</string>
+    <string name="impex_nothing">लिखने को कुछ नहीं.</string>
+    <string name="impex_exported">%1$d पसंदीदा गाने निर्यात हुए.</string>
+    <string name="impex_backed_up">लाइब्रेरी का बैकअप सहेजा गया.</string>
+    <string name="impex_save">सहेजें</string>
+    <string name="impex_apply_restore">बहाल करें</string>
+    <string name="impex_writing">लिखा जा रहा है…</string>
+    <string name="impex_reading">फ़ाइल पढ़ी जा रही है.</string>
+
+    <!-- Saved offline lists -->
+    <string name="shelf_title">ऑफ़लाइन संग्रह</string>
+    <string name="shelf_hint">एल्बम, प्लेलिस्ट और पसंदीदा गाने</string>
+    <string name="shelf_listener">सहेजी गई सूचियाँ देखने के लिए साइन इन करें</string>
+    <string name="shelf_pending">लंबित</string>
+    <string name="shelf_remove">सहेजी गई सूची हटाएँ?</string>
+    <string name="shelf_shared">साझा गाने उपलब्ध रहेंगे।</string>
+    <string name="shelf_check">डाउनलोड का आकार जाँचा जा रहा है…</string>
+    <string name="shelf_review">डाउनलोड की समीक्षा करें</string>
+    <string name="shelf_downloading">डाउनलोड हो रहा है…</string>
+    <string name="shelf_done">डाउनलोड पूरा हुआ</string>
+    <string name="shelf_cancelled">डाउनलोड रद्द हुआ</string>
+    <string name="shelf_full">कैश में जगह कम है</string>
+    <string name="shelf_size">डाउनलोड का आकार सत्यापित नहीं हो सका।</string>
+    <string name="shelf_changed">अनुमान पुराना है। फिर जाँचें।</string>
+    <string name="shelf_busy">दूसरा डाउनलोड चल रहा है।</string>
+    <string name="shelf_error">डाउनलोड असफल रहा। फिर कोशिश करने के लिए रीफ़्रेश करें।</string>
+    <string name="shelf_space">%1$s चाहिए · %2$s उपलब्ध</string>
+    <string name="shelf_rows">%1$d पंक्तियाँ · %2$d कैश में · %3$d बाकी</string>
+    <string name="shelf_unavailable">ऑफ़लाइन उपलब्ध नहीं</string>
+    <string name="shelf_count">%1$d गाने पूरे, कुल %2$d · %3$s</string>
+    <string name="shelf_prepare">ऑफ़लाइन सहेजें…</string>
+    <string name="shelf_save_liked">पसंदीदा गाने ऑफ़लाइन सहेजें…</string>
+    <string name="shelf_save">सहेजें</string>
+    <string name="shelf_skipped">छोड़े गए गाने</string>
+    <string name="shelf_reselect">सहेजे गए गाने या प्लेबैक बदल गए हैं। सूची जाँचें और गाना फिर से चुनें।</string>
+    <string name="data_wifi_quality">वाई-फ़ाई पर ऑडियो की गुणवत्ता</string>
+    <string name="data_mobile_quality">मोबाइल डेटा पर ऑडियो की गुणवत्ता</string>
+    <string name="data_tv_quality">वाई-फ़ाई और ईथरनेट पर ऑडियो की गुणवत्ता</string>
+    <string name="data_next">नई सेटिंग अभी तक लोड न हुए गानों पर लागू होगी। चल रहे और पहले से लोड किए गए गानों की गुणवत्ता नहीं बदलेगी।</string>
+    <string name="data_wifi_only">सिर्फ़ वाई-फ़ाई पर डाउनलोड करें</string>
+    <string name="data_tv_only">सिर्फ़ वाई-फ़ाई या ईथरनेट पर डाउनलोड करें</string>
+    <string name="data_wifi_hint">यह सहेजे गए गानों और एक्सपोर्ट की गई ऑडियो फ़ाइलों पर लागू होता है। कैश में मौजूद गाने अब भी चलेंगे।</string>
+    <string name="data_metered">मीटर वाला कनेक्शन</string>
+    <string name="data_unknown">डाउनलोड का आकार पता नहीं है। आपका ऑपरेटर डेटा का शुल्क ले सकता है। फिर भी डाउनलोड करें?</string>
+    <string name="data_warning">इस कनेक्शन पर डाउनलोड में लगभग %1$s डेटा लगेगा। डेटा का शुल्क लग सकता है।</string>
+    <string name="data_continue">फिर भी डाउनलोड करें</string>
+    <string name="data_blocked">डाउनलोड रुक गया। कनेक्शन और डाउनलोड सेटिंग्स जाँचें।</string>
+    <!-- Recommendation lists -->
+    <string name="tune_title">मेरी सिफ़ारिशें बदलें</string>
+    <string name="tune_included">शामिल कलाकार</string>
+    <string name="tune_artists">हटाए गए कलाकार</string>
+    <string name="tune_tracks">हटाए गए गाने</string>
+    <string name="tune_ban_question">इस कलाकार को सिफ़ारिशों से हटाएँ?</string>
+    <string name="tune_artist_question">इस कलाकार को फिर से सिफ़ारिशों में शामिल करें?</string>
+    <string name="tune_saved">सिफ़ारिशों की सेटिंग सहेजी गई।</string>
+    <string name="tune_unconfirmed">बदलाव की पुष्टि नहीं हुई। सूची फिर देखें।</string>
+    <string name="tune_failed">सिफ़ारिशें लोड नहीं हो सकीं।</string>
+    <string name="tune_track_question">इस गाने को फिर से सुझावों में शामिल होने दें?</string>
+    <string name="tune_ban">कलाकार को ब्लॉक करें</string>
+    <string name="tune_allow">फिर से अनुमति दें</string>
+    <string name="tune_position">पंक्ति %1$d</string>
+    <string name="tune_id">आईडी: %1$s</string>
+    <string name="tune_estimate">अनुमानित कुल: %1$d</string>
+    <!-- Deezer account filter -->
+    <string name="ai_filter_title">एआई से बनी सामग्री फ़िल्टर करें</string>
+    <string name="ai_filter_account">यह फ़िल्टर आपके Deezer खाते पर लागू होता है।</string>
+    <string name="ai_filter_loading">फ़िल्टर की सेटिंग लोड हो रही है…</string>
+    <string name="ai_filter_saving">फ़िल्टर की सेटिंग सेव हो रही है…</string>
+    <string name="ai_filter_different">Deezer ने दूसरी सेटिंग भेजी है। स्विच पर मौजूदा स्थिति दिख रही है।</string>
+    <string name="ai_filter_unavailable">फ़िल्टर की सेटिंग लोड नहीं हो सकी।</string>
+    <string name="ai_filter_rejected">Deezer ने बदलाव अस्वीकार कर दिया। सेटिंग जाँचने के लिए रीफ़्रेश करें।</string>
+    <string name="ai_filter_unconfirmed">हो सकता है कि बदलाव लागू हो गया हो। सेटिंग जाँचने के लिए रीफ़्रेश करें।</string>
+    <string name="pod_mine">मेरे पॉडकास्ट</string>
+    <string name="pod_latest">नए एपिसोड</string>
+    <string name="pod_empty">इस डिवाइस पर नए एपिसोड देखने के लिए कोई शो फ़ॉलो करें।</string>
+    <string name="pod_missing">कुछ शो उपलब्ध नहीं हैं। फिर से कोशिश करने के लिए रीफ़्रेश करें।</string>
+    <string name="pod_played">सुना गया</string>
+    <string name="pod_played_action">सुना गया के रूप में चिह्नित करें</string>
+    <string name="pod_unplay">अनसुना के रूप में चिह्नित करें</string>
+    <string name="pod_back">15 सेकंड पीछे जाएँ</string>
+    <string name="pod_forward">30 सेकंड आगे जाएँ</string>
+    <string name="share_privacy">सुनने की गोपनीयता</string>
+    <string name="share_private">निजी रूप से सुनें</string>
+    <string name="share_private_hint">दोनों सेवाएँ रोकें। स्थानीय इतिहास चालू रहेगा।</string>
+    <string name="share_scrobbles">मौजूदा गाना और सुनने का इतिहास साझा करें</string>
+    <string name="share_brainz_token">ListenBrainz उपयोगकर्ता टोकन</string>
+    <string name="share_brainz_connect">ListenBrainz जोड़ें</string>
+    <string name="share_failed">इस प्रोफ़ाइल की सुनने की सेटिंग सेव नहीं हो सकी।</string>
+    <string name="fm_connect">Last.fm जोड़ें</string>
+    <string name="fm_own">अपने Last.fm API खाते का उपयोग करें। मंज़ूरी देने पर इस Deezer प्रोफ़ाइल के लिए शेयरिंग शुरू होगी और API कुंजी, साझा सीक्रेट और सत्र इस डिवाइस पर सेव होंगे। पासवर्ड सिर्फ़ Last.fm पर डालें।</string>
+    <string name="fm_create">API खाता बनाएँ</string>
+    <string name="fm_key">API कुंजी</string>
+    <string name="fm_secret">साझा सीक्रेट</string>
+    <string name="fm_working">Last.fm से संपर्क हो रहा है…</string>
+    <string name="fm_instructions">ब्राउज़र में अनुमति दें, फिर पुष्टि करने के लिए यहाँ लौटें। यह प्रोफ़ाइल गानों के नाम और कलाकारों की जानकारी Last.fm के साथ साझा करेगी।</string>
+    <string name="fm_browser">Last.fm खोलें</string>
+    <string name="fm_no_browser">इस डिवाइस पर ब्राउज़र इंस्टॉल करके फिर कोशिश करें।</string>
+    <string name="fm_request">मंज़ूरी का लिंक पाएँ</string>
+    <string name="fm_confirm">मंज़ूरी जाँचें</string>
+    <string name="fm_waiting">Last.fm को अभी मंज़ूरी नहीं मिली है। ब्राउज़र में अनुमति देकर फिर जाँचें।</string>
+    <string name="fm_conflict">इस डिवाइस पर दूसरी प्रोफ़ाइल या Last.fm खाता जुड़ा है। मौजूदा कनेक्शन बरकरार है।</string>
+    <string name="fm_failed">अनुरोध विफल हुआ या उसकी अवधि खत्म हो गई। API विवरण जाँचकर फिर से शुरू करें।</string>
+    <string name="fm_disconnect">Last.fm डिस्कनेक्ट करें</string>
+    <string name="fm_remove_name">Last.fm (%1$s) डिस्कनेक्ट करें</string>
+    <string name="fm_erase">क्या इस डिवाइस से %1$s को डिस्कनेक्ट करें? सेव की गई लॉगिन जानकारी और न भेजी गई प्रविष्टियाँ मिट जाएँगी। Last.fm की अनुमति भी हटाने के लिए उसकी वेबसाइट पर जाएँ।</string>
+    <string name="fm_retry_save">Last.fm ने अनुमति दे दी है, लेकिन डिवाइस इसे सेव नहीं कर सका। दोबारा साइन इन किए बिना फिर से सेव करने की कोशिश करें।</string>
+
+    <!-- File download queue -->
+    <string name="files_preview">केवल प्रीव्यू</string>
+    <string name="files_storage">इस फ़ोल्डर में फ़ाइल सेव नहीं हो सकी। अनुमति और खाली जगह जाँचें।</string>
+    <string name="files_full">कतार में जगह बनाने के लिए पूरा हो चुका कोई डाउनलोड हटाएँ।</string>
+    <string name="files_check">फिर से कोशिश करने से पहले डाउनलोड सूची जाँचें।</string>
+    <string name="files_saving">फ़ाइलें सेव हो रही हैं…</string>
+    <string name="files_copies">मौजूदा फ़ाइलें रखी जाएँगी। नई कॉपी के नाम में अंक जुड़ सकता है।</string>
+    <string name="files_quality">डाउनलोड की गुणवत्ता</string>
+    <string name="files_numbered">क्रमांक और शीर्षक</string>
+    <string name="files_detailed">कलाकार, एल्बम, क्रमांक और शीर्षक</string>
+    <string name="files_default">कलाकार और शीर्षक</string>
+    <string name="files_naming">फ़ाइल का नाम</string>
+    <string name="files_tags">अतिरिक्त टैग लाएँ</string>
+    <string name="files_lyrics">गाने के बोल फ़ाइल में जोड़ें</string>
+    <string name="files_empty">गाने, एल्बम या प्लेलिस्ट पर डाउनलोड चुनें।</string>
+    <string name="files_failed">विफल: %1$d</string>
+    <string name="files_unsaved">%1$d फ़ाइलें सेव नहीं हो सकीं। सूची से हटाने से पहले फिर कोशिश करें।</string>
+    <string name="files_save_again">फिर से सेव करें</string>
+    <string name="files_dismiss">सूची से हटाएँ</string>
+    <string name="files_prev">पिछला</string>
+    <string name="files_next">अगला</string>
+
+    <!-- Album and song details -->
+    <string name="action_go_to_album">एल्बम पर जाएँ</string>
+    <string name="album_open_failed">एल्बम नहीं खुल सका</string>
+    <string name="song_without_album">यह गाना किसी एल्बम का हिस्सा नहीं है।</string>
+    <string name="song_details">गाने का विवरण</string>
+    <string name="song_details_failed">विवरण लोड नहीं हो सका।</string>
+    <string name="release_album">एल्बम</string>
+    <string name="release_ep">ईपी</string>
+    <string name="release_single">सिंगल</string>
+    <string name="release_compilation">संकलन</string>
+    <string name="section_eps">ईपी</string>
+    <string name="section_singles">सिंगल</string>
+    <string name="section_compilations">संकलन</string>
+    <string name="fact_artist">कलाकार</string>
+    <string name="fact_release_date">रिलीज़ की तारीख</string>
+    <string name="fact_track_number">ट्रैक नंबर</string>
+    <string name="section_credits">श्रेय</string>
+    <string name="credit_composer">संगीतकार</string>
+    <string name="credit_lyricist">गीतकार</string>
+    <string name="credit_producer">निर्माता</string>
+    <string name="credit_vocals">मुख्य गायन</string>
+    <string name="credit_mixing">मिक्सिंग</string>
+    <string name="credit_mastering">मास्टरिंग</string>
+
+    <string name="explore_title">एक्सप्लोर करें</string>
+    <string name="section_picked">Deezer की पसंद</string>
+    <string name="section_genres">शैलियाँ</string>
+    <string name="section_radios">रेडियो</string>
+    <string name="explore_empty">अभी एक्सप्लोर करने के लिए कुछ नहीं है।</string>
+    <string name="radio_failed">रेडियो शुरू नहीं हो सका</string>
+    <string name="content_language">hi</string>
+
+    <!-- Settings: the pairing code for other apps -->
+    <string name="phone_remote_connect_code">अन्य डिवाइस के लिए कोड: %1$s</string>
+
+    <!-- Players of the user's tailnet -->
+    <string name="device_own_songs">यह प्लेयर अपने गाने खुद चुनता है</string>
+    <string name="connect_tailnet_unreachable">पहुँच में नहीं</string>
+    <string name="connect_tailnet_paired">पेयर किया हुआ</string>
+    <string name="connect_tailnet_needs_code">पेयरिंग कोड माँगता है</string>
+    <string name="connect_tailnet_note">Tailscale से आप प्लेयर पर चल रहे संगीत को नियंत्रित करते हैं। आप गाने भी चुन सकते हैं या नहीं, यह उसकी सेटिंग्स तय करती हैं।</string>
+    <string name="connect_tailnet_add">Tailscale प्लेयर जोड़ें</string>
+    <string name="connect_tailnet_add_body">इस डिवाइस पर भी Tailscale कनेक्ट होना चाहिए।</string>
+    <string name="connect_tailnet_address">किसी प्लेयर का पता</string>
+    <string name="connect_tailnet_refused">प्लेयर पर दिख रहा पूरा HTTPS पता लिखें।</string>
+    <string name="connect_tailnet_remove">%1$s हटाएँ</string>
+    <string name="connect_tailnet_pairing_body">प्लेयर पर पेयरिंग खोलें और उसका 6 अंकों का कोड लिखें:</string>
+    <string name="connect_tailnet_pairing_failed">यह कोड स्वीकार नहीं हुआ। प्लेयर पर पेयरिंग फिर से खोलें और नया कोड लिखें।</string>
+
+    <!-- On the screen of a car -->
+    <string name="car_sign_in">अपने फ़ोन पर OpenDeezer खोलें और साइन इन करें।</string>
 </resources>

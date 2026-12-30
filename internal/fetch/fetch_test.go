@@ -84,3 +84,20 @@ func TestRedirectPolicies(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicImageURL(t *testing.T) {
+	for _, raw := range []string{
+		"https://:443/x", "https://user@cdn.example/x", "https://127.1/x",
+		"https://0x7f000001/x", "https://100.64.0.1/x", "https://[::ffff:100.127.255.255]/x",
+		"https://[fd7a:115c:a1e0::1]/x", "https://localhost./x",
+	} {
+		if PublicImageURL(raw) != "" {
+			t.Errorf("accepted %q", raw)
+		}
+	}
+	for _, raw := range []string{"https://cdn.example/cover?size=400", "https://100.128.0.1/x"} {
+		if PublicImageURL(raw) != raw {
+			t.Errorf("rejected %q", raw)
+		}
+	}
+}

@@ -4,6 +4,8 @@ description: The front panel of one hi-fi component; choosing your device is tur
 colors:
   lamp: "#a238ff"
   lamp-off: "oklch(0.42 0.012 300)"
+  focus: "#6e14cc"
+  focus-on-black: "#c08bff"
   alu-hi: "oklch(0.885 0.003 255)"
   alu: "oklch(0.815 0.004 255)"
   alu-lo: "oklch(0.735 0.005 255)"
@@ -150,7 +152,8 @@ Density is that of a real control panel: few controls, each large and labelled, 
 A cool, almost achromatic aluminium-and-black palette (hue 255, chroma under 0.01) with one saturated violet that is rationed to state.
 
 ### Primary
-- **Indicator Violet** (`lamp`): the lit indicator lamp; also `::selection` background (with white text), the 2px focus-visible outline, `accent-color` and `caret-color`, and the border of a copy key that has just copied. Never a fill for keys, panels, text or decoration.
+- **Indicator Violet** (`lamp`): the lit indicator lamp; also `::selection` background (with white text), `accent-color` and `caret-color`, and the border of a copy key that has just copied. Never a fill for keys, panels, text or decoration.
+- **Focus Violet** (`focus`): the 2px focus-visible outline. The lamp's own violet reaches only 2.6:1 on aluminium, so the outline is a darker one there (`#6e14cc`) and a lighter one on black and glass (`#c08bff`).
 - **Dark Lamp** (`lamp-off`): an unlit lamp lens, a darkened violet-grey, so every lamp position is visible before it lights.
 
 ### Neutral
@@ -201,15 +204,19 @@ All self-hosted through @fontsource; the latin files of Archivo and Doto are pre
 
 ## Layout
 
-Content sits in one centred column of `min(1240px, 100% - 2 × gap)`. The faceplate spans full width at the top and holds the header (wordmark, model line, three navigation switches) and the page's hero; four screws sit 14px in from its corners. It is kept short: its bottom padding is `clamp(2rem, 1.25rem + 2vw, 3rem)`, and the rotary's square face pulls up the space under it (a -11% bottom margin) because the 270° sweep leaves its lowest band empty. Below it, every home section hangs off a single engraved vertical trace (2px `ink` left border, inset `clamp(1.25rem, 0.6rem + 2.4vw, 2.75rem)`) with a 14px aluminium ring node beside each section legend: the page reads as one signal path from top to bottom.
+Content sits in one centred column of `min(1240px, 100% - 2 × gap)`. The faceplate spans full width at the top and holds the header (wordmark, model line, three navigation switches) and the page's hero; four screws sit 8px in from its corners, and are left out at 900px and below, where the margins are too narrow to hold them clear of the text. It is kept short: its bottom padding is `clamp(2rem, 1.25rem + 2vw, 3rem)`, and the rotary's square face pulls up the space under it (a -15% bottom margin, and -11% at the top) because the face is empty above the highest legends and below the lowest. Below it, every home section hangs off a single engraved vertical trace (2px `ink` left border, inset `clamp(1.25rem, 0.6rem + 2.4vw, 2.75rem)`) with a 14px aluminium ring node beside each section legend: the page reads as one signal path from top to bottom.
 
 Each section (a stage) opens with a two-column head, the legend on the left and a short explanation on the right (`1fr : 1.25fr`), collapsing to one column at 760px. Sections are separated by `section` padding (3.5rem to 6rem); adjacent stages share it once. The footer is a black baseplate.
 
-The home hero is a two-column selector: the rotary dial (up to 33rem square) and the display column. At 820px and below the rotary is replaced by a 4-by-2 grid of input keys and the primary download key moves above the display window. The clients spec plate is a table with a 52rem minimum (scrolling sideways) that becomes stacked rows at 760px. The developers page is a document column with a 13rem sticky contents rail on the right, behind a 2px trace; the rail is dropped at 900px. Its tables restack below 640px into two-column rows (the last cell spanning both), with the column heads kept for screen readers only; path cells are wrapping rows of whole, unbreakable tokens.
+The home hero is a two-column selector: the rotary dial (up to 36rem square) and the display column. At 1023px and below, where the legends no longer fit round it, the rotary is replaced by a 4-by-2 grid of input keys (2-by-4 at 420px) and the primary download key moves above the display window. The clients spec plate is a table with a 52rem minimum (scrolling sideways) that becomes stacked rows at 760px. The developers page is a document column with a 13rem sticky contents rail on the right, behind a 2px trace; the rail is dropped at 900px. Its tables restack below 640px (the endpoint table keeps the method beside path and text, the package table becomes one column), with the column heads kept for screen readers only; a group of endpoints opens with its name over a 2px rule; path cells are wrapping rows of whole, unbreakable tokens.
 
 Any grid track that holds code is `minmax(0, 1fr)`, never a bare `1fr`, so a long line scrolls inside its window instead of widening the page.
 
-Breakpoints observed: 560, 640, 760, 820, 900, 960px. Interactive targets are at least 44px (keys), 40px (switches) and 32px (copy keys).
+The contents rail of the developers page comes after the text in the document, so the Tab key reaches it last, and it marks the section being read. The keys that list the same sections under the title show only where the rail does not, at 900px and below.
+
+At 560px and below the trace and its nodes are dropped: a phone needs the width more. No text is smaller than 0.75rem in the navigation or on the input keys.
+
+Breakpoints observed: 420, 560, 640, 760, 900, 960, 1023, 1240px. Interactive targets are at least 44px (keys), 40px (switches) and 32px (copy keys).
 
 ### Named Rules
 **The Fixed Order Rule.** The eight clients appear in one numbered order everywhere (selector positions, the IN number on the display, the spec plate): Terminal, macOS, Linux, GNOME, KDE, Windows, Android, iOS.
@@ -241,19 +248,25 @@ Aluminium caps seated in the panel; they travel when pressed.
 - **Default:** `alu-hi` cap, `ink` legend, bevel plus seat, key-legend type.
 - **Primary:** the black key, the action the panel exists for (Download, the source repository). `panel` fill, black border, `panel-ink` legend at 1rem. One per view region. May carry a stroked inline SVG glyph (the download arrow) at 1.05em.
 - **Hover / Active:** hover lightens the cap one step (`panel-2` for primary); active drops 1px with the pressed shadow over 90ms on `cubic-bezier(0.16, 1, 0.3, 1)`.
-- **Focus:** 2px violet outline, 3px offset.
+- **Focus:** 2px outline in Focus Violet, 3px offset.
 
 ### Navigation switches
-Three small panel switches in the header (Clients, Developers, Source), each with a lamp. Width 120, 0.75rem uppercase. The current page's lamp is lit and the link carries `aria-current`. On phones the three switches share one row at equal width.
+Three small panel switches in the header (Clients, Developers, Source). Clients and Developers have a lamp; Source leaves the site, so it has a small outward arrow and no lamp that could never light. Width 120, 0.75rem uppercase. The current page's switch is pressed in, its lamp is lit and the link carries `aria-current`. On phones the three switches share one row, at width 100.
 
 ### Copy keys
-Small black keys inside display windows (32px, 3px corners, 0.7rem uppercase). After copying they read "Copied" with phosphor text and a violet border for 1.6s.
+Small black keys inside display windows (32px, 3px corners, 0.7rem uppercase). After copying they read "Copied" with phosphor text and a violet border for 1.6s. Where the browser refuses to copy, the command is selected instead and the key reads "Selected". Each key has its own accessible name ("Copy the Homebrew command"), and the result is announced. Every line of a command has its own prompt: `> ` for Windows, `$ ` elsewhere.
 
 ### Display window
 Smoked glass with a well. Holds the dot-matrix device name, the selector input number, the stack line, a two-column spec list (label `dt` in dim phosphor, value `dd`), the install line, and an optional command well. Code blocks on the developers page use the same glass.
 
 ### Command well
 A command line with a `$ ` prompt in dim phosphor and a copy key. A command wraps only between whole words, never mid-token; below 560px the copy key drops to its own row and the command steps down to 0.76rem. Each word is an unbreakable span, so a URL or package name never splits at a hyphen or slash, and the copied text is unchanged. Code that still overflows (here or in a developers-page code window) scrolls sideways with a 6px phosphor scrollbar, and a small engraved caption ("Scroll sideways for the rest", 0.68rem key-legend type in `ink-2`) is added under the window by script only while it actually overflows; it is re-measured once the fonts are in, on load and on resize.
+
+### Code window
+A block of code on the developers page (`CodeBlock.astro`): the display glass with a copy key, like the command well, but without a prompt and without wrapping. The code scrolls under a fixed copy key; below 560px the key drops to its own row. What it holds must be safe to paste as it is: no shell comments, one alternative per window.
+
+### Control rows
+"Know the controls" on the home page: engraved rows under a 2px `ink` rule, a Title on the left and its features in two columns on the right, each a bold name, a colon and a few words. One column at 560px. What a client lacks goes in the note under the rows, never in a footnote mark.
 
 ### Inset plate
 An anodised black panel for information that is fixed and true (plans table, connect routes). Rows divided by 1px translucent white rules; table labels in label type.
@@ -268,10 +281,10 @@ A 9px circle with an inset shadow and a white lip. Off: dark violet-grey. On: In
 The clients table: 2px engraved top rule, label-type column heads, the numbered IN column in mono, architecture runs as small engraved tags, download links stacked. Becomes per-client stacked rows at 760px.
 
 ### Source selector (signature)
-A rotary knob (SVG, brushed concentric rings, knurled edge, black pointer) with eight engraved positions on a 270° sweep, each a native radio with a lamp. The checked radio sets the knob angle and the visible readout through CSS alone. With script, the knob is driven by the Web Animations API and clicks through every detent between two inputs at 85ms per detent, each step settling in with a small overshoot (`cubic-bezier(0.3, 1.6, 0.5, 1)`) except the step into either end stop, which lands hard (`cubic-bezier(0.2, 0.8, 0.3, 1)`). A new choice made mid-turn starts from the detent the knob has actually reached, not from the last destination. On load the visitor's device is detected: the readout and lamp show it at once, and the knob turns once from input 1 to it after `document.fonts.ready`; if the fonts take longer than 300ms, or the visitor picks first, the knob simply sits on its position. Readouts and lamps always snap, never fade. Without script the knob rotates in one 520ms ease-out move. Under reduced motion the script skips the turn and all CSS transitions and animations are off. Below 820px the knob becomes a 4-by-2 grid of aluminium input keys; the selected one is pressed in.
+A rotary knob (SVG, brushed concentric rings, knurled edge, black pointer) with eight engraved positions on a 270° sweep, each a native radio with a lamp just outside its tick and a legend that runs outwards from the lamp. The checked radio sets the knob angle and the visible readout through CSS alone; a browser without `:has()` gets the same from the script, or all eight readouts when scripts are off. A choice is announced in one short sentence, not by reading the whole display. With script, the knob is driven by the Web Animations API and clicks through every detent between two inputs at 85ms per detent, each step settling in with a small overshoot (`cubic-bezier(0.3, 1.6, 0.5, 1)`) except the step into either end stop, which lands hard (`cubic-bezier(0.2, 0.8, 0.3, 1)`). A new choice made mid-turn starts from the detent the knob has actually reached, not from the last destination. On load the visitor's device is detected: the readout and lamp show it at once, and the knob turns once from input 1 to it after `document.fonts.ready`; if the fonts take longer than 300ms, or the visitor picks first, the knob simply sits on its position. Readouts and lamps always snap, never fade. Without script the knob rotates in one 520ms ease-out move. Under reduced motion the script skips the turn and all CSS transitions and animations are off. At 1023px and below the knob becomes a grid of aluminium input keys; the selected one is pressed in.
 
 ### FAQ switches
-`details` rows under a 2px rule; each summary carries a lamp that lights when the answer is open.
+`details` rows under a 2px rule; each summary carries a lamp that lights when the answer is open, and a plus sign at the end of the row that becomes a minus.
 
 ## Do's and Don'ts
 

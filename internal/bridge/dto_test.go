@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
@@ -47,6 +48,15 @@ func TestGoldenWireCompatibility(t *testing.T) {
 			wantKeys: []string{"artworkUrl", "id", "name", "owner", "trackCount"},
 		},
 		{
+			name: "collaborative playlist",
+			value: FromPlaylistFor(deezer.Playlist{
+				ID: "playlist-2", Name: "Shared Mix", Owner: "Friend", OwnerID: "7", TrackCount: 9,
+				ArtworkURL: "https://img.example/shared.jpg", Collaborative: true,
+			}, "42"),
+			wantJSON: `{"id":"playlist-2","name":"Shared Mix","owner":"Friend","trackCount":9,"artworkUrl":"https://img.example/shared.jpg","ownerId":"7","collaborative":true,"canEdit":true}`,
+			wantKeys: []string{"artworkUrl", "canEdit", "collaborative", "id", "name", "owner", "ownerId", "trackCount"},
+		},
+		{
 			name:     "artist info",
 			value:    FromArtistInfo(deezer.ArtistInfo{ID: "artist-1", Name: "First Artist", ArtworkURL: "https://img.example/artist.jpg", NbFans: 99}),
 			wantJSON: `{"id":"artist-1","name":"First Artist","artworkUrl":"https://img.example/artist.jpg","nbFans":99}`,
@@ -81,6 +91,29 @@ func TestGoldenWireCompatibility(t *testing.T) {
 			}
 			assertJSONKeys(t, got, tt.wantKeys)
 		})
+	}
+}
+
+func TestTrackKindRoundTrip(t *testing.T) {
+	song := FromTrack(deezer.Track{ID: "s", Name: "Song"})
+	raw, err := json.Marshal(song)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "kind") {
+		t.Fatalf("empty kind must stay off the wire, got %s", raw)
+	}
+	ep := FromTrack(deezer.Episode{ID: "e", Title: "Ep", PodcastName: "Show"}.AsTrack())
+	raw, err = json.Marshal(ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"kind":"episode"`) {
+		t.Fatalf("episode kind missing: %s", raw)
+	}
+	back := ToTrack(ep)
+	if back.Kind != "episode" || back.ID != "e" || back.Name != "Ep" {
+		t.Fatalf("ToTrack = %+v", back)
 	}
 }
 
@@ -119,6 +152,44 @@ func TestCollectionConvertersPreserveEmptyArrays(t *testing.T) {
 				t.Fatalf("nil input marshaled as %s, want []", got)
 			}
 		})
+	}
+}
+
+func TestPlaylistsForMarksEditable(t *testing.T) {
+	playlists := []deezer.Playlist{
+		{ID: "own", OwnerID: "42"},
+		{ID: "shared", OwnerID: "7", Collaborative: true},
+		{ID: "followed", OwnerID: "7"},
+		{ID: "unknown"},
+	}
+	want := map[string]bool{"own": true, "shared": true, "followed": false, "unknown": false}
+
+	got := FromPlaylistsFor(playlists, "42")
+	if len(got) != len(playlists) {
+		t.Fatalf("got %d playlists, want %d", len(got), len(playlists))
+	}
+	for i, p := range got {
+		if p.ID != playlists[i].ID || p.OwnerID != playlists[i].OwnerID || p.Collaborative != playlists[i].Collaborative {
+			t.Errorf("playlist %d = %+v, want the fields of %+v", i, p, playlists[i])
+		}
+		if p.CanEdit != want[p.ID] {
+			t.Errorf("%s: CanEdit = %v, want %v", p.ID, p.CanEdit, want[p.ID])
+		}
+	}
+
+	// Not signed in: nothing is editable, and the plain converter never says so.
+	for _, p := range FromPlaylistsFor(playlists, "") {
+		if p.CanEdit {
+			t.Errorf("%s: CanEdit with no user", p.ID)
+		}
+	}
+	for _, p := range FromPlaylists(playlists) {
+		if p.CanEdit {
+			t.Errorf("%s: FromPlaylists set CanEdit", p.ID)
+		}
+	}
+	if got, err := json.Marshal(FromPlaylistsFor(nil, "42")); err != nil || string(got) != "[]" {
+		t.Errorf("nil input marshaled as %s (err %v), want []", got, err)
 	}
 }
 

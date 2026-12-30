@@ -58,6 +58,7 @@ func newPlaybackTestPlayer() *Player {
 func filledSource(t *testing.T, nbytes int) *source {
 	t.Helper()
 	s := newSource(&deezer.StreamPlan{Format: "MP3"}, 100000)
+	t.Cleanup(s.kill)
 	data := make([]byte, nbytes)
 	for i := 0; i+1 < len(data); i += 2 {
 		data[i] = 0xFF

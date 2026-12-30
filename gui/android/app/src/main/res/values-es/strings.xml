@@ -7,6 +7,7 @@
     <string name="action_clear">Borrar</string>
     <string name="action_download">Descargar</string>
     <string name="action_retry">Reintentar</string>
+    <string name="play_failed">No se pudo reproducir esta canción</string>
     <string name="action_refresh">Actualizar</string>
     <string name="action_ok">Aceptar</string>
     <string name="action_sign_out">Cerrar sesión</string>
@@ -22,10 +23,17 @@
 
     <string name="cd_connect">Conectar</string>
     <string name="cd_like">Me gusta</string>
-    <string name="cd_play_pause">Reproducir/Pausa</string>
+    <string name="action_unlike">Ya no me gusta</string>
     <string name="cd_shuffle">Aleatorio</string>
     <string name="cd_repeat">Repetir</string>
     <string name="cd_volume">Volumen</string>
+    <string name="cd_seek">Posición de reproducción</string>
+    <string name="cd_seek_value">%1$s de %2$s</string>
+    <string name="repeat_off">Desactivada</string>
+    <string name="repeat_all">Toda la cola</string>
+    <string name="repeat_one">Una canción</string>
+    <string name="action_move_up">Subir</string>
+    <string name="action_move_down">Bajar</string>
     <string name="cd_connected">Conectado</string>
     <string name="cd_now_playing">Reproduciendo</string>
     <string name="cd_explicit">Contenido explícito</string>
@@ -44,6 +52,7 @@
     <!-- No internet (retry reuses action_retry) -->
     <string name="no_internet_title">Sin conexión a Internet</string>
     <string name="no_internet_body">Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="no_internet_cached_caption">Estas canciones están guardadas en este dispositivo y se reproducen sin conexión.</string>
 
     <string name="device_type_terminal">Terminal</string>
     <string name="device_type_generic">Dispositivo</string>
@@ -65,6 +74,7 @@
     <string name="home_liked">Canciones favoritas</string>
     <string name="section_top_tracks">Canciones destacadas</string>
     <string name="section_your_playlists">Tus playlists</string>
+    <string name="action_see_all">Ver todas</string>
 
     <string name="settings_audio_quality">Calidad de audio</string>
     <string name="quality_normal">Normal</string>
@@ -75,6 +85,19 @@
     <string name="setting_replaygain_sub">Normalizar el volumen entre canciones</string>
     <string name="setting_gapless_title">Reproducción sin pausas</string>
     <string name="setting_gapless_sub">Sin silencio entre canciones</string>
+    <string name="setting_autoplay_title">Reproducción automática</string>
+    <string name="setting_autoplay_sub">Seguir con canciones parecidas cuando termine la cola</string>
+    <string name="autoplay_offer_title">La cola terminó</string>
+    <string name="autoplay_offer_body">¿Reproducir canciones parecidas?</string>
+    <string name="autoplay_not_now">Ahora no</string>
+    <string name="autoplay_play">Reproducir</string>
+    <string name="autoplay_none">No se encontraron canciones parecidas</string>
+    <string name="action_copy_link">Copiar enlace</string>
+    <string name="action_share">Compartir</string>
+    <string name="link_copied">Enlace copiado</string>
+    <string name="link_open_failed">No se pudo abrir ese enlace</string>
+    <string name="setting_open_links">Abrir enlaces de Deezer</string>
+    <string name="setting_open_links_sub">OpenDeezer aparece al abrir un enlace de Deezer</string>
     <string name="settings_crossfade">Crossfade</string>
     <string name="crossfade_seconds">%1$d s</string>
     <string name="settings_eq_sub">Ecualizador de 10 bandas, ajustes y audio mono</string>
@@ -131,7 +154,6 @@
     <string name="playlists_empty">Aún no tienes playlists.</string>
 
     <string name="podcasts_search_hint">Buscar programas</string>
-    <string name="podcasts_empty_prompt">Busca en los podcasts de Deezer.</string>
     <string name="podcasts_no_results">No se encontraron programas.</string>
 
     <string name="premium_required">Se necesita Premium</string>
@@ -141,6 +163,7 @@
     <string name="search_hint">Canciones, álbumes, artistas, playlists</string>
     <string name="search_empty_prompt">Busca en el catálogo de Deezer.</string>
     <string name="search_no_results">Sin resultados.</string>
+    <string name="search_recent">Búsquedas recientes</string>
 
     <string name="section_tracks">Canciones</string>
     <string name="section_albums">Álbumes</string>
@@ -149,8 +172,8 @@
 
     <string name="tracklist_empty">Aún no hay nada aquí.</string>
 
-    <string name="section_related_artists">Related Artists</string>
-    <string name="artist_load_error">Couldn\'t load this artist — check your connection.</string>
+    <string name="section_related_artists">Artistas relacionados</string>
+    <string name="artist_load_error">No se pudo cargar este artista. Comprueba tu conexión.</string>
 
     <string name="update_release_notes">Notas de la versión</string>
 
@@ -180,7 +203,6 @@
     <string name="tv_login_manual_help">El inicio de sesión web lee el ARL automáticamente — pégalo aquí solo si ya tienes el token.</string>
 
     <string name="tv_section_audio">Audio</string>
-    <string name="tv_quality">Calidad</string>
     <string name="tv_hifi_needs_plan">HiFi necesita un plan Deezer HiFi.</string>
     <string name="tv_high_hifi_needs_plan">High/HiFi necesitan un plan Deezer HQ o HiFi.</string>
     <string name="eq_custom_edited">Personalizado — las bandas se ajustaron manualmente</string>
@@ -230,8 +252,6 @@
     <string name="download_folder_reset">Usar la carpeta predeterminada</string>
     <string name="download_requires_premium">Requiere un plan de pago de Deezer</string>
     <string name="download_started">Descargando %1$s…</string>
-    <string name="download_saved">Guardado en %1$s</string>
-    <string name="download_saved_generic">%1$s descargado</string>
     <string name="download_failed">Error al descargar: %1$s</string>
     <string name="download_failed_generic">Error al descargar</string>
     <string name="favorite_update_failed">No se pudo actualizar Me gusta: comprueba tu conexión.</string>
@@ -242,27 +262,36 @@
     <string name="setting_disable_ads_disclaimer">Deezer Free se financia con anuncios. Informar de tus reproducciones —como la aplicación oficial— remunera a los artistas e impulsa los anuncios. Desactivar esta opción elimina los anuncios pero deja de informar de tus reproducciones, lo que priva a los artistas de sus recuentos de reproducciones e infringe las condiciones de uso de Deezer. Úsalo bajo tu propia responsabilidad.</string>
 
     <!-- v2.2 features (English placeholders) -->
-    <string name="action_start_radio">Start radio</string>
-    <string name="action_download_album">Download album</string>
-    <string name="action_download_playlist">Download playlist</string>
-    <string name="cd_more">More options</string>
-    <string name="cd_decrease">Decrease</string>
-    <string name="cd_increase">Increase</string>
-    <string name="download_batch_saved">Downloaded %1$d tracks</string>
-    <string name="download_batch_partial">Downloaded %1$d tracks, %2$d failed</string>
-    <string name="history_title">Recently played</string>
-    <string name="history_empty">No listening history yet.</string>
-    <string name="history_stats_section">Last 30 days</string>
-    <string name="history_top_artists">Top Artists</string>
-    <string name="history_total">%1$s listened</string>
+    <string name="action_start_radio">Iniciar radio</string>
+    <string name="action_download_album">Descargar álbum</string>
+    <string name="action_download_playlist">Descargar lista de reproducción</string>
+    <string name="cd_more">Más opciones</string>
+    <string name="cd_decrease">Reducir</string>
+    <string name="cd_increase">Aumentar</string>
+    <string name="history_title">Reproducido recientemente</string>
+    <string name="history_empty">Aún no hay historial de escucha</string>
+    <string name="history_stats_section">Últimos 30 días</string>
+    <string name="history_top_artists">Artistas principales</string>
+    <string name="history_total">%1$s de escucha</string>
+    <string name="history_stats">Estadísticas de escucha</string>
+    <string name="history_last_7_days">Últimos 7 días</string>
+    <string name="history_all_time">Todo el historial</string>
+    <string name="history_export">Exportar</string>
+    <string name="history_export_as">Exportar como %1$s</string>
+    <string name="history_exported">Historial exportado</string>
+    <string name="history_export_failed">Error al exportar</string>
     <string name="dur_hm">%1$dh %2$dm</string>
     <string name="dur_m">%1$dm</string>
-    <string name="settings_stream_cache">Stream cache</string>
+    <string name="settings_stream_cache">Caché de transmisión</string>
     <string name="stream_cache_mb">%1$d MB</string>
-    <string name="stream_cache_hint">Applies at next launch. 0 = off.</string>
+    <string name="stream_cache_hint">Se aplica de inmediato. 0 = desactivado.</string>
+    <string name="stream_cache_status_on">Activado · %1$s de %2$d MB</string>
+    <string name="stream_cache_status_off_stored">Desactivado · %1$s MB siguen en el disco</string>
+    <string name="stream_cache_status_not_open">No se ha podido abrir la caché.</string>
+    <string name="stream_cache_status_not_open_stored">No se ha podido abrir la caché · %1$s MB siguen en el disco</string>
     <plurals name="n_plays">
-        <item quantity="one">%1$d play</item>
-        <item quantity="other">%1$d plays</item>
+        <item quantity="one">%1$d reproducción</item>
+        <item quantity="other">%1$d reproducciones</item>
     </plurals>
     <!-- Editor de cola + descarga sin conexión -->
     <string name="action_play_next">Reproducir a continuación</string>
@@ -275,6 +304,10 @@
     <string name="offline_ready">%1$s disponible sin conexión</string>
     <string name="offline_already">%1$s ya sin conexión</string>
     <string name="offline_needs_cache">Activa la caché de streaming en Ajustes para descargar sin conexión</string>
+    <string name="offline_busy">Esta canción ya se está descargando</string>
+    <string name="offline_too_large">Esta canción es demasiado grande para la caché de streaming</string>
+    <string name="offline_not_cacheable">No se puede guardar esta canción para escucharla sin conexión</string>
+    <string name="offline_full">Las canciones descargadas ya llenan la caché. Aumenta el tamaño o quita una.</string>
     <string name="device_self_phone">OpenDeezer (Android)</string>
     <string name="device_self_tv">OpenDeezer (Android TV)</string>
     <string name="settings_connect">OpenDeezer Connect</string>
@@ -285,18 +318,304 @@
     <string name="action_resume">Reanudar</string>
     <string name="resume_named">Reanudar %1$s</string>
     <string name="resume_failed">No se pudo reanudar la sesión guardada</string>
+    <string name="resume_dismiss_failed">No se pudo eliminar la sesión guardada</string>
     <string name="action_remove_from_playlist">Quitar de la lista</string>
     <string name="settings_cached_tracks">Canciones en caché</string>
     <string name="cache_empty">No hay nada en caché.</string>
     <string name="cache_clear">Vaciar caché</string>
     <string name="cache_clear_confirm">¿Vaciar la caché?</string>
-    <string name="cache_clear_body">Las canciones guardadas para escuchar sin conexión se eliminarán de este dispositivo.</string>
+    <string name="cache_clear_body">Las canciones en caché y las colecciones sin conexión se eliminarán para todos los perfiles de este dispositivo.</string>
     <string name="cache_remove_named">Quitar %1$s de la caché</string>
     <string name="settings_family">Perfiles Family</string>
     <string name="family_who">¿Quién escucha?</string>
     <string name="family_switch">Cambiar a este perfil</string>
     <string name="profile_kids">Infantil</string>
     <string name="profile_current">Actual</string>
-    <string name="connect_needs_pairing">Ese dispositivo exige emparejamiento, que esta aplicación aún no admite</string>
+    <string name="connect_pairing_title">Emparejamiento obligatorio</string>
+    <string name="connect_pairing_body">Este dispositivo requiere emparejamiento. Activa allí el control desde el teléfono y escribe su código de 6 dígitos:</string>
+    <string name="connect_pairing_failed">Ese código no fue aceptado. Comprueba que el control desde el teléfono está activado allí y escribe el código que muestra ahora.</string>
+    <string name="connect_require_pairing_title">Exigir emparejamiento</string>
+    <string name="connect_require_pairing_sub">Los demás dispositivos necesitan el código de 6 dígitos del control desde el teléfono antes de poder controlar este. Un emparejamiento dura 12 horas y termina cuando la aplicación se reinicia.</string>
     <string name="profile_switch_failed">No se pudo cambiar de perfil.</string>
+    <string name="profile_not_saved_title">Perfil no guardado</string>
+    <string name="profile_not_saved_body">Ahora estás en este perfil, pero OpenDeezer no pudo guardar la elección. La próxima vez se abrirá tu perfil anterior.</string>
+    <string name="library_save">Guardar</string>
+    <string name="library_follow">Seguir</string>
+    <string name="library_unfollow">Dejar de seguir</string>
+    <string name="library_change_failed">No se pudo confirmar el cambio. Revisa tu biblioteca.</string>
+    <string name="playlist_new">Nueva playlist</string>
+    <string name="playlist_edit">Editar playlist</string>
+    <string name="playlist_name">Nombre de la playlist</string>
+    <string name="playlist_description">Descripción</string>
+    <string name="playlist_private">Privada</string>
+    <string name="playlist_public">Pública</string>
+    <string name="playlist_collaborative">Colaborativa</string>
+    <string name="playlist_create">Crear</string>
+    <string name="playlist_reload">Volver a cargar</string>
+    <string name="playlist_changed">La playlist ha cambiado. Vuelve a cargarla para sustituir tu borrador por los ajustes actuales.</string>
+    <string name="playlist_readonly">Solo quien creó la playlist puede cambiar estos ajustes.</string>
+    <string name="playlist_unconfirmed">No se pudo confirmar el cambio. Revisa tus playlists antes de volver a intentarlo.</string>
+    <string name="playlist_move">Mover canción</string>
+    <string name="playlist_move_menu">Mover canción…</string>
+    <string name="playlist_move_position">Posición %1$d de %2$d</string>
+    <string name="playlist_move_repeated">No puedes mover canciones si la playlist contiene canciones repetidas.</string>
+    <string name="playlist_move_denied">No puedes editar esta playlist.</string>
+    <string name="playlist_add">Añadir a una playlist</string>
+    <string name="playlist_queue">Guardar cola</string>
+    <string name="playlist_repeat_title">¿Conservar las repeticiones?</string>
+    <string name="playlist_repeats">Canciones repetidas: %1$d. ¿Añadir todas en orden?</string>
+    <string name="playlist_keep">Conservar repeticiones</string>
+    <string name="playlist_added">Canciones guardadas.</string>
+    <string name="playlist_partial">Playlist creada. Comprueba su contenido antes de volver a añadir las canciones.</string>
+    <string name="playlist_selection_changed">La playlist ha cambiado. Comprueba su contenido y vuelve a elegir.</string>
+
+    <!-- Flow preferences -->
+    <string name="mix_new">Nuevo Flow</string>
+    <string name="mix_choose">Elegir un mix</string>
+    <string name="mix_review">Ajustes de %1$s</string>
+    <string name="mix_feedback">Recomendaciones</string>
+    <string name="mix_feedback_for">Opciones de recomendación de %1$s</string>
+    <string name="mix_feedback_body">¿Quieres que Deezer te recomiende esta canción? Tus favoritos y la cola se conservarán.</string>
+    <string name="mix_ban">Dejar de recomendar</string>
+    <string name="mix_allow">Permitir recomendaciones</string>
+    <string name="mix_included">Grupos incluidos</string>
+    <string name="mix_excluded">Grupos excluidos</string>
+    <string name="mix_none">Ninguno</string>
+    <string name="mix_on">Activado</string>
+    <string name="mix_off">Desactivado</string>
+    <string name="mix_edited">%1$s · Modificado por ti</string>
+    <string name="mix_reset">Restablecer grupos</string>
+    <string name="mix_reset_title">¿Restablecer los grupos de %1$s?</string>
+    <string name="mix_reset_body">Se borrarán tus cambios en ambas listas de este mix.</string>
+    <string name="mix_saved">Preferencias de Flow guardadas.</string>
+    <string name="mix_unconfirmed">Deezer no confirmó el cambio. Revisa los ajustes antes de volver a intentarlo.</string>
+    <string name="mix_read_failed">No se pudo cargar Flow.</string>
+    <string name="mix_options_failed">Algunos ajustes del mix no están disponibles.</string>
+    <string name="mix_local">Reproduce Flow en este dispositivo para continuar el mix.</string>
+    <string name="mix_reopen">La cola cambió. Vuelve a abrir Flow.</string>
+    <string name="mix_empty">No hay canciones nuevas en este mix.</string>
+    <string name="action_add_to_playlist">Añadir a una playlist</string>
+    <string name="playlist_name_hint">Nombre de la playlist</string>
+    <string name="action_create">Crear</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="playlist_create_failed">No se pudo crear esa playlist.</string>
+    <string name="action_rename">Renombrar</string>
+    <string name="playlist_rename_title">Renombrar la playlist</string>
+    <string name="playlist_rename_failed">No se pudo renombrar esa playlist.</string>
+    <string name="playlist_delete">Eliminar playlist</string>
+    <string name="playlist_delete_confirm">¿Eliminar esta playlist?</string>
+    <string name="playlist_delete_failed">No se pudo eliminar esa playlist.</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="queue_clear_title">¿Vaciar la cola?</string>
+    <string name="queue_clear_body">Esto quita todas las canciones de la cola.</string>
+    <string name="cd_move_up">Subir</string>
+    <string name="cd_move_down">Bajar</string>
+    <string name="playlist_add_failed">No se pudo añadir esa canción.</string>
+    <string name="impex_section">Archivos de la biblioteca</string>
+    <string name="impex_export_likes">Exportar canciones favoritas</string>
+    <string name="impex_export_likes_sub">Guardarlas como CSV, M3U o JSON</string>
+    <string name="impex_backup">Copia de la biblioteca</string>
+    <string name="impex_backup_sub">Canciones favoritas y playlists en un archivo</string>
+    <string name="impex_import">Importar una playlist</string>
+    <string name="impex_import_sub">Ver el archivo y luego guardarlo</string>
+    <string name="impex_restore">Restaurar una copia</string>
+    <string name="impex_restore_sub">Ver el archivo y luego escribirlo</string>
+    <string name="impex_format">Formato de exportación</string>
+    <string name="impex_matching">Emparejando %1$d de %2$d</string>
+    <string name="impex_matched">Emparejadas: %1$d</string>
+    <string name="impex_unmatched">Sin emparejar: %1$d</string>
+    <string name="impex_playlists">Playlists: %1$d</string>
+    <string name="impex_likes">Canciones favoritas: %1$d</string>
+    <string name="impex_untitled">Playlist</string>
+    <string name="impex_list_line">%1$s (%2$d)</string>
+    <string name="impex_bad_file">No se pudo leer ese archivo.</string>
+    <string name="impex_bad_format">Ese formato no es CSV, M3U ni JSON.</string>
+    <string name="impex_no_match">Nada coincidió.</string>
+    <string name="impex_not_ready">Sesión no iniciada.</string>
+    <string name="impex_profile">La cuenta cambió. No se escribió nada más.</string>
+    <string name="impex_canceled">Cancelado.</string>
+    <string name="impex_failed">No se pudo escribir.</string>
+    <string name="impex_wait">No se escribe nada hasta que confirmes.</string>
+    <string name="impex_kept">Lo ya escrito se queda. Reintentar sigue en el elemento que falló.</string>
+    <string name="impex_saved">Playlist guardada.</string>
+    <string name="impex_restored">Canciones favoritas y playlists restauradas.</string>
+    <string name="impex_nothing">Nada que escribir.</string>
+    <string name="impex_exported">Se exportaron %1$d canciones favoritas.</string>
+    <string name="impex_backed_up">Copia de la biblioteca guardada.</string>
+    <string name="impex_save">Guardar</string>
+    <string name="impex_apply_restore">Restaurar</string>
+    <string name="impex_writing">Escribiendo…</string>
+    <string name="impex_reading">Leyendo el archivo.</string>
+
+    <!-- Saved offline lists -->
+    <string name="shelf_title">Colecciones sin conexión</string>
+    <string name="shelf_hint">Álbumes, playlists y canciones favoritas</string>
+    <string name="shelf_listener">Inicia sesión para ver las listas guardadas</string>
+    <string name="shelf_pending">Pendiente</string>
+    <string name="shelf_remove">¿Quitar la lista guardada?</string>
+    <string name="shelf_shared">Las canciones compartidas seguirán disponibles.</string>
+    <string name="shelf_check">Calculando el tamaño…</string>
+    <string name="shelf_review">Revisar descarga</string>
+    <string name="shelf_downloading">Descargando…</string>
+    <string name="shelf_done">Descarga finalizada</string>
+    <string name="shelf_cancelled">Descarga cancelada</string>
+    <string name="shelf_full">Espacio en caché insuficiente</string>
+    <string name="shelf_size">No se pudo verificar el tamaño de la descarga.</string>
+    <string name="shelf_changed">El cálculo ha caducado. Vuelve a comprobarlo.</string>
+    <string name="shelf_busy">Ya hay una descarga en curso.</string>
+    <string name="shelf_error">Falló la descarga. Actualiza para reintentar.</string>
+    <string name="shelf_space">%1$s necesarios · %2$s disponibles</string>
+    <string name="shelf_rows">%1$d filas · %2$d en caché · %3$d pendientes</string>
+    <string name="shelf_unavailable">No disponible sin conexión</string>
+    <string name="shelf_count">%1$d de %2$d canciones · %3$s</string>
+    <string name="shelf_prepare">Guardar sin conexión…</string>
+    <string name="shelf_save_liked">Guardar canciones favoritas sin conexión…</string>
+    <string name="shelf_save">Guardar</string>
+    <string name="shelf_skipped">Canciones omitidas</string>
+    <string name="shelf_reselect">Las canciones guardadas o la reproducción han cambiado. Revisa la lista y vuelve a elegir una canción.</string>
+    <string name="data_wifi_quality">Calidad con Wi-Fi</string>
+    <string name="data_mobile_quality">Calidad con datos móviles</string>
+    <string name="data_tv_quality">Calidad con Wi-Fi y Ethernet</string>
+    <string name="data_next">Los cambios se aplican a las canciones que aún no se han cargado. La canción actual y las precargadas mantienen su calidad.</string>
+    <string name="data_wifi_only">Descargar solo con Wi-Fi</string>
+    <string name="data_tv_only">Descargar solo con Wi-Fi o Ethernet</string>
+    <string name="data_wifi_hint">Se aplica a las canciones guardadas y los archivos de audio exportados. Puedes seguir escuchando las canciones en caché.</string>
+    <string name="data_metered">Conexión de uso medido</string>
+    <string name="data_unknown">Se desconoce el tamaño de la descarga. Tu operador puede cobrarte por los datos. ¿Descargar de todos modos?</string>
+    <string name="data_warning">La descarga necesita unos %1$s en una conexión de uso medido. Tu operador puede cobrarte por los datos.</string>
+    <string name="data_continue">Descargar de todos modos</string>
+    <string name="data_blocked">Descarga detenida. Revisa la conexión y los ajustes de descarga.</string>
+    <!-- Recommendation lists -->
+    <string name="tune_title">Ajustar mis recomendaciones</string>
+    <string name="tune_included">Artistas incluidos</string>
+    <string name="tune_artists">Artistas excluidos</string>
+    <string name="tune_tracks">Canciones excluidas</string>
+    <string name="tune_ban_question">¿Excluir a este artista de las recomendaciones?</string>
+    <string name="tune_artist_question">¿Volver a permitir a este artista en las recomendaciones?</string>
+    <string name="tune_saved">Preferencias de recomendaciones guardadas.</string>
+    <string name="tune_unconfirmed">Cambio sin confirmar. Vuelve a consultar la lista.</string>
+    <string name="tune_failed">No se pudieron cargar las recomendaciones.</string>
+    <string name="tune_track_question">¿Volver a permitir esta canción en las recomendaciones?</string>
+    <string name="tune_ban">Bloquear artista</string>
+    <string name="tune_allow">Volver a permitir</string>
+    <string name="tune_position">Fila %1$d</string>
+    <string name="tune_id">ID: %1$s</string>
+    <string name="tune_estimate">Total estimado: %1$d</string>
+    <!-- Deezer account filter -->
+    <string name="ai_filter_title">Filtrar contenido generado por IA</string>
+    <string name="ai_filter_account">Este filtro se aplica a tu cuenta de Deezer.</string>
+    <string name="ai_filter_loading">Cargando el ajuste del filtro…</string>
+    <string name="ai_filter_saving">Guardando el ajuste del filtro…</string>
+    <string name="ai_filter_different">Deezer devolvió un ajuste distinto. El interruptor muestra el valor actual.</string>
+    <string name="ai_filter_unavailable">No se pudo cargar el ajuste del filtro.</string>
+    <string name="ai_filter_rejected">Deezer rechazó el cambio. Pulsa Actualizar para comprobar el ajuste.</string>
+    <string name="ai_filter_unconfirmed">Es posible que se haya aplicado el cambio. Pulsa Actualizar para comprobar el ajuste.</string>
+    <string name="pod_mine">Mis podcasts</string>
+    <string name="pod_latest">Últimos episodios</string>
+    <string name="pod_empty">Sigue un programa para ver sus nuevos episodios en este dispositivo.</string>
+    <string name="pod_missing">Algunos programas no están disponibles. Actualiza para volver a intentarlo.</string>
+    <string name="pod_played">Reproducido</string>
+    <string name="pod_played_action">Marcar como reproducido</string>
+    <string name="pod_unplay">Marcar como no reproducido</string>
+    <string name="pod_back">Retroceder 15 segundos</string>
+    <string name="pod_forward">Avanzar 30 segundos</string>
+    <string name="share_privacy">Privacidad de escucha</string>
+    <string name="share_private">Escucha privada</string>
+    <string name="share_private_hint">Pausa ambos servicios. El historial local sigue activo.</string>
+    <string name="share_scrobbles">Compartir la canción actual y el historial de escucha</string>
+    <string name="share_brainz_token">Token de usuario de ListenBrainz</string>
+    <string name="share_brainz_connect">Conectar ListenBrainz</string>
+    <string name="share_failed">No se pudieron guardar los ajustes de escucha de este perfil.</string>
+    <string name="fm_connect">Conectar Last.fm</string>
+    <string name="fm_own">Usa tu propia cuenta de API de Last.fm. Al autorizar, activas el envío para este perfil de Deezer y guardas la clave de API, el secreto compartido y la sesión en este dispositivo. Introduce tu contraseña solo en Last.fm.</string>
+    <string name="fm_create">Crear cuenta de API</string>
+    <string name="fm_key">Clave de API</string>
+    <string name="fm_secret">Secreto compartido</string>
+    <string name="fm_working">Contactando con Last.fm…</string>
+    <string name="fm_instructions">Autoriza el acceso en el navegador y vuelve aquí para confirmar. Este perfil compartirá títulos y artistas con Last.fm.</string>
+    <string name="fm_browser">Abrir Last.fm</string>
+    <string name="fm_no_browser">Instala un navegador en este dispositivo y vuelve a intentarlo.</string>
+    <string name="fm_request">Obtener enlace de autorización</string>
+    <string name="fm_confirm">Comprobar autorización</string>
+    <string name="fm_waiting">Last.fm espera tu autorización. Permite el acceso en el navegador y vuelve a comprobarlo.</string>
+    <string name="fm_conflict">Ya hay otro perfil o cuenta de Last.fm en este dispositivo. Se conservó la conexión existente.</string>
+    <string name="fm_failed">La solicitud falló o caducó. Revisa las credenciales de API y empieza de nuevo.</string>
+    <string name="fm_disconnect">Desconectar Last.fm</string>
+    <string name="fm_remove_name">Desconectar Last.fm (%1$s)</string>
+    <string name="fm_erase">¿Desconectar a %1$s de este dispositivo? Se borrarán las credenciales guardadas y las escuchas pendientes. Para revocar el acceso en Last.fm, usa su sitio web.</string>
+    <string name="fm_retry_save">Last.fm autorizó el acceso. El dispositivo aún no pudo guardarlo. Vuelve a intentarlo sin iniciar sesión de nuevo.</string>
+
+    <!-- File download queue -->
+    <string name="files_preview">Solo vista previa</string>
+    <string name="files_storage">No se pudo guardar en esta carpeta. Comprueba los permisos y el espacio disponible.</string>
+    <string name="files_full">Quita una descarga terminada para hacer espacio en la cola.</string>
+    <string name="files_check">Revisa Descargas antes de volver a intentarlo.</string>
+    <string name="files_saving">Guardando archivos…</string>
+    <string name="files_copies">Se conservan los archivos existentes. Las nuevas copias pueden llevar un número.</string>
+    <string name="files_quality">Calidad de descarga</string>
+    <string name="files_numbered">Número y título</string>
+    <string name="files_detailed">Artista, álbum, número y título</string>
+    <string name="files_default">Artista y título</string>
+    <string name="files_naming">Nombre del archivo</string>
+    <string name="files_tags">Obtener etiquetas adicionales</string>
+    <string name="files_lyrics">Incrustar la letra</string>
+    <string name="files_empty">Elige Descargar en una canción, álbum o playlist.</string>
+    <string name="files_failed">Fallos: %1$d</string>
+    <string name="files_unsaved">No se pudieron guardar %1$d archivos. Vuelve a intentarlo antes de quitar la descarga.</string>
+    <string name="files_save_again">Volver a guardar</string>
+    <string name="files_dismiss">Quitar de la lista</string>
+    <string name="files_prev">Anterior</string>
+    <string name="files_next">Siguiente</string>
+
+    <!-- Album and song details -->
+    <string name="action_go_to_album">Ir al álbum</string>
+    <string name="album_open_failed">No se pudo abrir el álbum</string>
+    <string name="song_without_album">Esta canción no forma parte de ningún álbum.</string>
+    <string name="song_details">Detalles de la canción</string>
+    <string name="song_details_failed">No se pudieron cargar los detalles.</string>
+    <string name="release_album">Álbum</string>
+    <string name="release_ep">EP</string>
+    <string name="release_single">Sencillo</string>
+    <string name="release_compilation">Recopilatorio</string>
+    <string name="section_eps">EP</string>
+    <string name="section_singles">Sencillos</string>
+    <string name="section_compilations">Recopilatorios</string>
+    <string name="fact_artist">Artista</string>
+    <string name="fact_release_date">Fecha de lanzamiento</string>
+    <string name="fact_track_number">Número de pista</string>
+    <string name="section_credits">Créditos</string>
+    <string name="credit_composer">Composición</string>
+    <string name="credit_lyricist">Letra</string>
+    <string name="credit_producer">Producción</string>
+    <string name="credit_vocals">Voz principal</string>
+    <string name="credit_mixing">Mezcla</string>
+    <string name="credit_mastering">Masterización</string>
+
+    <string name="explore_title">Explorar</string>
+    <string name="section_picked">Elegidos por Deezer</string>
+    <string name="section_genres">Géneros</string>
+    <string name="section_radios">Radios</string>
+    <string name="explore_empty">No hay nada que explorar por ahora.</string>
+    <string name="radio_failed">No se pudo iniciar la radio</string>
+    <string name="content_language">es</string>
+
+    <!-- Settings: the pairing code for other apps -->
+    <string name="phone_remote_connect_code">Código para otros dispositivos: %1$s</string>
+
+    <!-- Players of the user's tailnet -->
+    <string name="device_own_songs">Este reproductor elige sus propias canciones</string>
+    <string name="connect_tailnet_unreachable">No disponible</string>
+    <string name="connect_tailnet_paired">Emparejado</string>
+    <string name="connect_tailnet_needs_code">Pide un código de emparejamiento</string>
+    <string name="connect_tailnet_note">Con Tailscale controlas lo que está sonando en un reproductor. Sus ajustes deciden si también puedes elegir las canciones.</string>
+    <string name="connect_tailnet_add">Añadir un reproductor de Tailscale</string>
+    <string name="connect_tailnet_add_body">Tailscale también tiene que estar conectado en este dispositivo.</string>
+    <string name="connect_tailnet_address">Dirección de un reproductor</string>
+    <string name="connect_tailnet_refused">Escribe la dirección HTTPS completa que muestra el reproductor.</string>
+    <string name="connect_tailnet_remove">Quitar %1$s</string>
+    <string name="connect_tailnet_pairing_body">Abre el emparejamiento en el reproductor y escribe su código de 6 dígitos:</string>
+    <string name="connect_tailnet_pairing_failed">El código no se aceptó. Vuelve a abrir el emparejamiento en el reproductor y escribe el código nuevo.</string>
+
+    <!-- On the screen of a car -->
+    <string name="car_sign_in">Abre OpenDeezer en tu teléfono e inicia sesión.</string>
 </resources>

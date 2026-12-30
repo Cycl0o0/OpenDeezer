@@ -1,5 +1,6 @@
 package fr.cyclooo.opendeezer.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CastConnected
@@ -25,20 +27,26 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -55,17 +63,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import fr.cyclooo.opendeezer.LocalFileTransfers
+import fr.cyclooo.opendeezer.LocalLibrary
+import fr.cyclooo.opendeezer.PlaylistAddition
 import fr.cyclooo.opendeezer.R
 import fr.cyclooo.opendeezer.engine.Engine
 import fr.cyclooo.opendeezer.engine.Track
 import fr.cyclooo.opendeezer.player.PlayerController
 import fr.cyclooo.opendeezer.player.PlayerState
+import fr.cyclooo.opendeezer.ui.DeezerLinkMenuItems
 import fr.cyclooo.opendeezer.ui.HingeSplit
 import fr.cyclooo.opendeezer.ui.LocalFoldState
 import fr.cyclooo.opendeezer.ui.components.Artwork
+import fr.cyclooo.opendeezer.ui.components.LeftToRight
+import fr.cyclooo.opendeezer.ui.components.SongPlaceItems
 import fr.cyclooo.opendeezer.ui.components.formatDuration
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +95,7 @@ fun NowPlayingScreen(
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
     onCast: () -> Unit,
+    onArtist: (String, String) -> Unit,
 ) {
     val track = state.current
 
@@ -101,6 +120,7 @@ fun NowPlayingScreen(
                     IconButton(onClick = onQueue) {
                         Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = stringResource(R.string.queue_title))
                     }
+                    if (track != null && track.id.isNotBlank()) SongMenu(track, player)
                 },
             )
         },
@@ -144,7 +164,7 @@ fun NowPlayingScreen(
                             .padding(horizontal = 24.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        TrackInfo(track, state)
+                        TrackInfo(track, state, onArtist)
                         Spacer(Modifier.height(8.dp))
                         PlayerControls(state, player, track, onLyrics)
                     }
@@ -165,7 +185,7 @@ fun NowPlayingScreen(
                     corner = 16,
                 )
                 Spacer(Modifier.height(24.dp))
-                TrackInfo(track, state)
+                TrackInfo(track, state, onArtist)
                 Spacer(Modifier.height(16.dp))
                 PlayerControls(state, player, track, onLyrics)
             }
@@ -173,9 +193,42 @@ fun NowPlayingScreen(
     }
 }
 
+@Composable
+private fun SongMenu(track: Track, player: PlayerController) {
+    val library = LocalLibrary.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.cd_more))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (!track.isEpisode) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_add_to_playlist)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        library.startAddition(PlaylistAddition.music(library.listener, listOf(track)))
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_start_radio)) },
+                    leadingIcon = { Icon(Icons.Filled.Radio, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        player.startTrackRadio(track)
+                    },
+                )
+            }
+            SongPlaceItems(track) { open = false }
+            DeezerLinkMenuItems(if (track.isEpisode) "episode" else "track", track.id) { open = false }
+        }
+    }
+}
+
 /** Track title, artist line, remote-device note and the preview chip. */
 @Composable
-private fun TrackInfo(track: Track, state: PlayerState) {
+private fun TrackInfo(track: Track, state: PlayerState, onArtist: (String, String) -> Unit) {
     Text(
         track.name.ifBlank { stringResource(R.string.unknown_title) },
         style = MaterialTheme.typography.headlineSmall,
@@ -183,26 +236,48 @@ private fun TrackInfo(track: Track, state: PlayerState) {
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
     )
+    val artist = track.artists.firstOrNull { it.id.isNotBlank() && it.name.isNotBlank() }
+    val openId = if (artist != null && !track.isEpisode) artist.id else null
+    val openName = if (artist != null && !track.isEpisode) artist.name else null
     val sub = track.artistLine.ifBlank { track.albumName }
     if (sub.isNotBlank()) {
         Text(
             sub,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (openId != null) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = if (openId != null && openName != null) {
+                val id = openId
+                val name = openName
+                Modifier.clickable(role = Role.Button) { onArtist(id, name) }
+            } else {
+                Modifier
+            },
+        )
+    }
+    if (state.state == Engine.ERROR) {
+        Text(
+            stringResource(R.string.play_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
         )
     }
     if (state.connectedDevice.isNotBlank()) {
         Text(
-            stringResource(R.string.np_playing_on, state.connectedDevice),
+            stringResource(R.string.np_playing_on, state.connectedDevice.removePrefix("https://")),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
         )
     }
     // 30s preview (e.g. an unavailable/region-locked track): flag it so the
     // user knows this isn't the full stream.
-    if (Engine.isPreview()) {
+    if (state.preview) {
         Spacer(Modifier.height(8.dp))
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -233,6 +308,7 @@ private fun PlayerControls(
     // Truthful heart: driven by the cached liked-id set (engine truth), so an
     // already-liked track shows filled without a per-track lookup. Toggling is
     // optimistic and reverts with a snackbar if the write fails.
+    val listener = LocalLibrary.current.listener
     val likedIds by player.likedIds.collectAsState()
     val liked = !track.isEpisode && likedIds.contains(track.id)
     val offlineIds by player.offlineIds.collectAsState()
@@ -242,54 +318,95 @@ private fun PlayerControls(
     val livePosFraction = (state.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     val sliderValue = if (scrubbing) scrubValue else livePosFraction
 
-    Slider(
-        value = sliderValue,
-        onValueChange = { scrubbing = true; scrubValue = it },
-        onValueChangeFinished = {
-            player.seek((scrubValue * duration).toLong())
-            scrubbing = false
-        },
+    val seekLabel = stringResource(R.string.cd_seek)
+    val seekValue = stringResource(
+        R.string.cd_seek_value,
+        formatDuration((sliderValue * duration).toLong()),
+        formatDuration(state.durationMs),
     )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(formatDuration((sliderValue * duration).toLong()), style = MaterialTheme.typography.labelSmall)
-        Text(formatDuration(state.durationMs), style = MaterialTheme.typography.labelSmall)
-    }
+    LeftToRight {
+        Slider(
+            value = sliderValue,
+            modifier = Modifier.semantics {
+                contentDescription = seekLabel
+                stateDescription = seekValue
+            },
+            onValueChange = { scrubbing = true; scrubValue = it },
+            onValueChangeFinished = {
+                player.seek((scrubValue * duration).toLong())
+                scrubbing = false
+            },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatDuration((sliderValue * duration).toLong()), style = MaterialTheme.typography.labelSmall)
+            Text(formatDuration(state.durationMs), style = MaterialTheme.typography.labelSmall)
+        }
 
-    Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(8.dp))
 
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = { player.toggleFavorite(track) },
-            enabled = !track.isEpisode,
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = stringResource(R.string.cd_like),
-                tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        IconButton(onClick = player::prev, enabled = state.hasPrev) {
-            Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.action_previous), modifier = Modifier.size(36.dp))
-        }
-        FilledIconButton(
-            onClick = player::togglePause,
-            modifier = Modifier.size(64.dp),
-        ) {
-            Icon(
-                if (state.state == Engine.PLAYING) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = stringResource(R.string.cd_play_pause),
-                modifier = Modifier.size(36.dp),
-            )
-        }
-        IconButton(onClick = player::next, enabled = state.hasNext) {
-            Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.action_next), modifier = Modifier.size(36.dp))
-        }
-        IconButton(onClick = onLyrics, enabled = !track.isEpisode) {
-            Icon(Icons.Filled.Lyrics, contentDescription = stringResource(R.string.lyrics_title))
+            IconToggleButton(
+                checked = liked,
+                onCheckedChange = { player.toggleFavorite(track, listener) },
+                enabled = !track.isEpisode,
+            ) {
+                Icon(
+                    if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = stringResource(R.string.cd_like),
+                    tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            // A connected device with a queue of its own takes only previous and next.
+            val episodeSkip = track.isEpisode && !state.ownMusic
+            val canSeek = state.durationMs > 0 && state.connectedDevice.isBlank()
+            if (episodeSkip) {
+                val backLabel = stringResource(R.string.pod_back)
+                IconButton(
+                    onClick = { player.seek((state.positionMs - 15_000).coerceIn(0L, state.durationMs.coerceAtLeast(0L))) },
+                    enabled = canSeek,
+                ) {
+                    Text("−15", modifier = Modifier.semantics { contentDescription = backLabel })
+                }
+            } else {
+                IconButton(onClick = player::prev, enabled = state.hasPrev) {
+                    Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.action_previous), modifier = Modifier.size(36.dp))
+                }
+            }
+            FilledIconButton(
+                onClick = player::togglePause,
+                modifier = Modifier.size(64.dp),
+            ) {
+                Icon(
+                    if (state.state == Engine.PLAYING) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(
+                        when (state.state) {
+                            Engine.PLAYING -> R.string.action_pause
+                            Engine.ERROR -> R.string.action_retry
+                            else -> R.string.action_play
+                        },
+                    ),
+                    modifier = Modifier.size(36.dp),
+                )
+            }
+            if (episodeSkip) {
+                IconButton(
+                    onClick = { player.seek((state.positionMs + 30_000).coerceIn(0L, state.durationMs.coerceAtLeast(0L))) },
+                    enabled = canSeek,
+                ) {
+                    Icon(Icons.Filled.Forward30, contentDescription = stringResource(R.string.pod_forward), modifier = Modifier.size(36.dp))
+                }
+            } else {
+                IconButton(onClick = player::next, enabled = state.hasNext) {
+                    Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.action_next), modifier = Modifier.size(36.dp))
+                }
+            }
+            IconButton(onClick = onLyrics, enabled = !track.isEpisode) {
+                Icon(Icons.Filled.Lyrics, contentDescription = stringResource(R.string.lyrics_title))
+            }
         }
     }
 
@@ -303,7 +420,7 @@ private fun PlayerControls(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { player.setShuffle(!state.shuffle) }) {
+        IconToggleButton(checked = state.shuffle, onCheckedChange = { player.setShuffle(it) }) {
             Icon(
                 Icons.Filled.Shuffle,
                 contentDescription = stringResource(R.string.cd_shuffle),
@@ -311,7 +428,18 @@ private fun PlayerControls(
                        else MaterialTheme.colorScheme.onSurface,
             )
         }
-        IconButton(onClick = { player.setRepeat((state.repeatMode + 1) % 3) }) {
+        val repeatState = stringResource(
+            when (state.repeatMode) {
+                2 -> R.string.repeat_one
+                1 -> R.string.repeat_all
+                else -> R.string.repeat_off
+            },
+        )
+        IconButton(
+            onClick = { player.setRepeat((state.repeatMode + 1) % 3) },
+            enabled = !state.ownMusic,
+            modifier = Modifier.semantics { stateDescription = repeatState },
+        ) {
             Icon(
                 if (state.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                 contentDescription = stringResource(R.string.cd_repeat),
@@ -321,10 +449,11 @@ private fun PlayerControls(
         }
         // Download the current track to the configured folder. Premium-only
         // (the engine rejects the request otherwise) and never for episodes;
-        // the outcome lands as a snackbar via PlayerController.downloadEvents.
+        // confirm file options before entering the shared queue.
+        val exports = LocalFileTransfers.current
         IconButton(
-            onClick = { player.download(track) },
-            enabled = player.premium && !track.isEpisode,
+            onClick = { exports?.track(track) },
+            enabled = exports != null && player.premium && !track.isEpisode,
         ) {
             Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.action_download))
         }
@@ -346,7 +475,8 @@ private fun PlayerControls(
     Spacer(Modifier.height(16.dp))
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.VolumeUp, contentDescription = stringResource(R.string.cd_volume), modifier = Modifier.size(20.dp))
+        val volumeLabel = stringResource(R.string.cd_volume)
+        Icon(Icons.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.size(8.dp))
         Slider(
             value = volDrag ?: state.volume.toFloat().coerceIn(0f, 1f),
@@ -360,7 +490,7 @@ private fun PlayerControls(
                 volDrag?.let { player.setVolume(it.toDouble()) }
                 volDrag = null
             },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics { contentDescription = volumeLabel },
         )
     }
 

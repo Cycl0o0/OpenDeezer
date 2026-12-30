@@ -19,7 +19,7 @@
 // Login: on startup a saved/env ARL is tried silently; otherwise a chooser offers
 // "Log in with Deezer" -- a WebView2 pointed at the Deezer web login whose
 // CoreWebView2 cookie store is polled until the HttpOnly "arl" cookie appears,
-// then captured and persisted to %APPDATA%\opendeezer\arl.txt -- with manual ARL
+// then captured and saved in the Credential Manager -- with manual ARL
 // entry kept as a fallback.
 //
 // OS integration: SystemMediaTransportControls (media overlay / media keys, via
@@ -29,8 +29,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Phase = OpenDeezer.PlaylistForm.Phase;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
@@ -43,6 +46,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.Media;
@@ -62,9 +66,8 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         _settings = Config.LoadSettings();
         Loc.SetLanguage(_settings.Language); // choose the UI language BEFORE any UI is built
-        _accent = new SolidColorBrush(Color.FromArgb(0xFF, 0xA2, 0x38, 0xFF)); // Deezer Electric Violet
         BuildUi();
-        try { AppWindow.Resize(new SizeInt32(1180, 760)); } catch { }
+        try { SizeWindow(); } catch { }
         // The poll timer + login both need the live DispatcherQueue / XamlRoot, and
         // the HWND (SMTC + tray) only exists once the window is up -- so do that work
         // on first activation, mirroring the C++ Activate().
@@ -84,7 +87,7 @@ public sealed partial class MainWindow : Window
         SetupSmtc();
         SetupTray();
         AppWindow.Closing += OnClosing;
-        StartLogin();
+        _ = StartLogin();
         StartBackgroundUpdateCheck(); // fire-and-forget: never blocks startup
     }
 
@@ -109,6 +112,18 @@ public sealed partial class MainWindow : Window
         topBars.Children.Add(BuildUpdateBar());
         _offlineInfoBar = new InfoBar { IsOpen = false, IsClosable = true };
         topBars.Children.Add(_offlineInfoBar);
+        // A playback failure stays up until Retry or a later success.
+        // The offline-download bar dismisses itself; this one must not.
+        var playRetry = new Button { Content = Loc.S("Action_Retry") };
+        playRetry.Click += (_, _) => PlayCurrent();
+        _playErrorBar = new InfoBar
+        {
+            IsOpen = false,
+            IsClosable = false,
+            Severity = InfoBarSeverity.Error,
+            ActionButton = playRetry,
+        };
+        topBars.Children.Add(_playErrorBar);
         Grid.SetRow(topBars, 0);
         RootGrid.Children.Add(topBars);
 
@@ -132,10 +147,13 @@ public sealed partial class MainWindow : Window
         {
             if (!_loggedIn) return;
             _nav.SelectedItem = _searchItem;
+            BackToSection(); // when Search was selected already, with a page over it
             _searchBox.Focus(FocusState.Keyboard);
             args.Handled = true;
         };
         RootGrid.KeyboardAccelerators.Add(find);
+        AddBackInput();
+        RootGrid.PreviewKeyDown += OnPlaybackKey;
 
         // Arabic (and any RTL UI language): mirror the whole visual tree. ContentDialogs
         // are mirrored separately in ShowDialog(); the Connect flyout in BuildTransport.
@@ -193,16 +211,18 @@ public sealed partial class MainWindow : Window
     {
         _nav = new NavigationView
         {
-            PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
-            IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+            PaneDisplayMode = NavigationViewPaneDisplayMode.Auto, // icons only below 1008, a menu button below 641
+            IsBackButtonVisible = NavigationViewBackButtonVisible.Visible,
+            IsBackEnabled = false,
             IsSettingsVisible = false,
             PaneTitle = "OpenDeezer",
         };
         _homeItem = NavItem(Loc.S("Nav_Home"), Symbol.Home, "home");
         _likedItem = NavItem(Loc.S("Nav_LikedSongs"), Symbol.Audio, "liked");
         _flowItem = NavItem(Loc.S("Nav_Flow"), Symbol.Play, "flow");
-        _playlistsItem = NavItem(Loc.S("Nav_Playlists"), Symbol.List, "playlists");
+        _playlistsItem = NavItem(Loc.S("Nav_Library"), Symbol.List, "playlists");
         _chartsItem = NavItem(Loc.S("Nav_Charts"), Symbol.World, "charts");
+        _exploreItem = new NavigationViewItem { Content = Loc.S("Nav_Explore"), Icon = new FontIcon { Glyph = "\uE942" }, Tag = "explore" }; // CompassNW
         _podcastsItem = NavItem(Loc.S("Nav_Podcasts"), Symbol.Microphone, "podcasts");
         // Recently played + listening stats (machine-local history). Symbol has no
         // "history" member, so use the Segoe MDL2 History glyph directly.
@@ -212,13 +232,16 @@ public sealed partial class MainWindow : Window
         _nav.MenuItems.Add(_likedItem);
         _nav.MenuItems.Add(_flowItem);
         _nav.MenuItems.Add(_playlistsItem);
+        _nav.MenuItems.Add(NavItem(Loc.S("Saved_Title"), Symbol.Download, "saved"));
+        _nav.MenuItems.Add(NavItem(Loc.S("Files_Title"), Symbol.Save, "downloads"));
         _nav.MenuItems.Add(_chartsItem);
+        _nav.MenuItems.Add(_exploreItem);
         _nav.MenuItems.Add(_podcastsItem);
         _nav.MenuItems.Add(_recentItem);
         _nav.MenuItems.Add(_searchItem);
 
         // Account: re-open the login chooser to re-auth / switch accounts; handled
-        // like Settings/About in OnNav (a modal action, not a page).
+        // like About in OnNav (a modal action, not a page).
         _accountItem = NavItem(Loc.S("Nav_Account"), Symbol.Contact, "account");
         _settingsItem = NavItem(Loc.S("Nav_Settings"), Symbol.Setting, "settings");
         _phoneRemoteItem = NavItem(Loc.S("Nav_PhoneRemote"), Symbol.Phone, "phoneremote");
@@ -229,20 +252,25 @@ public sealed partial class MainWindow : Window
         _nav.FooterMenuItems.Add(_aboutItem);
 
         _nav.SelectionChanged += OnNav;
+        _nav.BackRequested += (_, _) => GoBack();
+        // The item of the open section again: back to its start. ItemInvoked comes before
+        // SelectionChanged and SelectedItem is already the new item by then, so compare
+        // with the section: About must leave the page as it is.
+        _nav.ItemInvoked += (_, e) => { if (ReferenceEquals(e.InvokedItemContainer, _lastContentItem)) BackToSection(); };
     }
 
     private void BuildPages()
     {
-        // Liked / playlist-detail track list (reused for liked/flow/album/playlist/
-        // podcast/radio). Wrapped in a grid with an optional context action bar that
-        // reveals "Download album/playlist" only on an album or playlist view.
+        // Liked / playlist-detail track list (reused for liked/album/playlist/radio).
+        // Wrapped in a grid with an optional context action bar that reveals
+        // "Download album/playlist" only on an album or playlist view.
         _trackList = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
         _trackList.ItemClick += OnTrackClick;
         {
             var tg = new Grid { RowSpacing = 8, Padding = new Thickness(4) };
             tg.RowDefinitions.Add(RowAuto());
             tg.RowDefinitions.Add(RowStar());
-            _tracksActionBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
+            _tracksActionBar = new WrapRow { Visibility = Visibility.Collapsed };
             _tracksDownloadBtn = new Button();
             var dc = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             dc.Children.Add(new FontIcon { Glyph = "", FontSize = 14 }); // Download
@@ -250,14 +278,29 @@ public sealed partial class MainWindow : Window
             dc.Children.Add(_tracksDownloadLabel);
             _tracksDownloadBtn.Content = dc;
             _tracksDownloadBtn.Click += OnDownloadCollection;
+            _addAlbum = new Button { Content = Loc.S("Playlist_Album"), Visibility = Visibility.Collapsed };
+            _addAlbum.Click += (_, _) =>
+            {
+                if (_collectionKind == CollectionKind.Album) PickPlaylist(new JsonObject { ["album"] = _collectionId });
+            };
+            _tracksActionBar.Children.Add(_addAlbum);
+            _saveList.Content = Loc.S("Saved_Save");
+            _saveList.Click += (_, _) =>
+            {
+                if (_saveTarget != null && _account.Premium && ReferenceEquals(_nav.Content, _tracksPage))
+                    ShowSavedLists(_saveTarget);
+            };
+            _tracksActionBar.Children.Add(_saveList);
             _tracksActionBar.Children.Add(_tracksDownloadBtn);
-            Grid.SetRow(_tracksActionBar, 0); tg.Children.Add(_tracksActionBar);
+            _tracksCopyBtn = new Button { Content = Loc.S("Link_Copy"), Visibility = Visibility.Collapsed };
+            _tracksCopyBtn.Click += (_, _) => CopyLink(_pageLinkKind, _pageLinkId);
+            _tracksActionBar.Children.Add(_tracksCopyBtn);
+            tg.Children.Add(AboveTracks(_tracksActionBar));
             Grid.SetRow(_trackList, 1); tg.Children.Add(_trackList);
             _tracksPage = tg;
         }
 
-        // Playlists page: a "New Playlist" toolbar over the grid. Rename / delete
-        // live on each tile's right-click context menu (built in FillPlaylistGrid).
+        // Library uses one grid. The shelf picker changes which tiles open on click.
         _playlistGrid = new GridView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
         _playlistGrid.ItemClick += OnPlaylistClick;
         {
@@ -271,55 +314,33 @@ public sealed partial class MainWindow : Window
             c.Children.Add(new TextBlock { Text = Loc.S("Btn_NewPlaylist") });
             newBtn.Content = c;
             newBtn.Click += OnNewPlaylist;
+            _shelfPicker = new ComboBox();
+            AutomationProperties.SetName(_shelfPicker, Loc.S("Nav_Library"));
+            foreach (string key in new[] { "Section_Playlists", "Section_Albums", "Section_Artists" })
+                _shelfPicker.Items.Add(Loc.S(key));
+            _shelfPicker.SelectedIndex = 0;
+            _shelfPicker.SelectionChanged += (_, _) => FillPlaylistGrid();
+            bar.Children.Add(_shelfPicker);
             bar.Children.Add(newBtn);
+            _libraryLoading = new TextBlock { Text = Loc.S("Status_Loading"), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+            bar.Children.Add(_libraryLoading);
+            _retryLibrary = new Button { Content = Loc.S("Action_Retry"), Visibility = Visibility.Collapsed };
+            _retryLibrary.Click += (_, _) => LoadPlaylists();
+            bar.Children.Add(_retryLibrary);
             Grid.SetRow(bar, 0); pg.Children.Add(bar);
             Grid.SetRow(_playlistGrid, 1); pg.Children.Add(_playlistGrid);
             _playlistsPage = pg;
         }
 
-        // Search page: query row + track list + album/playlist grid
-        var sp = new Grid { Padding = new Thickness(4), RowSpacing = 8 };
-        sp.RowDefinitions.Add(RowAuto());
-        sp.RowDefinitions.Add(RowAuto());
-        sp.RowDefinitions.Add(RowStar(2));
-        sp.RowDefinitions.Add(RowAuto());
-        sp.RowDefinitions.Add(RowStar(3));
-
-        var queryRow = new Grid { ColumnSpacing = 8 };
-        queryRow.ColumnDefinitions.Add(ColStar());
-        queryRow.ColumnDefinitions.Add(ColAuto());
-        _searchBox = new TextBox { PlaceholderText = Loc.S("Search_Placeholder") };
-        _searchBox.KeyDown += OnSearchKey;
-        Grid.SetColumn(_searchBox, 0);
-        var searchBtn = new Button { Content = Loc.S("Nav_Search") };
-        searchBtn.Click += (_, _) => RunSearch();
-        Grid.SetColumn(searchBtn, 1);
-        queryRow.Children.Add(_searchBox);
-        queryRow.Children.Add(searchBtn);
-        Grid.SetRow(queryRow, 0); sp.Children.Add(queryRow);
-
-        var h1 = new TextBlock { Text = Loc.S("Search_TracksHeader"), FontWeight = FontWeights.SemiBold };
-        Grid.SetRow(h1, 1); sp.Children.Add(h1);
-
-        _searchTrackList = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
-        _searchTrackList.ItemClick += OnSearchTrackClick;
-        Grid.SetRow(_searchTrackList, 2); sp.Children.Add(_searchTrackList);
-
-        var h2 = new TextBlock { Text = Loc.S("Search_AlbumsPlaylistsHeader"), FontWeight = FontWeights.SemiBold };
-        Grid.SetRow(h2, 3); sp.Children.Add(h2);
-
-        _searchGrid = new GridView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
-        _searchGrid.ItemClick += OnSearchGridClick;
-        Grid.SetRow(_searchGrid, 4); sp.Children.Add(_searchGrid);
-
-        _searchPage = sp;
-
+        BuildSearchPage();
         BuildHomePage();
         BuildArtistPage();
         BuildLyricsPage();
         BuildChartsPage();
+        BuildExplorePage();
         BuildPodcastPage();
         BuildRecentPage();
+        BuildSettingsPage();
     }
 
     // Recently played + listening stats: a scrolling column of the machine-local
@@ -335,7 +356,8 @@ public sealed partial class MainWindow : Window
         };
         var col = new StackPanel { Spacing = 8 };
 
-        _recentTotalText = new TextBlock { FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
+        col.Children.Add(HistoryPeriodRow());
+        _recentTotalText = new TextBlock { FontSize = 14, Style = Themed("SecondaryText"), TextWrapping = TextWrapping.Wrap };
         col.Children.Add(_recentTotalText);
 
         col.Children.Add(Section(Loc.S("Section_RecentlyPlayed")));
@@ -355,7 +377,7 @@ public sealed partial class MainWindow : Window
         NoInnerScroll(_recentTopArtistsList);
         col.Children.Add(_recentTopArtistsList);
 
-        _recentEmpty = new TextBlock { Text = Loc.S("Recent_Empty"), Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        _recentEmpty = new TextBlock { Text = Loc.S("Recent_Empty"), Style = Themed("SecondaryText"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         col.Children.Add(_recentEmpty);
 
         _recentScroll.Content = col;
@@ -383,6 +405,8 @@ public sealed partial class MainWindow : Window
         };
         var col = new StackPanel { Spacing = 8 };
 
+        _chartsFailed = FailedRow(() => LoadCharts(_chartsGenre));
+        col.Children.Add(_chartsFailed);
         col.Children.Add(Section(Loc.S("Section_TopTracks")));
         _chartsTrackList = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
         _chartsTrackList.ItemClick += OnChartsTrackClick;
@@ -411,11 +435,10 @@ public sealed partial class MainWindow : Window
         _chartsPage = _chartsScroll;
     }
 
-    // Podcasts: a search row + a grid of shows. Clicking a show loads its episodes
-    // into the shared track list (as IsEpisode tracks) so playback reuses the queue.
     private void BuildPodcastPage()
     {
         var pp = new Grid { Padding = new Thickness(4), RowSpacing = 8 };
+        pp.RowDefinitions.Add(RowAuto());
         pp.RowDefinitions.Add(RowAuto());
         pp.RowDefinitions.Add(RowAuto());
         pp.RowDefinitions.Add(RowStar());
@@ -433,13 +456,11 @@ public sealed partial class MainWindow : Window
         queryRow.Children.Add(pbtn);
         Grid.SetRow(queryRow, 0); pp.Children.Add(queryRow);
 
-        var h = new TextBlock { Text = Loc.S("Podcast_ShowsHeader"), FontWeight = FontWeights.SemiBold };
-        Grid.SetRow(h, 1); pp.Children.Add(h);
-
-        _podcastGrid = new GridView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
-        _podcastGrid.ItemClick += OnPodcastClick;
-        Grid.SetRow(_podcastGrid, 2); pp.Children.Add(_podcastGrid);
-
+        Grid.SetRow(_podcastCommands, 1); pp.Children.Add(_podcastCommands);
+        _podcastStatus.Style = Themed("SecondaryText");
+        AutomationProperties.SetLiveSetting(_podcastStatus, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        Grid.SetRow(_podcastStatus, 2); pp.Children.Add(_podcastStatus);
+        Grid.SetRow(_podcastBody, 3); pp.Children.Add(_podcastBody);
         _podcastPage = pp;
     }
 
@@ -473,7 +494,7 @@ public sealed partial class MainWindow : Window
         {
             Text = Loc.S("Account_FreeQualityHint"),
             FontSize = 12,
-            Opacity = 0.6,
+            Style = Themed("SecondaryText"),
             Margin = new Thickness(0, 0, 0, 4),
             Visibility = Visibility.Collapsed,
         };
@@ -482,24 +503,41 @@ public sealed partial class MainWindow : Window
         // Resume is an action on the existing Home, never an automatic restore.
         _homeResumeBtn = new Button
         {
-            Visibility = Visibility.Collapsed,
             HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 0, 0, 4),
         };
         _homeResumeBtn.Click += (_, _) => ResumeSavedSession();
-        col.Children.Add(_homeResumeBtn);
+        var dismiss = QueueIconButton("\uE711", Loc.S("Btn_Dismiss"), 0); // Cancel
+        dismiss.Click += (_, _) => DismissResume();
+        _homeResume = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            Margin = new Thickness(0, 0, 0, 4),
+            Visibility = Visibility.Collapsed,
+        };
+        _homeResume.Children.Add(_homeResumeBtn); _homeResume.Children.Add(dismiss);
+        col.Children.Add(_homeResume);
 
         // Quick-pick cards: tap to navigate to that existing page.
-        var quickRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 8, 0, 4) };
+        var quickRow = new WrapRow { Margin = new Thickness(0, 8, 0, 4) };
         quickRow.Children.Add(MakeQuickCard(Loc.S("Nav_LikedSongs"), Symbol.Audio, () => { _nav.SelectedItem = _likedItem; }));
         quickRow.Children.Add(MakeQuickCard(Loc.S("Nav_Flow"), Symbol.Play, () => { _nav.SelectedItem = _flowItem; }));
         quickRow.Children.Add(MakeQuickCard(Loc.S("Nav_Charts"), Symbol.World, () => { _nav.SelectedItem = _chartsItem; }));
         quickRow.Children.Add(MakeQuickCard(Loc.S("Nav_Podcasts"), Symbol.Microphone, () => { _nav.SelectedItem = _podcastsItem; }));
         col.Children.Add(quickRow);
 
+        // Deezer's own sections. LoadHomePicks() fills them, or shows the charts below.
+        _homePicks = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
+        col.Children.Add(_homePicks);
+
+        _homeFailed = FailedRow(LoadHome);
+        col.Children.Add(_homeFailed);
+
         // Top Tracks (vertical list; inner scroll disabled so the outer ScrollViewer drives).
-        col.Children.Add(Section(Loc.S("Section_TopTracks")));
-        _homeTrackList = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
+        _homeTracksTitle = Section(Loc.S("Section_TopTracks"));
+        _homeTracksTitle.Visibility = Visibility.Collapsed;
+        col.Children.Add(_homeTracksTitle);
+        _homeTrackList = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Visibility = Visibility.Collapsed };
         _homeTrackList.ItemClick += OnHomeTrackClick;
         NoInnerScroll(_homeTrackList);
         col.Children.Add(_homeTrackList);
@@ -552,8 +590,10 @@ public sealed partial class MainWindow : Window
 
         _artistHeader = new TextBlock { FontSize = 28, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         col.Children.Add(_artistHeader);
-        _artistFans = new TextBlock { Opacity = 0.6 };
+        _artistFans = new TextBlock { Style = Themed("SecondaryText") };
         col.Children.Add(_artistFans);
+        _artistFailed = FailedRow(() => LoadArtist(_artistId));
+        col.Children.Add(_artistFailed);
 
         // Start radio: an "artist radio" mix seeded from this artist.
         _artistRadioBtn = new Button { Margin = new Thickness(0, 4, 0, 0) };
@@ -562,7 +602,12 @@ public sealed partial class MainWindow : Window
         arc.Children.Add(new TextBlock { Text = Loc.S("Menu_StartRadio"), VerticalAlignment = VerticalAlignment.Center });
         _artistRadioBtn.Content = arc;
         _artistRadioBtn.Click += (_, _) => StartArtistRadio(_artistId);
-        col.Children.Add(_artistRadioBtn);
+        _artistCopyBtn = new Button { Content = Loc.S("Link_Copy"), Margin = new Thickness(0, 4, 0, 0) };
+        _artistCopyBtn.Click += (_, _) => CopyLink("artist", _artistId);
+        var artistActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        artistActions.Children.Add(_artistRadioBtn);
+        artistActions.Children.Add(_artistCopyBtn);
+        col.Children.Add(artistActions);
 
         col.Children.Add(Section(Loc.S("Section_TopTracks")));
         _artistTopList = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
@@ -570,7 +615,7 @@ public sealed partial class MainWindow : Window
         NoInnerScroll(_artistTopList);
         col.Children.Add(_artistTopList);
 
-        col.Children.Add(Section(Loc.S("Section_Albums")));
+        col.Children.Add(BuildReleaseBar());
         _artistAlbumsGrid = new GridView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
         _artistAlbumsGrid.ItemClick += OnArtistAlbumClick;
         NoInnerScroll(_artistAlbumsGrid);
@@ -595,7 +640,11 @@ public sealed partial class MainWindow : Window
             HorizontalScrollMode = ScrollMode.Disabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
-        _lyricsPanel = new StackPanel { Spacing = 6 };
+        _lyricsPanel = new StackPanel
+        {
+            TabFocusNavigation = KeyboardNavigationMode.Once,
+            XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled,
+        };
         _lyricsScroll.Content = _lyricsPanel;
         _lyricsPage = _lyricsScroll;
         ShowLyricsMessage(Loc.S("Lyrics_PlayPrompt"));
@@ -606,31 +655,43 @@ public sealed partial class MainWindow : Window
         // Groove-Music-style Fluent bar: three zones - now-playing on the left,
         // the transport CENTERED (play is a filled accent circle) with the seek
         // bar + times directly under it, and secondary actions + volume on the
-        // right. [Star, Auto, Star] keeps the centre cluster dead-centre in the
-        // bar regardless of the left/right content widths.
+        // right. The two sides are equal, which keeps the centre cluster dead-centre
+        // in the bar; it takes its share of the width up to a 420 wide seek bar.
         var bar = new Grid
         {
             Padding = new Thickness(16, 8, 16, 10),
-            Background = new SolidColorBrush(Color.FromArgb(0x66, 0x14, 0x04, 0x1E)),
+            Style = Themed("TransportBar"),
         };
         bar.ColumnDefinitions.Add(ColStar()); // left zone (now-playing)
-        bar.ColumnDefinitions.Add(ColAuto()); // centre zone (transport + seek)
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star), MinWidth = 216, MaxWidth = 508 }); // centre zone (transport + seek)
         bar.ColumnDefinitions.Add(ColStar()); // right zone (actions + volume)
 
         // ---- LEFT: cover + title/artist + like + add ----
-        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        // A long title is cut; it must not push the buttons out of the bar.
+        var left = new Grid { ColumnSpacing = 12, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        left.ColumnDefinitions.Add(ColAuto());
+        left.ColumnDefinitions.Add(ColStar());
+        left.ColumnDefinitions.Add(ColAuto());
+        var leftBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         _cover = new Image { Width = 48, Height = 48, VerticalAlignment = VerticalAlignment.Center };
         left.Children.Add(_cover);
-        var now = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinWidth = 120, MaxWidth = 240 };
+        _nowPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinWidth = 80, MaxWidth = 240 };
         _nowTitle = new TextBlock { Text = Loc.S("Status_LoggingIn"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
-        _nowArtist = new TextBlock { Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
-        now.Children.Add(_nowTitle); now.Children.Add(_nowArtist);
-        left.Children.Add(now);
+        _nowArtist = new TextBlock { Style = Themed("SecondaryText"), FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        _nowExplicit = MakeExplicitBadge();
+        _nowExplicit.Visibility = Visibility.Collapsed;
+        var nowTitleRow = new Grid { ColumnSpacing = 6 };
+        nowTitleRow.ColumnDefinitions.Add(ColAuto());
+        nowTitleRow.ColumnDefinitions.Add(ColStar());
+        Grid.SetColumn(_nowExplicit, 0); nowTitleRow.Children.Add(_nowExplicit);
+        Grid.SetColumn(_nowTitle, 1); nowTitleRow.Children.Add(_nowTitle);
+        _nowPanel.Children.Add(nowTitleRow); _nowPanel.Children.Add(_nowArtist);
+        Grid.SetColumn(_nowPanel, 1); left.Children.Add(_nowPanel);
         // "Preview" badge: shown only while the current stream is a 30-second sample
         // (surfaced by DZIsPreview and toggled in OnTick). Collapsed by default.
         _previewBadge = new Border
         {
-            Background = _accent,
+            Style = Themed("AccentBadge"),
             CornerRadius = new CornerRadius(3),
             Padding = new Thickness(6, 1, 6, 2),
             VerticalAlignment = VerticalAlignment.Center,
@@ -640,13 +701,12 @@ public sealed partial class MainWindow : Window
                 Text = Loc.S("Preview_Badge"),
                 FontSize = 10,
                 FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)),
+                Style = Themed("AccentBadgeText"),
             },
         };
-        left.Children.Add(_previewBadge);
+        leftBtns.Children.Add(_previewBadge);
         _likeBtn = new ToggleButton { Content = new FontIcon { Glyph = "", FontSize = 14 }, Padding = new Thickness(6, 2, 6, 2) }; // Heart
-        ToolTipService.SetToolTip(_likeBtn, Loc.S("Tooltip_Like"));
-        AutomationProperties.SetName(_likeBtn, Loc.S("Tooltip_Like")); // icon-only -> give screen readers a name
+        SetHint(_likeBtn, Loc.S("Tooltip_Like"), $"Ctrl+{Loc.S("Key_Shift")}+L");
         _likeBtn.Click += OnLike;
         _addBtn = new Button { Content = new FontIcon { Glyph = "", FontSize = 14 }, Padding = new Thickness(6, 2, 6, 2) }; // Add to playlist
         ToolTipService.SetToolTip(_addBtn, Loc.S("Tooltip_AddToPlaylist"));
@@ -658,70 +718,75 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(_downloadBtn, Loc.S("Tooltip_DownloadOffline"));
         AutomationProperties.SetName(_downloadBtn, Loc.S("Tooltip_DownloadOffline"));
         _downloadBtn.Click += OnDownloadCurrentOffline;
-        left.Children.Add(_likeBtn); left.Children.Add(_addBtn); left.Children.Add(_downloadBtn);
+        leftBtns.Children.Add(_likeBtn); leftBtns.Children.Add(_addBtn); leftBtns.Children.Add(_downloadBtn);
+        Grid.SetColumn(leftBtns, 2); left.Children.Add(leftBtns);
+        var nowMenu = new MenuFlyout();
+        AddNowPlayingItems(nowMenu);
+        left.ContextFlyout = nowMenu;
         Grid.SetColumn(left, 0); bar.Children.Add(left);
 
         // ---- CENTRE: transport row (shuffle - prev - play - next - repeat) + seek row ----
-        var center = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        var center = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         // Casting chip: a "Playing on <device>" pill with a "Play here" button,
         // shown only while a Connect device owns playback (UpdateConnectIndicator
         // toggles it). "Play here" disconnects, returning playback to this computer.
-        var chipWhite = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
         _castChip = new Border
         {
-            Background = _accent,
+            Style = Themed("SubtleChip"),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(10, 2, 4, 2),
             Visibility = Visibility.Collapsed,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        var castRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        castRow.Children.Add(new FontIcon { Glyph = "", FontSize = 12, Foreground = chipWhite, VerticalAlignment = VerticalAlignment.Center }); // Cast
-        _castChipText = new TextBlock { Foreground = chipWhite, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 };
-        castRow.Children.Add(_castChipText);
+        var castRow = new Grid { ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        castRow.ColumnDefinitions.Add(ColAuto());
+        castRow.ColumnDefinitions.Add(ColStar());
+        castRow.ColumnDefinitions.Add(ColAuto());
+        castRow.Children.Add(new FontIcon { Glyph = "", FontSize = 12, Style = Themed("AccentIcon"), VerticalAlignment = VerticalAlignment.Center }); // Cast
+        _castChipText = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 };
+        Grid.SetColumn(_castChipText, 1); castRow.Children.Add(_castChipText);
         var playHereBtn = new Button
         {
             Content = Loc.S("Connect_PlayHere"),
             FontSize = 12,
             Padding = new Thickness(8, 1, 8, 2),
-            Foreground = chipWhite,
-            Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(0),
         };
         ToolTipService.SetToolTip(playHereBtn, Loc.S("Connect_PlayHere"));
         AutomationProperties.SetName(playHereBtn, Loc.S("Connect_PlayHere"));
         playHereBtn.Click += (_, _) => { _connectFlyout?.Hide(); DispatchDisconnect(); }; // return playback here
-        castRow.Children.Add(playHereBtn);
+        Grid.SetColumn(playHereBtn, 2); castRow.Children.Add(playHereBtn);
         _castChip.Child = castRow;
         center.Children.Add(_castChip);
-        var tr = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        // The controls and the timeline run left to right in every language: their
+        // glyphs are not mirrored, so in Arabic "next" would point back at Play.
+        var tr = new StackPanel { FlowDirection = FlowDirection.LeftToRight, Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _shuffleBtn = new ToggleButton { Content = new FontIcon { Glyph = "", FontSize = 14 } }; // Shuffle
         ToolTipService.SetToolTip(_shuffleBtn, Loc.S("Tooltip_Shuffle"));
         AutomationProperties.SetName(_shuffleBtn, Loc.S("Tooltip_Shuffle"));
         _shuffleBtn.Click += OnShuffle;
         var prevBtn = new Button { Content = new FontIcon { Glyph = "", FontSize = 14 } }; // Previous
-        ToolTipService.SetToolTip(prevBtn, Loc.S("Tooltip_Previous"));
-        AutomationProperties.SetName(prevBtn, Loc.S("Tooltip_Previous"));
-        prevBtn.Click += (_, _) => Prev();
+        SetHint(prevBtn, Loc.S("Tooltip_Previous"), "Ctrl+←");
+        prevBtn.Click += (_, _) => GoPrevious();
+        _podcastPrev = prevBtn;
         // Play/pause as a filled accent circle - the Groove signature.
-        _playIcon = new FontIcon { Glyph = "", FontSize = 16, Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)) }; // Play (white on accent)
+        _playIcon = new FontIcon { Glyph = "", FontSize = 16 }; // Play
         _playBtn = new Button
         {
             Content = _playIcon,
             Width = 44, Height = 44, Padding = new Thickness(0),
             CornerRadius = new CornerRadius(22),
-            Background = _accent,
+            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
         };
-        ToolTipService.SetToolTip(_playBtn, Loc.S("Tooltip_PlayPause"));
-        AutomationProperties.SetName(_playBtn, Loc.S("Tooltip_PlayPause"));
+        SetHint(_playBtn, Loc.S("Tooltip_PlayPause"), Loc.S("Key_Space"));
         // Off-thread: when routed over Connect this forwards over HTTP (15 s timeout).
-        _playBtn.Click += async (_, _) => await Task.Run(DeezerCore.DZTogglePause);
+        // State 4 replays the current queue row instead of toggling a dead stream.
+        _playBtn.Click += (_, _) => OnPlayPause();
         var nextBtn = new Button { Content = new FontIcon { Glyph = "", FontSize = 14 } }; // Next
-        ToolTipService.SetToolTip(nextBtn, Loc.S("Tooltip_Next"));
-        AutomationProperties.SetName(nextBtn, Loc.S("Tooltip_Next"));
-        nextBtn.Click += (_, _) => Next();
+        SetHint(nextBtn, Loc.S("Tooltip_Next"), "Ctrl+→");
+        nextBtn.Click += (_, _) => GoNext();
+        _podcastNext = nextBtn;
         _repeatIcon = new FontIcon { Glyph = "", FontSize = 14 }; // RepeatAll
         _repeatBtn = new Button { Content = _repeatIcon };
         ToolTipService.SetToolTip(_repeatBtn, Loc.S("Tooltip_RepeatOff"));
@@ -730,11 +795,19 @@ public sealed partial class MainWindow : Window
         tr.Children.Add(_shuffleBtn); tr.Children.Add(prevBtn); tr.Children.Add(_playBtn); tr.Children.Add(nextBtn); tr.Children.Add(_repeatBtn);
         center.Children.Add(tr);
 
-        var seekRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _posText = new TextBlock { Text = "0:00", Opacity = 0.7, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, MinWidth = 36, TextAlignment = TextAlignment.Right };
-        _seek = new Slider { Minimum = 0, Maximum = 1000, Value = 0, Width = 360, VerticalAlignment = VerticalAlignment.Center, Foreground = _accent };
+        var seekRow = new Grid { FlowDirection = FlowDirection.LeftToRight, ColumnSpacing = 8 };
+        seekRow.ColumnDefinitions.Add(ColAuto());
+        seekRow.ColumnDefinitions.Add(ColStar());
+        seekRow.ColumnDefinitions.Add(ColAuto());
+        _posText = new TextBlock { Text = "0:00", Style = Themed("SecondaryText"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, MinWidth = 36, TextAlignment = TextAlignment.Right };
+        _seek = new Slider { Minimum = 0, Maximum = 1000, Value = 0, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(_seek, Loc.S("Tooltip_Seek"));
+        _seek.ThumbToolTipValueConverter = new TimeTextConverter(); // 3:05, not 185000
         _seek.ValueChanged += OnSeekChanged;
-        _durText = new TextBlock { Text = "0:00", Opacity = 0.7, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, MinWidth = 36 };
+        _seek.SmallChange = 5000; // arrow keys, in milliseconds
+        _seek.LargeChange = 30000; // Page Up and Down
+        _durText = new TextBlock { Text = "0:00", Style = Themed("SecondaryText"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, MinWidth = 36 };
+        Grid.SetColumn(_seek, 1); Grid.SetColumn(_durText, 2);
         seekRow.Children.Add(_posText); seekRow.Children.Add(_seek); seekRow.Children.Add(_durText);
         center.Children.Add(seekRow);
         Grid.SetColumn(center, 1); bar.Children.Add(center);
@@ -742,26 +815,27 @@ public sealed partial class MainWindow : Window
         // ---- RIGHT: lyrics - artist - connect (cast) - volume ----
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         _lyricsBtn = new Button { Content = new FontIcon { Glyph = "", FontSize = 14 }, Padding = new Thickness(6, 2, 6, 2) }; // ClosedCaption
-        ToolTipService.SetToolTip(_lyricsBtn, Loc.S("Tooltip_Lyrics"));
-        AutomationProperties.SetName(_lyricsBtn, Loc.S("Tooltip_Lyrics"));
+        SetHint(_lyricsBtn, Loc.S("Tooltip_Lyrics"), "Ctrl+L");
         _lyricsBtn.Click += (_, _) => ShowLyrics();
         _artistBtn = new Button { Content = new FontIcon { Glyph = "", FontSize = 14 }, Padding = new Thickness(6, 2, 6, 2) }; // Contact
         ToolTipService.SetToolTip(_artistBtn, Loc.S("Tooltip_Artist"));
         AutomationProperties.SetName(_artistBtn, Loc.S("Tooltip_Artist"));
         _artistBtn.Click += OnArtist;
         // OpenDeezer Connect: a discreet cast button whose flyout lists LAN devices.
-        _connectBtn = new Button { Content = new FontIcon { Glyph = "", FontSize = 14 }, Padding = new Thickness(6, 2, 6, 2) }; // Cast
+        _connectIcon = new FontIcon { Glyph = "", FontSize = 14 };
+        _connectBtn = new Button { Content = _connectIcon, Padding = new Thickness(6, 2, 6, 2) }; // Cast
         ToolTipService.SetToolTip(_connectBtn, Loc.S("Tooltip_Connect"));
         AutomationProperties.SetName(_connectBtn, Loc.S("Tooltip_Connect"));
         _connectFlyout = new Flyout();
         var cp = new StackPanel { Spacing = 8, MinWidth = 280, Padding = new Thickness(4), FlowDirection = Loc.FlowDirection };
         cp.Children.Add(new TextBlock { Text = Loc.S("Connect_Title"), FontWeight = FontWeights.SemiBold });
-        _connectStatus = new TextBlock { Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+        _connectStatus = new TextBlock { Style = Themed("SecondaryText"), TextWrapping = TextWrapping.Wrap };
         _connectList = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxHeight = 320 };
         _connectList.ItemClick += OnConnectItemClick;
         cp.Children.Add(_connectStatus); cp.Children.Add(_connectList);
         _connectFlyout.Content = cp;
         _connectFlyout.Opened += OnConnectOpened;
+        _connectFlyout.Closed += (_, _) => CancelDeviceScan();
         _connectBtn.Flyout = _connectFlyout;
         // Up-Next queue: a flyout listing the current queue (jump / reorder / remove /
         // clear). Rebuilt on open and after each edit (RefreshQueuePanel).
@@ -770,6 +844,14 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(_queueBtn, Loc.S("Tooltip_Queue"));
         _queueFlyout = new Flyout();
         var qp = new StackPanel { Spacing = 8, MinWidth = 320, Padding = new Thickness(4), FlowDirection = Loc.FlowDirection };
+        _queueSaveBtn = new Button { Content = Loc.S("Playlist_SaveQueue"), IsEnabled = false };
+        _queueSaveBtn.Click += (_, _) =>
+        {
+            if (_queueSnapshot == null || _queueProfile != _profileVersion) return;
+            var selection = new JsonObject { ["tracks"] = _queueSnapshot.DeepClone() };
+            _queueFlyout.Hide();
+            PickPlaylist(selection);
+        };
         var qHeader = new Grid();
         qHeader.ColumnDefinitions.Add(ColStar());
         qHeader.ColumnDefinitions.Add(ColAuto());
@@ -779,59 +861,74 @@ public sealed partial class MainWindow : Window
         _queueClearBtn.Click += OnQueueClear;
         Grid.SetColumn(_queueClearBtn, 1); qHeader.Children.Add(_queueClearBtn);
         qp.Children.Add(qHeader);
-        _queueStatus = new TextBlock { Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        _queueStatus = new TextBlock { Style = Themed("SecondaryText"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         _queueList = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxHeight = 380 };
         _queueList.ItemClick += OnQueueRowClick;
+        _queueList.PreviewKeyDown += OnQueueKey;
+        qp.PreviewKeyDown += OnPlaybackKey; // a flyout is not inside RootGrid
         qp.Children.Add(_queueStatus); qp.Children.Add(_queueList);
+        qp.Children.Add(_queueSaveBtn);
         _queueFlyout.Content = qp;
         _queueFlyout.Opened += OnQueueFlyoutOpened;
         _queueFlyout.Closed += OnQueueFlyoutClosed;
         _queueBtn.Flyout = _queueFlyout;
-        var volIcon = new FontIcon { Glyph = "", FontSize = 14, VerticalAlignment = VerticalAlignment.Center }; // Volume
-        _volume = new Slider { Minimum = 0, Maximum = 100, Value = 100, Width = 100, VerticalAlignment = VerticalAlignment.Center, Foreground = _accent };
+        _volume = new Slider { Minimum = 0, Maximum = 100, Value = 100, Width = 100, VerticalAlignment = VerticalAlignment.Center };
+        SetHint(_volume, Loc.S("Tooltip_Volume"), "Ctrl+↑, Ctrl+↓, Ctrl+M");
+        _volume.SmallChange = 5;
         _volume.ValueChanged += OnVolumeChanged;
         right.Children.Add(_queueBtn); right.Children.Add(_lyricsBtn); right.Children.Add(_artistBtn); right.Children.Add(_connectBtn);
-        right.Children.Add(volIcon); right.Children.Add(_volume);
+        AddVolumeAndMore(right);
         Grid.SetColumn(right, 2); bar.Children.Add(right);
+        bar.SizeChanged += (_, e) => FitBar(e.NewSize.Width);
+        FitBar(1180); // the width the window opens at
 
         return bar;
     }
 
+    // A style from App.xaml whose colors follow the light, dark or high contrast theme.
+    internal static Style Themed(string key) => (Style)Application.Current.Resources[key];
+
     // ---- item factories ------------------------------------------------------
+    // What a screen reader says for a list item built from several text blocks.
+    private static string SpokenName(params string[] parts) =>
+        string.Join(", ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+
     private FrameworkElement MakeExplicitBadge()
     {
         var b = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x9A, 0x9A, 0x9A)),
+            Style = Themed("OutlineBadge"),
             CornerRadius = new CornerRadius(3),
             Padding = new Thickness(4, 0, 4, 1),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        b.Child = new TextBlock
+        var letter = new TextBlock
         {
             Text = "E",
             FontSize = 10,
             FontWeight = FontWeights.Bold,
             LineHeight = 12,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)),
+            Style = Themed("SecondaryText"),
         };
+        AutomationProperties.SetName(letter, Loc.S("Tooltip_Explicit"));
+        b.Child = letter;
         ToolTipService.SetToolTip(b, Loc.S("Tooltip_Explicit"));
         return b;
     }
 
-    private UIElement MakeTrackRow(Track t, int index)
+    private UIElement MakeTrackRow(ListView list, Track t, int index, FlowMix? flow = null)
     {
         var g = new Grid { Tag = index, Height = 56, Padding = new Thickness(6, 4, 6, 4), ColumnSpacing = 12 };
         g.ColumnDefinitions.Add(ColAuto()); // 0 artwork
         g.ColumnDefinitions.Add(ColStar()); // 1 title/artist
-        g.ColumnDefinitions.Add(ColAuto()); // 2 offline "downloaded" glyph
+        g.ColumnDefinitions.Add(ColAuto()); // 2 glyphs: downloaded, playing, liked
         g.ColumnDefinitions.Add(ColAuto()); // 3 duration
         var img = new Image { Width = 44, Height = 44, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(img, 0); g.Children.Add(img);
         var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var title = new TextBlock { Text = t.Name, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
-        var artist = new TextBlock { Text = t.ArtistLine, Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        var artist = new TextBlock { Text = t.ArtistLine, Style = Themed("SecondaryText"), FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
         if (t.IsExplicit)
         {
             var titleRow = new Grid { ColumnSpacing = 6 };
@@ -848,26 +945,31 @@ public sealed partial class MainWindow : Window
         }
         sp.Children.Add(artist);
         Grid.SetColumn(sp, 1); g.Children.Add(sp);
-        // "Downloaded" glyph for tracks cached for offline this session (ids from
-        // DownloadForOffline's {key}); MarkOffline repaints the list to surface it.
-        if (_offlineIds.Contains(t.Id))
-        {
-            var off = new FontIcon { Glyph = "", FontSize = 12, Foreground = _accent, VerticalAlignment = VerticalAlignment.Center };
-            ToolTipService.SetToolTip(off, Loc.S("Tooltip_Downloaded"));
-            Grid.SetColumn(off, 2); g.Children.Add(off);
-        }
-        var dur = new TextBlock { Text = Wire.TimeText(t.DurationMs), Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center };
+        var glyphs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        Grid.SetColumn(glyphs, 2); g.Children.Add(glyphs);
+        string length = t.DurationMs > 0 ? Wire.TimeText(t.DurationMs) : ""; // the history does not know it
+        var dur = new TextBlock { Text = length, Style = Themed("SecondaryText"), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(dur, 3); g.Children.Add(dur);
-        if (!string.IsNullOrEmpty(t.ArtworkUrl)) LoadArt(img, t.ArtworkUrl, _artGen, false);
-        // Right-click actions (skipped for podcast episodes, which can't be liked /
-        // added to a music playlist).
-        if (!t.IsEpisode && !string.IsNullOrEmpty(t.Id))
+        AddRowMarks(list, t, g, SpokenName(t.Name, t.IsExplicit ? Loc.S("Tooltip_Explicit") : "", t.ArtistLine,
+            length), title, glyphs);
+        if (!string.IsNullOrEmpty(t.ArtworkUrl)) _ = LoadArt(img, t.ArtworkUrl, _artGen, false);
+        // Right-click actions. An episode is not a library track, so its menu is
+        // only Copy link. A row with no link gets no menu.
+        if (!string.IsNullOrEmpty(t.Id))
         {
             var mf = new MenuFlyout();
-            var like = new MenuFlyoutItem { Text = Loc.S("Menu_Like"), Tag = t.Id };
-            like.Click += OnRowLike;
+            if (t.IsEpisode)
+            {
+                AddCopyItem(mf, "episode", t.Id);
+                if (mf.Items.Count > 0) g.ContextFlyout = mf;
+                return g;
+            }
+            var like = new MenuFlyoutItem { Tag = t.Id };
+            int version = _profileVersion;
+            mf.Opening += (_, _) => like.Text = Loc.S(_likedIds.Contains(t.Id) ? "Menu_Unlike" : "Menu_Like");
+            like.Click += (sender, e) => { if (version == _profileVersion) OnRowLike(sender, e); };
             var add = new MenuFlyoutItem { Text = Loc.S("Menu_AddToPlaylist"), Tag = t.Id };
-            add.Click += OnRowAddToPlaylist;
+            add.Click += (sender, e) => { if (version == _profileVersion) OnRowAddToPlaylist(sender, e); };
             // Up-Next queue: insert right after the playing track, or append to the end.
             // Capture the Track (full metadata is needed to build the queue row / engine
             // insert payload), not just its id.
@@ -881,18 +983,24 @@ public sealed partial class MainWindow : Window
             var radio = new MenuFlyoutItem { Text = Loc.S("Menu_StartRadio"), Tag = t.Id };
             radio.Click += OnRowStartRadio;
             mf.Items.Add(like); mf.Items.Add(add); mf.Items.Add(playNext); mf.Items.Add(addQueue); mf.Items.Add(radio);
-            if (CanRemoveFromOpenPlaylist())
+            AddDetailItems(mf, t, !(ReferenceEquals(list, _trackList) && _collectionKind == CollectionKind.Album));
+            if (ReferenceEquals(list, _trackList) && CanRemoveFromOpenPlaylist())
             {
                 var rm = new MenuFlyoutItem { Text = Loc.S("Menu_RemoveFromPlaylist"), Tag = t.Id };
                 AutomationProperties.SetName(rm, Loc.S("Menu_RemoveFromPlaylist"));
-                rm.Click += OnRowRemoveFromPlaylist;
+                string playlist = _collectionId;
+                rm.Click += (sender, e) =>
+                {
+                    if (version == _profileVersion && playlist == _collectionId) OnRowRemoveFromPlaylist(sender, e);
+                };
+                AddMoveAction(mf, index, t);
                 mf.Items.Add(rm);
             }
             // Download (premium-only offline export to a folder). Disabled with an
             // explanatory tooltip for Free accounts, which the engine refuses anyway.
             var dl = new MenuFlyoutItem { Text = Loc.S("Menu_Download"), Tag = t.Id };
             if (_account.Premium)
-                dl.Click += OnRowDownload;
+                dl.Click += (_, _) => { if (version == _profileVersion) ShowFileExports("track", t.Id, t.Name); };
             else
             {
                 dl.IsEnabled = false;
@@ -913,7 +1021,17 @@ public sealed partial class MainWindow : Window
                 ToolTipService.SetToolTip(dlOff, Loc.S("Menu_DownloadRequiresPremium"));
             }
             mf.Items.Add(dlOff);
-            g.ContextFlyout = mf;
+            if (flow != null)
+            {
+                foreach (bool ban in new[] { true, false })
+                {
+                    var feedback = new MenuFlyoutItem { Text = Loc.S(ban ? "Mix_Ban" : "Mix_Allow") };
+                    feedback.Click += (_, _) => MixFeedback(flow, t, ban);
+                    mf.Items.Add(feedback);
+                }
+            }
+            AddCopyItem(mf, "track", t.Id);
+            if (mf.Items.Count > 0) g.ContextFlyout = mf;
         }
         return g;
     }
@@ -923,9 +1041,10 @@ public sealed partial class MainWindow : Window
         var sp = new StackPanel { Width = 164, Margin = new Thickness(6), Tag = index };
         var img = new Image { Width = 152, Height = 152 };
         var t1 = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
-        var t2 = new TextBlock { Text = subtitle, Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        var t2 = new TextBlock { Text = subtitle, Style = Themed("SecondaryText"), FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
         sp.Children.Add(img); sp.Children.Add(t1); sp.Children.Add(t2);
-        if (!string.IsNullOrEmpty(art)) LoadArt(img, art, _artGen, false);
+        AutomationProperties.SetName(sp, SpokenName(title, subtitle));
+        if (!string.IsNullOrEmpty(art)) _ = LoadArt(img, art, _artGen, false);
         return sp;
     }
 
@@ -938,87 +1057,216 @@ public sealed partial class MainWindow : Window
         g.ColumnDefinitions.Add(ColAuto());
         var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         sp.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
-        sp.Children.Add(new TextBlock { Text = subtitle, Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
+        sp.Children.Add(new TextBlock { Text = subtitle, Style = Themed("SecondaryText"), FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
         Grid.SetColumn(sp, 0); g.Children.Add(sp);
         if (active)
         {
-            var chk = new FontIcon { Glyph = "\uE73E", Foreground = _accent, VerticalAlignment = VerticalAlignment.Center }; // CheckMark
+            var chk = new FontIcon { Glyph = "\uE73E", Style = Themed("AccentIcon"), VerticalAlignment = VerticalAlignment.Center }; // CheckMark
             Grid.SetColumn(chk, 1); g.Children.Add(chk);
         }
+        AutomationProperties.SetName(g, SpokenName(name, subtitle));
         return g;
     }
 
     private void FillTrackList(ListView lv, List<Track> tracks)
     {
+        if (ReferenceEquals(lv, _trackList))
+        {
+            _moveApproval?.Cancel();
+            _moveRows++;
+            if (!ReferenceEquals(_movePage?.Rows, tracks)) _movePage = null;
+        }
         lv.Items.Clear();
-        for (int i = 0; i < tracks.Count; i++) lv.Items.Add(MakeTrackRow(tracks[i], i));
+        MarksOf(lv).Clear();
+        for (int i = 0; i < tracks.Count; i++) lv.Items.Add(MakeTrackRow(lv, tracks[i], i));
+        if (ReferenceEquals(lv, _trackList)) TracksArrived();
+    }
+
+    private string _listener = "";
+    private int _profileVersion; // raised when another listener takes over: drops what was asked for the one before
+    private int _libraryRequest, _likesRequest, _homeRequest;
+    private bool _saving, _likesLoading;
+    private LibraryShelves? _library;
+    private ComboBox _shelfPicker = null!;
+    private Button _retryLibrary = null!;
+    private TextBlock _libraryLoading = null!;
+
+    // The engine has another listener now. Whatever was asked for the one before is dropped
+    // when it answers, and nothing of theirs stays on a page, behind Back, in a menu or in a
+    // dialog. Playback is ClearListenerQueue's.
+    private void ResetListenerState()
+    {
+        _dismissFilter?.Invoke();
+        _dismissRecommendations?.Invoke();
+        LeaveFileExports();
+        LeaveSavedLists();
+        if (_flowPage != null)
+        {
+            _flowList.Items.Clear();
+            _flowPicker.Flyout = null;
+            _flowReview.Flyout = null;
+            _flowPage.Children.Clear();
+        }
+        LeaveFlow();
+        ResetPodcasts();
+        _moveApproval?.Cancel();
+        ResetSettings();
+        var pendingPlaylist = _playlistDialog;
+        _playlistDialog = null;
+        pendingPlaylist?.Hide();
+        _readingDestinations = _saving = _likesLoading = false;
+        _libraryRequest++;
+        _homeRequest++;
+        _likesRequest++;
+        _browseGen++;
+        _artGen++;
+        _lyricsGen++;
+
+        _library = null;
+        _libraryLoading.Visibility = Visibility.Collapsed;
+        _playlists = new();
+        _playlistGrid.Items.Clear();
+        _likedIds = new();
+        _pendingLikes.Clear();
+        RefreshLikeForCurrent();
+        _offlineInfoTimer?.Stop();
+        _offlineInfoBar.IsOpen = false;
+
+        _queueSnapshot = null;
+        _queueFlyout?.Hide();
+
+        foreach (var (list, marks) in _rowMarks) { list.Items.Clear(); marks.Clear(); }
+        _back.Clear();
+        _nav.IsBackEnabled = false;
+        ClearPage(_tracksPage);
+        SetCollectionContext(CollectionKind.None, "");
+
+        _homeTracks = new();
+        _homePlaylists = new();
+        _homePlaylistPanel.Children.Clear();
+        _homeResume.Visibility = _homeFreeHint.Visibility = _homeFailed.Visibility = Visibility.Collapsed;
+        ClearHomePicks();
+        ClearSearch();
+        ClearExplore();
+
+        _artistId = "";
+        _artistHeader.Text = _artistFans.Text = "";
+        _artistFailed.Visibility = Visibility.Collapsed;
+        _artistTop = new();
+        _artistRelated = new();
+        ShowReleases(new(), "album");
+        _artistRelatedGrid.Items.Clear();
+
+        _recentTracks = new();
+        _recentTopTracks = new();
+        _recentTotalText.Text = "";
+        _recentEmpty.Visibility = Visibility.Collapsed;
+        _recentTopArtistsList.Items.Clear();
+
+        _lyrics = new Lyrics();
+        _lyricsTrackId = "";
+        _lyricsCache.Clear();
+        ShowLyricsMessage(Loc.S("Lyrics_PlayPrompt"));
+    }
+
+    private bool Owns(Playlist p) => _listener != "" && p.OwnedBy(_account.UserId);
+
+    private UIElement LibraryTile(UIElement tile, string kind, string id, Playlist? playlist = null)
+    {
+        var menu = new MenuFlyout();
+        int version = _profileVersion;
+        string listener = _listener;
+        menu.Opening += (_, _) =>
+        {
+            menu.Items.Clear();
+            if (version != _profileVersion) return;
+            AddLinkItems(menu, kind, id);
+            if (listener == "" || _saving) return;
+            if (playlist != null && Owns(playlist))
+            {
+                var edit = new MenuFlyoutItem { Text = Loc.S("Playlist_Edit") };
+                edit.Click += async (_, _) => { if (version == _profileVersion) await ShowPlaylistForm(playlist); };
+                var delete = new MenuFlyoutItem { Text = Loc.S("Menu_Delete"), Tag = playlist };
+                delete.Click += (sender, e) => { if (version == _profileVersion) OnPlaylistDelete(sender, e); };
+                menu.Items.Add(edit);
+                menu.Items.Add(delete);
+                return;
+            }
+            var snapshot = _library;
+            bool? saved = snapshot?.Saved(kind, id, _account.UserId, playlist?.OwnerId ?? "");
+            if (saved == null)
+            {
+                if (kind == "playlist" && snapshot?.Playlists != null) return;
+                var retry = new MenuFlyoutItem { Text = Loc.S("Action_Retry") };
+                retry.Click += (_, _) => { if (version == _profileVersion) LoadPlaylists(); };
+                menu.Items.Add(retry);
+                return;
+            }
+            string key = kind switch
+            {
+                "album" => saved.Value ? "UnsaveAlbum" : "SaveAlbum",
+                "artist" => saved.Value ? "UnfollowArtist" : "FollowArtist",
+                _ => saved.Value ? "UnfollowPlaylist" : "FollowPlaylist",
+            };
+            var action = new MenuFlyoutItem { Text = Loc.S(key) };
+            action.Click += async (_, _) =>
+            {
+                if (_saving || version != _profileVersion || snapshot != _library) return;
+                _saving = true;
+                ++_libraryRequest;
+                bool ok = await Task.Run(() => DeezerCore.DZSetLibraryFavorite(listener, kind, id, saved.Value ? 0 : 1) != 0);
+                if (version != _profileVersion) return;
+                _saving = false;
+                ApplyLibrary(null);
+                LoadPlaylists();
+                if (!ok) await ShowMessage(Loc.S("Nav_Library"), Loc.S("Library_Unconfirmed"));
+            };
+            menu.Items.Add(action);
+        };
+        ((FrameworkElement)tile).ContextFlyout = menu;
+        return tile;
     }
 
     private void FillPlaylistGrid()
     {
         _playlistGrid.Items.Clear();
-        for (int i = 0; i < _playlists.Count; i++)
+        bool available;
+        switch (_shelfPicker.SelectedIndex)
         {
-            var p = _playlists[i];
-            var tile = MakeTile(p.Name, Loc.Plural("Tracks", p.TrackCount), p.ArtworkUrl, i);
-            // Per-tile right-click: rename / delete (Tag carries the _playlists index).
-            var mf = new MenuFlyout();
-            var rn = new MenuFlyoutItem { Text = Loc.S("Menu_Rename"), Tag = i };
-            rn.Click += OnPlaylistRename;
-            var del = new MenuFlyoutItem { Text = Loc.S("Menu_Delete"), Tag = i };
-            del.Click += OnPlaylistDelete;
-            mf.Items.Add(rn); mf.Items.Add(del);
-            if (tile is FrameworkElement fe) fe.ContextFlyout = mf;
-            _playlistGrid.Items.Add(tile);
+            case 1:
+                available = _library?.Albums != null;
+                FillTileGrid(_playlistGrid, _library?.Albums ?? new());
+                break;
+            case 2:
+                available = _library?.Artists != null;
+                FillArtistTiles(_playlistGrid, _library?.Artists ?? new());
+                break;
+            default:
+                available = _library?.Playlists != null;
+                FillPlaylistTiles(_playlistGrid, _playlists);
+                break;
         }
-    }
-
-    private void FillSearchGrid()
-    {
-        _searchGrid.Items.Clear();
-        _searchActions.Clear();
-        // Artists first (their tile opens the artist page); then albums + playlists.
-        foreach (var ar in _searchArtists)
-        {
-            int idx = _searchActions.Count;
-            var arc = ar;
-            _searchActions.Add(() => OpenArtist(arc.Id));
-            _searchGrid.Items.Add(MakeTile(ar.Name, Wire.FansText(ar.NbFans), ar.ArtworkUrl, idx));
-        }
-        foreach (var a in _searchAlbums)
-        {
-            int idx = _searchActions.Count;
-            var ac = a;
-            _searchActions.Add(() => OpenAlbum(ac));
-            _searchGrid.Items.Add(MakeTile(a.Name, a.ArtistLine, a.ArtworkUrl, idx));
-        }
-        foreach (var p in _searchPlaylists)
-        {
-            int idx = _searchActions.Count;
-            var pc = p;
-            _searchActions.Add(() => OpenPlaylist(pc));
-            _searchGrid.Items.Add(MakeTile(p.Name, p.Owner, p.ArtworkUrl, idx));
-        }
+        _retryLibrary.Visibility = available || _libraryLoading.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void FillTileGrid(GridView grid, List<Album> albums)
     {
         grid.Items.Clear();
-        for (int i = 0; i < albums.Count; i++) grid.Items.Add(MakeTile(albums[i].Name, albums[i].ArtistLine, albums[i].ArtworkUrl, i));
+        for (int i = 0; i < albums.Count; i++) grid.Items.Add(LibraryTile(MakeTile(albums[i].Name, albums[i].ArtistLine, albums[i].ArtworkUrl, i), "album", albums[i].Id));
     }
     private void FillArtistTiles(GridView grid, List<ArtistInfo> artists)
     {
         grid.Items.Clear();
-        for (int i = 0; i < artists.Count; i++) grid.Items.Add(MakeTile(artists[i].Name, Wire.FansText(artists[i].NbFans), artists[i].ArtworkUrl, i));
+        for (int i = 0; i < artists.Count; i++) grid.Items.Add(LibraryTile(MakeTile(artists[i].Name, Wire.FansText(artists[i].NbFans), artists[i].ArtworkUrl, i), "artist", artists[i].Id));
     }
     private void FillPlaylistTiles(GridView grid, List<Playlist> plists)
     {
         grid.Items.Clear();
-        for (int i = 0; i < plists.Count; i++) grid.Items.Add(MakeTile(plists[i].Name, plists[i].Owner, plists[i].ArtworkUrl, i));
+        for (int i = 0; i < plists.Count; i++) grid.Items.Add(LibraryTile(MakeTile(plists[i].Name, plists[i].Owner, plists[i].ArtworkUrl, i), "playlist", plists[i].Id, plists[i]));
     }
 
     // ---- cover art: fetch bytes off-thread, decode on the UI thread ----------
-    private async void LoadArt(Image img, string url, int token, bool isCover)
+    private async Task LoadArt(Image img, string url, int token, bool isCover)
     {
         var bytes = await Task.Run(() => DeezerCore.Fetch(url));
         if (bytes.Length == 0) return;
@@ -1041,57 +1289,118 @@ public sealed partial class MainWindow : Window
     }
 
     // ---- login ---------------------------------------------------------------
-    private async void StartLogin()
+    private string? _unsavedArl; // a login that found no internet: Retry takes it
+
+    private async Task StartLogin()
     {
-        string arl = Config.LoadArl();
-        if (string.IsNullOrEmpty(arl)) { ShowLoginChoice(); return; }
+        if (_unsavedArl is { } typed) { await TryLogin(typed, persist: true); return; }
+        bool before = _loggedIn; // true for Retry after another account found no internet
+        string arl = await Task.Run(Config.LoadArl);
+        if (_loggedIn != before) return; // someone was faster
+        if (string.IsNullOrEmpty(arl)) { await ShowLoginChoice(); return; }
         await TryLogin(arl, persist: false);
+    }
+
+    // A login or a profile switch is under way. The engine may have another listener before
+    // the window knows, so nothing starts to play meanwhile, and a play or a queue edit that
+    // still waits its turn waits for the result (StillAsked).
+    private int _authInFlight;
+    private readonly ManualResetEventSlim _authIdle = new(true);
+    private readonly SemaphoreSlim _authGate = new(1, 1); // one after the other, so that the window ends with the engine's listener
+
+    // call logs in and returns the account, or null when that was refused: then the engine
+    // still has the listener of before, and so has the window.
+    private async Task<bool> Authenticate(string status, Func<Account?> call)
+    {
+        _authInFlight++;
+        _authIdle.Reset();
+        _afterQueueEdit.Clear();
+        await _authGate.WaitAsync();
+        try
+        {
+            SetNowStatus(Loc.S(status));
+            var account = await Task.Run(call);
+            if (account != null) FinishLogin(account);
+            return account != null;
+        }
+        finally
+        {
+            _authGate.Release();
+            if (--_authInFlight == 0) _authIdle.Set();
+        }
+    }
+
+    // Reads what depends on who is logged in. A switch reaches the engine before it reaches
+    // the window: what already is the next listener's waits until they are on screen, and is
+    // dropped then by what the caller checks for every answer.
+    private async Task<T> ReadOwn<T>(Func<T> read)
+    {
+        string shown = _listener;
+        var (answer, now) = await Task.Run(() => (read(), DeezerCore.TakeJson(DeezerCore.DZListenerKey())));
+        if (shown != "" && now != shown) await Task.Run(() => _authIdle.Wait());
+        return answer;
+    }
+
+    // For work that acts on the engine's listener and runs later, off the UI thread. False
+    // when it was asked for somebody else.
+    private bool StillAsked(int profile)
+    {
+        _authIdle.Wait();
+        return profile == Volatile.Read(ref _profileVersion);
     }
 
     private async Task TryLogin(string arl, bool persist)
     {
-        _nowTitle.Text = Loc.S("Status_LoggingIn");
-        bool ok = await Task.Run(() =>
+        _unsavedArl = null;
+        bool ok = await Authenticate("Status_LoggingIn", () =>
         {
             // Identify this instance to OpenDeezer Connect BEFORE DZInit.
             DeezerCore.DZSetClientInfo("windows", Wire.ThisDeviceName());
-            return DeezerCore.DZInit(arl) != 0;
-        });
-        if (ok)
-        {
+            if (DeezerCore.DZInit(arl) == 0) return null;
             if (persist) Config.SaveArl(arl); // remember for next launch
             else Config.TightenPrivate();
             try { DeezerCore.TightenConfig(); } catch { }
-            FinishLogin();
-        }
-        else
+            return DeezerCore.Account();
+        });
+        if (ok || _authInFlight > 0) return; // or another login was asked for meanwhile
+        SetNowStatus(Loc.S("Status_LoginFailed"));
+        // No internet is a transient, retryable failure -> a dedicated Retry
+        // screen instead of the expired-ARL "sign in again" chooser. Any other
+        // kind (1 expired/invalid ARL, 3 other) keeps the existing behavior.
+        if (DeezerCore.DZLoginErrorKind() == 2)
         {
-            _nowTitle.Text = Loc.S("Status_LoginFailed");
-            // No internet is a transient, retryable failure -> a dedicated Retry
-            // screen instead of the expired-ARL "sign in again" chooser. Any other
-            // kind (1 expired/invalid ARL, 3 other) keeps the existing behavior.
-            if (DeezerCore.DZLoginErrorKind() == 2) { ShowNoInternet(); return; }
-            await ShowMessage(Loc.S("Dialog_LoginFailedTitle"), Loc.S("Dialog_LoginFailedBody"));
-            ShowLoginChoice();
+            if (persist) _unsavedArl = arl;
+            ShowNoInternet();
+            return;
         }
+        await ShowMessage(Loc.S("Dialog_LoginFailedTitle"), Loc.S("Dialog_LoginFailedBody"));
+        await ShowLoginChoice();
     }
 
-    // Shared success path: apply persisted prefs, fetch the account tier, gate a
-    // non-premium (Deezer Free) account behind a block before any browsing/playback.
-    private async void FinishLogin()
+    // Shared success path: apply persisted prefs, empty the window when the engine has
+    // another listener, seed likes and badges, and open Home.
+    private void FinishLogin(Account account)
     {
+        string listener = DeezerCore.TakeJson(DeezerCore.DZListenerKey());
+        bool changed = listener != _listener, switched = changed && _loggedIn;
         _loggedIn = true;
+        _account = account;
+        _listener = listener;
+        EndFlow(); // the engine drops its Flow at every login
+        if (switched) // and the playback of the listener before. What was started without a login goes on.
+        {
+            _profileVersion++;
+            ClearListenerQueue();
+        }
+        if (changed) ResetListenerState();
+        if (switched) _dialog?.Hide();
+
         DeezerCore.DZSetQuality(_settings.Quality);
         DeezerCore.DZSetReplayGain(_settings.ReplayGain ? 1 : 0);
         DeezerCore.DZSetGapless(_settings.Gapless ? 1 : 0);
         DeezerCore.DZSetCrossfadeMS(_settings.CrossfadeMs);
         if (!string.IsNullOrEmpty(_settings.AudioDevice)) DeezerCore.DZSetAudioDevice(_settings.AudioDevice);
 
-        _nowTitle.Text = Loc.S("Status_CheckingAccount");
-        var acct = await Task.Run(() => DeezerCore.Account());
-        // Another account or Family profile: the engine has already emptied its queue.
-        if (_account.UserId != "" && acct.UserId != _account.UserId) ClearListenerQueue();
-        _account = acct;
         SeedLikedIds(); // populate the liked-ids cache so the heart is truthful from the first track
         SeedOfflineIds(); // populate offline badges from the engine media cache so marks survive restarts
         // A Deezer Free account streams FULL tracks at 128 kbps through the engine
@@ -1105,11 +1414,17 @@ public sealed partial class MainWindow : Window
         // RootGrid to be the live window content.
         if (!ReferenceEquals(Content, RootGrid)) Content = RootGrid;
 
-        _lastFinished = DeezerCore.DZFinishedCount();
+        if (_nowId == "") _lastFinished = DeezerCore.DZFinishedCount(); // else a song may have ended meanwhile
         _updatingVol = true; _volume.Value = DeezerCore.DZVolume() * 100.0; _updatingVol = false;
         _timer.Start();
-        _nowTitle.Text = Loc.S("Status_NotPlaying");
-        _nowArtist.Text = "";
+        // A song started from the no-internet screen keeps playing through the
+        // login: forget what the bar believes is on, so the next poll repaints it
+        // from the engine. That screen is gone, so drop its controls too.
+        if (_offlinePlayback) { _offlinePlayback = false; _nowId = _engineNowId = ""; _nowIsEpisode = false; RefreshNowCopy(); }
+        EndNowStatus();
+        _offlinePlayIcon = null;
+        _offlinePlayBtn = null;
+        _offlineNowText = null;
         _suppressNav = false;
         // Force a SelectionChanged even when Home is ALREADY selected (the switch-
         // account path reverts the nav to _homeItem before login): null it first so
@@ -1119,17 +1434,47 @@ public sealed partial class MainWindow : Window
     }
 
     // Drop the previous listener's queue and now-playing track from the window, so
-    // Next and Up Next cannot reach them. Does not push anything to the engine.
+    // Next and Up Next cannot reach them, and the device it played on. Does not push
+    // anything to the engine, which has let go of them.
     private void ClearListenerQueue()
     {
+        CancelDeviceScan();
+        _connectFlyout?.Hide();
+        _connectDevices = new();
+        _connectList?.Items.Clear();
+        UpdateConnectIndicator("", "");
         _queue = new List<Track>();
         _queueIndex = -1;
+        _castQueue = new List<Track>();
+        _castQueueIndex = -1;
         _queueSynced = false;
-        _queueSyncIndexGen++; // supersede a cursor push still in flight
+        _queueSyncIndexGen++; // supersede a queue edit still in flight
+        _seenQueueVersion = -1;
         _nowId = _engineNowId = _engineNowArtistId = "";
+        ShowRowMarks();
+        _nowIsEpisode = false;
+        RefreshNowCopy();
         _curArtist = "";
         _playGen++; // drop a cover still loading
         _cover.Source = null;
+        EndPlayError();
+        _updatingSeek = true;
+        _seek.Maximum = 1;
+        _seek.Value = 0;
+        _updatingSeek = false;
+        _posText.Text = _durText.Text = Wire.TimeText(0);
+        _lastPreview = false;
+        _previewBadge.Visibility = Visibility.Collapsed;
+        if (_smtc != null)
+        {
+            try
+            {
+                _smtc.PlaybackStatus = _lastSmtcStatus = MediaPlaybackStatus.Stopped;
+                _smtc.DisplayUpdater.ClearAll();
+                _smtc.DisplayUpdater.Update();
+            }
+            catch { }
+        }
         RefreshQueuePanel();
     }
 
@@ -1139,7 +1484,9 @@ public sealed partial class MainWindow : Window
     // that is recoverable -- no engine stop, and Retry restores the app UI.
     private void ShowNoInternet()
     {
-        var page = new Grid { Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x14, 0x04, 0x1E)), FlowDirection = Loc.FlowDirection };
+        _offlinePlayIcon = null; // a rebuilt page gets fresh controls (AddOfflineSongs)
+        _offlineNowText = null;
+        var page = new Grid { FlowDirection = Loc.FlowDirection };
         var sp = new StackPanel
         {
             Spacing = 14,
@@ -1153,7 +1500,7 @@ public sealed partial class MainWindow : Window
             Text = "OpenDeezer",
             FontSize = 22,
             FontWeight = FontWeights.SemiBold,
-            Foreground = _accent,
+            Style = Themed("AccentText"),
             HorizontalAlignment = HorizontalAlignment.Center,
         });
         sp.Children.Add(new TextBlock
@@ -1169,23 +1516,133 @@ public sealed partial class MainWindow : Window
         {
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center,
-            Opacity = 0.85,
             HorizontalAlignment = HorizontalAlignment.Center,
             Text = Loc.S("NoInternet_Body"),
         });
         var retry = new Button { Content = Loc.S("Action_Retry"), HorizontalAlignment = HorizontalAlignment.Center };
-        retry.Click += (_, _) =>
+        retry.Click += async (_, _) =>
         {
-            // Busy state while the saved-ARL login retries: StartLogin replaces the
-            // window content on success, or rebuilds this page (fresh, enabled button)
-            // on a repeat no-internet failure.
-            retry.IsEnabled = false;
+            // Busy state while the login retries: StartLogin replaces the window
+            // content on success, or rebuilds this page on a repeat no-internet
+            // failure. Otherwise this page stays, under the login dialog.
+            foreach (var child in sp.Children) if (child is Control control) control.IsEnabled = false;
             retry.Content = Loc.S("Status_LoggingIn");
-            StartLogin();
+            await StartLogin();
+            // The login was given up, or needs another account: the buttons again.
+            if (ReferenceEquals(Content, page)) ShowNoInternet();
         };
         sp.Children.Add(retry);
-        page.Children.Add(sp);
+        page.Children.Add(new ScrollViewer { Content = sp });
         Content = page; // wholesale replace, same takeover as the block screen
+        AddOfflineSongs(page, sp);
+    }
+
+    // The engine started without a network and without a session, yet it can play
+    // the songs kept on this device: list them under Retry, with one play/pause
+    // button (the transport bar is not on this screen). When the engine is not in
+    // that state, or nothing is cached, the page stays exactly as built above.
+    private async void AddOfflineSongs(Grid page, StackPanel sp)
+    {
+        bool offline;
+        string cacheJson;
+        string owner;
+        long cacheStamp;
+        try
+        {
+            (offline, owner, cacheStamp, cacheJson) = await Task.Run(() =>
+                (DeezerCore.OfflineMode(), DeezerCore.SavedOwner(), DeezerCore.DZCacheVersion(), DeezerCore.CacheJSON()));
+        }
+        catch { return; }
+        // During a login the engine may list nothing. A page that stays after it is built again.
+        if (!offline || !ReferenceEquals(Content, page) || _authInFlight > 0) return;
+        var saved = new Button { Content = Loc.S("Saved_Title"), HorizontalAlignment = HorizontalAlignment.Center };
+        saved.Click += (_, _) =>
+        {
+            if (ReferenceEquals(Content, page)) ShowSavedLists(cold: true);
+        };
+        if (owner != "") sp.Children.Add(saved);
+        var tracks = new List<Track>();
+        foreach (var ct in Wire.ParseCache(cacheJson).Tracks)
+        {
+            // Same fallback as the Settings cache list: songs cached before 4.0 have no title.
+            tracks.Add(new Track
+            {
+                Id = ct.Id,
+                Name = string.IsNullOrEmpty(ct.Title) ? ct.Id : ct.Title,
+                ArtistLine = ct.Artist,
+                DurationMs = ct.DurationMs,
+            });
+        }
+        if (tracks.Count == 0 && !_offlinePlayback) return;
+        if (tracks.Count > 0) sp.Children.Add(new TextBlock
+        {
+            Text = Loc.S("Settings_CacheContents"),
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 10, 0, 0),
+        });
+        if (tracks.Count > 0) sp.Children.Add(new TextBlock
+        {
+            Text = Loc.S("NoInternet_CachedCaption"),
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
+            Style = Themed("SecondaryText"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        });
+
+        var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxHeight = 240 };
+        for (int i = 0; i < tracks.Count; i++)
+        {
+            var row = new StackPanel { Tag = i, Padding = new Thickness(6, 4, 6, 4) };
+            row.Children.Add(new TextBlock { Text = tracks[i].Name, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (!string.IsNullOrEmpty(tracks[i].ArtistLine))
+                row.Children.Add(new TextBlock { Text = tracks[i].ArtistLine, Style = Themed("SecondaryText"), FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
+            list.Items.Add(row);
+        }
+        if (tracks.Count > 0) sp.Children.Add(list);
+
+        // Play/pause plus the playing title; OnTick keeps both current.
+        var icon = new FontIcon { Glyph = "\uE768", FontSize = 14 }; // Play
+        var playBtn = new Button { Content = icon, IsEnabled = _offlinePlayback, VerticalAlignment = VerticalAlignment.Center };
+        ToolTipService.SetToolTip(playBtn, Loc.S("Tooltip_PlayPause"));
+        AutomationProperties.SetName(playBtn, Loc.S("Tooltip_PlayPause"));
+        playBtn.Click += (_, _) => OnPlayPause();
+        _offlinePlayBtn = playBtn;
+        var now = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 420, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        var playRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center };
+        playRow.Children.Add(playBtn);
+        playRow.Children.Add(now);
+        sp.Children.Add(playRow);
+        _offlinePlayIcon = icon;
+        _offlineNowText = now;
+
+        list.ItemClick += (_, e) =>
+        {
+            int i = TagIndex(e.ClickedItem);
+            if (i < 0 || i >= tracks.Count || !ReferenceEquals(Content, page)) return;
+            if (cacheStamp != DeezerCore.DZCacheVersion()) { ShowNoInternet(); return; }
+            playBtn.IsEnabled = true;
+            PlayOffline(tracks, i);
+        };
+    }
+
+    // Play a cached song and continue with the ones after it, through the normal
+    // queue path (PlayFrom), so the media keys and the OS overlay work as usual.
+    // Nobody is logged in, so FinishLogin never ran: the first time, apply the
+    // saved audio settings and start the poll it would have started.
+    private void PlayOffline(List<Track> tracks, int index)
+    {
+        if (!_offlinePlayback)
+        {
+            _offlinePlayback = true;
+            DeezerCore.DZSetReplayGain(_settings.ReplayGain ? 1 : 0);
+            DeezerCore.DZSetGapless(_settings.Gapless ? 1 : 0);
+            DeezerCore.DZSetCrossfadeMS(_settings.CrossfadeMs);
+            if (!string.IsNullOrEmpty(_settings.AudioDevice)) DeezerCore.DZSetAudioDevice(_settings.AudioDevice);
+            _lastFinished = DeezerCore.DZFinishedCount();
+            _timer.Start();
+        }
+        PlayFrom(tracks, index);
     }
 
     // Account entry: on a Deezer Family plan, offer the members' profiles first
@@ -1193,9 +1650,11 @@ public sealed partial class MainWindow : Window
     // another account…" -- fall through to the existing login chooser.
     private async void ShowAccount()
     {
-        if (!_loggedIn) { ShowLoginChoice(); return; }
-        var profiles = await Task.Run(() => DeezerCore.Profiles());
-        if (profiles.Count < 2) { ShowLoginChoice(); return; }
+        if (!_loggedIn) { await ShowLoginChoice(); return; }
+        int profile = _profileVersion;
+        var profiles = await ReadOwn(DeezerCore.Profiles);
+        if (profile != _profileVersion) return;
+        if (profiles.Count < 2) { await ShowLoginChoice(); return; }
 
         string picked = "";
         var dlg = new ContentDialog
@@ -1219,7 +1678,7 @@ public sealed partial class MainWindow : Window
             if (p.IsKid) bits.Add(Loc.S("Profile_Kids"));
             else if (p.IsAdmin) bits.Add(Loc.S("Profile_Admin"));
             string caption = string.Join(" · ", bits);
-            if (caption != "") text.Children.Add(new TextBlock { Text = caption, Opacity = 0.7, FontSize = 12 });
+            if (caption != "") text.Children.Add(new TextBlock { Text = caption, Style = Themed("SecondaryText"), FontSize = 12 });
             row.Children.Add(text);
             var btn = new Button
             {
@@ -1229,38 +1688,44 @@ public sealed partial class MainWindow : Window
                 Padding = new Thickness(10, 6, 10, 6),
                 IsEnabled = !p.Current,
             };
-            if (p.Current) btn.BorderBrush = (Brush)Application.Current.Resources["AccentBrush"];
             string id = p.UserId;
             btn.Click += (_, _) => { picked = id; dlg.Hide(); };
             list.Children.Add(btn);
         }
         dlg.Content = list;
         var res = await ShowDialog(dlg);
-        if (res == ContentDialogResult.Secondary) { ShowLoginChoice(); return; }
+        if (res == ContentDialogResult.Secondary) { await ShowLoginChoice(); return; }
         if (picked != "") await SwitchProfile(picked);
     }
 
     private async Task SwitchProfile(string userId)
     {
-        _nowTitle.Text = Loc.S("Status_SwitchingProfile");
-        // 0 = failed (old profile kept), 1 = switched, 2 = switched but not saved.
-        int res = await Task.Run(() => DeezerCore.DZSwitchProfile(userId));
-        if (res == 0)
+        int profile = _profileVersion;
+        int res = 0; // 0 = failed (old profile kept), 1 = switched, 2 = switched but not saved
+        bool ok = await Authenticate("Status_SwitchingProfile", () =>
         {
-            _nowTitle.Text = Loc.S("Status_NotPlaying");
-            await ShowMessage(Loc.S("Dialog_SwitchProfileFailedTitle"), Loc.S("Dialog_SwitchProfileFailedBody"));
+            if (profile != Volatile.Read(ref _profileVersion)) return null; // a login before it was for another account
+            res = DeezerCore.DZSwitchProfile(userId);
+            return res == 0 ? null : DeezerCore.Account();
+        });
+        if (ok)
+        {
+            if (res == 2) await ShowMessage(Loc.S("Dialog_ProfileNotSavedTitle"), Loc.S("Dialog_ProfileNotSavedBody"));
             return;
         }
-        // Same reload path as an account switch: new tier, liked ids, Home.
-        FinishLogin();
-        if (res == 2) await ShowMessage(Loc.S("Dialog_ProfileNotSavedTitle"), Loc.S("Dialog_ProfileNotSavedBody"));
+        if (_authInFlight > 0 || profile != _profileVersion) return;
+        EndNowStatus();
+        await ShowMessage(Loc.S("Dialog_SwitchProfileFailedTitle"), Loc.S("Dialog_SwitchProfileFailedBody"));
     }
 
     // Login chooser: "Log in with Deezer" opens the embedded webview, "Enter ARL"
-    // is the manual fallback. Cancel leaves the app idle (relaunch to retry).
-    private async void ShowLoginChoice()
+    // is the manual fallback. Cancel leaves the app idle (relaunch to retry). Ends with
+    // the login that was typed, so that Retry stays disabled until then.
+    private async Task ShowLoginChoice()
     {
-        _nowTitle.Text = Loc.S("Status_NotSignedIn");
+        int profile = _profileVersion; // a dialog that closes for another listener does not come back
+        if (_loggedIn) EndNowStatus();
+        else SetNowStatus(Loc.S("Status_NotSignedIn"));
         var dlg = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
@@ -1280,14 +1745,14 @@ public sealed partial class MainWindow : Window
         {
             string arl = await ShowWebLogin();
             if (!string.IsNullOrEmpty(arl)) await TryLogin(arl, persist: true);
-            else ShowLoginChoice();
+            else if (profile == _profileVersion) await ShowLoginChoice();
         }
         else if (res == ContentDialogResult.Secondary)
         {
             string entered = await PromptText(Loc.S("Dialog_LogInWithArlTitle"), Loc.S("Dialog_PasteArlPlaceholder"), "");
             entered = (entered ?? "").Trim();
             if (!string.IsNullOrEmpty(entered)) await TryLogin(entered, persist: true);
-            else ShowLoginChoice();
+            else if (profile == _profileVersion) await ShowLoginChoice();
         }
         // Cancel: stay idle; nav stays empty until the user re-triggers login.
     }
@@ -1376,12 +1841,14 @@ public sealed partial class MainWindow : Window
         if (_suppressNav) return;
         if (args.SelectedItem is not NavigationViewItem item) return;
         string tag = item.Tag as string ?? "";
-        // About / Settings / Account / Phone Remote are modal actions, not pages: open then revert.
-        if (tag is "about" or "settings" or "account" or "phoneremote")
+        // About / Account / Phone Remote / Saved lists / Saved files are modal actions, not
+        // pages: open then revert.
+        if (tag is "about" or "account" or "phoneremote" or "saved" or "downloads")
         {
             if (tag == "about") ShowAbout();
-            else if (tag == "settings") ShowSettings();
             else if (tag == "phoneremote") ShowPhoneRemote();
+            else if (tag == "saved") ShowSavedLists();
+            else if (tag == "downloads") ShowFileExports();
             else ShowAccount();
             _suppressNav = true;
             nav.SelectedItem = _lastContentItem ?? _homeItem;
@@ -1390,16 +1857,19 @@ public sealed partial class MainWindow : Window
         }
         _lastContentItem = item;
         _lyricsShown = false; // leaving the lyrics/artist page for a menu page
+        StartSection(tag);
         switch (tag)
         {
             case "home": nav.Header = Loc.S("Nav_Home"); nav.Content = _homePage; LoadHome(); break;
             case "liked": nav.Header = Loc.S("Nav_LikedSongs"); nav.Content = _tracksPage; LoadFavorites(); break;
-            case "flow": nav.Header = Loc.S("Nav_Flow"); nav.Content = _tracksPage; LoadFlow(); break;
+            case "flow": nav.Header = Loc.S("Nav_Flow"); LoadFlow(); break;
             case "charts": nav.Header = Loc.S("Nav_Charts"); nav.Content = _chartsPage; LoadCharts(); break;
-            case "playlists": nav.Header = Loc.S("Nav_Playlists"); nav.Content = _playlistsPage; LoadPlaylists(); break;
-            case "podcasts": nav.Header = Loc.S("Nav_Podcasts"); nav.Content = _podcastPage; _podcastBox.Focus(FocusState.Programmatic); break;
+            case "explore": nav.Header = Loc.S("Nav_Explore"); nav.Content = _explorePage; LoadExplore(); break;
+            case "playlists": nav.Header = Loc.S("Nav_Library"); nav.Content = _playlistsPage; LoadPlaylists(); break;
+            case "podcasts": nav.Header = Loc.S("Nav_Podcasts"); nav.Content = _podcastPage; BrowsePodcasts(); break;
             case "recent": nav.Header = Loc.S("Nav_Recent"); nav.Content = _recentPage; LoadRecent(); break;
-            case "search": nav.Header = Loc.S("Nav_Search"); nav.Content = _searchPage; _searchBox.Focus(FocusState.Programmatic); break;
+            case "settings": nav.Header = Loc.S("Nav_Settings"); nav.Content = _settingsPage; LoadSettings(); break;
+            case "search": nav.Header = Loc.S("Nav_Search"); nav.Content = _searchPage; _searchBox.Focus(FocusState.Programmatic); ShowSearch(); break;
         }
     }
 
@@ -1409,73 +1879,488 @@ public sealed partial class MainWindow : Window
         if (!_loggedIn) return;
         SetCollectionContext(CollectionKind.None, "");
         int gen = ++_browseGen;
-        var tracks = await Task.Run(() => DeezerCore.Favorites());
+        string json = await ReadOwn(() => DeezerCore.TakeJson(DeezerCore.DZFavoritesJSON()));
         if (gen != _browseGen) return; // a newer navigation superseded this one
-        _tracks = tracks;
+        if (Wire.LoadFailed(json)) { ListFailed(); return; }
+        _tracks = Wire.ParseTracks(json);
         _artGen++;
+        SetSaveTarget(new SavedSource("liked", "", Loc.S("Nav_LikedSongs")));
         FillTrackList(_trackList, _tracks);
         SeedLikedIds(); // refresh the liked-ids cache from the just-loaded favorites
     }
 
-    private async void LoadCharts()
+    // A view can browse a preview while the player owns an independent session.
+    private sealed class FlowMix
     {
-        if (!_loggedIn) return;
-        var (tracks, albums, artists, playlists) = await Task.Run(() =>
-        {
-            string json = DeezerCore.TakeJson(DeezerCore.DZChartsJSON());
-            return (Wire.ParseTracks(json), Wire.ParseAlbums(json), Wire.ParseArtists(json), Wire.ParsePlaylists(json));
-        });
-        _chartsTracks = tracks;
-        _chartsAlbums = albums;
-        _chartsArtists = artists;
-        _chartsPlaylists = playlists;
-        _artGen++;
-        FillTrackList(_chartsTrackList, _chartsTracks);
-        FillTileGrid(_chartsAlbumsGrid, _chartsAlbums);
-        FillArtistTiles(_chartsArtistsGrid, _chartsArtists);
-        FillPlaylistTiles(_chartsPlaylistsGrid, _chartsPlaylists);
-        try { _chartsScroll.ChangeView(null, 0.0, null); } catch { }
+        public required string Listener, Handle, Title;
+        public required int Profile;
+        public required List<Track> Rows;
+        public long Version;
+        public bool Fetching, Ended;
+        public int Requested = -1;
+        public readonly List<(string Id, string Title)> Choices = new();
     }
 
-    // Flow: the personalized stream -> the shared track list, then auto-play head.
-    private async void LoadFlow()
+    private FlowMix? _preview, _playingFlow;
+    private ContentDialog? _mixDialog;
+    private readonly SemaphoreSlim _previewGate = new(1, 1);
+    private Grid? _flowPage;
+    private ListView _flowList = null!;
+    private Button _flowPicker = null!, _flowReview = null!;
+    private TextBlock _flowNotice = null!;
+    private bool _flowBusy;
+    private int _flowView, _queueReplacement;
+
+    private static JsonElement FlowCall(string listener, string action, string handle = "", JsonObject? args = null)
     {
-        if (!_loggedIn) return;
+        var request = args ?? new JsonObject();
+        request["action"] = action;
+        if (handle != "") request["handle"] = handle;
+        try
+        {
+            string json = DeezerCore.TakeJson(DeezerCore.DZFlowSessionJSON(listener, request.ToJsonString()));
+            using var doc = JsonDocument.Parse(json);
+            var result = doc.RootElement;
+            if (result.ValueKind != JsonValueKind.Object) return default;
+            // A successful tune creates a different preview. Other receipts
+            // belong to the exact session used to issue the command.
+            if (handle != "" && action != "tune" && (result.Str("status") is "ok" or "partial") &&
+                result.Str("handle") != handle) return default;
+            return result.Clone();
+        }
+        catch (JsonException) { }
+        return default;
+    }
+
+    private bool CurrentMix(FlowMix mix) => mix.Profile == _profileVersion && mix.Listener == _listener;
+    private bool ShowingMix(FlowMix mix) => CurrentMix(mix) && mix == _preview && _flowPage != null; // also with a page opened over it
+
+    private static void CloseMix(FlowMix mix) =>
+        _ = Task.Run(() => FlowCall(mix.Listener, "close", mix.Handle));
+
+    private void LeaveFlow()
+    {
+        if (_flowPage == null) return;
+        ++_flowView;
+        _mixDialog?.Hide();
+        if (_preview != null && _preview != _playingFlow) CloseMix(_preview);
+        _preview = null;
+        _flowPage = null;
+        _rowMarks.Remove(_flowList);
+    }
+
+    private void EndFlow()
+    {
+        var old = _playingFlow;
+        _playingFlow = null;
+        if (old == null) return;
+        CloseMix(old);
+        if (_preview == old)
+        {
+            RetryMixPage();
+        }
+    }
+
+    private void RetryMixPage()
+    {
+        ++_flowView;
+        _mixDialog?.Hide();
+        _flowBusy = false;
+        _preview = null;
+        _flowList.Items.Clear();
+        MarksOf(_flowList).Clear();
+        _flowNotice.Text = Loc.S("Mix_Refresh");
+        _flowPicker.Content = Loc.S("Mix_New");
+        AutomationProperties.SetName(_flowPicker, Loc.S("Mix_New"));
+        _flowPicker.Flyout = null;
+        _flowReview.Flyout = null;
+        _flowPicker.Click -= RetryFlow;
+        _flowPicker.Click += RetryFlow;
+        UpdateMixButtons();
+    }
+
+    private void LoadFlow()
+    {
+        LeaveFlow();
+        ++_browseGen;
         SetCollectionContext(CollectionKind.None, "");
-        int gen = ++_browseGen;
-        var tracks = await Task.Run(() => DeezerCore.Flow());
-        if (gen != _browseGen) return; // a newer navigation superseded this one
-        _tracks = tracks;
-        _artGen++;
-        FillTrackList(_trackList, _tracks);
-        if (_tracks.Count > 0) PlayFrom(_tracks, 0);
+        var page = new Grid { RowSpacing = 8, Padding = new Thickness(4) };
+        page.RowDefinitions.Add(RowAuto());
+        page.RowDefinitions.Add(RowAuto());
+        page.RowDefinitions.Add(RowStar());
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        _flowPicker = new Button { Content = Loc.S("Nav_Flow"), MaxWidth = 210 };
+        _flowReview = new Button { Content = Loc.S("Mix_Review") };
+        tools.Children.Add(_flowPicker);
+        tools.Children.Add(_flowReview);
+        var actions = new StackPanel { Spacing = 6 };
+        actions.Children.Add(tools);
+        var recommendations = RecommendationButton("Tune_Title");
+        recommendations.Click += async (_, _) =>
+        {
+            if (ReferenceEquals(_nav.Content, page) && ReferenceEquals(_flowPage, page)) await ShowRecommendationsAsync();
+        };
+        actions.Children.Add(recommendations);
+        page.Children.Add(actions);
+        _flowNotice = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        Grid.SetRow(_flowNotice, 1);
+        page.Children.Add(_flowNotice);
+        _flowList = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
+        _flowList.ItemClick += (_, e) =>
+        {
+            if (_flowPage == page && _preview is FlowMix mix) PlayMix(mix, TagIndex(e.ClickedItem));
+        };
+        Grid.SetRow(_flowList, 2);
+        page.Children.Add(_flowList);
+        _flowPage = page;
+        _nav.Content = page;
+        _flowBusy = false;
+        if (_playingFlow is FlowMix active && CurrentMix(active)) DisplayMix(active);
+        else BrowseMix();
+    }
+
+    private void UpdateMixButtons()
+    {
+        _flowPicker.IsEnabled = !_flowBusy;
+        _flowReview.Visibility = _preview?.Choices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _flowReview.IsEnabled = !_flowBusy;
+        _flowList.IsEnabled = !_flowBusy;
+    }
+
+    private void DisplayMix(FlowMix mix)
+    {
+        _preview = mix;
+        _flowNotice.Text = mix == _playingFlow ? "" : Loc.S("Mix_Preview");
+        _flowPicker.Content = new TextBlock { Text = mix.Title, TextTrimming = TextTrimming.CharacterEllipsis };
+        AutomationProperties.SetName(_flowPicker, mix.Title);
+        var menu = new MenuFlyout();
+        var fresh = new MenuFlyoutItem { Text = Loc.S("Mix_New") };
+        fresh.Click += (_, _) => { if (ShowingMix(mix)) BrowseMix(); };
+        menu.Items.Add(fresh);
+        var reviews = new MenuFlyout();
+        foreach (var choice in mix.Choices)
+        {
+            var play = new MenuFlyoutItem { Text = choice.Title };
+            play.Click += (_, _) => { if (ShowingMix(mix)) BrowseMix(mix, choice.Id, choice.Title); };
+            menu.Items.Add(play);
+            var review = new MenuFlyoutItem { Text = choice.Title };
+            review.Click += (_, _) => ReviewMix(mix, choice.Id, choice.Title);
+            reviews.Items.Add(review);
+        }
+        _flowPicker.Flyout = menu;
+        _flowReview.Flyout = reviews;
+        UpdateMixButtons();
+        _flowList.Items.Clear();
+        MarksOf(_flowList).Clear();
+        for (int i = 0; i < mix.Rows.Count; i++) _flowList.Items.Add(MakeTrackRow(_flowList, mix.Rows[i], i, mix));
+    }
+
+    private async void BrowseMix(FlowMix? source = null, string tuner = "", string title = "")
+    {
+        if (_flowBusy) return;
+        if (_listener == "") { RetryMixPage(); return; }
+        int view = ++_flowView, profile = _profileVersion;
+        string listener = _listener;
+        bool Current() => view == _flowView && profile == _profileVersion && listener == _listener && _flowPage != null;
+        _flowBusy = true;
+        _flowNotice.Text = Loc.S("Mix_Loading");
+        UpdateMixButtons();
+        await _previewGate.WaitAsync();
+        try
+        {
+            if (!Current()) return;
+            var reply = await Task.Run(() => source == null ? FlowCall(listener, "start") :
+                FlowCall(listener, "tune", source.Handle, new JsonObject { ["tuner"] = tuner }));
+            string handle = reply.Str("handle");
+            var rows = Wire.ParseTracks(reply.ToString());
+            if (reply.Str("status") != "ok" || handle == "" || rows.Count == 0)
+            {
+                if (!Current()) return;
+                if (_preview != _playingFlow && _preview != null) CloseMix(_preview);
+                RetryMixPage();
+                _flowNotice.Text = Loc.S("Mix_Failed");
+                return;
+            }
+            var mix = new FlowMix { Listener = listener, Profile = profile, Handle = handle, Rows = rows,
+                Title = title == "" ? Loc.S("Nav_Flow") : title };
+            if (!Current()) { CloseMix(mix); return; }
+            if (source != null) mix.Choices.AddRange(source.Choices);
+            else
+            {
+                var choices = await Task.Run(() => FlowCall(listener, "tuners", handle));
+                if (!Current()) { CloseMix(mix); return; }
+                if (choices.Str("status") is "ok" or "partial" && choices.Arr("tuners") is { ValueKind: JsonValueKind.Array } list)
+                    foreach (var item in list.EnumerateArray())
+                        if (item.Str("id") != "" && item.Str("title") != "")
+                            mix.Choices.Add((item.Str("id"), item.Str("title")));
+            }
+            _flowPicker.Click -= RetryFlow;
+            DisplayMix(mix);
+        }
+        finally
+        {
+            _previewGate.Release();
+            if (Current()) { _flowBusy = false; UpdateMixButtons(); }
+        }
+    }
+
+    private void RetryFlow(object sender, RoutedEventArgs args) => BrowseMix();
+
+    // Activation is a local compare-and-set. Queue writes scheduled later must
+    // run behind it. The network fetch for an extension never holds this chain.
+    private async void PlayMix(FlowMix mix, int index)
+    {
+        if (_authInFlight > 0 || !ShowingMix(mix) || _flowBusy || index < 0 || index >= mix.Rows.Count) return;
+        if (_queueSyncPending != 0 || _connectedAddr != "" || !_playChain.IsCompleted)
+        {
+            _flowNotice.Text = Loc.S("Mix_Local");
+            return;
+        }
+        _mixAsked++;
+        if (mix == _playingFlow)
+        {
+            if (mix.Version != DeezerCore.DZQueueVersion()) { EndFlow(); return; }
+            _queueIndex = index;
+            PlayCurrent();
+            SyncEngineQueueIndex();
+            RefreshQueuePanel();
+            return;
+        }
+        int replacement = _queueReplacement;
+        int view = _flowView, play = _playDispatchGen, sync = _queueSyncIndexGen;
+        long expected = DeezerCore.DZQueueVersion();
+        _flowBusy = true;
+        UpdateMixButtons();
+        _queueSyncPending++;
+        var work = _queueChain.ContinueWith(_ => FlowCall(mix.Listener, "activate", mix.Handle,
+            new JsonObject { ["version"] = expected, ["index"] = index }), TaskScheduler.Default);
+        _queueChain = work;
+        var reply = await work;
+        _queueSyncPending--;
+        bool visible = view == _flowView && ShowingMix(mix);
+        if (visible) { _flowBusy = false; UpdateMixButtons(); }
+        long version = reply.Num("version", -1);
+        if (reply.Str("status") != "ok" || version <= expected || version != DeezerCore.DZQueueVersion())
+        {
+            if (visible) { CloseMix(mix); RetryMixPage(); }
+            return;
+        }
+        if (!visible || _authInFlight > 0 || play != _playDispatchGen || sync != _queueSyncIndexGen || _connectedAddr != "")
+        {
+            if (CurrentMix(mix) && replacement == _queueReplacement && _connectedAddr == "") SyncEngineQueueSet();
+            if (visible) RetryMixPage();
+            CloseMix(mix);
+            return;
+        }
+        EndFlow();
+        ++_queueReplacement;
+        _playingFlow = mix;
+        _flowNotice.Text = "";
+        mix.Version = version;
+        _seenQueueVersion = version;
+        _queue = new List<Track>(mix.Rows);
+        _queueSynced = true;
+        _queueIndex = index;
+        PlayCurrent();
+        RefreshQueuePanel();
+    }
+
+    private async void ContinueFlow(int state)
+    {
+        if (_playingFlow is not FlowMix mix || mix.Fetching || _queueSyncPending != 0) return;
+        if (!CurrentMix(mix) || !_queueSynced || _connectedAddr != "" || DeezerCore.DZQueueVersion() != mix.Version)
+        {
+            EndFlow();
+            return;
+        }
+        if (_shuffle || _repeat != 0 || _queueIndex < 0 || _queue.Count - _queueIndex > 3)
+        {
+            mix.Requested = -1;
+            return;
+        }
+        if (state != 2 || mix.Ended || mix.Requested == _queueIndex || !_playChain.IsCompleted) return;
+        mix.Requested = _queueIndex;
+        mix.Fetching = true;
+        long version = mix.Version;
+        var reply = await Task.Run(() => FlowCall(mix.Listener, "next", mix.Handle,
+            new JsonObject { ["version"] = version }));
+        if (mix != _playingFlow || !CurrentMix(mix)) return;
+        long current = DeezerCore.DZQueueVersion();
+        string status = reply.Str("status");
+        if (current == version)
+        {
+            mix.Fetching = false;
+            if (status is "changed" or "listener") EndFlow();
+            else if (status is not ("paused" or "busy")) mix.Ended = true;
+            return;
+        }
+
+        // Even a lost receipt can follow a committed append. Accept exactly
+        // one extension of the rows we displayed. Never play or echo the list.
+        var snap = await Task.Run(() => DeezerCore.QueueSnapshot());
+        if (mix != _playingFlow || !CurrentMix(mix)) return;
+        if (!_queueSynced || _connectedAddr != "" || current != version + 1 || !snap.Valid || snap.Version != current ||
+            DeezerCore.DZQueueVersion() != current || snap.Tracks.Count <= _queue.Count ||
+            (status != "" && (status != "ok" || reply.Num("version") != current)))
+        {
+            EndFlow();
+            return;
+        }
+        for (int i = 0; i < _queue.Count; i++)
+            if (_queue[i].Id != snap.Tracks[i].Id) { EndFlow(); return; }
+        mix.Fetching = false;
+        mix.Ended = status != "ok";
+        mix.Version = current;
+        _seenQueueVersion = current;
+        _queue = snap.Tracks;
+        int cursor = DeezerCore.DZQueueIndex();
+        if (_queueSyncPending == 0 && cursor >= 0 && cursor < _queue.Count)
+            _queueIndex = cursor;
+        int first = mix.Rows.Count;
+        mix.Rows = new List<Track>(_queue);
+        if (ShowingMix(mix))
+            for (int i = first; i < mix.Rows.Count; i++) _flowList.Items.Add(MakeTrackRow(_flowList, mix.Rows[i], i, mix));
+        if (DeezerCore.DZState() == 2) RearmPreloadAfterQueueEdit();
+        RefreshQueuePanel();
+    }
+
+    private async Task<ContentDialogResult> ShowMixDialog(ContentDialog dialog)
+    {
+        _mixDialog = dialog;
+        try { return await ShowDialog(dialog); }
+        finally { if (_mixDialog == dialog) _mixDialog = null; }
+    }
+
+    private async void ReviewMix(FlowMix mix, string tuner, string title)
+    {
+        if (_flowBusy || !ShowingMix(mix)) return;
+        int view = _flowView;
+        bool Current() => view == _flowView && ShowingMix(mix);
+        _flowBusy = true;
+        UpdateMixButtons();
+        try
+        {
+            while (Current())
+            {
+                var reply = await Task.Run(() => FlowCall(mix.Listener, "settings", mix.Handle, new JsonObject { ["tuner"] = tuner }));
+                if (!Current()) return;
+                if (reply.Str("status") != "ok" || !reply.TryGetProperty("settings", out var settings))
+                {
+                    _flowNotice.Text = Loc.S("Mix_Failed");
+                    return;
+                }
+                var body = new StackPanel { Spacing = 6 };
+                bool edited = false;
+                foreach (string key in new[] { "Considered", "Excluded" })
+                {
+                    body.Children.Add(new TextBlock { Text = Loc.S("Mix_" + key), FontWeight = FontWeights.SemiBold });
+                    var groups = settings.Arr(key);
+                    if (groups.ValueKind != JsonValueKind.Array || groups.GetArrayLength() == 0)
+                        body.Children.Add(new TextBlock { Text = "—" });
+                    else foreach (var group in groups.EnumerateArray())
+                    {
+                        edited |= group.Bool("Edited");
+                        body.Children.Add(new TextBlock { Text = group.Str("Title") + (group.Bool("Edited") ? "  ·  " + Loc.S("Mix_Edited") : ""), TextWrapping = TextWrapping.Wrap });
+                    }
+                }
+                bool canReset = settings.Bool("Customizable") && edited;
+                var dlg = new ContentDialog { XamlRoot = Content.XamlRoot, Title = title,
+                    Content = new ScrollViewer { Content = body, MaxHeight = 340 },
+                    PrimaryButtonText = canReset ? Loc.S("Mix_Reset") : "", CloseButtonText = Loc.S("Btn_Close"),
+                    DefaultButton = ContentDialogButton.Close };
+                if (await ShowMixDialog(dlg) != ContentDialogResult.Primary || !canReset || !Current()) return;
+                if (!await Confirm(title, Loc.S("Mix_ConfirmReset"), Loc.S("Mix_Reset"), true) || !Current()) return;
+                var reset = await Task.Run(() => FlowCall(mix.Listener, "reset", mix.Handle,
+                    new JsonObject { ["tuner"] = tuner, ["confirmed"] = true }));
+                if (!Current()) return;
+                if (reset.Str("status") != "ok") { _flowNotice.Text = Loc.S("Mix_Uncertain"); return; }
+            }
+        }
+        finally
+        {
+            if (Current()) { _flowBusy = false; UpdateMixButtons(); }
+        }
+    }
+
+    private async void MixFeedback(FlowMix mix, Track song, bool ban)
+    {
+        if (!ShowingMix(mix) || _flowBusy) return;
+        int view = _flowView;
+        bool Current() => view == _flowView && ShowingMix(mix);
+        _flowBusy = true;
+        UpdateMixButtons();
+        try
+        {
+            string label = Loc.S(ban ? "Mix_Ban" : "Mix_Allow");
+            if (!await Confirm(label, song.Name + " — " + song.ArtistLine, label, true) || !Current()) return;
+            var result = await Task.Run(() => FlowCall(mix.Listener, ban ? "ban" : "allow", mix.Handle,
+                new JsonObject { ["track"] = song.Id, ["confirmed"] = true }));
+            if (Current()) _flowNotice.Text = Loc.S(result.Str("status") == "ok" ? "Mix_Saved" : "Mix_Uncertain");
+        }
+        finally
+        {
+            if (Current()) { _flowBusy = false; UpdateMixButtons(); }
+        }
+    }
+
+
+    private void EnsureLibrary()
+    {
+        if (_libraryLoading.Visibility != Visibility.Visible) LoadPlaylists();
     }
 
     private async void LoadPlaylists()
     {
-        if (!_loggedIn) return;
-        var ps = await Task.Run(() => DeezerCore.Playlists());
-        _playlists = ps;
-        _artGen++;
+        string listener = _listener;
+        if (listener == "" || _saving) return;
+        int request = ++_libraryRequest;
+        _retryLibrary.Visibility = Visibility.Collapsed;
+        _libraryLoading.Visibility = Visibility.Visible;
+        var shelves = await ReadOwn(() => Wire.ParseLibrary(DeezerCore.TakeJson(DeezerCore.DZLibraryJSON()), listener));
+        if (listener != _listener || request != _libraryRequest) return;
+        _libraryLoading.Visibility = Visibility.Collapsed;
+        ApplyLibrary(shelves);
+    }
+
+    private void ApplyLibrary(LibraryShelves? shelves)
+    {
+        int? oldCount = MoveTarget()?.TrackCount;
+        bool hadEdit = CanRemoveFromOpenPlaylist();
+        _library = shelves;
+        _playlists = shelves?.Playlists ?? new();
         FillPlaylistGrid();
+        if ((hadEdit != CanRemoveFromOpenPlaylist() || oldCount != MoveTarget()?.TrackCount)
+            && ReferenceEquals(_nav.Content, _tracksPage) && !_tracksPending)
+            FillTrackList(_trackList, _tracks);
     }
 
     // Home: fetch top tracks + playlists off-thread, update the greeting, then fill.
+    // A payload with nothing in any rail is a failed charts load, not an empty page.
     private async void LoadHome()
     {
-        if (!_loggedIn) return;
-        var home = await Task.Run(() => DeezerCore.Home());
+        if (_listener == "") return;
+        LoadHomePicks();
+        int hour = DateTime.Now.Hour;
+        _homeGreeting.Text = hour < 12 ? Loc.S("Greeting_Morning") : hour < 18 ? Loc.S("Greeting_Afternoon") : Loc.S("Greeting_Evening");
+        _homeFreeHint.Visibility = _account.Premium ? Visibility.Collapsed : Visibility.Visible;
+        int request = ++_homeRequest;
+        string json = await ReadOwn(() => DeezerCore.TakeJson(DeezerCore.DZHomeJSON()));
+        if (request != _homeRequest) return; // asked again meanwhile, or for another listener
+        bool failed = Wire.LoadFailed(json) || Wire.HomeEmpty(json);
+        _homeFailed.Visibility = Shown(failed);
+        if (failed) // what is there stays
+        {
+            await RefreshResumeAction();
+            return;
+        }
+        var home = Wire.ParseHome(json);
         _homeTracks = home.TopTracks;
         _homePlaylists = home.Playlists;
         _artGen++;
-        // Refresh the greeting in case the hour changed since the page was built.
-        int hour = DateTime.Now.Hour;
-        _homeGreeting.Text = hour < 12 ? Loc.S("Greeting_Morning") : hour < 18 ? Loc.S("Greeting_Afternoon") : Loc.S("Greeting_Evening");
-        // Show the "standard quality" hint only for Free accounts.
-        _homeFreeHint.Visibility = _account.Premium ? Visibility.Collapsed : Visibility.Visible;
         FillTrackList(_homeTrackList, _homeTracks);
         FillHomePlaylistRail();
         await RefreshResumeAction();
+        if (request != _homeRequest) return;
         try { _homeScroll.ChangeView(null, 0.0, null); } catch { }
     }
 
@@ -1485,39 +2370,39 @@ public sealed partial class MainWindow : Window
         for (int i = 0; i < _homePlaylists.Count; i++)
         {
             var p = _homePlaylists[i];
-            var tile = MakeTile(p.Name, p.Owner, p.ArtworkUrl, i);
-            int captured = i;
-            if (tile is FrameworkElement fe)
-                fe.Tapped += (_, _) => OpenPlaylist(_homePlaylists[captured]);
+            var tile = TileButton(MakeTile(p.Name, p.Owner, p.ArtworkUrl, i), () => OpenPlaylist(p));
+            AttachCopy(tile, "playlist", p.Id);
             _homePlaylistPanel.Children.Add(tile);
         }
     }
 
-    private async void OpenPlaylist(Playlist p)
+    private void OpenPlaylist(Playlist p) => OpenPage(p.Name, _tracksPage, () => LoadPlaylist(p));
+    private async void LoadPlaylist(Playlist p)
     {
-        _lyricsShown = false;
-        _nav.Header = p.Name;
-        _nav.Content = _tracksPage;
         SetCollectionContext(CollectionKind.Playlist, p.Id);
+        if (_library?.Playlists == null) EnsureLibrary(); // says whether it can be edited
         int gen = ++_browseGen;
-        var tracks = await Task.Run(() => DeezerCore.PlaylistTracks(p.Id));
+        string json = await ReadOwn(() => DeezerCore.TakeJson(DeezerCore.DZPlaylistTracksJSON(p.Id)));
         if (gen != _browseGen) return; // a newer navigation superseded this one
-        _tracks = tracks;
+        if (Wire.LoadFailed(json)) { ListFailed(); return; }
+        _tracks = Wire.ParseTracks(json);
+        _movePage = PlaylistMove.Read(p.Id, json, _tracks);
         _artGen++;
+        SetSaveTarget(new SavedSource("playlist", p.Id, p.Name));
         FillTrackList(_trackList, _tracks);
     }
 
-    private async void OpenAlbum(Album a)
+    private void OpenAlbum(Album a) => OpenPage(a.Name, _tracksPage, () => LoadAlbum(a));
+    private async void LoadAlbum(Album a)
     {
-        _lyricsShown = false;
-        _nav.Header = a.Name;
-        _nav.Content = _tracksPage;
         SetCollectionContext(CollectionKind.Album, a.Id);
         int gen = ++_browseGen;
-        var tracks = await Task.Run(() => DeezerCore.AlbumTracks(a.Id));
+        string json = await Task.Run(() => DeezerCore.TakeJson(DeezerCore.DZAlbumTracksJSON(a.Id)));
         if (gen != _browseGen) return; // a newer navigation superseded this one
-        _tracks = tracks;
+        if (Wire.LoadFailed(json)) { ListFailed(); return; }
+        _tracks = Wire.ParseTracks(json);
         _artGen++;
+        SetSaveTarget(new SavedSource("album", a.Id, a.Name));
         FillTrackList(_trackList, _tracks);
     }
 
@@ -1531,88 +2416,54 @@ public sealed partial class MainWindow : Window
 
     // ---- podcasts ------------------------------------------------------------
     private void OnPodcastKey(object s, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) RunPodcastSearch(); }
-    private async void RunPodcastSearch()
-    {
-        if (!_loggedIn) return;
-        string q = _podcastBox.Text;
-        if (string.IsNullOrEmpty(q)) return;
-        var pods = await Task.Run(() => Wire.ParsePodcasts(DeezerCore.TakeJson(DeezerCore.DZSearchPodcastsJSON(q))));
-        _podcasts = pods;
-        _artGen++;
-        _podcastGrid.Items.Clear();
-        for (int i = 0; i < _podcasts.Count; i++)
-        {
-            var p = _podcasts[i];
-            string sub = p.EpisodeCount > 0 ? Loc.Plural("Episodes", p.EpisodeCount) : p.Description;
-            _podcastGrid.Items.Add(MakeTile(p.Name, sub, p.ArtworkUrl, i));
-        }
-    }
-    private void OnPodcastClick(object s, ItemClickEventArgs e) { int i = TagIndex(e.ClickedItem); if (i >= 0 && i < _podcasts.Count) OpenPodcast(_podcasts[i]); }
-
-    // Episodes load into the shared track list as IsEpisode tracks; clicking a row
-    // plays through the episode (plain-stream) path via the unified queue.
-    private async void OpenPodcast(Podcast pod)
-    {
-        _lyricsShown = false;
-        _nav.Header = pod.Name;
-        _nav.Content = _tracksPage;
-        SetCollectionContext(CollectionKind.None, ""); // episodes aren't a downloadable collection
-        int gen = ++_browseGen;
-        var eps = await Task.Run(() => Wire.ParseEpisodes(DeezerCore.TakeJson(DeezerCore.DZPodcastEpisodesJSON(pod.Id))));
-        if (gen != _browseGen) return; // a newer navigation superseded this one
-        var tracks = new List<Track>(eps.Count);
-        foreach (var e in eps)
-        {
-            tracks.Add(new Track
-            {
-                Id = e.Id,
-                Name = e.Title,
-                ArtistLine = pod.Name,
-                AlbumName = pod.Name,
-                ArtworkUrl = string.IsNullOrEmpty(e.ArtworkUrl) ? pod.ArtworkUrl : e.ArtworkUrl,
-                DurationMs = e.DurationMs,
-                IsEpisode = true,
-            });
-        }
-        _tracks = tracks;
-        _artGen++;
-        FillTrackList(_trackList, _tracks);
-    }
 
     // ---- artist view ---------------------------------------------------------
-    private async void OpenArtist(string artistId)
+    private void OpenArtist(string artistId)
     {
         if (!_loggedIn || string.IsNullOrEmpty(artistId)) return;
+        if (ReferenceEquals(_nav.Content, _artistPage) && _artistId == artistId) return; // already there
+        OpenPage(Loc.S("Nav_Artist"), _artistPage, () => LoadArtist(artistId));
+    }
+    private async void LoadArtist(string artistId)
+    {
         _artistId = artistId; // seed for the artist-radio button
-        _lyricsShown = false;
-        _nav.Header = Loc.S("Nav_Artist");
-        _nav.Content = _artistPage;
         _artistHeader.Text = Loc.S("Status_Loading"); _artistFans.Text = "";
         _artistTopList.Items.Clear();
-        _artistAlbumsGrid.Items.Clear();
+        ShowReleases(new(), "album");
         _artistRelatedGrid.Items.Clear();
-        var prof = await Task.Run(() => DeezerCore.ArtistProfile(artistId));
+        _artistFailed.Visibility = Visibility.Collapsed;
+        int profile = _profileVersion;
+        string json = await Task.Run(() => DeezerCore.TakeJson(DeezerCore.DZArtistProfileJSON(artistId)));
+        if (_artistId != artistId || profile != _profileVersion) return; // another artist is shown by now
+        if (Wire.LoadFailed(json)) // still pending: Retry and Back ask again
+        {
+            _artistHeader.Text = "";
+            _artistFailed.Visibility = Visibility.Visible;
+            return;
+        }
+        _artistPending = false;
+        var prof = Wire.ParseArtistProfile(json);
         _artistTop = prof.Top;
-        _artistAlbums = prof.Albums;
         _artistRelated = prof.Related;
         _artistHeader.Text = string.IsNullOrEmpty(prof.Artist.Name) ? Loc.S("Nav_Artist") : prof.Artist.Name;
         _artistFans.Text = Wire.FansText(prof.Artist.NbFans);
         _artGen++;
         FillTrackList(_artistTopList, _artistTop); // reuses MakeTrackRow rows
-        FillArtistAlbums();
+        ShowReleases(prof.Albums, "album");
+        LoadReleases(artistId);
         FillArtistRelated();
         try { _artistScroll.ChangeView(null, 0.0, null); } catch { } // back to top
     }
 
-    private void FillArtistAlbums()
-    {
-        _artistAlbumsGrid.Items.Clear();
-        for (int i = 0; i < _artistAlbums.Count; i++) _artistAlbumsGrid.Items.Add(MakeTile(_artistAlbums[i].Name, _artistAlbums[i].ArtistLine, _artistAlbums[i].ArtworkUrl, i));
-    }
     private void FillArtistRelated()
     {
         _artistRelatedGrid.Items.Clear();
-        for (int i = 0; i < _artistRelated.Count; i++) _artistRelatedGrid.Items.Add(MakeTile(_artistRelated[i].Name, Wire.FansText(_artistRelated[i].NbFans), _artistRelated[i].ArtworkUrl, i));
+        for (int i = 0; i < _artistRelated.Count; i++)
+        {
+            var tile = MakeTile(_artistRelated[i].Name, Wire.FansText(_artistRelated[i].NbFans), _artistRelated[i].ArtworkUrl, i);
+            AttachCopy(tile, "artist", _artistRelated[i].Id);
+            _artistRelatedGrid.Items.Add(tile);
+        }
     }
     private void OnArtistTopClick(object s, ItemClickEventArgs e) { int i = TagIndex(e.ClickedItem); if (i >= 0) PlayFrom(_artistTop, i); }
     private void OnArtistAlbumClick(object s, ItemClickEventArgs e) { int i = TagIndex(e.ClickedItem); if (i >= 0 && i < _artistAlbums.Count) OpenAlbum(_artistAlbums[i]); }
@@ -1627,10 +2478,10 @@ public sealed partial class MainWindow : Window
     // ---- lyrics view ---------------------------------------------------------
     private void ShowLyrics()
     {
-        if (!_loggedIn) return;
-        _lyricsShown = true;
-        _nav.Header = Loc.S("Nav_Lyrics");
-        _nav.Content = _lyricsPage;
+        if (_loggedIn && !_lyricsShown) OpenPage(Loc.S("Nav_Lyrics"), _lyricsPage, LoadCurrentLyrics);
+    }
+    private void LoadCurrentLyrics()
+    {
         string id = CurrentTrackId();
         if (string.IsNullOrEmpty(id)) { ShowLyricsMessage(Loc.S("Lyrics_PlayPrompt")); return; }
         LoadLyrics(id);
@@ -1646,11 +2497,12 @@ public sealed partial class MainWindow : Window
             RenderLyrics();
             return;
         }
-        int gen = ++_lyricsGen;
+        int gen = ++_lyricsGen, profile = _profileVersion;
         _lyricsTrackId = trackId; // optimistic: stops the tick re-triggering
         ShowLyricsMessage(Loc.S("Lyrics_Loading"));
         var ly = await Task.Run(() => DeezerCore.Lyrics(trackId));
-        _lyricsCache[trackId] = ly; // cache regardless of staleness
+        if (profile != _profileVersion) return;
+        _lyricsCache[trackId] = ly; // also when another song's are shown by now
         if (gen != _lyricsGen) return; // a newer request superseded this one
         _lyrics = ly;
         if (_lyricsShown) RenderLyrics();
@@ -1670,9 +2522,9 @@ public sealed partial class MainWindow : Window
                     Text = string.IsNullOrEmpty(l.Text) ? "♪" : l.Text, // musical note for blank lines
                     TextWrapping = TextWrapping.Wrap,
                     FontSize = 18,
-                    Opacity = 0.45,
+                    Style = Themed("SecondaryText"),
                 };
-                _lyricsPanel.Children.Add(tb);
+                _lyricsPanel.Children.Add(LyricLine(tb, l.TimeMs));
                 _lyricLineBlocks.Add(tb);
             }
             UpdateLyricsHighlight(DeezerCore.DZPositionMS());
@@ -1692,7 +2544,7 @@ public sealed partial class MainWindow : Window
         _lyricsPanel.Children.Clear();
         _lyricLineBlocks.Clear();
         _lyricActive = -1;
-        _lyricsPanel.Children.Add(new TextBlock { Text = msg, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+        _lyricsPanel.Children.Add(new TextBlock { Text = msg, Style = Themed("SecondaryText"), TextWrapping = TextWrapping.Wrap });
     }
 
     // Active line = last synced line whose timeMs <= pos. Restyle on change only.
@@ -1708,17 +2560,15 @@ public sealed partial class MainWindow : Window
         if (_lyricActive >= 0 && _lyricActive < _lyricLineBlocks.Count)
         {
             var prev = _lyricLineBlocks[_lyricActive];
-            prev.Opacity = 0.45;
+            prev.Style = Themed("SecondaryText");
             prev.FontWeight = FontWeights.Normal;
-            prev.ClearValue(TextBlock.ForegroundProperty); // back to theme default
         }
         _lyricActive = active;
         if (active >= 0 && active < _lyricLineBlocks.Count)
         {
             var cur = _lyricLineBlocks[active];
-            cur.Opacity = 1.0;
+            cur.Style = Themed("AccentText");
             cur.FontWeight = FontWeights.SemiBold;
-            cur.Foreground = _accent;
             ScrollLyricToActive();
         }
     }
@@ -1750,48 +2600,138 @@ public sealed partial class MainWindow : Window
             ? _engineNowArtistId
             : (_queueIndex >= 0 && _queueIndex < _queue.Count) ? _queue[_queueIndex].ArtistId : "";
 
-    // ---- search --------------------------------------------------------------
-    private void OnSearchKey(object s, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) RunSearch(); }
-    private async void RunSearch()
+    // ---- Deezer links --------------------------------------------------------
+    // An empty share URL is not a menu item, so a row with no link gets no menu.
+    private static string ShareUrl(string kind, string id)
     {
-        if (!_loggedIn) return;
-        string q = _searchBox.Text;
-        if (string.IsNullOrEmpty(q)) return;
-        var (tracks, artists, albums, plists) = await Task.Run(() =>
+        if (string.IsNullOrEmpty(kind) || string.IsNullOrEmpty(id)) return "";
+        return DeezerCore.ShareURL(kind, id).Trim();
+    }
+
+    private void CopyLink(string kind, string id)
+    {
+        string url = ShareUrl(kind, id);
+        if (string.IsNullOrEmpty(url)) return;
+        try
         {
-            string json = DeezerCore.TakeJson(DeezerCore.DZSearchJSON(q));
-            return (Wire.ParseTracks(json), Wire.ParseArtists(json), Wire.ParseAlbums(json), Wire.ParsePlaylists(json));
-        });
-        _searchTracks = tracks;
-        _searchArtists = artists;
-        _searchAlbums = albums;
-        _searchPlaylists = plists;
-        _artGen++;
-        FillTrackList(_searchTrackList, _searchTracks);
-        FillSearchGrid();
+            var pack = new DataPackage();
+            pack.SetText(url);
+            Clipboard.SetContent(pack);
+            Clipboard.Flush();
+        }
+        catch
+        {
+            return; // the clipboard was not set
+        }
+        ShowOfflineInfo(true, Loc.S("Link_Copied"), "");
+    }
+
+    private MenuFlyoutItem? CopyMenuItem(string kind, string id)
+    {
+        if (string.IsNullOrEmpty(ShareUrl(kind, id))) return null;
+        var item = new MenuFlyoutItem { Text = Loc.S("Link_Copy") };
+        item.Click += (_, _) => CopyLink(kind, id);
+        return item;
+    }
+
+    private void AddCopyItem(MenuFlyout menu, string kind, string id)
+    {
+        var item = CopyMenuItem(kind, id);
+        if (item != null) menu.Items.Add(item);
+    }
+
+    // Of an album also "Add album to playlist".
+    private void AddLinkItems(MenuFlyout menu, string kind, string id)
+    {
+        if (kind == "album" && _listener != "")
+        {
+            int version = _profileVersion;
+            var add = new MenuFlyoutItem { Text = Loc.S("Playlist_Album") };
+            add.Click += (_, _) => { if (version == _profileVersion) PickPlaylist(new JsonObject { ["album"] = id }); };
+            menu.Items.Add(add);
+        }
+        AddCopyItem(menu, kind, id);
+    }
+
+    // The menu of a tile or row that has no other one.
+    private void AttachCopy(UIElement el, string kind, string id)
+    {
+        if (el is not FrameworkElement fe) return;
+        var mf = new MenuFlyout();
+        AddLinkItems(mf, kind, id);
+        if (mf.Items.Count > 0) fe.ContextFlyout = mf;
+    }
+
+    private void RefreshNowCopy()
+    {
+        if (_nowPanel == null) return;
+        string kind = _nowIsEpisode ? "episode" : "track";
+        if (string.IsNullOrEmpty(ShareUrl(kind, _nowId)))
+        {
+            _nowPanel.ContextFlyout = null;
+            return;
+        }
+        var mf = new MenuFlyout();
+        AddCopyItem(mf, kind, _nowId);
+        _nowPanel.ContextFlyout = mf;
+    }
+
+    private void SetPageLink(string kind, string id)
+    {
+        _pageLinkKind = kind ?? "";
+        _pageLinkId = id ?? "";
+        ApplyTracksActionBar();
+    }
+
+    // Download stays on an album or a playlist, and so does Copy link. Liked songs,
+    // Flow, and radio are not shared as screens.
+    private void ApplyTracksActionBar()
+    {
+        if (_tracksActionBar == null || _tracksDownloadBtn == null || _tracksCopyBtn == null) return;
+        bool download = (_collectionKind == CollectionKind.Album || _collectionKind == CollectionKind.Playlist)
+            && !string.IsNullOrEmpty(_collectionId);
+        bool copy = !string.IsNullOrEmpty(ShareUrl(_pageLinkKind, _pageLinkId));
+        _tracksDownloadBtn.Visibility = download ? Visibility.Visible : Visibility.Collapsed;
+        if (download)
+        {
+            _tracksDownloadLabel.Text = _collectionKind == CollectionKind.Album ? Loc.S("Btn_DownloadAlbum") : Loc.S("Btn_DownloadPlaylist");
+            _tracksDownloadBtn.IsEnabled = _account.Premium;
+            ToolTipService.SetToolTip(_tracksDownloadBtn, _account.Premium ? null : Loc.S("Menu_DownloadRequiresPremium"));
+        }
+        _tracksCopyBtn.Visibility = copy ? Visibility.Visible : Visibility.Collapsed;
+        _tracksActionBar.Visibility = (download || copy || _saveList.Visibility == Visibility.Visible)
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---- item activation -----------------------------------------------------
     private static int TagIndex(object clicked) => clicked is FrameworkElement fe && fe.Tag is int i ? i : -1;
     private void OnTrackClick(object s, ItemClickEventArgs e) { int i = TagIndex(e.ClickedItem); if (i >= 0) PlayFrom(_tracks, i); }
-    private void OnSearchTrackClick(object s, ItemClickEventArgs e) { int i = TagIndex(e.ClickedItem); if (i >= 0) PlayFrom(_searchTracks, i); }
-    private void OnPlaylistClick(object s, ItemClickEventArgs e) { int i = TagIndex(e.ClickedItem); if (i >= 0 && i < _playlists.Count) OpenPlaylist(_playlists[i]); }
-    private void OnSearchGridClick(object s, ItemClickEventArgs e) { int i = TagIndex(e.ClickedItem); if (i >= 0 && i < _searchActions.Count) _searchActions[i](); }
+    private void OnPlaylistClick(object s, ItemClickEventArgs e)
+    {
+        int i = TagIndex(e.ClickedItem);
+        if (i < 0) return;
+        if (_shelfPicker.SelectedIndex == 1 && _library?.Albums is { } albums && i < albums.Count) OpenAlbum(albums[i]);
+        else if (_shelfPicker.SelectedIndex == 2 && _library?.Artists is { } artists && i < artists.Count) OpenArtist(artists[i].Id);
+        else if (_shelfPicker.SelectedIndex == 0 && i < _playlists.Count) OpenPlaylist(_playlists[i]);
+    }
 
     // ---- OpenDeezer Connect (LAN device picker) ------------------------------
     private async void OnConnectOpened(object sender, object args)
     {
-        int gen = ++_connectGen; // drops a previous (slower) open
+        CancelDeviceScan();
         _connectList.Items.Clear();
         _connectStatus.Visibility = Visibility.Visible;
         if (!_loggedIn) { _connectStatus.Text = Loc.S("Connect_SignIn"); return; }
         _connectStatus.Text = Loc.S("Connect_Searching");
-        var (devs, connAddr) = await Task.Run(() =>
+        int scan = _connectScan = DeezerCore.DZNewDeviceScan();
+        var (devs, connAddr, tailnet) = await Task.Run(() =>
         {
-            var d = Wire.ParseConnectDevices(DeezerCore.TakeJson(DeezerCore.DZDiscoverDevices(700)));
-            return (d, DeezerCore.ConnectedDevice());
+            bool t = DeezerCore.Tailnet().On;
+            var d = Wire.ParseConnectDevices(DeezerCore.TakeJson(DeezerCore.DZRunDeviceScan(scan, 700)));
+            return (d, DeezerCore.ConnectedDevice(), t);
         });
-        if (gen != _connectGen) return; // a newer open superseded this one
+        if (scan != _connectScan) return;
+        _connectScan = 0;
         _connectDevices = devs;
         string connName = "";
         foreach (var d in _connectDevices) if (d.Addr == connAddr) connName = d.Name;
@@ -1805,9 +2745,18 @@ public sealed partial class MainWindow : Window
             var d = _connectDevices[i];
             string sub = Wire.ConnectTypeLabel(d.Client);
             if (!string.IsNullOrEmpty(d.Version)) sub = Loc.Format("Connect_VersionFormat", sub, d.Version);
-            _connectList.Items.Add(MakeConnectRow(string.IsNullOrEmpty(d.Name) ? d.Addr : d.Name, sub, d.Addr == connAddr, i));
+            if (d.Tailnet) sub = Loc.S(!d.Reachable ? "Connect_NotReachable" : d.Paired ? "Connect_Paired" : "Connect_AsksForCode");
+            var row = MakeConnectRow(string.IsNullOrEmpty(d.Name) ? d.Addr : d.Name, sub, d.Addr == connAddr, i);
+            if (d.Tailnet && !d.Reachable)
+            {
+                var off = new ListViewItem { Content = row, IsEnabled = false };
+                AutomationProperties.SetName(off, AutomationProperties.GetName(row));
+                row = off;
+            }
+            _connectList.Items.Add(row);
         }
-        if (_connectDevices.Count == 0) _connectStatus.Text = Loc.S("Connect_NoDevices");
+        if (tailnet) _connectStatus.Text = Loc.S(_connectDevices.Count == 0 ? "Connect_NoPlayers" : "Connect_TailnetNote");
+        else if (_connectDevices.Count == 0) _connectStatus.Text = Loc.S("Connect_NoDevices");
         else _connectStatus.Visibility = Visibility.Collapsed;
     }
 
@@ -1826,15 +2775,53 @@ public sealed partial class MainWindow : Window
     private async void DispatchConnect(string addr, string name)
     {
         if (string.IsNullOrEmpty(addr)) return;
+        int profile = _profileVersion;
         var (ok, connAddr) = await Task.Run(() =>
         {
+            if (!StillAsked(profile)) return (false, "");
             int r = DeezerCore.DZConnectDevice(addr);
             return (r != 0, DeezerCore.ConnectedDevice());
         });
+        if (profile != _profileVersion) return;
         if (!ok)
         {
             bool needsPair = await Task.Run(() => DeezerCore.ConnectNeedsPairing());
-            if (needsPair) _ = ShowMessage(Loc.S("Dialog_ConnectNeedsPairingTitle"), Loc.S("Dialog_ConnectNeedsPairingBody"));
+            if (profile != _profileVersion) return;
+            if (needsPair)
+            {
+                // The device only accepts paired controllers: ask for the 6-digit code
+                // its phone remote shows, trade it for a session, then connect to the
+                // same address again. A refused code brings the prompt back until the
+                // user cancels (the engine does not say why it was refused). A player of
+                // the tailnet shows its code once pairing is opened on it.
+                bool player = addr.StartsWith("https://", StringComparison.Ordinal);
+                string rejected = Loc.S(player ? "Dialog_ConnectPlayerRejected" : "Dialog_ConnectPairingRejected");
+                string message = Loc.S(player ? "Dialog_ConnectPlayerBody" : "Dialog_ConnectNeedsPairingBody");
+                while (!ok)
+                {
+                    string code = (await PromptText(Loc.S("Dialog_ConnectNeedsPairingTitle"), "", "", message)).Trim();
+                    if (profile != _profileVersion) return;
+                    if (string.IsNullOrEmpty(code)) break; // cancelled
+                    bool paired = await Task.Run(() => StillAsked(profile) && DeezerCore.PairDevice(addr, code));
+                    if (profile != _profileVersion) return;
+                    if (!paired) { message = rejected; continue; }
+                    bool stillNeedsPair = false;
+                    (ok, connAddr) = await Task.Run(() =>
+                    {
+                        if (!StillAsked(profile)) return (false, "");
+                        int r = DeezerCore.DZConnectDevice(addr);
+                        stillNeedsPair = r == 0 && DeezerCore.ConnectNeedsPairing();
+                        return (r != 0, DeezerCore.ConnectedDevice());
+                    });
+                    if (profile != _profileVersion) return;
+                    if (ok) break;
+                    // Paired, and the device still wants a code: ask again. Any
+                    // other failure is the generic connect error.
+                    if (stillNeedsPair) { message = rejected; continue; }
+                    _ = ShowMessage(Loc.S("Dialog_ConnectFailTitle"), Loc.S("Dialog_ConnectFailBody"));
+                    break;
+                }
+            }
             else _ = ShowMessage(Loc.S("Dialog_ConnectFailTitle"), Loc.S("Dialog_ConnectFailBody"));
         }
         UpdateConnectIndicator(connAddr, ok ? name : "");
@@ -1842,12 +2829,15 @@ public sealed partial class MainWindow : Window
 
     private async void DispatchDisconnect()
     {
+        int profile = _profileVersion;
         await Task.Run(() => DeezerCore.DZDisconnectDevice()); // playback returns to this computer
+        if (profile != _profileVersion) return;
         UpdateConnectIndicator("", "");
     }
 
     private void UpdateConnectIndicator(string addr, string name)
     {
+        if (addr != "") EndFlow();
         _connectedAddr = addr;
         // Casting chip: visible with "Playing on <device>" while a Connect device
         // owns playback; collapsed (zero footprint) otherwise.
@@ -1863,20 +2853,18 @@ public sealed partial class MainWindow : Window
         if (_connectBtn == null) return;
         if (!string.IsNullOrEmpty(addr))
         {
-            _connectBtn.Foreground = _accent;
+            _connectIcon.Style = Themed("AccentIcon");
             string who = string.IsNullOrEmpty(name) ? addr : name;
             ToolTipService.SetToolTip(_connectBtn, Loc.Format("Connect_PlayingOnFormat", who));
         }
         else
         {
-            _connectBtn.ClearValue(Control.ForegroundProperty);
+            _connectIcon.Style = null;
             ToolTipService.SetToolTip(_connectBtn, Loc.S("Tooltip_Connect"));
         }
     }
 
     // ---- library mutations: like / add-to-playlist / playlist CRUD -----------
-    // No "is-liked" query exists, so the heart is a local toggle that resets to off
-    // on every track change (SetNowPlaying).
     private void OnLike(object s, RoutedEventArgs e)
     {
         if (_suppressLike) return; // programmatic reset, not a user click
@@ -1885,35 +2873,33 @@ public sealed partial class MainWindow : Window
         if (string.IsNullOrEmpty(id)) { _suppressLike = true; _likeBtn.IsChecked = false; _suppressLike = false; return; }
         DispatchLike(id, want);
     }
-    private async void DispatchLike(string id, bool like)
-    {
-        // Keep the liked-ids cache in step so the heart stays truthful across track
-        // changes (and a row-like updates the now-playing heart when it's the same
-        // track). Runs on the UI thread before the blocking engine call.
-        if (like) _likedIds.Add(id); else _likedIds.Remove(id);
-        if (id == CurrentTrackId()) RefreshLikeForCurrent();
-        await Task.Run(() => { if (like) DeezerCore.DZAddFavorite(id); else DeezerCore.DZRemoveFavorite(id); });
-    }
     // Seed the liked-ids cache from the engine's favorite-id list (off-thread), then
     // refresh the now-playing heart to match. Called at login and on favorites load.
     private async void SeedLikedIds()
     {
         if (!_loggedIn) return;
-        var ids = await Task.Run(() => DeezerCore.FavoriteIDs());
+        if (_listener == "") return;
+        int request = ++_likesRequest;
+        _likesLoading = true;
+        var ids = await ReadOwn(DeezerCore.FavoriteIDs);
+        if (request != _likesRequest) return;
+        _likesLoading = false;
         _likedIds = new HashSet<string>(ids);
         RefreshLikeForCurrent();
     }
-    // Set the now-playing heart from the liked-ids cache for the current track.
+    // Set the now-playing heart from the liked-ids cache for the current track, and
+    // the hearts in the lists.
     private void RefreshLikeForCurrent()
     {
         if (_likeBtn == null) return;
         string id = CurrentTrackId();
         bool liked = !string.IsNullOrEmpty(id) && _likedIds.Contains(id);
         _suppressLike = true; _likeBtn.IsChecked = liked; _suppressLike = false;
+        ShowRowMarks();
     }
     private void OnRowLike(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is string id && !string.IsNullOrEmpty(id)) DispatchLike(id, true);
+        if ((sender as FrameworkElement)?.Tag is string id && !string.IsNullOrEmpty(id)) DispatchLike(id, !_likedIds.Contains(id));
     }
     private void OnRowAddToPlaylist(object sender, RoutedEventArgs e)
     {
@@ -1923,9 +2909,7 @@ public sealed partial class MainWindow : Window
     private bool CanRemoveFromOpenPlaylist()
     {
         if (_collectionKind != CollectionKind.Playlist || string.IsNullOrEmpty(_collectionId)) return false;
-        foreach (var p in _playlists) if (p.Id == _collectionId) return true;
-        foreach (var p in _homePlaylists) if (p.Id == _collectionId) return true;
-        return false;
+        return _listener != "" && _playlists.Exists(p => p.Id == _collectionId && p.CanEdit);
     }
 
     private async void OnRowRemoveFromPlaylist(object sender, RoutedEventArgs e)
@@ -1933,13 +2917,17 @@ public sealed partial class MainWindow : Window
         if (!CanRemoveFromOpenPlaylist()) return;
         if ((sender as FrameworkElement)?.Tag is not string id || string.IsNullOrEmpty(id)) return;
         string playlistId = _collectionId;
-        bool ok = await Task.Run(() => DeezerCore.DZRemoveFromPlaylist(playlistId, id) != 0);
+        string listener = _listener;
+        int version = _profileVersion;
+        bool ok = await Task.Run(() => DeezerCore.DZEditPlaylist(listener, "remove", playlistId, id) != 0);
+        if (version != _profileVersion) return;
         if (!ok)
         {
             _ = ShowMessage(Loc.S("Dialog_RemoveFailTitle"), Loc.S("Dialog_RemoveFailBody"));
             return;
         }
-        if (_collectionId != playlistId) return;
+        if (_collectionId != playlistId) { ReadAgain(playlistId); return; }
+        _movePage = null;
         _tracks.RemoveAll(t => t.Id == id);
         FillTrackList(_trackList, _tracks);
     }
@@ -1947,10 +2935,12 @@ public sealed partial class MainWindow : Window
     private async Task RefreshResumeAction()
     {
         if (_homeResumeBtn == null) return;
-        var saved = await Task.Run(() => Wire.ParseSession(DeezerCore.SessionJSON()));
-        if (saved.Tracks.Count == 0)
+        int profile = _profileVersion;
+        var saved = await ReadOwn(() => Wire.ParseSession(DeezerCore.SessionJSON()));
+        if (profile != _profileVersion) return;
+        if (saved.Tracks.Count == 0 || _nowId != "") // or something was played since
         {
-            _homeResumeBtn.Visibility = Visibility.Collapsed;
+            _homeResume.Visibility = Visibility.Collapsed;
             return;
         }
         int i = saved.Index;
@@ -1958,12 +2948,17 @@ public sealed partial class MainWindow : Window
         string title = saved.Tracks[i].Name;
         _homeResumeBtn.Content = string.IsNullOrEmpty(title) ? Loc.S("Home_Resume") : Loc.Format("Home_ResumeFormat", title);
         AutomationProperties.SetName(_homeResumeBtn, Loc.S("Home_Resume"));
-        _homeResumeBtn.Visibility = Visibility.Visible;
+        _homeResume.Visibility = Visibility.Visible;
     }
 
     private async void ResumeSavedSession()
     {
-        bool ok = await Task.Run(() => DeezerCore.SessionResume());
+        if (_authInFlight > 0) return;
+        _mixAsked++;
+        int profile = _profileVersion;
+        string listener = _listener;
+        bool ok = await Task.Run(() => DeezerCore.SessionResume(listener));
+        if (profile != _profileVersion) return;
         if (!ok)
         {
             _ = ShowMessage(Loc.S("Dialog_ResumeFailTitle"), Loc.S("Dialog_ResumeFailBody"));
@@ -1973,6 +2968,9 @@ public sealed partial class MainWindow : Window
         var tracks = await Task.Run(() => DeezerCore.Queue());
         int idx = await Task.Run(() => DeezerCore.DZQueueIndex());
         if (tracks.Count == 0) return;
+        if (profile != _profileVersion) return;
+        ++_queueReplacement;
+        EndFlow();
         _queue = tracks;
         _queueIndex = idx >= 0 && idx < tracks.Count ? idx : 0;
         // This queue came from the engine, so both already match. Without the flag
@@ -1982,7 +2980,7 @@ public sealed partial class MainWindow : Window
         SetNowPlaying(_queue[_queueIndex]);
         RearmPreloadAfterQueueEdit();
         RefreshQueuePanel();
-        _homeResumeBtn.Visibility = Visibility.Collapsed;
+        _homeResume.Visibility = Visibility.Collapsed;
     }
 
     private static void SaveSessionQuiet()
@@ -1992,8 +2990,21 @@ public sealed partial class MainWindow : Window
 
     private async void SeedOfflineIds()
     {
-        var cache = await Task.Run(() => Wire.ParseCache(DeezerCore.CacheJSON()));
-        ApplyOfflineCache(cache);
+        if (_readingBadges || _listener == "") return;
+        _readingBadges = true;
+        int profile = _profileVersion;
+        try
+        {
+            var snapshot = await ReadOwn(() =>
+            {
+                long stamp = DeezerCore.DZCacheVersion();
+                return (stamp, cache: Wire.ParseCache(DeezerCore.CacheJSON()));
+            });
+            if (profile != _profileVersion || _listener == "" || snapshot.stamp != DeezerCore.DZCacheVersion()) return;
+            _badgeVersion = snapshot.stamp;
+            ApplyOfflineCache(snapshot.cache);
+        }
+        finally { _readingBadges = false; }
     }
 
     private void ApplyOfflineCache(CacheInfo cache)
@@ -2001,64 +3012,45 @@ public sealed partial class MainWindow : Window
         var next = new HashSet<string>();
         foreach (var ct in cache.Tracks)
             if (!string.IsNullOrEmpty(ct.Id)) next.Add(ct.Id);
+        if (_offlineIds.SetEquals(next)) return;
         _offlineIds = next;
-        if (_tracks.Count > 0) FillTrackList(_trackList, _tracks);
+        ShowRowMarks();
     }
 
-    // Premium-only offline export. Downloads the track to the engine's shared
-    // default folder ("" destDir) off the UI thread, then reports the saved path
-    // or the engine's error via the same modal helper the other row actions use.
-    private async void OnRowDownload(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is not string id || string.IsNullOrEmpty(id)) return;
-        if (!_account.Premium) { _ = ShowMessage(Loc.S("Dialog_DownloadFailTitle"), Loc.S("Menu_DownloadRequiresPremium")); return; }
-        string json = await Task.Run(() => DeezerCore.Download(id, "")); // "" -> shared default folder
-        string path = "", err = "";
-        try
-        {
-            using var doc = JsonDocument.Parse(string.IsNullOrEmpty(json) ? "{}" : json);
-            path = doc.RootElement.Str("path");
-            err = doc.RootElement.Str("error");
-        }
-        catch { }
-        if (!string.IsNullOrEmpty(path))
-            _ = ShowMessage(Loc.S("Dialog_DownloadDoneTitle"), Loc.Format("Dialog_DownloadDoneBodyFormat", path));
-        else
-            _ = ShowMessage(Loc.S("Dialog_DownloadFailTitle"), string.IsNullOrEmpty(err) ? Loc.S("Dialog_DownloadFailBody") : err);
-    }
-
-    // ---- radio (song / artist mixes -> the shared Flow path) -----------------
+    // ---- radio (song / artist mixes) -----------------------------------------
     private void OnRowStartRadio(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is string id && !string.IsNullOrEmpty(id)) StartTrackRadio(id);
     }
-    private async void StartTrackRadio(string id)
+    private void StartTrackRadio(string id)
     {
-        if (!_loggedIn || string.IsNullOrEmpty(id)) return;
-        int gen = ++_browseGen;
-        var tracks = await Task.Run(() => DeezerCore.TrackMix(id));
-        if (gen != _browseGen) return; // superseded by a newer navigation
-        LoadRadioResult(Loc.S("Radio_SongHeader"), tracks);
+        if (!string.IsNullOrEmpty(id)) StartMix(Loc.S("Radio_SongHeader"), () => DeezerCore.DZTrackMixJSON(id));
     }
-    private async void StartArtistRadio(string artistId)
+    private void StartArtistRadio(string artistId)
     {
-        if (!_loggedIn || string.IsNullOrEmpty(artistId)) return;
-        int gen = ++_browseGen;
-        var tracks = await Task.Run(() => DeezerCore.ArtistMix(artistId));
-        if (gen != _browseGen) return;
-        LoadRadioResult(Loc.S("Radio_ArtistHeader"), tracks);
+        if (!string.IsNullOrEmpty(artistId)) StartMix(Loc.S("Radio_ArtistHeader"), () => DeezerCore.DZArtistMixJSON(artistId));
     }
-    // Shared: show the mix in the track list and auto-play its head, like Flow.
+    // The last one asked for plays, unless the listener has gone elsewhere or asked for
+    // something else to play. The page they asked on goes on loading.
+    private int _mixAsked;
+    private async void StartMix(string title, Func<IntPtr> call)
+    {
+        if (!_loggedIn || _authInFlight > 0) return;
+        var from = (++_mixAsked, _browseGen, _back.Count);
+        var tracks = await Task.Run(() => Wire.ParseTracks(DeezerCore.TakeJson(call())));
+        if (_authInFlight == 0 && from == (_mixAsked, _browseGen, _back.Count)) LoadRadioResult(title, tracks);
+    }
+    // Shared: show the mix in the track list and auto-play its head.
     private void LoadRadioResult(string header, List<Track> tracks)
     {
         if (tracks.Count == 0) { _ = ShowMessage(Loc.S("Dialog_RadioFailTitle"), Loc.S("Dialog_RadioFailBody")); return; }
-        _lyricsShown = false;
-        _nav.Header = header;
-        _nav.Content = _tracksPage;
-        SetCollectionContext(CollectionKind.None, ""); // a mix isn't a downloadable collection
-        _tracks = tracks;
-        _artGen++;
-        FillTrackList(_trackList, _tracks);
+        OpenPage(header, _tracksPage, () =>
+        {
+            SetCollectionContext(CollectionKind.None, ""); // a mix isn't a downloadable collection
+            _tracks = tracks;
+            _artGen++;
+            FillTrackList(_trackList, _tracks);
+        });
         PlayFrom(_tracks, 0);
     }
 
@@ -2067,13 +3059,14 @@ public sealed partial class MainWindow : Window
     {
         if (!_loggedIn) return;
         int gen = ++_browseGen;
-        var (recent, stats) = await Task.Run(() => (DeezerCore.HistoryRecent(100), DeezerCore.HistoryStats(30)));
+        int days = _historyDays;
+        var (recent, stats) = await ReadOwn(() => (DeezerCore.HistoryRecent(100), DeezerCore.HistoryStats(days)));
         if (gen != _browseGen) return; // superseded by a newer navigation
         _recentTracks = recent;
         _recentTopTracks = stats.TopTracks;
         _artGen++; // recent/stat rows carry no artwork, but keep the token monotonic
 
-        // Total listening time over the last 30 days (hours + minutes).
+        // Total listening time over the period (hours + minutes).
         long sec = stats.TotalSeconds < 0 ? 0 : stats.TotalSeconds;
         _recentTotalText.Text = Loc.Format("Recent_ListenTimeFormat", sec / 3600, (sec % 3600) / 60);
 
@@ -2082,11 +3075,12 @@ public sealed partial class MainWindow : Window
         // Top tracks: reuse the track-row factory (id-playable). The play count is
         // folded into the artist line since the row has no dedicated stat column.
         _recentTopTracksList.Items.Clear();
+        MarksOf(_recentTopTracksList).Clear();
         for (int i = 0; i < _recentTopTracks.Count; i++)
         {
             var ts = _recentTopTracks[i];
             string playsText = Loc.Plural("Plays", ts.Plays);
-            _recentTopTracksList.Items.Add(MakeTrackRow(new Track
+            _recentTopTracksList.Items.Add(MakeTrackRow(_recentTopTracksList, new Track
             {
                 Id = ts.TrackId,
                 Name = ts.Title,
@@ -2103,7 +3097,7 @@ public sealed partial class MainWindow : Window
             g.ColumnDefinitions.Add(ColAuto());
             var name = new TextBlock { Text = a.Artist, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(name, 0); g.Children.Add(name);
-            var plays = new TextBlock { Text = Loc.Plural("Plays", a.Plays), Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center };
+            var plays = new TextBlock { Text = Loc.Plural("Plays", a.Plays), Style = Themed("SecondaryText"), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(plays, 1); g.Children.Add(plays);
             _recentTopArtistsList.Items.Add(g);
         }
@@ -2129,47 +3123,18 @@ public sealed partial class MainWindow : Window
     {
         _collectionKind = kind;
         _collectionId = id;
+        _saveTarget = null;
+        _saveList.Visibility = Visibility.Collapsed;
         if (_tracksActionBar == null) return;
-        if (kind == CollectionKind.None || string.IsNullOrEmpty(id))
-        {
-            _tracksActionBar.Visibility = Visibility.Collapsed;
-            return;
-        }
-        _tracksActionBar.Visibility = Visibility.Visible;
-        _tracksDownloadLabel.Text = kind == CollectionKind.Album ? Loc.S("Btn_DownloadAlbum") : Loc.S("Btn_DownloadPlaylist");
-        // Premium-gate exactly like the single-track download.
-        _tracksDownloadBtn.IsEnabled = _account.Premium;
-        ToolTipService.SetToolTip(_tracksDownloadBtn, _account.Premium ? null : Loc.S("Menu_DownloadRequiresPremium"));
+        ShowAlbumLine(kind == CollectionKind.Album ? id : "");
+        _addAlbum.Visibility = Visibility.Collapsed;
+        SetPageLink(kind switch { CollectionKind.Album => "album", CollectionKind.Playlist => "playlist", _ => "" }, id);
     }
-    private async void OnDownloadCollection(object sender, RoutedEventArgs e)
+    private void OnDownloadCollection(object sender, RoutedEventArgs e)
     {
-        var kind = _collectionKind;
-        string id = _collectionId;
-        if (kind == CollectionKind.None || string.IsNullOrEmpty(id)) return;
-        if (!_account.Premium) { _ = ShowMessage(Loc.S("Dialog_DownloadFailTitle"), Loc.S("Menu_DownloadRequiresPremium")); return; }
-        // Busy state: the batch download blocks (per-track network + decrypt).
-        _tracksDownloadBtn.IsEnabled = false;
-        string prevText = _tracksDownloadLabel.Text;
-        _tracksDownloadLabel.Text = Loc.S("Status_Downloading");
-        string json = await Task.Run(() => DeezerCore.TakeJson(
-            kind == CollectionKind.Album ? DeezerCore.DZDownloadAlbum(id) : DeezerCore.DZDownloadPlaylist(id)));
-        _tracksDownloadLabel.Text = prevText;
-        _tracksDownloadBtn.IsEnabled = _account.Premium;
-        long saved = 0, failed = 0; string dir = "", err = "";
-        try
-        {
-            using var doc = JsonDocument.Parse(string.IsNullOrEmpty(json) ? "{}" : json);
-            var o = doc.RootElement;
-            saved = o.Num("saved");
-            failed = o.Num("failed");
-            dir = o.Str("dir");
-            err = o.Str("error");
-        }
-        catch { }
-        if (saved > 0)
-            _ = ShowMessage(Loc.S("Dialog_DownloadDoneTitle"), Loc.Format("Dialog_DownloadBatchDoneFormat", saved, failed, dir));
-        else
-            _ = ShowMessage(Loc.S("Dialog_DownloadFailTitle"), string.IsNullOrEmpty(err) ? Loc.S("Dialog_DownloadFailBody") : err);
+        if (_collectionKind == CollectionKind.None || _collectionId == "") return;
+        ShowFileExports(_collectionKind == CollectionKind.Album ? "album" : "playlist",
+                        _collectionId, _nav.Header as string ?? _collectionId);
     }
 
     private void OnAddCurrentToPlaylist(object s, RoutedEventArgs e)
@@ -2179,12 +3144,48 @@ public sealed partial class MainWindow : Window
         ShowAddToPlaylist(id);
     }
 
-    // Picker: "New playlist…" + the user's playlists. Selection adds the track;
-    // "New playlist…" prompts for a name, creates it, then adds the track.
-    private async void ShowAddToPlaylist(string trackId)
+    private static string SendPlaylist(string owner, string request) =>
+        DeezerCore.TakeJson(DeezerCore.DZPlaylistFormJSON(owner, request));
+
+    private static string AdditionMessage(PlaylistForm form) => form.State switch
     {
-        if (!_loggedIn || string.IsNullOrEmpty(trackId)) return;
-        var plists = await Task.Run(() => DeezerCore.Playlists());
+        Phase.Writing => Loc.S("Playlist_Saving"),
+        Phase.Review => Loc.Format("Playlist_Repeats", form.Repeats),
+        Phase.Added => Loc.S("Playlist_Added"),
+        Phase.Partial => Loc.S("Playlist_Partial"),
+        Phase.SelectionChanged => Loc.S("Playlist_SelectionChanged"),
+        Phase.ReadOnly => Loc.S("Playlist_CannotAdd"),
+        _ => Loc.S("Library_Unconfirmed"),
+    };
+
+    private void ShowAddToPlaylist(string trackId)
+    {
+        if (!string.IsNullOrEmpty(trackId))
+            PickPlaylist(new JsonObject { ["tracks"] = new JsonArray(trackId) });
+    }
+
+    private async void PickPlaylist(JsonObject selection)
+    {
+        if (!_loggedIn || _saving) return;
+        string listener = _listener;
+        int version = _profileVersion;
+        if (listener == "" || _playlistDialog != null) return;
+        if (_readingDestinations) return;
+        _readingDestinations = true;
+        List<Playlist>? plists;
+        try
+        {
+            var shelves = await ReadOwn(() => Wire.ParseLibrary(DeezerCore.TakeJson(DeezerCore.DZLibraryJSON()), listener));
+            plists = shelves?.Playlists?.FindAll(p => p.CanEdit);
+        }
+        catch (Exception) { plists = null; }
+        finally { if (version == _profileVersion) _readingDestinations = false; }
+        if (version != _profileVersion || listener != _listener || _playlistDialog != null) return;
+        if (plists == null)
+        {
+            await ShowMessage(Loc.S("Dialog_AddFailTitle"), Loc.S("Playlist_Destinations"));
+            return;
+        }
 
         var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 360, MinWidth = 320 };
         list.Items.Add(new TextBlock { Text = Loc.S("Dialog_NewPlaylistItem") }); // index 0
@@ -2200,77 +3201,248 @@ public sealed partial class MainWindow : Window
             CloseButtonText = Loc.S("Btn_Cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
-        if (await ShowDialog(dlg) != ContentDialogResult.Primary) return;
-
-        int idx = list.SelectedIndex;
-        if (idx < 0) return;
-        string playlistId;
-        if (idx == 0) // New playlist…
+        _playlistDialog = dlg;
+        bool create = false;
+        var form = new PlaylistForm(listener, _account.UserId, "", selection, SendPlaylist);
+        var message = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        bool Current() => version == _profileVersion && listener == _listener && _playlistDialog == dlg;
+        void Render()
         {
-            string name = (await PromptText(Loc.S("Dialog_NewPlaylistTitle"), Loc.S("Dialog_PlaylistNamePlaceholder"), "")).Trim();
-            if (string.IsNullOrEmpty(name)) return;
-            playlistId = await Task.Run(() => Wire.ParseCreatedId(DeezerCore.TakeJson(DeezerCore.DZCreatePlaylist(name))));
-            if (string.IsNullOrEmpty(playlistId)) { _ = ShowMessage(Loc.S("Dialog_CreateFailTitle"), Loc.S("Dialog_CreateFailBody")); return; }
+            bool writing = form.State == Phase.Writing;
+            bool review = form.State == Phase.Review;
+            dlg.DefaultButton = ContentDialogButton.Close;
+            dlg.IsPrimaryButtonEnabled = false;
+            dlg.PrimaryButtonText = writing ? Loc.S("Playlist_Saving") : "";
+            dlg.SecondaryButtonText = review ? Loc.S("Playlist_Keep") : "";
+            dlg.CloseButtonText = writing ? "" : Loc.S(review ? "Btn_Cancel" : "Btn_Close");
+            if (!ReferenceEquals(dlg.Content, message)) dlg.Content = message;
+            message.Text = AdditionMessage(form);
         }
-        else
+        async Task Write(Task operation)
         {
-            int pi = idx - 1;
-            if (pi < 0 || pi >= plists.Count) return;
-            playlistId = plists[pi].Id;
+            Render();
+            await operation;
+            if (!Current()) return;
+            if (form.State == Phase.Closed) { dlg.Hide(); return; }
+            Render();
         }
-        if (string.IsNullOrEmpty(playlistId)) return;
-        bool ok = await Task.Run(() => DeezerCore.DZAddToPlaylist(playlistId, trackId) != 0);
-        if (!ok) _ = ShowMessage(Loc.S("Dialog_AddFailTitle"), Loc.S("Dialog_AddFailBody"));
+        dlg.PrimaryButtonClick += async (_, args) =>
+        {
+            if (!Current() || form.State != Phase.Ready) { args.Cancel = true; return; }
+            int index = list.SelectedIndex;
+            if (index == 0) { create = true; form.Close(); return; }
+            args.Cancel = true;
+            if (index < 0 || index > plists.Count) return;
+            dlg.Title = plists[index - 1].Name;
+            await Write(form.Append(plists[index - 1].Id));
+        };
+        dlg.SecondaryButtonClick += async (_, args) =>
+        {
+            args.Cancel = true;
+            if (Current() && form.State == Phase.Review) await Write(form.Confirm());
+        };
+        dlg.Closing += (_, args) => { if (Current() && form.State == Phase.Writing) args.Cancel = true; };
+        try { await ShowDialog(dlg); }
+        finally
+        {
+            form.Close();
+            if (_playlistDialog == dlg) _playlistDialog = null;
+        }
+        if (version != _profileVersion || listener != _listener) return;
+        if (create) await ShowPlaylistForm(null, selection);
+        else if (form.Refresh) LoadPlaylists();
     }
 
-    private async void OnNewPlaylist(object s, RoutedEventArgs e)
-    {
-        if (!_loggedIn) return;
-        string name = (await PromptText(Loc.S("Dialog_NewPlaylistTitle"), Loc.S("Dialog_PlaylistNamePlaceholder"), "")).Trim();
-        if (string.IsNullOrEmpty(name)) return;
-        string newId = await Task.Run(() => Wire.ParseCreatedId(DeezerCore.TakeJson(DeezerCore.DZCreatePlaylist(name))));
-        if (string.IsNullOrEmpty(newId)) { _ = ShowMessage(Loc.S("Dialog_CreateFailTitle"), Loc.S("Dialog_CreateFailBody")); return; }
-        LoadPlaylists(); // refresh the grid
-    }
+    private bool _readingDestinations;
+    private ContentDialog? _playlistDialog;
 
-    private async void OnPlaylistRename(object sender, RoutedEventArgs e)
+    private async Task ShowPlaylistForm(Playlist? playlist, JsonObject? selection = null)
     {
-        if ((sender as FrameworkElement)?.Tag is not int i || i < 0 || i >= _playlists.Count) return;
-        var p = _playlists[i];
-        string name = (await PromptText(Loc.S("Dialog_RenamePlaylistTitle"), Loc.S("Dialog_PlaylistNamePlaceholder"), p.Name)).Trim();
-        if (string.IsNullOrEmpty(name)) return;
-        bool ok = await Task.Run(() => DeezerCore.DZRenamePlaylist(p.Id, name) != 0);
-        if (!ok) { _ = ShowMessage(Loc.S("Dialog_RenameFailTitle"), Loc.S("Dialog_RenameFailBody")); return; }
+        if (!_loggedIn || _saving || _listener == "" || _playlistDialog != null) return;
+        if (playlist != null && (!Owns(playlist) || string.IsNullOrEmpty(playlist.Id) || selection != null)) return;
+        int version = _profileVersion;
+        string listener = _listener;
+        var form = new PlaylistForm(listener, _account.UserId, playlist?.Id ?? "", selection, SendPlaylist);
+
+        var name = new TextBox { Header = Loc.S("Dialog_PlaylistNamePlaceholder"), AcceptsReturn = false };
+        var description = new TextBox
+        {
+            Header = Loc.S("Playlist_Description"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            MinHeight = 88, MaxHeight = 156,
+        };
+        ScrollViewer.SetVerticalScrollBarVisibility(description, ScrollBarVisibility.Auto);
+        var visibility = new ComboBox
+        {
+            Header = Loc.S("Playlist_Visibility"), HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        string[] modes = { "private", "public", "collaborative" };
+        visibility.Items.Add(Loc.S("Playlist_Private"));
+        visibility.Items.Add(Loc.S("Playlist_Public"));
+        visibility.Items.Add(Loc.S("Playlist_Collaborative"));
+        visibility.SelectedIndex = 0;
+
+        var fields = new StackPanel { Spacing = 12 };
+        fields.Children.Add(name);
+        fields.Children.Add(description);
+        fields.Children.Add(visibility);
+        var message = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        var body = new StackPanel { Spacing = 12 };
+        body.Children.Add(message);
+        body.Children.Add(fields);
+        var dlg = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = Loc.S(form.Creating ? "Dialog_NewPlaylistTitle" : "Playlist_Edit"),
+            Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            CloseButtonText = Loc.S("Btn_Cancel"),
+        };
+        _playlistDialog = dlg;
+        bool Current() => version == _profileVersion && listener == _listener && _playlistDialog == dlg;
+        string loadedDescription = "";
+
+        void EnableSave()
+        {
+            dlg.IsPrimaryButtonEnabled = form.CanRead ||
+                (form.State == Phase.Ready && !string.IsNullOrWhiteSpace(name.Text) &&
+                 visibility.SelectedIndex >= 0 && visibility.SelectedIndex < modes.Length);
+        }
+
+        void Render()
+        {
+            var state = form.State;
+            bool editable = state == Phase.Ready;
+            bool writing = state == Phase.Writing;
+            bool terminal = state is Phase.ReadOnly or Phase.Unconfirmed or Phase.Added or Phase.Partial or Phase.SelectionChanged;
+            dlg.SecondaryButtonText = state == Phase.Review ? Loc.S("Playlist_Keep") : "";
+            if (state == Phase.Review)
+            {
+                dlg.Title = name.Text;
+                dlg.DefaultButton = ContentDialogButton.Close;
+            }
+            fields.Visibility = (form.Creating || form.HasSnapshot) && (selection == null || editable) ? Visibility.Visible : Visibility.Collapsed;
+            // Keep a conflicted draft selectable until an explicit reload succeeds.
+            name.IsReadOnly = description.IsReadOnly = !editable;
+            visibility.IsEnabled = editable;
+            dlg.CloseButtonText = writing ? "" : Loc.S(terminal ? "Btn_Close" : "Btn_Cancel");
+            dlg.PrimaryButtonText = state switch
+            {
+                Phase.Conflict => Loc.S("Playlist_Reload"),
+                Phase.Unavailable => Loc.S("Action_Retry"),
+                Phase.Ready or Phase.Writing => Loc.S("Btn_Save"),
+                _ => "",
+            };
+            message.Text = state switch
+            {
+                Phase.Reading => Loc.S("Status_Loading"),
+                Phase.Writing => Loc.S("Playlist_Saving"),
+                Phase.Conflict => Loc.S("Playlist_Conflict"),
+                Phase.Unavailable => Loc.S("Playlist_LoadFailed"),
+                Phase.ReadOnly => Loc.S(selection == null ? "Playlist_ReadOnly" : "Playlist_CannotAdd"),
+                Phase.Unconfirmed => Loc.S("Library_Unconfirmed"),
+                Phase.Review or Phase.Added or Phase.Partial or Phase.SelectionChanged => AdditionMessage(form),
+                _ => "",
+            };
+            message.Visibility = message.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+            EnableSave();
+        }
+
+        async Task Submit()
+        {
+            if (!Current()) return;
+            bool read = form.CanRead;
+            if (!read && (!dlg.IsPrimaryButtonEnabled || form.State != Phase.Ready)) return;
+            // WinUI normalizes line endings. Preserve the exact service value on title-only edits.
+            string text = form.HasSnapshot && description.Text == loadedDescription ? form.Description : description.Text;
+            var operation = read ? form.Read() : form.Save(name.Text, text, modes[visibility.SelectedIndex]);
+            Render(); // the state changes synchronously before dispatch
+            await operation;
+            if (!Current()) return;
+            if (form.State == Phase.Closed) { dlg.Hide(); return; }
+            if (read && form.State == Phase.Ready)
+            {
+                name.Text = form.Title;
+                description.Text = form.Description;
+                loadedDescription = description.Text;
+                visibility.SelectedIndex = Array.IndexOf(modes, form.Visibility);
+            }
+            Render();
+        }
+
+        name.TextChanged += (_, _) => EnableSave();
+        visibility.SelectionChanged += (_, _) => EnableSave();
+        dlg.PrimaryButtonClick += async (_, args) =>
+        {
+            args.Cancel = true; // one dialog retains the draft across conflict and retry
+            await Submit();
+        };
+        dlg.Closing += (_, args) => { if (Current() && form.State == Phase.Writing) args.Cancel = true; };
+        dlg.SecondaryButtonClick += async (_, args) =>
+        {
+            args.Cancel = true;
+            if (!Current() || form.State != Phase.Review) return;
+            var operation = form.Confirm();
+            Render();
+            await operation;
+            if (!Current()) return;
+            if (form.State == Phase.Closed) { dlg.Hide(); return; }
+            Render();
+        };
+        dlg.Opened += async (_, _) => { if (!form.Creating) await Submit(); };
+        Render();
+        try { await ShowDialog(dlg); }
+        finally
+        {
+            form.Close();
+            if (_playlistDialog == dlg) _playlistDialog = null;
+        }
+        if (version != _profileVersion || listener != _listener || !form.Refresh) return;
+        if (playlist != null && _collectionKind == CollectionKind.Playlist && _collectionId == playlist.Id &&
+            ReferenceEquals(_nav.Content, _tracksPage) && form.ConfirmedTitle != "")
+            _nav.Header = form.ConfirmedTitle;
         LoadPlaylists();
     }
+
+    private async void OnNewPlaylist(object s, RoutedEventArgs e) => await ShowPlaylistForm(null);
 
     private async void OnPlaylistDelete(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not int i || i < 0 || i >= _playlists.Count) return;
-        var p = _playlists[i];
+        if ((sender as FrameworkElement)?.Tag is not Playlist p || !Owns(p)) return;
+        string listener = _listener;
+        int version = _profileVersion;
         bool yes = await Confirm(Loc.S("Dialog_DeletePlaylistTitle"), Loc.Format("Dialog_DeletePlaylistBodyFormat", p.Name), Loc.S("Btn_Delete"));
         if (!yes) return;
-        bool ok = await Task.Run(() => DeezerCore.DZDeletePlaylist(p.Id) != 0);
-        if (!ok) { _ = ShowMessage(Loc.S("Dialog_DeleteFailTitle"), Loc.S("Dialog_DeleteFailBody")); return; }
+        if (version != _profileVersion) return;
+        bool ok = await Task.Run(() => DeezerCore.DZEditPlaylist(listener, "delete", p.Id, "") != 0);
+        if (version != _profileVersion) return;
         LoadPlaylists();
+        if (!ok) _ = ShowMessage(Loc.S("Dialog_DeleteFailTitle"), Loc.S("Dialog_DeleteFailBody"));
     }
 
     // Small reusable modal helpers (single-line text entry + yes/no confirm).
-    private async Task<string> PromptText(string title, string placeholder, string initial)
+    // An optional message is shown above the field (the pairing-code prompt).
+    private async Task<string> PromptText(string title, string placeholder, string initial, string message = "")
     {
         var tb = new TextBox { PlaceholderText = placeholder, Text = initial, AcceptsReturn = false };
+        UIElement body = tb;
+        if (!string.IsNullOrEmpty(message))
+        {
+            var col = new StackPanel { Spacing = 12 };
+            col.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
+            col.Children.Add(tb);
+            body = col;
+        }
         var dlg = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
             Title = title,
-            Content = tb,
+            Content = body,
             PrimaryButtonText = Loc.S("Btn_OK"),
             CloseButtonText = Loc.S("Btn_Cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
         return await ShowDialog(dlg) == ContentDialogResult.Primary ? tb.Text : "";
     }
-    private async Task<bool> Confirm(string title, string body, string okText)
+    private async Task<bool> Confirm(string title, string body, string okText, bool flow = false)
     {
         var dlg = new ContentDialog
         {
@@ -2281,12 +3453,36 @@ public sealed partial class MainWindow : Window
             CloseButtonText = Loc.S("Btn_Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
-        return await ShowDialog(dlg) == ContentDialogResult.Primary;
+        return await (flow ? ShowMixDialog(dlg) : ShowDialog(dlg)) == ContentDialogResult.Primary;
     }
 
     // ---- playback ------------------------------------------------------------
+    // State 4 is a dead stream. Replay the current row (episodes included: they
+    // sit in this queue and PlayCurrent already sends them through DZPlayEpisode).
+    // Anything else is the existing pause toggle, including a Connect forward.
+    private void OnPlayPause()
+    {
+        if (DeezerCore.DZState() == 4)
+        {
+            PlayCurrent();
+            return;
+        }
+        _ = Task.Run(DeezerCore.DZTogglePause);
+    }
+
+    // A connected player of the tailnet plays its own queue: Next and Previous move it
+    // there, and it takes no songs from here.
+    private bool RefusedByDevice()
+    {
+        if (!DeezerCore.ConnectedOwnMusic()) return false;
+        _ = ShowMessage(Loc.S("Dialog_OwnMusicTitle"), Loc.S("Connect_OwnMusic"));
+        return true;
+    }
+
     private void PlayFrom(List<Track> list, int index)
     {
+        if (_authInFlight > 0 || RefusedByDevice()) return;
+        _mixAsked++;
         _queue = new List<Track>(list);
         _queueIndex = index;
         SyncEngineQueueSet(); // mirror the new queue + cursor into the engine
@@ -2294,7 +3490,7 @@ public sealed partial class MainWindow : Window
     }
     private void PlayCurrent()
     {
-        if (_queueIndex < 0 || _queueIndex >= _queue.Count) return;
+        if (_authInFlight > 0 || _queueIndex < 0 || _queueIndex >= _queue.Count || RefusedByDevice()) return;
         var t = _queue[_queueIndex];
         SetNowPlaying(t);
         _updatingSeek = true;
@@ -2318,22 +3514,22 @@ public sealed partial class MainWindow : Window
     // (otherwise the slower network response wins and arms a stale gapless preload).
     private void DispatchPlay(string id, long dur, bool episode, string nextId, long nextDur)
     {
-        int gen = ++_playDispatchGen;
+        int gen = ++_playDispatchGen, profile = _profileVersion;
         _playChain = _playChain.ContinueWith(_ =>
         {
-            if (gen != Volatile.Read(ref _playDispatchGen)) return; // superseded while queued
+            if (!StillAsked(profile) || gen != Volatile.Read(ref _playDispatchGen)) return; // superseded while queued
             if (episode) DeezerCore.DZPlayEpisode(id, dur); // plain, unencrypted stream
             else DeezerCore.DZPlay(id, dur);                // prepares the stream over the network -> blocks
-            if (gen != Volatile.Read(ref _playDispatchGen)) return; // superseded mid-play -> its preload is stale
+            if (!StillAsked(profile) || gen != Volatile.Read(ref _playDispatchGen)) return; // superseded mid-play -> its preload is stale
             if (!string.IsNullOrEmpty(nextId)) DeezerCore.DZPreload(nextId, nextDur); // warm next for the gapless swap
         }, TaskScheduler.Default);
     }
     private void DispatchPreload(string id, long dur)
     {
-        int gen = _playDispatchGen; // no new play: preload only while still current
+        int gen = _playDispatchGen, profile = _profileVersion; // no new play: preload only while still current
         _playChain = _playChain.ContinueWith(_ =>
         {
-            if (gen != Volatile.Read(ref _playDispatchGen)) return;
+            if (!StillAsked(profile) || gen != Volatile.Read(ref _playDispatchGen)) return;
             DeezerCore.DZPreload(id, dur);
         }, TaskScheduler.Default);
     }
@@ -2379,42 +3575,52 @@ public sealed partial class MainWindow : Window
         foreach (var t in q) arr.Add(TrackToJsonObject(t));
         return arr.ToJsonString();
     }
-    // (Re)build: replace the engine queue + align the cursor. The index push is
-    // gen-guarded so a later cursor move wins even if the tasks finish out of order.
+    // (Re)build: replace the engine queue + align the cursor. Chained onto
+    // _queueChain so set, cursor and granular edits reach the engine in click order.
     private async void SyncEngineQueueSet()
     {
+        ++_queueReplacement;
+        EndFlow();
         bool episode = IsEpisodeQueue(_queue);
         _queueSynced = !episode && _queue.Count > 0;
         string json = episode ? "[]" : BuildQueueJson(_queue);
-        int idx = _queueIndex;
-        int gen = ++_queueSyncIndexGen;
+        int idx = _queueIndex, profile = _profileVersion;
+        _queueSyncIndexGen++;
         _queueSyncPending++;
-        try
+        Task work = _queueChain.ContinueWith(_ =>
         {
-            await Task.Run(() =>
-            {
-                DeezerCore.DZQueueSet(json); // always: replace the engine queue content
-                if (!episode && idx >= 0 && gen == Volatile.Read(ref _queueSyncIndexGen))
-                    DeezerCore.DZQueueSetIndex(idx);
-            });
+            if (!StillAsked(profile)) return;
+            DeezerCore.DZQueueSet(json); // always: replace the engine queue content
+            if (!episode && idx >= 0)
+                DeezerCore.DZQueueSetIndex(idx);
+        }, TaskScheduler.Default);
+        _queueChain = work;
+        try { await work; }
+        catch { }
+        finally
+        {
+            _queueSyncPending--;
+            // While casting, DZQueueVersion is the peer's counter. A local mirror
+            // must not mark that counter seen, or a peer edit is dropped.
+            if (profile == _profileVersion && string.IsNullOrEmpty(DeezerCore.ConnectedDevice()))
+                _seenQueueVersion = DeezerCore.DZQueueVersion();
         }
-        finally { _queueSyncPending--; }
     }
     // Cursor-only: align the engine cursor to the GUI's playing row (music only).
     private async void SyncEngineQueueIndex()
     {
         if (!_queueSynced || _queueIndex < 0) return;
-        int idx = _queueIndex;
-        int gen = ++_queueSyncIndexGen;
+        int idx = _queueIndex, profile = _profileVersion;
+        _queueSyncIndexGen++;
         _queueSyncPending++;
-        try
+        Task work = _queueChain.ContinueWith(_ =>
         {
-            await Task.Run(() =>
-            {
-                if (gen != Volatile.Read(ref _queueSyncIndexGen)) return; // superseded by a newer move
-                DeezerCore.DZQueueSetIndex(idx);
-            });
-        }
+            if (!StillAsked(profile)) return;
+            DeezerCore.DZQueueSetIndex(idx);
+        }, TaskScheduler.Default);
+        _queueChain = work;
+        try { await work; }
+        catch { }
         finally { _queueSyncPending--; }
     }
     // The next queue index when advance is deterministic (mirrors Next()'s ordering).
@@ -2448,15 +3654,39 @@ public sealed partial class MainWindow : Window
             DispatchPreload(_queue[n2].Id, _queue[n2].DurationMs);
         SyncEngineQueueIndex(); // keep the engine cursor on the promoted row
     }
+    // Shows a status such as "Not signed in" where the song title goes.
+    private void SetNowStatus(string text)
+    {
+        _nowTitle.Text = text;
+        _nowExplicit.Visibility = Visibility.Collapsed;
+    }
+    private Track _nowSong = new();
+    // The status is over: the song again, or that there is none.
+    private void EndNowStatus()
+    {
+        if (_nowId == "")
+        {
+            SetNowStatus(Loc.S("Status_NotPlaying"));
+            _nowArtist.Text = "";
+            return;
+        }
+        _nowTitle.Text = _nowSong.Name;
+        _nowExplicit.Visibility = Shown(_nowSong.IsExplicit);
+    }
     private void SetNowPlaying(Track t)
     {
+        _nowSong = t;
         _nowId = t.Id; // anchor for the engine-truth poll in OnTick
-        _nowTitle.Text = t.IsExplicit ? "\U0001F174 " + t.Name : t.Name; // enclosed-E for explicit
+        _nowIsEpisode = t.IsEpisode;
+        RefreshNowCopy();
+        ShowRowMarks();
+        _nowTitle.Text = t.Name;
+        _nowExplicit.Visibility = t.IsExplicit ? Visibility.Visible : Visibility.Collapsed;
         _curArtist = t.ArtistLine;
         _nowArtist.Text = t.ArtistLine;
         _cover.Source = null;
         int token = ++_playGen;
-        if (!string.IsNullOrEmpty(t.ArtworkUrl)) LoadArt(_cover, t.ArtworkUrl, token, true);
+        if (!string.IsNullOrEmpty(t.ArtworkUrl)) _ = LoadArt(_cover, t.ArtworkUrl, token, true);
         // Seed the heart from the liked-ids cache (populated at login / favorites
         // load) so it reflects real library state per track, not a blanket off.
         // Like / add-to-playlist are library-track only, so disable them for episodes.
@@ -2476,8 +3706,94 @@ public sealed partial class MainWindow : Window
         }
         UpdateSmtcMetadata(t); // push to the OS media overlay / lock screen
     }
+    // A natural end whose Next did not move. Manual Next does not call this.
+    private void ConsiderAutoplay()
+    {
+        if (_autoplayOfferOpen || _autoplayBusy) return;
+        if (Casting() || DeezerCore.DZSleepTimerEndOfTrack() != 0) return;
+        if (_queueIndex < 0 || _queueIndex >= _queue.Count) return;
+        if (_queue[_queueIndex].IsEpisode) return;
+        string offer = DeezerCore.TakeJson(DeezerCore.DZAutoplayOffer());
+        bool engineOffer = !string.IsNullOrEmpty(offer);
+        if (engineOffer || (DeezerCore.DZAutoplay() == 0 && DeezerCore.DZAutoplayOffered() == 0))
+        {
+            AskAutoplay(engineOffer);
+            return;
+        }
+        if (DeezerCore.DZAutoplay() != 0) StartSimilar();
+    }
+
+    private async void AskAutoplay(bool engineOffer)
+    {
+        if (_autoplayOfferOpen) return;
+        _autoplayOfferOpen = true;
+        var dlg = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = Loc.S("Autoplay_Ended"),
+            Content = new TextBlock { Text = Loc.S("Autoplay_Question"), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = Loc.S("Autoplay_Play"),
+            SecondaryButtonText = Loc.S("Autoplay_NotNow"),
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        var res = await ShowDialog(dlg);
+        _autoplayOfferOpen = false;
+        if (res == ContentDialogResult.None) return;
+        if (res == ContentDialogResult.Primary)
+        {
+            if (engineOffer) DeezerCore.DZAnswerAutoplay(1);
+            else
+            {
+                DeezerCore.DZSetAutoplay(1);
+                StartSimilar();
+            }
+        }
+        else DeezerCore.DZAnswerAutoplay(0);
+    }
+
+    private void StartSimilar()
+    {
+        if (_authInFlight > 0 || _autoplayBusy || _queueIndex < 0 || _queueIndex >= _queue.Count) return;
+        var seed = _queue[_queueIndex];
+        if (seed.IsEpisode || string.IsNullOrEmpty(seed.Id)) return;
+        _autoplayBusy = true;
+        string seedId = seed.Id;
+        int profile = _profileVersion;
+        _ = Task.Run(() =>
+        {
+            var mix = DeezerCore.TrackMix(seedId);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                _autoplayBusy = false;
+                if (_authInFlight > 0 || profile != _profileVersion) return;
+                if (_queueIndex < 0 || _queueIndex >= _queue.Count || _queue[_queueIndex].Id != seedId) return;
+                var have = new HashSet<string>();
+                foreach (var t in _queue) if (!string.IsNullOrEmpty(t.Id)) have.Add(t.Id);
+                int at = _queue.Count;
+                foreach (var t in mix)
+                {
+                    if (t == null || string.IsNullOrEmpty(t.Id) || t.IsEpisode || have.Contains(t.Id)) continue;
+                    have.Add(t.Id);
+                    _queue.Add(t);
+                }
+                if (_queue.Count == at)
+                {
+                    _ = ShowMessage(Loc.S("Autoplay_Ended"), Loc.S("Autoplay_None"));
+                    return;
+                }
+                _queueIndex = at;
+                SyncEngineQueueSet();
+                PlayCurrent();
+                if (_queueOpen) RefreshQueuePanel();
+            });
+        });
+    }
+
     private void Next()
     {
+        if (_authInFlight > 0) return;
+        if (DeezerCore.ConnectedOwnMusic()) { _ = Task.Run(DeezerCore.DZDeviceNext); return; }
+        if (DeferUntilQueueAdopted(Next)) return;
         if (_queue.Count == 0) return;
         if (_shuffle && _queue.Count > 1)
         {
@@ -2493,6 +3809,9 @@ public sealed partial class MainWindow : Window
     }
     private void Prev()
     {
+        if (_authInFlight > 0) return;
+        if (DeezerCore.ConnectedOwnMusic()) { _ = Task.Run(DeezerCore.DZDevicePrev); return; }
+        if (DeferUntilQueueAdopted(Prev)) return;
         if (_queue.Count == 0) return;
         if (_queueIndex > 0) --_queueIndex;
         PlayCurrent();
@@ -2500,21 +3819,53 @@ public sealed partial class MainWindow : Window
     }
 
     // ---- Up-Next queue panel (transport flyout) ------------------------------
-    // Backed by the GUI's authoritative _queue / _queueIndex. Structural edits
-    // mutate that model first, then apply the SAME granular edit to the engine
-    // queue (only while _queueSynced -- an episode queue is engine-unsynced) and
-    // re-assert the cursor, reusing the newest-wins _queueSyncIndexGen guard the
-    // engine-sync path already uses. The panel is rebuilt on open and after every
-    // edit; OnTick refreshes the highlight live while it is open.
+    // While _queueSynced (music queues), structural edits are sent to the engine
+    // first and the window adopts the engine's resulting snapshot (tracks + cursor)
+    // so both always agree -- including when the engine refuses an edit. Episode
+    // queues are not mirrored in the engine and mutate _queue / _queueIndex locally.
+    // The panel is rebuilt on open and after every edit; OnTick refreshes the
+    // highlight live while it is open.
     private void OnQueueFlyoutOpened(object sender, object args) { _queueOpen = true; RefreshQueuePanel(); }
     private void OnQueueFlyoutClosed(object sender, object args) { _queueOpen = false; }
+
+    private bool Casting()
+    {
+        string conn = DeezerCore.ConnectedDevice();
+        if (conn != _castAddr)
+        {
+            _castAddr = conn;
+            _seenQueueVersion = -1;
+        }
+        return conn.Length > 0;
+    }
+
+    private List<Track> ShownQueue => Casting() ? _castQueue : _queue;
+
+    private int ShownQueueIndex => Casting() ? _castQueueIndex : _queueIndex;
+
+    private static string QueueIdSeq(List<Track> rows)
+    {
+        var ids = new string[rows.Count];
+        for (int i = 0; i < rows.Count; i++) ids[i] = rows[i].Id;
+        return string.Join("\n", ids);
+    }
+
+    private void NoteQueueRefusal()
+    {
+        _ = ShowMessage(Loc.S("Queue_Title"), Loc.S("Queue_UpdateFailed"));
+    }
 
     private void RefreshQueuePanel()
     {
         if (_queueList == null) return;
-        _queueRenderedIndex = _queueIndex;
+        var rows = ShownQueue;
+        int cur = ShownQueueIndex;
+        _queueRenderedIndex = cur;
+        _queueSnapshot = null;
+        _queueSaveBtn.IsEnabled = false;
+        int focus = TakeQueueFocus();
         _queueList.Items.Clear();
-        if (_queue.Count == 0)
+        if (rows.Count == 0)
         {
             _queueStatus.Text = Loc.S("Queue_Empty");
             _queueStatus.Visibility = Visibility.Visible;
@@ -2522,16 +3873,26 @@ public sealed partial class MainWindow : Window
             return;
         }
         _queueStatus.Visibility = Visibility.Collapsed;
-        if (_queueClearBtn != null) _queueClearBtn.IsEnabled = true;
-        for (int i = 0; i < _queue.Count; i++)
-            _queueList.Items.Add(MakeQueueRow(_queue[i], i));
+        if (_queueClearBtn != null) _queueClearBtn.IsEnabled = !Casting() || rows.Count > 1;
+        // The engine may have advanced since the last paint. Save the visible order.
+        var ids = new JsonArray();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var track = rows[i];
+            _queueList.Items.Add(MakeQueueRow(track, i, rows.Count, cur));
+            if (!track.IsEpisode) ids.Add(track.Id);
+        }
+        _queueProfile = _profileVersion;
+        _queueSnapshot = ids;
+        _queueSaveBtn.IsEnabled = !Casting() && ids.Count > 0 && _listener != "";
+        GiveQueueFocus(focus);
     }
 
     // One Up-Next row: play-indicator (current) + title/artist + move up/down +
     // remove. Tag carries the queue index (row click jumps to it).
-    private UIElement MakeQueueRow(Track t, int index)
+    private UIElement MakeQueueRow(Track t, int index, int count, int currentIndex)
     {
-        bool current = index == _queueIndex;
+        bool current = index == currentIndex;
         var g = new Grid { Tag = index, Padding = new Thickness(4, 2, 2, 2), ColumnSpacing = 8, MinWidth = 300 };
         g.ColumnDefinitions.Add(ColAuto());   // 0 play indicator
         g.ColumnDefinitions.Add(ColStar());   // 1 title/artist
@@ -2540,7 +3901,7 @@ public sealed partial class MainWindow : Window
         g.ColumnDefinitions.Add(ColAuto());   // 4 remove
         if (current)
         {
-            var nowIcon = new FontIcon { Glyph = "", FontSize = 12, Foreground = _accent, VerticalAlignment = VerticalAlignment.Center }; // Play
+            var nowIcon = new FontIcon { Glyph = "", FontSize = 12, Style = Themed("AccentIcon"), VerticalAlignment = VerticalAlignment.Center }; // Play
             Grid.SetColumn(nowIcon, 0); g.Children.Add(nowIcon);
         }
         var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -2548,23 +3909,26 @@ public sealed partial class MainWindow : Window
         {
             Text = t.Name,
             FontWeight = current ? FontWeights.SemiBold : FontWeights.Normal,
-            Foreground = current ? _accent : null,
+            Style = current ? Themed("AccentText") : null,
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        sp.Children.Add(new TextBlock { Text = t.ArtistLine, Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
+        sp.Children.Add(new TextBlock { Text = t.ArtistLine, Style = Themed("SecondaryText"), FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
         Grid.SetColumn(sp, 1); g.Children.Add(sp);
+        AutomationProperties.SetName(g, SpokenName(t.Name, t.ArtistLine));
         var up = QueueIconButton("", Loc.S("Queue_MoveUp"), index);   // ChevronUp
         up.IsEnabled = index > 0;
         up.Click += OnQueueMoveUp;
         Grid.SetColumn(up, 2); g.Children.Add(up);
         var down = QueueIconButton("", Loc.S("Queue_MoveDown"), index); // ChevronDown
-        down.IsEnabled = index < _queue.Count - 1;
+        down.IsEnabled = index < count - 1;
         down.Click += OnQueueMoveDown;
         Grid.SetColumn(down, 3); g.Children.Add(down);
         var rm = QueueIconButton("", Loc.S("Queue_Remove"), index);    // Delete
+        rm.IsEnabled = !current;
         rm.Click += OnQueueRemove;
         Grid.SetColumn(rm, 4); g.Children.Add(rm);
+        AttachCopy(g, t.IsEpisode ? "episode" : "track", t.Id);
         return g;
     }
     private static Button QueueIconButton(string glyph, string tip, int index)
@@ -2585,7 +3949,15 @@ public sealed partial class MainWindow : Window
 
     private void OnQueueRowClick(object s, ItemClickEventArgs e)
     {
+        if (_authInFlight > 0 || _queueEditPending > 0) return; // the rows are about to change under this index
+        _mixAsked++;
         int i = TagIndex(e.ClickedItem);
+        if (Casting())
+        {
+            if (i < 0 || i >= _castQueue.Count || i == _castQueueIndex) return;
+            ApplyEngineQueueEdit(() => DeezerCore.DZQueueJump(i), indexOnly: true);
+            return;
+        }
         if (i < 0 || i >= _queue.Count || i == _queueIndex) return;
         _queueIndex = i;
         PlayCurrent();
@@ -2598,49 +3970,106 @@ public sealed partial class MainWindow : Window
     }
     private void OnQueueMoveDown(object s, RoutedEventArgs e)
     {
-        int i = TagIndex(s); if (i >= 0 && i < _queue.Count - 1) MoveQueueItem(i, i + 1);
+        int i = TagIndex(s); if (i >= 0 && i < ShownQueue.Count - 1) MoveQueueItem(i, i + 1);
     }
     private void OnQueueRemove(object s, RoutedEventArgs e)
     {
-        int i = TagIndex(s); if (i >= 0) RemoveQueueItem(i);
+        int i = TagIndex(s); if (i >= 0 && i != ShownQueueIndex) RemoveQueueItem(i);
     }
 
-    // Relocate a queue row, adjust the play cursor the way a list-move does, mirror
-    // the edit into the engine, and repaint the panel.
+    // Row moves and removals run on the engine, and the window adopts its snapshot,
+    // only while this computer plays. While a Connect device plays, the engine
+    // forwards those two edits to the device, yet DZQueueJSON still describes the
+    // queue kept here: adopting it would bring the row straight back. The window
+    // then edits its own queue and pushes it whole, which is never forwarded.
+    private bool EngineOwnsRowEdits => _playingFlow == null && _queueSynced && string.IsNullOrEmpty(_connectedAddr);
+
+    // Relocate a queue row. For synced music queues the edit runs on the engine
+    // first and the window adopts the engine's resulting snapshot (tracks + cursor).
     private void MoveQueueItem(int from, int to)
     {
+        if (_authInFlight > 0) return;
+        if (Casting())
+        {
+            if (_queueEditPending > 0) return;
+            if (from < 0 || from >= _castQueue.Count || to < 0 || to >= _castQueue.Count || from == to) return;
+            _queueFocus = to;
+            ApplyEngineQueueEdit(() => DeezerCore.DZQueueMove(from, to), lockRowEdits: true);
+            return;
+        }
         if (from < 0 || from >= _queue.Count || to < 0 || to >= _queue.Count || from == to) return;
+        if (_queueSynced && _queueEditPending > 0) return;
+        if (EngineOwnsRowEdits)
+        {
+            _queueFocus = to;
+            ApplyEngineQueueEdit(() => DeezerCore.DZQueueMove(from, to));
+            return;
+        }
         var t = _queue[from];
         _queue.RemoveAt(from);
         _queue.Insert(to, t);
         if (from == _queueIndex) _queueIndex = to;
         else if (from < _queueIndex && to >= _queueIndex) _queueIndex--;
         else if (from > _queueIndex && to <= _queueIndex) _queueIndex++;
-        ApplyEngineQueueEdit(() => DeezerCore.DZQueueMove(from, to));
+        _queueFocus = to;
+        if (_queueSynced) SyncEngineQueueSet(); // casting: keep the engine's copy in step
         RearmPreloadAfterQueueEdit();
         RefreshQueuePanel();
     }
-    // Remove a queue row. Removing the playing row starts the track that slides into
-    // its slot (or stops when the queue empties); otherwise playback is untouched.
-    // The play cursor is adjusted FIRST so the single engine task (remove + cursor
-    // re-assert) carries the final index -- no separate, racy cursor push.
+    // Remove a queued row (never the playing row, which the engine also refuses).
+    // For synced music queues the engine executes the removal and its returned
+    // snapshot becomes _queue / _queueIndex, so even a race with auto-advance
+    // cannot leave the window and engine out of sync.
     private void RemoveQueueItem(int i)
     {
-        if (i < 0 || i >= _queue.Count) return;
-        bool wasCurrent = i == _queueIndex;
+        if (_authInFlight > 0) return;
+        if (Casting())
+        {
+            if (_queueEditPending > 0) return;
+            if (i < 0 || i >= _castQueue.Count || i == _castQueueIndex) return;
+            _queueFocus = i;
+            ApplyEngineQueueEdit(() => DeezerCore.DZQueueRemove(i), lockRowEdits: true);
+            return;
+        }
+        if (i < 0 || i >= _queue.Count || i == _queueIndex) return;
+        if (_queueSynced && _queueEditPending > 0) return;
+        if (EngineOwnsRowEdits)
+        {
+            _queueFocus = i;
+            ApplyEngineQueueEdit(() => DeezerCore.DZQueueRemove(i));
+            return;
+        }
         _queue.RemoveAt(i);
-        if (_queue.Count == 0) _queueIndex = -1;
-        else if (wasCurrent) { if (_queueIndex >= _queue.Count) _queueIndex = _queue.Count - 1; }
-        else if (i < _queueIndex) _queueIndex--; // cursor slid down under the removed row
-        ApplyEngineQueueEdit(() => DeezerCore.DZQueueRemove(i));
-        if (wasCurrent && _queueIndex >= 0) PlayCurrent(); // start the track now in this slot (arms its own preload)
-        else RearmPreloadAfterQueueEdit();                 // a plain edit may change the deterministic next
+        if (i < _queueIndex) _queueIndex--; // cursor slid down under the removed row
+        _queueFocus = i;
+        if (_queueSynced) SyncEngineQueueSet(); // casting: keep the engine's copy in step
+        RearmPreloadAfterQueueEdit();
         RefreshQueuePanel();
     }
     // "Clear queue": drop everything except the currently playing track (keeps
     // playback going), then re-push the trimmed queue to the engine.
     private void OnQueueClear(object s, RoutedEventArgs e)
     {
+        if (_authInFlight > 0) return;
+        if (DeferUntilQueueAdopted(() => OnQueueClear(s, e))) return;
+        if (Casting())
+        {
+            int n = _castQueue.Count;
+            int cur = _castQueueIndex;
+            if (n <= 1 && cur >= 0) return;
+            ApplyEngineQueueEdit(() =>
+            {
+                if (cur < 0)
+                {
+                    for (int i = n - 1; i >= 0; i--) DeezerCore.DZQueueRemove(i);
+                }
+                else
+                {
+                    for (int i = n - 1; i > cur; i--) DeezerCore.DZQueueRemove(i);
+                }
+            });
+            return;
+        }
         if (_queue.Count == 0) return;
         if (_queueIndex >= 0 && _queueIndex < _queue.Count)
         {
@@ -2657,12 +4086,24 @@ public sealed partial class MainWindow : Window
     // insert-next export); an empty/idle queue just starts the track.
     private void QueuePlayNext(Track t)
     {
-        if (string.IsNullOrEmpty(t.Id)) return;
+        if (_authInFlight > 0 || string.IsNullOrEmpty(t.Id)) return;
+        if (Casting())
+        {
+            if (_castQueue.Count == 0 || _castQueueIndex < 0) { PlayFrom(new List<Track> { t }, 0); return; }
+            string js = TrackToJsonObject(t).ToJsonString();
+            ApplyEngineQueueEdit(() => DeezerCore.DZQueueInsertNext(js));
+            return;
+        }
         if (_queue.Count == 0 || _queueIndex < 0) { PlayFrom(new List<Track> { t }, 0); return; }
+        if (_queueSynced && _playingFlow == null)
+        {
+            string js = TrackToJsonObject(t).ToJsonString();
+            ApplyEngineQueueEdit(() => DeezerCore.DZQueueInsertNext(js));
+            return;
+        }
         int at = Math.Min(_queueIndex + 1, _queue.Count);
         _queue.Insert(at, t);
-        string js = TrackToJsonObject(t).ToJsonString();
-        ApplyEngineQueueEdit(() => DeezerCore.DZQueueInsertNext(js));
+        if (_queueSynced) SyncEngineQueueSet();
         RearmPreloadAfterQueueEdit();
         RefreshQueuePanel();
     }
@@ -2670,7 +4111,15 @@ public sealed partial class MainWindow : Window
     // re-push the whole queue); an empty/idle queue just starts the track.
     private void QueueAppend(Track t)
     {
-        if (string.IsNullOrEmpty(t.Id)) return;
+        if (_authInFlight > 0 || string.IsNullOrEmpty(t.Id)) return;
+        if (DeferUntilQueueAdopted(() => QueueAppend(t))) return;
+        if (Casting())
+        {
+            if (_castQueue.Count == 0) { PlayFrom(new List<Track> { t }, 0); return; }
+            string id = t.Id;
+            ApplyEngineQueueEdit(() => DeezerCore.DZQueueAdd(id, 0));
+            return;
+        }
         if (_queue.Count == 0 || _queueIndex < 0) { PlayFrom(new List<Track> { t }, 0); return; }
         _queue.Add(t);
         SyncEngineQueueSet();
@@ -2680,27 +4129,106 @@ public sealed partial class MainWindow : Window
     private void OnRowPlayNext(Track t) => QueuePlayNext(t);
     private void OnRowAddToQueue(Track t) => QueueAppend(t);
 
-    // Apply a granular structural edit to the engine queue, then re-assert the
-    // cursor from the (already-updated) GUI model so the engine matches regardless
-    // of how the export handles the cursor. Skipped when the queue is not mirrored
-    // (episode / empty). Off-thread like every blocking DZ* call, and gen-guarded
-    // (shared counter) so a later edit's cursor wins on out-of-order completion.
-    private async void ApplyEngineQueueEdit(Action engineEdit)
+    // Apply a granular structural edit to the engine queue, then adopt the engine's
+    // resulting snapshot (tracks + cursor) so the window never diverges from the
+    // engine -- even if the engine refused the edit or shifted its cursor. Chained
+    // onto _queueChain so edits run in order; stale completions are ignored if a
+    // newer queue operation superseded them.
+    //
+    // Until the snapshot is adopted, _queue / _queueIndex are the queue from before
+    // the edit. Anything that reads them (Next, Previous, a row click, a further row
+    // edit, Add to queue, Clear, the auto-advance in OnTick) waits for the adoption:
+    // acting on the old rows would start a track the engine no longer has there,
+    // and the cursor push that follows would discard this snapshot, leaving window
+    // and engine apart with nothing to bring them back together.
+    private async void ApplyEngineQueueEdit(Action engineEdit, bool lockRowEdits = false, bool indexOnly = false)
     {
-        if (!_queueSynced) return;
-        int idx = _queueIndex;
-        int gen = ++_queueSyncIndexGen;
+        bool casting = Casting();
+        // A cast edit addresses the peer even when this PC's list was never mirrored.
+        // A local edit still requires that mirror; otherwise the window mutates itself.
+        if (!casting && !_queueSynced) return;
+        string before = QueueIdSeq(casting ? _castQueue : _queue);
+        int beforeIndex = casting ? _castQueueIndex : _queueIndex;
+        int gen = ++_queueSyncIndexGen, profile = _profileVersion;
         _queueSyncPending++;
+        // lockRowEdits is the same wait: a row move and every other edit hold
+        // the next one until this snapshot is adopted.
+        _queueEditPending++;
+        if (casting) _castEditInFlight = true;
+        Task<QueueSnapshot> work = _queueChain.ContinueWith(_ =>
+        {
+            if (!StillAsked(profile)) return new QueueSnapshot();
+            engineEdit();
+            return DeezerCore.QueueSnapshot();
+        }, TaskScheduler.Default);
+        _queueChain = work;
         try
         {
-            await Task.Run(() =>
+            var snap = await work;
+            if (gen != _queueSyncIndexGen || !snap.Valid) return;
+            if (!casting && !_queueSynced) return;
+            string after = QueueIdSeq(snap.Tracks);
+            bool refused = indexOnly ? (after == before && snap.Index == beforeIndex) : after == before;
+            _seenQueueVersion = snap.Version;
+            if (refused) _queueFocus = -1; // the song stayed where it was
+            if (casting)
             {
-                engineEdit();
-                if (idx >= 0 && gen == Volatile.Read(ref _queueSyncIndexGen))
-                    DeezerCore.DZQueueSetIndex(idx);
-            });
+                // The snapshot is the peer. Do not copy it over the list this PC sends.
+                _castQueue = snap.Tracks;
+                _castQueueIndex = snap.Index;
+                if (refused) NoteQueueRefusal();
+                RefreshQueuePanel();
+                return;
+            }
+            if (refused)
+            {
+                NoteQueueRefusal();
+                return;
+            }
+            _queue = snap.Tracks;
+            if (_queue.Count == 0)
+            {
+                _queueIndex = -1;
+                _queueSynced = false;
+            }
+            else
+            {
+                _queueIndex = snap.Index >= 0 && snap.Index < _queue.Count ? snap.Index : -1;
+            }
+            RearmPreloadAfterQueueEdit();
+            RefreshQueuePanel();
         }
-        finally { _queueSyncPending--; }
+        catch
+        {
+            if (profile == _profileVersion && (casting || _queueSynced)) NoteQueueRefusal();
+        }
+        finally
+        {
+            _queueSyncPending--;
+            _queueEditPending--;
+            if (casting) _castEditInFlight = false;
+            RunDeferredQueueActions();
+        }
+    }
+    // Holds back an action that reads the queue while an engine edit awaits adoption
+    // (see ApplyEngineQueueEdit). Returns true when the action was put aside; it
+    // runs, in click order, as soon as the window has the edited queue.
+    private bool DeferUntilQueueAdopted(Action action)
+    {
+        if (_queueEditPending == 0) return false;
+        _afterQueueEdit.Add(action);
+        return true;
+    }
+    private void RunDeferredQueueActions()
+    {
+        if (_queueEditPending > 0 || _afterQueueEdit.Count == 0) return;
+        var run = _afterQueueEdit.ToArray();
+        _afterQueueEdit.Clear();
+        foreach (var action in run)
+        {
+            try { action(); }
+            catch { }
+        }
     }
     // A structural edit can change the deterministic next track: re-arm the gapless
     // preload onto the new next, or drop a now-stale one (DZClearPreload's case).
@@ -2710,18 +4238,17 @@ public sealed partial class MainWindow : Window
         if (HasDeterministicNext(out int n)) DispatchPreload(_queue[n].Id, _queue[n].DurationMs);
         else
         {
-            int gen = _playDispatchGen;
+            int gen = _playDispatchGen, profile = _profileVersion;
             _playChain = _playChain.ContinueWith(_ =>
             {
-                if (gen == Volatile.Read(ref _playDispatchGen)) DeezerCore.DZClearPreload();
+                if (StillAsked(profile) && gen == Volatile.Read(ref _playDispatchGen)) DeezerCore.DZClearPreload();
             }, TaskScheduler.Default);
         }
     }
 
     // ---- offline caching (Download for offline; PREMIUM-ONLY) ----------------
-    // Cache a track for offline playback off the UI thread (blocking, forwards over
-    // HTTP when casting), then flash a transient InfoBar and stamp the "downloaded"
-    // glyph on its row (id echoed back as {key}).
+    // A transfer can end after the account changes. Use the engine's next
+    // scoped snapshot for the badge rather than trusting a returned track ID.
     private async void DownloadForOffline(string id)
     {
         if (string.IsNullOrEmpty(id)) return;
@@ -2730,30 +4257,23 @@ public sealed partial class MainWindow : Window
             ShowOfflineInfo(false, Loc.S("Offline_FailTitle"), Loc.S("Menu_DownloadRequiresPremium"));
             return;
         }
-        string json = await Task.Run(() => DeezerCore.DownloadForOffline(id));
-        string key = "", err = "";
+        int profile = _profileVersion;
+        string json = await Task.Run(() => StillAsked(profile) ? DeezerCore.DownloadForOffline(id) : "");
+        string err = "";
         try
         {
             using var doc = JsonDocument.Parse(string.IsNullOrEmpty(json) ? "{}" : json);
-            key = doc.RootElement.Str("key");
             err = doc.RootElement.Str("error");
         }
         catch { }
+        if (profile != _profileVersion) return;
         if (string.IsNullOrEmpty(err))
         {
-            MarkOffline(string.IsNullOrEmpty(key) ? id : key);
+            SeedOfflineIds();
             ShowOfflineInfo(true, Loc.S("Offline_DoneTitle"), Loc.S("Offline_DoneBody"));
         }
         else ShowOfflineInfo(false, Loc.S("Offline_FailTitle"), err);
     }
-    // Record an offline track id and, if it is visible in the current list, repaint
-    // so its "downloaded" glyph appears immediately.
-    private void MarkOffline(string id)
-    {
-        if (string.IsNullOrEmpty(id) || !_offlineIds.Add(id)) return;
-        if (_trackList != null && _tracks.Exists(t => t.Id == id)) FillTrackList(_trackList, _tracks);
-    }
-    // Transient status banner (auto-dismisses); reuses the top-of-window InfoBar row.
     private void ShowOfflineInfo(bool success, string title, string message)
     {
         if (_offlineInfoBar == null) return;
@@ -2795,7 +4315,7 @@ public sealed partial class MainWindow : Window
     {
         _repeat = (_repeat + 1) % 3;
         _repeatIcon.Glyph = _repeat == 2 ? "" : ""; // RepeatOne or RepeatAll
-        if (_repeat == 0) _repeatBtn.ClearValue(Control.ForegroundProperty); else _repeatBtn.Foreground = _accent;
+        _repeatIcon.Style = _repeat == 0 ? null : Themed("AccentIcon");
         ToolTipService.SetToolTip(_repeatBtn, _repeat == 0 ? Loc.S("Tooltip_RepeatOff") : _repeat == 1 ? Loc.S("Tooltip_RepeatAll") : Loc.S("Tooltip_RepeatOne"));
         AutomationProperties.SetName(_repeatBtn, _repeat == 0 ? Loc.S("Tooltip_RepeatOff") : _repeat == 1 ? Loc.S("Tooltip_RepeatAll") : Loc.S("Tooltip_RepeatOne"));
         _lastTransportTick = Environment.TickCount64; // hold off the engine-truth reconcile briefly
@@ -2815,7 +4335,7 @@ public sealed partial class MainWindow : Window
     {
         _repeat = mode;
         _repeatIcon.Glyph = mode == 2 ? "" : ""; // RepeatOne / RepeatAll
-        if (mode == 0) _repeatBtn.ClearValue(Control.ForegroundProperty); else _repeatBtn.Foreground = _accent;
+        _repeatIcon.Style = mode == 0 ? null : Themed("AccentIcon");
         string name = mode == 0 ? Loc.S("Tooltip_RepeatOff") : mode == 1 ? Loc.S("Tooltip_RepeatAll") : Loc.S("Tooltip_RepeatOne");
         ToolTipService.SetToolTip(_repeatBtn, name);
         AutomationProperties.SetName(_repeatBtn, name);
@@ -2826,7 +4346,6 @@ public sealed partial class MainWindow : Window
     {
         _shuffle = on;
         if (_shuffleBtn.IsChecked != on) _shuffleBtn.IsChecked = on;
-        if (on) _shuffleBtn.Foreground = _accent; else _shuffleBtn.ClearValue(Control.ForegroundProperty);
     }
     private void OnSeekChanged(object s, RangeBaseValueChangedEventArgs e)
     {
@@ -2872,11 +4391,28 @@ public sealed partial class MainWindow : Window
         _volInFlight = false;
     }
 
+    private void EndPlayError()
+    {
+        _playErrorShown = false;
+        _playErrorBar.IsOpen = false;
+        ToolTipService.SetToolTip(_playBtn, Loc.S("Tooltip_PlayPause"));
+        AutomationProperties.SetName(_playBtn, Loc.S("Tooltip_PlayPause"));
+        if (_offlinePlayBtn != null)
+        {
+            ToolTipService.SetToolTip(_offlinePlayBtn, Loc.S("Tooltip_PlayPause"));
+            AutomationProperties.SetName(_offlinePlayBtn, Loc.S("Tooltip_PlayPause"));
+        }
+    }
+
     // ---- 300 ms poll: cheap state reads + auto-advance + SMTC push -----------
     private void OnTick(DispatcherQueueTimer sender, object args)
     {
-        if (!_loggedIn) return;
+        if ((!_loggedIn && !_offlinePlayback) || _authInFlight > 0) return; // cached songs play without a login
+        if (_loggedIn && _listener != "" && !_readingBadges && _badgeVersion != DeezerCore.DZCacheVersion())
+            SeedOfflineIds();
         int st = DeezerCore.DZState();
+        EpisodeTransport(_nowIsEpisode && st is (1 or 2 or 3) && !Casting());
+        if (ReferenceEquals(_nav.Content, _podcastPage)) _refreshProgress?.Invoke();
         long pos = DeezerCore.DZPositionMS(), dur = DeezerCore.DZDurationMS();
         if (dur > 0)
         {
@@ -2892,13 +4428,41 @@ public sealed partial class MainWindow : Window
             _updatingSeek = false;
         }
         _posText.Text = Wire.TimeText(pos);
+        if (ReferenceEquals(_nav.Content, _settingsPage)) _settingsTick();
         _playIcon.Glyph = st == 2 ? "\uE769" : "\uE768"; // pause glyph while playing
-
-        // Show the actual output format next to the artist.
-        if (!string.IsNullOrEmpty(_curArtist))
+        // The no-internet screen has its own play/pause button and title line.
+        if (_offlinePlayIcon != null) _offlinePlayIcon.Glyph = _playIcon.Glyph;
+        // State 4 stays up until the stream is playing or paused again. Loading
+        // (1) after Retry keeps the sentence so a slow start does not look fine.
+        if (st == 4 && !_playErrorShown)
         {
-            string f = DeezerCore.Format();
-            _nowArtist.Text = string.IsNullOrEmpty(f) ? _curArtist : _curArtist + "   ·   " + f;
+            _playErrorShown = true;
+            _playErrorBar.Message = Loc.S("Play_Failed");
+            _playErrorBar.IsOpen = true;
+            ToolTipService.SetToolTip(_playBtn, Loc.S("Action_Retry"));
+            AutomationProperties.SetName(_playBtn, Loc.S("Action_Retry"));
+            if (_offlinePlayBtn != null)
+            {
+                ToolTipService.SetToolTip(_offlinePlayBtn, Loc.S("Action_Retry"));
+                AutomationProperties.SetName(_offlinePlayBtn, Loc.S("Action_Retry"));
+            }
+        }
+        else if (_playErrorShown && (st == 2 || st == 3)) EndPlayError();
+        if (_playErrorShown)
+        {
+            _nowArtist.Text = Loc.S("Play_Failed");
+            if (_offlineNowText != null) _offlineNowText.Text = Loc.S("Play_Failed");
+        }
+        else
+        {
+            if (_offlineNowText != null)
+                _offlineNowText.Text = (_queueIndex >= 0 && _queueIndex < _queue.Count) ? _queue[_queueIndex].Name : "";
+            // Show the actual output format next to the artist.
+            if (!string.IsNullOrEmpty(_curArtist))
+            {
+                string f = DeezerCore.Format();
+                _nowArtist.Text = string.IsNullOrEmpty(f) ? _curArtist : _curArtist + "   ·   " + f;
+            }
         }
 
         // Preview badge: visible while the current stream is a 30-second sample
@@ -2934,8 +4498,11 @@ public sealed partial class MainWindow : Window
             if (++_smtcTimelineTick >= 16) { _smtcTimelineTick = 0; UpdateSmtcTimeline(pos, dur); }
         }
 
+        // Not while an engine queue edit awaits adoption: the advance below would
+        // pick its row from the queue as it was before the edit. The next tick
+        // sees the same count again.
         int fin = DeezerCore.DZFinishedCount();
-        if (fin != _lastFinished)
+        if (fin != _lastFinished && _queueEditPending == 0)
         {
             _lastFinished = fin;
             if (_repeat == 2)
@@ -2950,8 +4517,19 @@ public sealed partial class MainWindow : Window
             }
             else
             {
+                int before = _queueIndex;
+                int count = _queue.Count;
                 Next(); // normal advance / restart
+                // Repeat-all of a single row leaves the index put and already replayed.
+                if (_queueIndex == before && _queue.Count == count && _repeat != 1)
+                    ConsiderAutoplay();
             }
+        }
+        int miss = DeezerCore.DZAutoplayMissCount();
+        if (miss != _lastAutoplayMiss)
+        {
+            _lastAutoplayMiss = miss;
+            if (miss > 0) _ = ShowMessage(Loc.S("Autoplay_Ended"), Loc.S("Autoplay_None"));
         }
 
         // Keep the now-playing bar + queue cursor in sync with the engine's actual
@@ -2980,12 +4558,46 @@ public sealed partial class MainWindow : Window
             }
             catch { }
 
-            // Engine-owned queue advance: adopt the engine cursor when it moved on
-            // its own (a natural finish, or a remote controller's next/prev). Skipped
-            // while a local queue push is in flight (its not-yet-applied cursor would
-            // misfire), and only when the engine's current track matches that queue
-            // row (so a remote content edit can't point the pointer at a stale slot).
-            if (_queueSynced && _queueSyncPending == 0 && !string.IsNullOrEmpty(npid))
+            // A content change replaces rows and cursor from one snapshot, even when
+            // the cursor did not move. While casting the snapshot is the peer and
+            // stays in _castQueue. Adopting it into _queue would stop the album
+            // after the one track this PC just sent. Does not start playback.
+            bool casting = Casting();
+            // A committed Flow append may precede the reply that verifies its prefix.
+            if (_queueSyncPending == 0 && !_castEditInFlight && (casting || _playingFlow?.Fetching != true))
+            {
+                long ver = DeezerCore.DZQueueVersion();
+                if (ver != _seenQueueVersion)
+                {
+                    var snap = DeezerCore.QueueSnapshot();
+                    if (snap.Valid)
+                    {
+                        if (casting)
+                        {
+                            _castQueue = snap.Tracks;
+                            _castQueueIndex = snap.Index;
+                        }
+                        else
+                        {
+                            _queue = snap.Tracks;
+                            if (_queue.Count == 0)
+                            {
+                                _queueIndex = -1;
+                                _queueSynced = false;
+                            }
+                            else
+                            {
+                                _queueIndex = snap.Index >= 0 && snap.Index < _queue.Count ? snap.Index : 0;
+                                _queueSynced = !IsEpisodeQueue(_queue);
+                            }
+                        }
+                        _seenQueueVersion = snap.Version;
+                        if (_queueOpen) RefreshQueuePanel();
+                    }
+                }
+            }
+            // Cursor-only follow. While casting, DZQueueIndex is the peer's row.
+            if (!casting && _queueSynced && _queueSyncPending == 0 && !string.IsNullOrEmpty(npid))
             {
                 int eidx = DeezerCore.DZQueueIndex();
                 if (eidx >= 0 && eidx < _queue.Count && eidx != _queueIndex && _queue[eidx].Id == npid)
@@ -3010,9 +4622,10 @@ public sealed partial class MainWindow : Window
             if (shuf != _shuffle) ApplyShuffleDisplay(shuf);
         }
 
-        // Keep the open Up-Next panel's current-track highlight live as playback
-        // advances (queue content only changes via explicit edits, which repaint).
-        if (_queueOpen && _queueIndex != _queueRenderedIndex) RefreshQueuePanel();
+        ContinueFlow(st);
+        // Keep the open Up-Next highlight live. Content changes repaint above;
+        // this covers a cursor-only advance.
+        if (_queueOpen && ShownQueueIndex != _queueRenderedIndex) RefreshQueuePanel();
     }
 
     // ---- SystemMediaTransportControls (OS media overlay / media keys) --------
@@ -3105,44 +4718,99 @@ public sealed partial class MainWindow : Window
     }
 
     // ---- tray icon + close-to-tray (background playback) ---------------------
-    private void SetupTray()
+    // Creates the message-only callback window and registers the notification
+    // icon, validating both calls. Returns true only when the tray icon is live
+    // and can deliver Restore / Quit callbacks.
+    private bool SetupTray()
     {
+        RemoveTray();
+        IntPtr msgHwnd = IntPtr.Zero;
+        IntPtr hIcon = IntPtr.Zero;
+        bool iconOwned = false;
         try
         {
             s_instance = this;
-            s_trayProc = TrayWndProc; // keep the delegate alive for the lifetime of the window class
+            s_trayProc ??= TrayWndProc; // keep the delegate alive for the lifetime of the window class
+            IntPtr hInst = NativeMethods.GetModuleHandleW(null);
             var wc = new NativeMethods.WNDCLASSEXW
             {
                 cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.WNDCLASSEXW>(),
                 lpfnWndProc = System.Runtime.InteropServices.Marshal.GetFunctionPointerForDelegate(s_trayProc),
-                hInstance = NativeMethods.GetModuleHandleW(null),
+                hInstance = hInst,
                 lpszClassName = "OpenDeezerTrayWnd",
             };
-            NativeMethods.RegisterClassExW(ref wc); // harmless if already registered
+            ushort atom = NativeMethods.RegisterClassExW(ref wc);
+            if (atom == 0 && System.Runtime.InteropServices.Marshal.GetLastWin32Error() != NativeMethods.ERROR_CLASS_ALREADY_EXISTS)
+                return false;
 
-            _msgHwnd = NativeMethods.CreateWindowExW(0, "OpenDeezerTrayWnd", "OpenDeezerTray", 0,
-                0, 0, 0, 0, NativeMethods.HWND_MESSAGE, IntPtr.Zero, wc.hInstance, IntPtr.Zero);
+            msgHwnd = NativeMethods.CreateWindowExW(0, "OpenDeezerTrayWnd", "OpenDeezerTray", 0,
+                0, 0, 0, 0, NativeMethods.HWND_MESSAGE, IntPtr.Zero, hInst, IntPtr.Zero);
+            if (msgHwnd == IntPtr.Zero) return false;
 
-            IntPtr hIcon = LoadAppIcon();
-            _nid = new NativeMethods.NOTIFYICONDATAW
+            (hIcon, iconOwned) = LoadAppIcon();
+            uint flags = NativeMethods.NIF_MESSAGE | NativeMethods.NIF_TIP;
+            if (hIcon != IntPtr.Zero) flags |= NativeMethods.NIF_ICON;
+            var nid = new NativeMethods.NOTIFYICONDATAW
             {
                 cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.NOTIFYICONDATAW>(),
-                hWnd = _msgHwnd,
+                hWnd = msgHwnd,
                 uID = NativeMethods.TRAY_UID,
-                uFlags = NativeMethods.NIF_ICON | NativeMethods.NIF_MESSAGE | NativeMethods.NIF_TIP,
+                uFlags = flags,
                 uCallbackMessage = NativeMethods.WM_TRAYCALLBACK,
                 hIcon = hIcon,
                 szTip = "OpenDeezer",
                 szInfo = "",       // ByValTStr fields can't marshal null
                 szInfoTitle = "",
             };
-            NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_ADD, ref _nid);
+            if (!NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_ADD, ref nid))
+            {
+                NativeMethods.DestroyWindow(msgHwnd);
+                if (iconOwned && hIcon != IntPtr.Zero) NativeMethods.DestroyIcon(hIcon);
+                return false;
+            }
+            _nid = nid;
+            _msgHwnd = msgHwnd;
+            _trayIcon = hIcon;
+            _trayIconOwned = iconOwned;
             _trayAdded = true;
+            return true;
         }
-        catch { }
+        catch
+        {
+            if (msgHwnd != IntPtr.Zero) { try { NativeMethods.DestroyWindow(msgHwnd); } catch { } }
+            if (iconOwned && hIcon != IntPtr.Zero) { try { NativeMethods.DestroyIcon(hIcon); } catch { } }
+            _msgHwnd = IntPtr.Zero;
+            _trayIcon = IntPtr.Zero;
+            _trayIconOwned = false;
+            _trayAdded = false;
+            return false;
+        }
     }
 
-    private static IntPtr LoadAppIcon()
+    // Confirms that a live tray icon + message window exist right now (retrying
+    // registration if startup failed or Explorer restarted). OnClosing only hides
+    // the window when this returns true.
+    private bool EnsureTrayReady()
+    {
+        if (_trayAdded && _msgHwnd != IntPtr.Zero && NativeMethods.IsWindow(_msgHwnd))
+        {
+            try
+            {
+                // NIM_MODIFY succeeds when the shell still holds this icon and
+                // returns false after an Explorer restart.
+                if (NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_MODIFY, ref _nid))
+                    return true;
+                if (NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_ADD, ref _nid))
+                    return true;
+            }
+            catch { }
+            RemoveTray();
+            return false;
+        }
+        return SetupTray();
+    }
+
+    private static (IntPtr Icon, bool Owned) LoadAppIcon()
     {
         try
         {
@@ -3150,16 +4818,32 @@ public sealed partial class MainWindow : Window
             if (!string.IsNullOrEmpty(exe))
             {
                 IntPtr h = NativeMethods.ExtractIconW(NativeMethods.GetModuleHandleW(null), exe, 0);
-                if (h != IntPtr.Zero && h.ToInt64() != 1) return h; // 1 => file has no icons
+                if (h != IntPtr.Zero && h.ToInt64() != 1) return (h, true); // 1 => file has no icons
             }
         }
         catch { }
-        return NativeMethods.LoadIconW(IntPtr.Zero, NativeMethods.IDI_APPLICATION);
+        return (NativeMethods.LoadIconW(IntPtr.Zero, NativeMethods.IDI_APPLICATION), false);
     }
 
     private void RemoveTray()
     {
-        if (_trayAdded) { try { NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_DELETE, ref _nid); } catch { } _trayAdded = false; }
+        if (_trayAdded)
+        {
+            try { NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_DELETE, ref _nid); } catch { }
+            _trayAdded = false;
+        }
+        if (_msgHwnd != IntPtr.Zero)
+        {
+            try { NativeMethods.DestroyWindow(_msgHwnd); } catch { }
+            _msgHwnd = IntPtr.Zero;
+        }
+        if (_trayIconOwned && _trayIcon != IntPtr.Zero)
+        {
+            try { NativeMethods.DestroyIcon(_trayIcon); } catch { }
+        }
+        _nid = default;
+        _trayIcon = IntPtr.Zero;
+        _trayIconOwned = false;
     }
 
     private void RestoreWindow()
@@ -3169,7 +4853,9 @@ public sealed partial class MainWindow : Window
 
     private void ShowTrayMenu()
     {
+        if (_msgHwnd == IntPtr.Zero) return;
         IntPtr menu = NativeMethods.CreatePopupMenu();
+        if (menu == IntPtr.Zero) return;
         NativeMethods.AppendMenuW(menu, NativeMethods.MF_STRING, (IntPtr)NativeMethods.MENU_RESTORE, Loc.S("Tray_Open"));
         NativeMethods.AppendMenuW(menu, NativeMethods.MF_SEPARATOR, IntPtr.Zero, null);
         NativeMethods.AppendMenuW(menu, NativeMethods.MF_STRING, (IntPtr)NativeMethods.MENU_QUIT, Loc.S("Tray_Quit"));
@@ -3183,23 +4869,27 @@ public sealed partial class MainWindow : Window
     {
         SaveSessionQuiet();
         _quitting = true;
+        LeaveFileExports();
         RemoveTray();
         if (_smtc != null) { try { _smtc.IsEnabled = false; } catch { } }
         try { Application.Current.Exit(); } catch { }
     }
 
-    // Close button: honor close-to-tray (keep engine playing in the background).
+    // Close button: honor close-to-tray only when a working tray icon exists to
+    // restore or quit the app; otherwise fall through to a normal close.
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         SaveSessionQuiet();
-        if (_quitting) return;
-        if (_settings.CloseToTray)
+        LeaveFileExports();
+        if (_quitting) { LeaveSavedLists(); return; }
+        if (_settings.CloseToTray && EnsureTrayReady())
         {
             args.Cancel = true;
             try { AppWindow.Hide(); } catch { }
         }
         else
         {
+            LeaveSavedLists();
             RemoveTray(); // real close -> let the process exit
         }
     }
@@ -3237,11 +4927,15 @@ public sealed partial class MainWindow : Window
 
     // ---- dialogs -------------------------------------------------------------
     // Guard ShowAsync (WinUI permits only one ContentDialog open at a time).
-    private static async Task<ContentDialogResult> ShowDialog(ContentDialog dlg)
+    private ContentDialog? _dialog; // the open one: it closes when the listener changes
+    private async Task<ContentDialogResult> ShowDialog(ContentDialog dlg)
     {
         dlg.FlowDirection = Loc.FlowDirection; // mirror every dialog for RTL languages (Arabic)
+        var before = _dialog;
+        _dialog = dlg;
         try { return await dlg.ShowAsync(); }
-        catch { return ContentDialogResult.None; }
+        catch { return ContentDialogResult.None; } // before is still open
+        finally { if (_dialog == dlg) _dialog = before; }
     }
 
     private Task ShowMessage(string title, string body)
@@ -3256,487 +4950,11 @@ public sealed partial class MainWindow : Window
         return ShowDialog(dlg);
     }
 
-    private async void ShowSettings()
-    {
-        // Output devices + current engine audio state read off the UI thread.
-        var (devJson, curDev, curGapless, curCrossfade, ctrlJson, slpActive, slpEot, slpRemMs, ddir, curCacheMB, cacheJson) = await Task.Run(() =>
-        {
-            string dj = DeezerCore.TakeJson(DeezerCore.DZAudioDevicesJSON());
-            string cd = DeezerCore.CurrentAudioDevice();
-            string cj = DeezerCore.ControlConfig();
-            return (dj, cd, DeezerCore.DZGapless() != 0, DeezerCore.DZCrossfadeMS(), cj,
-                    DeezerCore.DZSleepTimerActive() != 0, DeezerCore.DZSleepTimerEndOfTrack() != 0, DeezerCore.DZSleepTimerRemainingMS(),
-                    DeezerCore.DownloadDir(), DeezerCore.MediaCacheMB(), DeezerCore.CacheJSON());
-        });
-        var cache = Wire.ParseCache(cacheJson);
-        var devices = Wire.ParseDevices(devJson);
-
-        bool ctrlEnabled = false, ctrlLan = false;
-        string ctrlToken = "";
-        try
-        {
-            using var ctrlDoc = JsonDocument.Parse(string.IsNullOrEmpty(ctrlJson) ? "{}" : ctrlJson);
-            var co = ctrlDoc.RootElement;
-            ctrlEnabled = co.Bool("enabled");
-            ctrlLan = co.Bool("lan");
-            ctrlToken = co.Str("token");
-        }
-        catch { }
-
-        var sp = new StackPanel { Spacing = 18, MinWidth = 360 };
-
-        // Audio quality
-        var quality = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        quality.Items.Add(Loc.S("Quality_Normal"));
-        quality.Items.Add(Loc.S("Quality_High"));
-        quality.Items.Add(Loc.S("Quality_HiFi"));
-        quality.SelectedIndex = _settings.Quality;
-        var qsec = new StackPanel { Spacing = 4 };
-        qsec.Children.Add(new TextBlock { Text = Loc.S("Settings_AudioQuality"), FontWeight = FontWeights.SemiBold });
-        qsec.Children.Add(quality);
-        if (_account.LoggedIn)
-        {
-            bool exceeds = (_settings.Quality >= 2 && !_account.CanHifi) || (_settings.Quality >= 1 && !_account.CanHq);
-            if (exceeds)
-                qsec.Children.Add(new TextBlock
-                {
-                    Text = Loc.Format("Settings_QualityWarnFormat", _account.Offer),
-                    TextWrapping = TextWrapping.Wrap,
-                    Opacity = 0.8,
-                });
-        }
-
-        // Output device (id "" = system default).
-        var devCombo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        int selDev = 0;
-        for (int i = 0; i < devices.Count; i++)
-        {
-            string label = string.IsNullOrEmpty(devices[i].Name) ? Loc.S("Settings_SystemDefault") : devices[i].Name;
-            if (devices[i].IsDefault) label = Loc.Format("Settings_DeviceDefaultFormat", label);
-            devCombo.Items.Add(label);
-            if (devices[i].Id == curDev) selDev = i;
-        }
-        if (devices.Count > 0) devCombo.SelectedIndex = selDev;
-        else { devCombo.IsEnabled = false; devCombo.PlaceholderText = Loc.S("Settings_NoOutputDevices"); }
-        var asec = new StackPanel { Spacing = 4 };
-        asec.Children.Add(new TextBlock { Text = Loc.S("Settings_OutputDevice"), FontWeight = FontWeights.SemiBold });
-        asec.Children.Add(devCombo);
-
-        // Gapless
-        var gapSwitch = new ToggleSwitch
-        {
-            OnContent = Loc.S("Settings_GaplessOn"),
-            OffContent = Loc.S("Settings_GaplessOff"),
-            IsOn = curGapless,
-        };
-        var gsec = new StackPanel { Spacing = 4 };
-        gsec.Children.Add(new TextBlock { Text = Loc.S("Settings_GaplessPlayback"), FontWeight = FontWeights.SemiBold });
-        gsec.Children.Add(gapSwitch);
-
-        // Crossfade (0 / 3 / 6 / 12 s).
-        int[] cfVals = { 0, 3000, 6000, 12000 };
-        var cfCombo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        cfCombo.Items.Add(Loc.S("Common_Off"));
-        cfCombo.Items.Add(Loc.Plural("Seconds", 3));
-        cfCombo.Items.Add(Loc.Plural("Seconds", 6));
-        cfCombo.Items.Add(Loc.Plural("Seconds", 12));
-        int cfIdx = 0;
-        for (int i = 3; i >= 0; i--) { if (curCrossfade >= cfVals[i]) { cfIdx = i; break; } }
-        cfCombo.SelectedIndex = cfIdx;
-        var csec = new StackPanel { Spacing = 4 };
-        csec.Children.Add(new TextBlock { Text = Loc.S("Settings_Crossfade"), FontWeight = FontWeights.SemiBold });
-        csec.Children.Add(cfCombo);
-
-        // Equalizer: opens its own dialog (10 vertical band sliders need the
-        // width, and this list already scrolls). WinUI allows only one open
-        // ContentDialog at a time, so the button hides Settings first; the EQ
-        // applies live and is engine-persisted, so it never needed Save anyway.
-        var eqBtn = new Button { Content = Loc.S("Settings_EqualizerBtn") };
-        var eqsec = new StackPanel { Spacing = 4 };
-        eqsec.Children.Add(new TextBlock { Text = Loc.S("Settings_Equalizer"), FontWeight = FontWeights.SemiBold });
-        eqsec.Children.Add(new TextBlock { Text = Loc.S("Settings_EqualizerDesc"), Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
-        eqsec.Children.Add(eqBtn);
-
-        // Sleep timer (engine state; applied on Save via DZSetSleepTimer / DZCancelSleepTimer).
-        // Off / 15 / 30 / 45 / 60 min, or pause when the current track ends.
-        int[] slpMins = { 0, 15, 30, 45, 60 }; // combo index -> minutes; index 5 = End of track
-        var slpCombo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        slpCombo.Items.Add(Loc.S("Common_Off"));
-        slpCombo.Items.Add(Loc.Plural("Minutes", 15));
-        slpCombo.Items.Add(Loc.Plural("Minutes", 30));
-        slpCombo.Items.Add(Loc.Plural("Minutes", 45));
-        slpCombo.Items.Add(Loc.Plural("Minutes", 60));
-        slpCombo.Items.Add(Loc.S("Settings_EndOfTrack"));
-        int slpIdx = 0;
-        if (slpActive)
-        {
-            if (slpEot) slpIdx = 5;
-            else
-            {
-                // Snap the remaining time up to the nearest preset for display.
-                int remMin = (int)((slpRemMs + 59999) / 60000);
-                slpIdx = 4; // default to 60 if it exceeds every preset
-                for (int i = 1; i <= 4; i++) { if (remMin <= slpMins[i]) { slpIdx = i; break; } }
-            }
-        }
-        slpCombo.SelectedIndex = slpIdx;
-        var slsec = new StackPanel { Spacing = 4 };
-        slsec.Children.Add(new TextBlock { Text = Loc.S("Settings_SleepTimer"), FontWeight = FontWeights.SemiBold });
-        slsec.Children.Add(slpCombo);
-
-        // Volume normalization (ReplayGain) -- bound to engine state.
-        var rg = new ToggleSwitch
-        {
-            OnContent = Loc.S("Settings_ReplayGainOn"),
-            OffContent = Loc.S("Settings_ReplayGainOff"),
-            IsOn = DeezerCore.DZReplayGain() != 0,
-        };
-        var rsec = new StackPanel { Spacing = 4 };
-        rsec.Children.Add(new TextBlock { Text = Loc.S("Settings_VolumeNormalization"), FontWeight = FontWeights.SemiBold });
-        rsec.Children.Add(rg);
-
-        // Background / close-to-tray
-        var tray = new ToggleSwitch
-        {
-            OnContent = Loc.S("Settings_TrayOn"),
-            OffContent = Loc.S("Settings_TrayOff"),
-            IsOn = _settings.CloseToTray,
-        };
-        var tsec = new StackPanel { Spacing = 4 };
-        tsec.Children.Add(new TextBlock { Text = Loc.S("Settings_BackgroundPlayback"), FontWeight = FontWeights.SemiBold });
-        tsec.Children.Add(tray);
-
-        // Download folder: the engine-side default target for premium track exports
-        // ("" = a built-in default). Editable, plus a Browse… picker. Applied on Save,
-        // or immediately when a folder is chosen through Browse.
-        string curDownloadDir = ddir;
-        var dlBox = new TextBox { Text = curDownloadDir, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var browseBtn = new Button { Content = Loc.S("Btn_Browse") };
-        browseBtn.Click += async (_, _) =>
-        {
-            try
-            {
-                var picker = new Windows.Storage.Pickers.FolderPicker();
-                picker.SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.Downloads;
-                picker.FileTypeFilter.Add("*"); // required, else PickSingleFolderAsync throws
-                // WinUI 3 pickers need the owning HWND (no CoreWindow); reuse the app handle.
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, _appHwnd);
-                var folder = await picker.PickSingleFolderAsync();
-                if (folder != null && !string.IsNullOrEmpty(folder.Path))
-                {
-                    dlBox.Text = folder.Path;
-                    curDownloadDir = folder.Path;
-                    await Task.Run(() => DeezerCore.SetDownloadDir(folder.Path));
-                }
-            }
-            catch { }
-        };
-        var dlGrid = new Grid { ColumnSpacing = 8 };
-        dlGrid.ColumnDefinitions.Add(ColStar());
-        dlGrid.ColumnDefinitions.Add(ColAuto());
-        Grid.SetColumn(dlBox, 0); dlGrid.Children.Add(dlBox);
-        Grid.SetColumn(browseBtn, 1); dlGrid.Children.Add(browseBtn);
-        var dlsec = new StackPanel { Spacing = 4 };
-        dlsec.Children.Add(new TextBlock { Text = Loc.S("Settings_DownloadFolder"), FontWeight = FontWeights.SemiBold });
-        dlsec.Children.Add(dlGrid);
-
-        // Stream cache: on-disk raw-stream cache budget in MB (0 = off). Engine state
-        // (media.json); the cache attaches to the player at startup, so a change only
-        // takes effect on the NEXT launch. Applied on Save.
-        var cacheBox = new NumberBox
-        {
-            Minimum = 0,
-            Maximum = 100000,
-            SmallChange = 50,
-            LargeChange = 500,
-            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
-            Value = curCacheMB < 0 ? 0 : curCacheMB,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        var mcsec = new StackPanel { Spacing = 4 };
-        mcsec.Children.Add(new TextBlock { Text = Loc.S("Settings_StreamCache"), FontWeight = FontWeights.SemiBold });
-        mcsec.Children.Add(new TextBlock { Text = Loc.S("Settings_StreamCacheDesc"), Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
-        mcsec.Children.Add(cacheBox);
-        var cacheBytes = new TextBlock { Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
-        var cacheList = new StackPanel { Spacing = 4 };
-        void FillCacheList(CacheInfo info)
-        {
-            ApplyOfflineCache(info);
-            cacheList.Children.Clear();
-            cacheBytes.Text = Loc.Format("Settings_CacheBytesFormat", Wire.ByteText(info.Bytes));
-            if (info.Tracks.Count == 0)
-            {
-                cacheList.Children.Add(new TextBlock { Text = Loc.S("Settings_CacheEmpty"), Opacity = 0.7 });
-                return;
-            }
-            foreach (var ct in info.Tracks)
-            {
-                var row = new Grid();
-                row.ColumnDefinitions.Add(ColStar());
-                row.ColumnDefinitions.Add(ColAuto());
-                string label = string.IsNullOrEmpty(ct.Title) ? ct.Id : ct.Title;
-                if (!string.IsNullOrEmpty(ct.Artist)) label += " — " + ct.Artist;
-                var name = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-                Grid.SetColumn(name, 0); row.Children.Add(name);
-                var rm = new Button { Content = Loc.S("Settings_CacheRemove"), Tag = ct.Id };
-                AutomationProperties.SetName(rm, Loc.S("Settings_CacheRemove") + " " + label);
-                rm.Click += async (_, _) =>
-                {
-                    string id = ct.Id;
-                    await Task.Run(() => DeezerCore.CacheRemove(id));
-                    FillCacheList(Wire.ParseCache(await Task.Run(() => DeezerCore.CacheJSON())));
-                };
-                Grid.SetColumn(rm, 1); row.Children.Add(rm);
-                cacheList.Children.Add(row);
-            }
-        }
-        FillCacheList(cache);
-        var cacheClear = new Button { Content = Loc.S("Settings_CacheClear"), HorizontalAlignment = HorizontalAlignment.Left };
-        AutomationProperties.SetName(cacheClear, Loc.S("Settings_CacheClear"));
-        cacheClear.Click += async (_, _) =>
-        {
-            await Task.Run(() => DeezerCore.CacheClear());
-            FillCacheList(Wire.ParseCache(await Task.Run(() => DeezerCore.CacheJSON())));
-        };
-        mcsec.Children.Add(new TextBlock { Text = Loc.S("Settings_CacheContents"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
-        mcsec.Children.Add(cacheBytes);
-        mcsec.Children.Add(cacheList);
-        mcsec.Children.Add(cacheClear);
-
-        // Disable ads: Deezer Free ONLY (Premium has no ads). Engine-persisted state,
-        // applied on Save. The disclaimer beneath spells out that this suppresses the
-        // play reporting that credits artists and breaches Deezer's terms of use.
-        CheckBox? adsCheck = null;
-        StackPanel? adsec = null;
-        if (!_account.Premium)
-        {
-            adsCheck = new CheckBox { Content = Loc.S("Settings_DisableAds"), IsChecked = DeezerCore.AdsDisabled() };
-            adsec = new StackPanel { Spacing = 4 };
-            adsec.Children.Add(adsCheck);
-            adsec.Children.Add(new TextBlock
-            {
-                Text = Loc.S("Settings_DisableAdsDisclaimer"),
-                Opacity = 0.7,
-                TextWrapping = TextWrapping.Wrap,
-            });
-        }
-
-        // Remote control (control API / phone remote): enable, LAN reachability, token.
-        // Applies live -- every change is pushed straight to the engine, not gated
-        // behind the dialog's Save button.
-        var ctrlEnableSwitch = new ToggleSwitch
-        {
-            OnContent = Loc.S("Settings_RemoteOn"),
-            OffContent = Loc.S("Settings_RemoteOff"),
-            IsOn = ctrlEnabled,
-        };
-        var ctrlLanSwitch = new ToggleSwitch
-        {
-            OnContent = Loc.S("Settings_RemoteLanOn"),
-            OffContent = Loc.S("Settings_RemoteLanOff"),
-            IsOn = ctrlLan,
-            IsEnabled = ctrlEnabled,
-        };
-        var ctrlTokenBox = new TextBox
-        {
-            PlaceholderText = Loc.S("Settings_AccessToken"),
-            Text = ctrlToken,
-            IsEnabled = ctrlEnabled,
-        };
-        // Skip no-op applies: DZSetControlConfig restarts the control server, which
-        // would kill an active Phone Remote's pairing code + phone sessions even
-        // when the user merely tabbed through the token box.
-        bool appliedOn = ctrlEnabled;
-        string appliedAddr = ctrlLan ? ":7654" : "";
-        string appliedToken = ctrlToken;
-        async void ApplyControlConfig()
-        {
-            bool on = ctrlEnableSwitch.IsOn;
-            string addr = ctrlLanSwitch.IsOn ? ":7654" : "";
-            string token = ctrlTokenBox.Text ?? "";
-            if (on == appliedOn && addr == appliedAddr && token == appliedToken) return;
-            appliedOn = on; appliedAddr = addr; appliedToken = token;
-            await Task.Run(() => DeezerCore.DZSetControlConfig(on ? 1 : 0, addr, token));
-        }
-        ctrlEnableSwitch.Toggled += (_, _) =>
-        {
-            ctrlLanSwitch.IsEnabled = ctrlEnableSwitch.IsOn;
-            ctrlTokenBox.IsEnabled = ctrlEnableSwitch.IsOn;
-            ApplyControlConfig();
-        };
-        ctrlLanSwitch.Toggled += (_, _) => ApplyControlConfig();
-        ctrlTokenBox.LostFocus += (_, _) => ApplyControlConfig();
-        var rcsec = new StackPanel { Spacing = 4 };
-        rcsec.Children.Add(new TextBlock { Text = Loc.S("Settings_RemoteControl"), FontWeight = FontWeights.SemiBold });
-        rcsec.Children.Add(new TextBlock { Text = Loc.S("Settings_RemoteDesc"), Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
-        rcsec.Children.Add(ctrlEnableSwitch);
-        rcsec.Children.Add(ctrlLanSwitch);
-        rcsec.Children.Add(ctrlTokenBox);
-
-        // Updates: on-demand GitHub release check (never downloads/installs anything).
-        var updStatus = new TextBlock { Text = Loc.S("Settings_UpdateCheckDesc"), Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
-        var updBtn = new Button { Content = Loc.S("Settings_CheckForUpdates") };
-        var updDownloadBtn = new Button { Content = Loc.S("Btn_Download"), Visibility = Visibility.Collapsed };
-        string updCheckUrl = "";
-        updBtn.Click += async (_, _) =>
-        {
-            updBtn.IsEnabled = false;
-            updStatus.Text = Loc.S("Settings_Checking");
-            UpdateInfo info;
-            try { info = await Task.Run(() => DeezerCore.CheckUpdate()); }
-            catch { info = new UpdateInfo(); }
-            if (info.HasUpdate)
-            {
-                updStatus.Text = Loc.Format("Settings_UpdateAvailFormat", info.Latest, info.Current);
-                updCheckUrl = info.Url;
-                updDownloadBtn.Visibility = Visibility.Visible;
-                ShowUpdateNotice(info); // also surface the dismissible banner for after the dialog closes
-            }
-            else
-            {
-                updStatus.Text = string.IsNullOrEmpty(info.Latest)
-                    ? Loc.S("Settings_UpdateFail")
-                    : Loc.Format("Settings_UpToDateFormat", info.Current);
-                updDownloadBtn.Visibility = Visibility.Collapsed;
-            }
-            updBtn.IsEnabled = true;
-        };
-        updDownloadBtn.Click += async (_, _) =>
-        {
-            if (string.IsNullOrEmpty(updCheckUrl)) return;
-            try { await Launcher.LaunchUriAsync(new Uri(updCheckUrl)); } catch { }
-        };
-        var updRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        updRow.Children.Add(updBtn);
-        updRow.Children.Add(updDownloadBtn);
-        var usec = new StackPanel { Spacing = 4 };
-        usec.Children.Add(new TextBlock { Text = Loc.S("Settings_Updates"), FontWeight = FontWeights.SemiBold });
-        usec.Children.Add(updStatus);
-        usec.Children.Add(updRow);
-
-        // Language: choose the UI language (or follow Windows). The already-built
-        // code-behind UI cannot re-text itself, so a change takes effect on the next
-        // launch; on Save we re-point Loc and prompt for a restart.
-        var langCombo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        int selLang = 0;
-        for (int i = 0; i < Loc.Languages.Length; i++)
-        {
-            var lang = Loc.Languages[i];
-            langCombo.Items.Add(string.IsNullOrEmpty(lang.Tag) ? Loc.S("Settings_LanguageSystem") : lang.Native);
-            if (lang.Tag == _settings.Language) selLang = i;
-        }
-        langCombo.SelectedIndex = selLang;
-        var lsec = new StackPanel { Spacing = 4 };
-        lsec.Children.Add(new TextBlock { Text = Loc.S("Settings_Language"), FontWeight = FontWeights.SemiBold });
-        lsec.Children.Add(langCombo);
-
-        sp.Children.Add(qsec);
-        sp.Children.Add(asec);
-        sp.Children.Add(gsec);
-        sp.Children.Add(csec);
-        sp.Children.Add(eqsec);
-        sp.Children.Add(slsec);
-        sp.Children.Add(rsec);
-        sp.Children.Add(tsec);
-        sp.Children.Add(dlsec);
-        sp.Children.Add(mcsec);
-        if (adsec != null) sp.Children.Add(adsec); // Free accounts only
-        sp.Children.Add(rcsec);
-        sp.Children.Add(lsec);
-        sp.Children.Add(usec);
-
-        // Wrap in a scroll viewer — the settings list (audio + remote control +
-        // updates) is taller than the dialog, so it must scroll.
-        var settingsScroll = new ScrollViewer
-        {
-            Content = sp,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            MaxHeight = 520,
-        };
-        var dlg = new ContentDialog
-        {
-            XamlRoot = Content.XamlRoot,
-            Title = Loc.S("Settings_Title"),
-            Content = settingsScroll,
-            PrimaryButtonText = Loc.S("Btn_Save"),
-            CloseButtonText = Loc.S("Btn_Cancel"),
-            DefaultButton = ContentDialogButton.Primary,
-        };
-        eqBtn.Click += (_, _) => { dlg.Hide(); ShowEqualizer(); };
-        if (await ShowDialog(dlg) == ContentDialogResult.Primary)
-        {
-            int lvl = quality.SelectedIndex;
-            _settings.Quality = lvl < 0 ? 0 : (lvl > 2 ? 2 : lvl);
-            _settings.CloseToTray = tray.IsOn;
-            _settings.ReplayGain = rg.IsOn;
-            DeezerCore.DZSetQuality(_settings.Quality); // applies to the NEXT track
-            DeezerCore.DZSetReplayGain(_settings.ReplayGain ? 1 : 0);
-
-            int di = devCombo.SelectedIndex;
-            if (di >= 0 && di < devices.Count)
-            {
-                _settings.AudioDevice = devices[di].Id;
-                DeezerCore.DZSetAudioDevice(devices[di].Id);
-            }
-            _settings.Gapless = gapSwitch.IsOn;
-            DeezerCore.DZSetGapless(_settings.Gapless ? 1 : 0);
-            int ci = cfCombo.SelectedIndex; if (ci < 0 || ci > 3) ci = 0;
-            _settings.CrossfadeMs = cfVals[ci];
-            DeezerCore.DZSetCrossfadeMS(_settings.CrossfadeMs);
-
-            // Download folder: engine-side state (not persisted to settings.json).
-            // Skip when Browse already applied the same path.
-            string dd = (dlBox.Text ?? "").Trim();
-            if (dd != curDownloadDir) DeezerCore.SetDownloadDir(dd);
-
-            // Stream cache (MB): engine-side state (media.json). NaN -> 0. Applies on
-            // the next launch (the cache attaches to the player at startup).
-            double cacheVal = cacheBox.Value;
-            int cacheMB = double.IsNaN(cacheVal) ? 0 : (int)Math.Round(cacheVal);
-            if (cacheMB < 0) cacheMB = 0;
-            if (cacheMB != curCacheMB) DeezerCore.SetMediaCacheMB(cacheMB);
-
-            // Disable-ads opt-out (Free accounts only; engine-persisted).
-            if (adsCheck != null) DeezerCore.SetAdsDisabled(adsCheck.IsChecked == true);
-
-            // Sleep timer: only touch the engine when the user changed the selection,
-            // so re-saving other settings never resets a running timer. Transient
-            // engine state -- not persisted to _settings.
-            int si = slpCombo.SelectedIndex;
-            if (si != slpIdx)
-            {
-                if (si <= 0) DeezerCore.DZCancelSleepTimer();
-                else if (si == 5) DeezerCore.DZSetSleepTimer(0, 1);   // End of track
-                else DeezerCore.DZSetSleepTimer(slpMins[si], 0);       // minutes
-            }
-
-            // UI language: persisted, but only takes effect on the next launch because
-            // the code-built tree is already texted. Re-point Loc and prompt a restart.
-            int li = langCombo.SelectedIndex;
-            string newLang = (li >= 0 && li < Loc.Languages.Length) ? Loc.Languages[li].Tag : "";
-            bool langChanged = newLang != _settings.Language;
-            _settings.Language = newLang;
-
-            Config.SaveSettings(_settings);
-
-            if (langChanged)
-            {
-                Loc.SetLanguage(newLang);
-                _ = ShowMessage(Loc.S("Settings_Language"), Loc.S("Settings_LanguageRestart"));
-            }
-        }
-    }
-
     // 10-band equalizer + mono downmix. Everything applies LIVE via DZSetEQJSON
     // partial updates and the ENGINE owns state + persistence (eq.json debounced
-    // engine-side), so the dialog has no Save button and this app stores nothing.
-    private async void ShowEqualizer()
+    // engine-side), so this app stores nothing.
+    private FrameworkElement BuildEqualizer(EQState eq)
     {
-        // Fresh engine state off the UI thread -- another client (remote, phone)
-        // may have changed the EQ since this app last looked.
-        var eq = await Task.Run(() => DeezerCore.EQ());
-
         bool updatingEq = false; // programmatic slider/combo writes (mirrors _updatingSeek)
 
         // Coalescing pump like PumpSeek: one DZSetEQJSON in flight at a time; drag
@@ -3772,7 +4990,8 @@ public sealed partial class MainWindow : Window
             eqInFlight = false;
         }
 
-        var sp = new StackPanel { Spacing = 16, MinWidth = 420 };
+        var sp = new StackPanel { Spacing = 16 };
+        string Db(double v) => Loc.Format("EQ_DbFormat", v.ToString("+0.#;-0.#;0", CultureInfo.CurrentCulture));
 
         // Preset picker: engine preset ids + a display-only "Custom" entry the
         // combo snaps to when any band is edited by hand (the engine does the
@@ -3807,11 +5026,13 @@ public sealed partial class MainWindow : Window
                 Height = 140,
                 Value = i < eq.GainsDb.Length ? eq.GainsDb[i] : 0,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Foreground = _accent,
             };
+            AutomationProperties.SetName(s, Wire.BandText(i < eq.Bands.Length ? eq.Bands[i] : 0) + " Hz");
             int idx = i;
+            var gain = new TextBlock { Text = Db(s.Value), FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center };
             s.ValueChanged += (_, e) =>
             {
+                gain.Text = Db(e.NewValue);
                 if (updatingEq) return;
                 pendingBand[idx] = e.NewValue;
                 // A manual band edit flips the engine preset to "custom"; mirror it.
@@ -3822,12 +5043,13 @@ public sealed partial class MainWindow : Window
             };
             bandSliders[i] = s;
             var col = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
+            col.Children.Add(gain);
             col.Children.Add(s);
             col.Children.Add(new TextBlock
             {
                 Text = Wire.BandText(i < eq.Bands.Length ? eq.Bands[i] : 0),
                 FontSize = 11,
-                Opacity = 0.7,
+                Style = Themed("SecondaryText"),
                 HorizontalAlignment = HorizontalAlignment.Center,
             });
             Grid.SetColumn(col, i);
@@ -3841,11 +5063,13 @@ public sealed partial class MainWindow : Window
             Maximum = 12,
             StepFrequency = 0.5,
             Value = eq.PreampDb,
-            Foreground = _accent,
             IsEnabled = eq.Enabled,
         };
+        AutomationProperties.SetName(preampSlider, Loc.S("EQ_Preamp"));
+        var preampText = new TextBlock { Text = Loc.S("EQ_Preamp") + " · " + Db(eq.PreampDb), FontWeight = FontWeights.SemiBold };
         preampSlider.ValueChanged += (_, e) =>
         {
+            preampText.Text = Loc.S("EQ_Preamp") + " · " + Db(e.NewValue);
             if (updatingEq) return;
             pendingPreamp = e.NewValue;
             PumpEq();
@@ -3856,13 +5080,18 @@ public sealed partial class MainWindow : Window
             OnContent = Loc.S("EQ_EnableOn"),
             OffContent = Loc.S("EQ_EnableOff"),
             IsOn = eq.Enabled,
+            IsEnabled = eq.Presets.Count > 0, // no player before the login
         };
+        var reset = new Button { Content = Loc.S("EQ_Reset"), IsEnabled = eq.Enabled };
+        AutomationProperties.SetName(enable, Loc.S("Settings_Equalizer"));
+        AutomationProperties.SetName(presetCombo, Loc.S("EQ_Preset"));
         enable.Toggled += async (_, _) =>
         {
             bool on = enable.IsOn;
             presetCombo.IsEnabled = on;
             bandGroup.IsEnabled = on;
             preampSlider.IsEnabled = on;
+            reset.IsEnabled = on;
             string payload = new JsonObject { ["enabled"] = on }.ToJsonString();
             await Task.Run(() => DeezerCore.DZSetEQJSON(payload));
         };
@@ -3874,19 +5103,19 @@ public sealed partial class MainWindow : Window
             OffContent = Loc.S("EQ_MonoOff"),
             IsOn = eq.Mono,
         };
+        AutomationProperties.SetName(mono, Loc.S("EQ_MonoAudio"));
         mono.Toggled += async (_, _) =>
         {
             string payload = new JsonObject { ["mono"] = mono.IsOn }.ToJsonString();
             await Task.Run(() => DeezerCore.DZSetEQJSON(payload));
         };
 
-        presetCombo.SelectionChanged += async (_, _) =>
+        // A preset rewrites every band, so re-read the state and move the sliders.
+        async void Replace(JsonObject change)
         {
-            if (updatingEq) return;
-            int pi = presetCombo.SelectedIndex;
-            if (pi < 0 || pi >= eq.Presets.Count) return; // "Custom" is a state, not a choice
-            string payload = new JsonObject { ["preset"] = eq.Presets[pi] }.ToJsonString();
-            // A preset rewrites every band, so re-read the state and move the sliders.
+            Array.Clear(pendingBand);
+            pendingPreamp = null;
+            string payload = change.ToJsonString();
             var st = await Task.Run(() =>
             {
                 DeezerCore.DZSetEQJSON(payload);
@@ -3894,15 +5123,31 @@ public sealed partial class MainWindow : Window
             });
             updatingEq = true;
             for (int i = 0; i < bandSliders.Length && i < st.GainsDb.Length; i++) bandSliders[i].Value = st.GainsDb[i];
+            preampSlider.Value = st.PreampDb;
+            int preset = st.Presets.IndexOf(st.Preset);
+            presetCombo.SelectedIndex = preset >= 0 ? preset : customIdx;
             updatingEq = false;
+        }
+        presetCombo.SelectionChanged += (_, _) =>
+        {
+            if (updatingEq) return;
+            int pi = presetCombo.SelectedIndex;
+            if (pi < 0 || pi >= eq.Presets.Count) return; // "Custom" is a state, not a choice
+            Replace(new JsonObject { ["preset"] = eq.Presets[pi] });
         };
+        reset.Click += (_, _) => Replace(new JsonObject { ["preampDb"] = 0, ["preset"] = "flat" });
 
         var psec = new StackPanel { Spacing = 4 };
         psec.Children.Add(new TextBlock { Text = Loc.S("EQ_Preset"), FontWeight = FontWeights.SemiBold });
-        psec.Children.Add(presetCombo);
+        var presetRow = new Grid { ColumnSpacing = 8 };
+        presetRow.ColumnDefinitions.Add(ColStar());
+        presetRow.ColumnDefinitions.Add(ColAuto());
+        presetRow.Children.Add(presetCombo);
+        Grid.SetColumn(reset, 1); presetRow.Children.Add(reset);
+        psec.Children.Add(presetRow);
 
         var pasec = new StackPanel { Spacing = 4 };
-        pasec.Children.Add(new TextBlock { Text = Loc.S("EQ_Preamp"), FontWeight = FontWeights.SemiBold });
+        pasec.Children.Add(preampText);
         pasec.Children.Add(preampSlider);
 
         var msec = new StackPanel { Spacing = 4 };
@@ -3914,19 +5159,12 @@ public sealed partial class MainWindow : Window
         sp.Children.Add(bandGroup);
         sp.Children.Add(pasec);
         sp.Children.Add(msec);
-
-        var dlg = new ContentDialog
-        {
-            XamlRoot = Content.XamlRoot,
-            Title = Loc.S("Settings_Equalizer"),
-            Content = sp,
-            CloseButtonText = Loc.S("Btn_Close"),
-        };
-        await ShowDialog(dlg);
+        return sp;
     }
 
     private async void ShowPhoneRemote()
     {
+        int profile = _profileVersion;
         // Read current enabled state off-thread so the dialog opens without blocking.
         string initInfo = await Task.Run(() => DeezerCore.WebRemoteInfo());
         bool initOn = false;
@@ -3943,7 +5181,7 @@ public sealed partial class MainWindow : Window
         {
             Text = Loc.S("PhoneRemote_Instructions"),
             TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.8,
+            Style = Themed("SecondaryText"),
         });
 
         var tog = new ToggleSwitch
@@ -3974,7 +5212,7 @@ public sealed partial class MainWindow : Window
         var urlBlock = new TextBlock
         {
             FontSize = 12,
-            Opacity = 0.7,
+            Style = Themed("SecondaryText"),
             HorizontalAlignment = HorizontalAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center,
@@ -3991,6 +5229,7 @@ public sealed partial class MainWindow : Window
 
         // Populate immediately when the server is already running.
         if (initOn) await LoadPhoneRemoteInfo(qrImg, codeBlock, urlBlock);
+        if (profile != _profileVersion) return; // the code would pair with the one before
 
         tog.Toggled += async (_, _) =>
         {
@@ -4028,6 +5267,8 @@ public sealed partial class MainWindow : Window
             using var doc = JsonDocument.Parse(string.IsNullOrEmpty(info) ? "{}" : info);
             var o = doc.RootElement;
             code = o.Str("code");
+            string connectCode = o.Str("connectCode");
+            if (connectCode.Length > 0) code += "\n" + Loc.Format("PhoneRemote_ConnectCodeFormat", connectCode);
             url = o.Str("url");
         }
         catch { }
@@ -4054,7 +5295,7 @@ public sealed partial class MainWindow : Window
     private async void ShowAbout()
     {
         var sp = new StackPanel { Spacing = 8 };
-        sp.Children.Add(new TextBlock { Text = "OpenDeezer 4.0.0", FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = _accent }); // brand + version: not localized
+        sp.Children.Add(new TextBlock { Text = "OpenDeezer 4.1.0", FontSize = 22, FontWeight = FontWeights.SemiBold, Style = Themed("AccentText") }); // brand + version: not localized
         sp.Children.Add(new TextBlock { Text = Loc.S("About_Tagline"), TextWrapping = TextWrapping.Wrap });
         sp.Children.Add(new TextBlock
         {
@@ -4063,7 +5304,7 @@ public sealed partial class MainWindow : Window
         });
         if (_account.LoggedIn && !string.IsNullOrEmpty(_account.Name))
             sp.Children.Add(new TextBlock { Text = Loc.Format("About_SignedInFormat", _account.Name, _account.Offer), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold });
-        sp.Children.Add(new TextBlock { Text = Loc.S("About_Credits"), Opacity = 0.8 });
+        sp.Children.Add(new TextBlock { Text = Loc.S("About_Credits"), Style = Themed("SecondaryText") });
 
         var dlg = new ContentDialog
         {
@@ -4076,16 +5317,15 @@ public sealed partial class MainWindow : Window
     }
 
     // ---- members -------------------------------------------------------------
-    private readonly SolidColorBrush _accent;
     private readonly Random _rng = new();
     private DispatcherQueueTimer _timer = null!;
 
-    // Update check (see BuildUpdateBar / StartBackgroundUpdateCheck / ShowSettings).
+    // Update check (see BuildUpdateBar / StartBackgroundUpdateCheck).
     private InfoBar _updateBar = null!;
     private string _updateUrl = "";
 
     private NavigationView _nav = null!;
-    private NavigationViewItem _homeItem = null!, _likedItem = null!, _flowItem = null!, _playlistsItem = null!, _chartsItem = null!,
+    private NavigationViewItem _homeItem = null!, _likedItem = null!, _flowItem = null!, _playlistsItem = null!, _chartsItem = null!, _exploreItem = null!,
                                _podcastsItem = null!, _recentItem = null!, _searchItem = null!, _accountItem = null!, _settingsItem = null!,
                                _phoneRemoteItem = null!, _aboutItem = null!;
     private NavigationViewItem? _lastContentItem; // null until the first content page is opened
@@ -4096,11 +5336,15 @@ public sealed partial class MainWindow : Window
     private TextBox _searchBox = null!;
 
     // tracks-page context action bar (Download album/playlist over the shared list)
-    private StackPanel _tracksActionBar = null!;
+    private Button _addAlbum = null!;
+    private WrapRow _tracksActionBar = null!;
     private Button _tracksDownloadBtn = null!;
+    private Button _tracksCopyBtn = null!;
     private TextBlock _tracksDownloadLabel = null!;
     private CollectionKind _collectionKind = CollectionKind.None;
     private string _collectionId = "";
+    private string _pageLinkKind = "";
+    private string _pageLinkId = "";
 
     // recent / listening-stats page
     private UIElement _recentPage = null!;
@@ -4123,15 +5367,15 @@ public sealed partial class MainWindow : Window
     // podcasts page
     private UIElement _podcastPage = null!;
     private TextBox _podcastBox = null!;
-    private GridView _podcastGrid = null!;
-    private List<Podcast> _podcasts = new();
 
     // home page
     private UIElement _homePage = null!;
     private ScrollViewer _homeScroll = null!;
+    private StackPanel _homeFailed = null!;
     private TextBlock _homeGreeting = null!;
     private TextBlock _homeFreeHint = null!;   // "Free account · standard quality (128 kbps)" (Free tier only)
     private Button _homeResumeBtn = null!;
+    private StackPanel _homeResume = null!;       // the button and Dismiss
     private ListView _homeTrackList = null!;
     private ScrollViewer _homePlaylistScroll = null!;
     private StackPanel _homePlaylistPanel = null!;
@@ -4139,19 +5383,23 @@ public sealed partial class MainWindow : Window
     private List<Playlist> _homePlaylists = new();
 
     private Image _cover = null!;
+    private FrameworkElement _nowExplicit = null!;
+    private StackPanel _nowPanel = null!;
     private TextBlock _nowTitle = null!, _nowArtist = null!, _posText = null!, _durText = null!;
     private Border _previewBadge = null!;   // "Preview" chip shown for 30-second sample streams
     private bool _lastPreview;              // last DZIsPreview() state (avoid churning the tree)
     private string _curArtist = "";   // base artist line; format badge appended each tick
     private string _nowId = "";             // id shown in the now-playing bar (engine-truth anchor)
+    private bool _nowIsEpisode;
     private string _engineNowId = "";       // last id DZNowPlayingJSON reported
     private string _engineNowArtistId = ""; // last artistId DZNowPlayingJSON reported (B3: Connect artist nav)
     private Slider _seek = null!, _volume = null!;
     private Button _playBtn = null!, _repeatBtn = null!, _addBtn = null!, _lyricsBtn = null!, _artistBtn = null!, _downloadBtn = null!;
-    private FontIcon _playIcon = null!, _repeatIcon = null!;
+    private FontIcon _playIcon = null!, _repeatIcon = null!, _connectIcon = null!;
     private ToggleButton _shuffleBtn = null!, _likeBtn = null!;
     private bool _suppressLike;
     // liked-track id cache (seeded from DZFavoriteIDsJSON) -> a truthful now-playing heart
+    private readonly HashSet<string> _pendingLikes = new();
     private HashSet<string> _likedIds = new();
 
     // Up-Next queue panel (transport flyout; backed by _queue / _queueIndex).
@@ -4160,13 +5408,16 @@ public sealed partial class MainWindow : Window
     private ListView _queueList = null!;
     private TextBlock _queueStatus = null!;
     private bool _queueOpen;            // flyout open (drives the live-highlight refresh)
+    private Button _queueSaveBtn = null!;
+    private JsonArray? _queueSnapshot;
+    private int _queueProfile;
     private int _queueRenderedIndex = -1; // _queueIndex last painted into the panel
 
-    // Offline caching (Download for offline). _offlineIds collects ids cached this
-    // session (from DZDownloadForOffline's {key}) to stamp the "downloaded" glyph;
-    // _offlineInfoBar + its auto-dismiss timer flash the result.
+    // Badges use the engine's verified, listener-scoped cache snapshot.
     private HashSet<string> _offlineIds = new();
     private InfoBar _offlineInfoBar = null!;
+    private InfoBar _playErrorBar = null!;
+    private bool _playErrorShown;
     private DispatcherQueueTimer? _offlineInfoTimer;
 
     // Connect picker
@@ -4176,7 +5427,13 @@ public sealed partial class MainWindow : Window
     private ListView _connectList = null!;
     private List<ConnectDevice> _connectDevices = new();
     private string _connectedAddr = "";
-    private int _connectGen;
+    private int _connectScan;
+    private void CancelDeviceScan()
+    {
+        if (_connectScan == 0) return;
+        DeezerCore.DZCancelDeviceScan(_connectScan);
+        _connectScan = 0;
+    }
     // Casting chip in the now-playing bar ("Playing on <device>" + "Play here").
     private Border _castChip = null!;
     private TextBlock _castChipText = null!;
@@ -4196,7 +5453,8 @@ public sealed partial class MainWindow : Window
     private UIElement _artistPage = null!;
     private ScrollViewer _artistScroll = null!;
     private TextBlock _artistHeader = null!, _artistFans = null!;
-    private Button _artistRadioBtn = null!;
+    private StackPanel _artistFailed = null!;
+    private Button _artistRadioBtn = null!, _artistCopyBtn = null!;
     private string _artistId = ""; // current artist (seeds the artist-radio button)
     private ListView _artistTopList = null!;
     private GridView _artistAlbumsGrid = null!, _artistRelatedGrid = null!;
@@ -4205,28 +5463,48 @@ public sealed partial class MainWindow : Window
     private List<ArtistInfo> _artistRelated = new();
 
     private List<Track> _tracks = new(), _searchTracks = new(), _queue = new();
-    private List<Playlist> _playlists = new(), _searchPlaylists = new();
-    private List<Album> _searchAlbums = new();
-    private List<ArtistInfo> _searchArtists = new();
-    private readonly List<Action> _searchActions = new(); // artist/album/playlist tile -> open
+    private List<Playlist> _playlists = new();
 
     private bool _loggedIn, _shuffle, _updatingSeek, _updatingVol, _suppressNav;
-    private int _lastFinished, _artGen, _playGen, _queueIndex = -1, _repeat;
+    // No-internet screen: a cached song was started there (OnTick runs without a
+    // login), plus that screen's play/pause icon and title line while it is shown.
+    private bool _offlinePlayback;
+    private FontIcon? _offlinePlayIcon;
+    private Button? _offlinePlayBtn;
+    private TextBlock? _offlineNowText;
+    private int _lastFinished, _artGen, _playGen, _queueIndex = -1, _repeat, _lastAutoplayMiss;
+    private bool _autoplayOfferOpen, _autoplayBusy;
     private long _lastSeekTick;
     private long _lastTransportTick; // debounce window for the OnTick repeat/shuffle reconcile
-    private int _browseGen; // drops stale track-list fetches (mirrors _lyricsGen/_connectGen)
+    private int _browseGen; // drops stale track-list fetches (mirrors _lyricsGen)
 
     // play dispatch serialization (DispatchPlay/DispatchPreload)
     private Task _playChain = Task.CompletedTask;
     private int _playDispatchGen;
 
-    // engine queue sync (SyncEngineQueueSet/Index + the OnTick DZQueueIndex adopt).
+    // engine queue sync (SyncEngineQueueSet/Index + ApplyEngineQueueEdit + OnTick).
+    // _queueChain: serializes set / cursor / granular edits in click order.
     // _queueSynced: the engine queue currently mirrors a non-episode _queue.
-    // _queueSyncPending: >0 while a set/index push is in flight (suppresses adopt).
-    // _queueSyncIndexGen: newest-cursor-wins guard for out-of-order index pushes.
+    // _queueSyncPending: >0 while a queue op is in flight (suppresses OnTick adopt).
+    // _queueEditPending: >0 while an engine edit's snapshot is not adopted yet;
+    //   _queue / _queueIndex are stale until then (see ApplyEngineQueueEdit).
+    // _afterQueueEdit: actions held back meanwhile, run after the adoption.
+    // _queueSyncIndexGen: drops stale edit snapshots superseded by newer queue ops.
+    private Task _queueChain = Task.CompletedTask;
     private bool _queueSynced;
     private int _queueSyncPending;
+    private int _queueEditPending;
+    private readonly List<Action> _afterQueueEdit = new();
     private int _queueSyncIndexGen;
+    // Last queue version adopted into _queue (local) or _castQueue (casting).
+    // -1 forces the next tick to read. A local push records the version it wrote
+    // so that push is not adopted back over the list.
+    private long _seenQueueVersion = -1;
+    private bool _castEditInFlight;
+    private string _castAddr = "";
+    // Peer queue shown in Up Next while casting. _queue stays the list this PC sends.
+    private List<Track> _castQueue = new();
+    private int _castQueueIndex = -1;
 
     // seek/volume coalescing pumps (all flags touched on the UI thread only)
     private long _pendingSeekMs;
@@ -4244,9 +5522,9 @@ public sealed partial class MainWindow : Window
     // OS integration state
     private Settings _settings = new();
     private Account _account = new();
-    private IntPtr _appHwnd, _msgHwnd;
+    private IntPtr _appHwnd, _msgHwnd, _trayIcon;
     private NativeMethods.NOTIFYICONDATAW _nid;
-    private bool _trayAdded, _quitting;
+    private bool _trayAdded, _trayIconOwned, _quitting;
 
     private SystemMediaTransportControls? _smtc;
     private MediaPlaybackStatus _lastSmtcStatus = MediaPlaybackStatus.Closed;

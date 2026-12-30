@@ -1,10 +1,19 @@
 package fr.cyclooo.opendeezer.ui.screens
 
+import androidx.compose.runtime.collectAsState
+import fr.cyclooo.opendeezer.DownloadNetwork
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import fr.cyclooo.opendeezer.LastFMLogin
+import fr.cyclooo.opendeezer.LastFMDialog
+import fr.cyclooo.opendeezer.AIContentSetting
+import fr.cyclooo.opendeezer.RecommendationButton
+import fr.cyclooo.opendeezer.LocalShelf
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,6 +42,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -57,8 +69,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -68,6 +84,7 @@ import fr.cyclooo.opendeezer.data.Prefs
 import fr.cyclooo.opendeezer.engine.Account
 import fr.cyclooo.opendeezer.engine.CacheInfo
 import fr.cyclooo.opendeezer.engine.ConnectHostInfo
+import fr.cyclooo.opendeezer.engine.cacheMegabytes
 import fr.cyclooo.opendeezer.engine.Engine
 import fr.cyclooo.opendeezer.engine.Listener
 import fr.cyclooo.opendeezer.engine.UpdateInfo
@@ -77,7 +94,9 @@ import fr.cyclooo.opendeezer.player.PlayerController
 import fr.cyclooo.opendeezer.ui.theme.LocalMaterialYou
 import fr.cyclooo.opendeezer.ui.theme.materialYouSupported
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Stream-cache stepper bounds (MB): step in 128 MB increments up to 4 GB.
 private const val MEDIA_CACHE_STEP = 128
@@ -85,16 +104,17 @@ private const val MEDIA_CACHE_MAX = 4096
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
+    lastFM: LastFMLogin,
+    filter: AIContentSetting,
     account: Account?,
     player: PlayerController,
-    profileGeneration: Int,
     onBack: () -> Unit,
     onEqualizer: () -> Unit,
     onLogout: () -> Unit,
     onSwitchProfile: (String) -> Unit,
 ) {
-    var quality by remember { mutableIntStateOf(Engine.quality()) }
+    val data by DownloadNetwork.settings.collectAsState()
     var replayGain by remember { mutableStateOf(Engine.replayGain()) }
     var gapless by remember { mutableStateOf(Engine.gapless()) }
     var crossfadeSec by remember { mutableFloatStateOf((Engine.crossfadeMs() / 1000f)) }
@@ -118,6 +138,9 @@ fun SettingsScreen(
     var remoteQR by remember { mutableStateOf<ByteArray?>(null) }
     var connectHostEnabled by remember { mutableStateOf(Engine.connectHostInfo()?.enabled ?: false) }
     var connectHostInfo by remember { mutableStateOf<ConnectHostInfo?>(null) }
+    // Engine-side setting (saved there, not in Prefs); read when the screen opens.
+    var requirePairing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { requirePairing = Engine.requirePairing() }
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
     val scope = rememberCoroutineScope()
@@ -186,11 +209,25 @@ fun SettingsScreen(
     val sleepLabels = listOf(stringResource(R.string.common_off), "15", "30", "45", "60", stringResource(R.string.sleep_end))
 
     var profiles by remember { mutableStateOf<List<Listener>>(emptyList()) }
-    var cache by remember { mutableStateOf(CacheInfo.EMPTY) }
+    val cacheOwner = LocalShelf.current?.listener.orEmpty()
+    var cache by remember(cacheOwner) { mutableStateOf(CacheInfo.EMPTY) }
     var confirmClearCache by remember { mutableStateOf(false) }
-    LaunchedEffect(profileGeneration) {
+    // Shrinking the budget evicts files, so the save runs off the UI thread.
+    // The shown value changes only after the engine accepts it.
+    fun applyMediaCache(mb: Int) {
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { Engine.setMediaCacheMB(mb) }
+            if (!ok) return@launch
+            mediaCacheMb = mb
+            cache = Engine.cacheInfo(cacheOwner)
+            player.refreshOfflineIds()
+        }
+    }
+    LaunchedEffect(Unit) {
         profiles = Engine.profiles()
-        cache = Engine.cacheInfo()
+    }
+    LaunchedEffect(cacheOwner) {
+        if (cacheOwner.isNotEmpty()) cache = Engine.cacheInfo(cacheOwner)
     }
 
     Scaffold(
@@ -210,26 +247,88 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text(stringResource(R.string.settings_audio_quality), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.data_wifi_quality), style = MaterialTheme.typography.labelLarge)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 qualityLabels.forEachIndexed { index, label ->
                     SegmentedButton(
-                        selected = quality == index,
-                        onClick = {
-                            quality = index
-                            Engine.setQuality(index)
-                            prefs.audioQuality = index
-                        },
+                        selected = data.wifi == index,
+                        onClick = { DownloadNetwork.update(wifi = index) },
                         shape = SegmentedButtonDefaults.itemShape(index, qualityLabels.size),
                         enabled = canSelectQuality(account, index),
                     ) { Text(label) }
                 }
             }
+            Text(qualityDescription(data.wifi), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.data_mobile_quality), style = MaterialTheme.typography.labelLarge)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                qualityLabels.forEachIndexed { index, label ->
+                    SegmentedButton(
+                        selected = data.mobile == index,
+                        onClick = { DownloadNetwork.update(mobile = index) },
+                        shape = SegmentedButtonDefaults.itemShape(index, qualityLabels.size),
+                        enabled = canSelectQuality(account, index),
+                    ) { Text(label) }
+                }
+            }
+            Text(qualityDescription(data.mobile), style = MaterialTheme.typography.bodySmall)
             Text(
-                qualityDescription(quality),
+                stringResource(R.string.data_next),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            SettingSwitch(
+                stringResource(R.string.data_wifi_only),
+                stringResource(R.string.data_wifi_hint),
+                data.wifiOnly,
+            ) { DownloadNetwork.update(wifiOnly = it) }
 
+            HorizontalDivider()
+
+            FilterSetting(filter)
+            RecommendationButton(tv = false)
+            Text(stringResource(R.string.share_privacy), style = MaterialTheme.typography.titleMedium)
+            var privateMode by remember(lastFM) { mutableStateOf(Engine.listening(0) == 1) }
+            var token by remember(lastFM) { mutableStateOf("") }
+            var failed by remember(lastFM) { mutableStateOf(false) }
+            var brainz by remember(lastFM) { mutableIntStateOf(Engine.listening(2)) }
+            SettingSwitch(stringResource(R.string.share_private), stringResource(R.string.share_private_hint), privateMode) {
+                lastFM.close()
+                failed = !Engine.setListening(0, it)
+                privateMode = Engine.listening(0) == 1
+                token = ""
+            }
+            if (!privateMode) {
+                if (lastFM.setting >= 0) {
+                    SettingSwitch("Last.fm", stringResource(R.string.share_scrobbles), lastFM.setting == 1) {
+                        failed = !lastFM.toggle(it)
+                    }
+                }
+                if (brainz >= 0) {
+                    SettingSwitch("ListenBrainz", stringResource(R.string.share_scrobbles), brainz == 1) {
+                        failed = !Engine.setListening(2, it)
+                        brainz = Engine.listening(2)
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = token, onValueChange = { token = it },
+                        label = { Text(stringResource(R.string.share_brainz_token)) },
+                        visualTransformation = PasswordVisualTransformation(), singleLine = true,
+                    )
+                    OutlinedButton(enabled = token.isNotBlank(), onClick = {
+                        failed = !Engine.connectListenBrainz(token)
+                        token = ""
+                        brainz = Engine.listening(2)
+                    }) { Text(stringResource(R.string.share_brainz_connect)) }
+                }
+            }
+            if (lastFM.account.isNotEmpty() || (!privateMode && lastFM.setting < 0)) {
+                OutlinedButton(onClick = { failed = false; lastFM.show() }) {
+                    Text(if (lastFM.account.isEmpty()) stringResource(R.string.fm_connect)
+                        else stringResource(R.string.fm_remove_name, lastFM.account))
+                }
+            }
+            LastFMDialog(lastFM)
+            if (failed) Text(stringResource(R.string.share_failed), color = MaterialTheme.colorScheme.error)
             HorizontalDivider()
 
             SettingSwitch("ReplayGain", stringResource(R.string.setting_replaygain_sub), replayGain) {
@@ -246,6 +345,16 @@ fun SettingsScreen(
                 Engine.setGapless(it)
                 prefs.gapless = if (it) 1 else 0
             }
+            var autoplay by remember { mutableStateOf(Engine.autoplay()) }
+            SettingSwitch(
+                stringResource(R.string.setting_autoplay_title),
+                stringResource(R.string.setting_autoplay_sub),
+                autoplay,
+            ) {
+                autoplay = it
+                Engine.setAutoplay(it)
+            }
+            DeezerLinkSwitch()
 
             HorizontalDivider()
 
@@ -257,7 +366,12 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val crossfadeLabel = stringResource(R.string.settings_crossfade)
                 Slider(
+                    modifier = Modifier.semantics {
+                        contentDescription = crossfadeLabel
+                        stateDescription = "%.0f s".format(crossfadeSec)
+                    },
                     value = crossfadeSec,
                     onValueChange = { crossfadeSec = it },
                     onValueChangeFinished = {
@@ -272,8 +386,8 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
-            // Raw-stream disk cache budget. Applied at the next launch (the engine
-            // attaches the cache once at startup), so persist + note that.
+            // Raw-stream disk cache budget. media.json is the source of truth and
+            // the engine applies a change immediately, including while a track plays.
             Column {
                 Text(stringResource(R.string.settings_stream_cache), style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -286,19 +400,13 @@ fun SettingsScreen(
                     IconButton(
                         enabled = mediaCacheMb > 0,
                         onClick = {
-                            val v = (mediaCacheMb - MEDIA_CACHE_STEP).coerceAtLeast(0)
-                            mediaCacheMb = v
-                            Engine.setMediaCacheMB(v)
-                            prefs.mediaCacheMb = v
+                            applyMediaCache((mediaCacheMb - MEDIA_CACHE_STEP).coerceAtLeast(0))
                         },
                     ) { Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.cd_decrease)) }
                     IconButton(
                         enabled = mediaCacheMb < MEDIA_CACHE_MAX,
                         onClick = {
-                            val v = (mediaCacheMb + MEDIA_CACHE_STEP).coerceAtMost(MEDIA_CACHE_MAX)
-                            mediaCacheMb = v
-                            Engine.setMediaCacheMB(v)
-                            prefs.mediaCacheMb = v
+                            applyMediaCache((mediaCacheMb + MEDIA_CACHE_STEP).coerceAtMost(MEDIA_CACHE_MAX))
                         },
                     ) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.cd_increase)) }
                 }
@@ -307,6 +415,13 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                streamCacheStatusText(cache, mediaCacheMb)?.let { status ->
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             // Material You (dynamic color) — opt-in, Android 12+ only. Flips the app
@@ -338,7 +453,7 @@ fun SettingsScreen(
             HorizontalDivider()
 
             Text(stringResource(R.string.settings_cached_tracks), style = MaterialTheme.typography.titleMedium)
-            if (cache.tracks.isEmpty()) {
+            if (cache.tracks.isEmpty() && cache.bytes <= 0L) {
                 Text(
                     stringResource(R.string.cache_empty),
                     style = MaterialTheme.typography.bodySmall,
@@ -355,7 +470,7 @@ fun SettingsScreen(
                             onClick = {
                                 scope.launch {
                                     if (Engine.removeCachedTrack(song.id)) {
-                                        cache = Engine.cacheInfo()
+                                        cache = Engine.cacheInfo(cacheOwner)
                                         player.refreshOfflineIds()
                                     }
                                 }
@@ -364,6 +479,10 @@ fun SettingsScreen(
                         ) { Text(stringResource(R.string.action_remove)) }
                     }
                 }
+            }
+            // bytes stays non-zero while the cache is off and the files remain,
+            // and also when bodies have no listed track. Offer Clear either way.
+            if (cache.bytes > 0L) {
                 OutlinedButton(
                     onClick = { confirmClearCache = true },
                     modifier = Modifier
@@ -401,6 +520,10 @@ fun SettingsScreen(
                 },
                 onClick = { folderPicker.launch(null) },
             )
+
+            HorizontalDivider()
+
+            LibraryFilesSection()
 
             if (account?.premium == false) {
                 HorizontalDivider()
@@ -460,6 +583,17 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            SettingSwitch(
+                stringResource(R.string.connect_require_pairing_title),
+                stringResource(R.string.connect_require_pairing_sub),
+                requirePairing,
+            ) {
+                requirePairing = it
+                scope.launch {
+                    // Not saved: put the switch back on what the engine holds.
+                    if (!Engine.setRequirePairing(it)) requirePairing = Engine.requirePairing()
+                }
+            }
 
             HorizontalDivider()
 
@@ -510,6 +644,9 @@ fun SettingsScreen(
                             ),
                             textAlign = TextAlign.Center,
                         )
+                        if (info.connectCode.isNotEmpty()) {
+                            Text(stringResource(R.string.phone_remote_connect_code, info.connectCode))
+                        }
                         Text(
                             info.url,
                             style = MaterialTheme.typography.bodySmall,
@@ -646,7 +783,7 @@ fun SettingsScreen(
                     confirmClearCache = false
                     scope.launch {
                         if (Engine.clearMediaCache()) {
-                            cache = Engine.cacheInfo()
+                            cache = Engine.cacheInfo(cacheOwner)
                             player.refreshOfflineIds()
                         }
                     }
@@ -659,6 +796,29 @@ fun SettingsScreen(
             text = { Text(stringResource(R.string.cache_clear_body)) },
         )
     }
+}
+
+// "On · 212 of 512 MB", how much is still on disk while the cache is off, or
+// that a saved budget never opened. configuredMB comes from the engine's own
+// report, so the empty value shown before that report arrives does not flash
+// "couldn't open" next to the stepper.
+@Composable
+internal fun streamCacheStatusText(cache: CacheInfo, budgetMb: Int): String? = when {
+    cache.enabled -> stringResource(
+        R.string.stream_cache_status_on,
+        cacheMegabytes(cache.bytes),
+        if (cache.attachedMB > 0) cache.attachedMB else budgetMb.coerceAtLeast(0),
+    )
+    cache.configuredMB > 0 && cache.bytes > 0L -> stringResource(
+        R.string.stream_cache_status_not_open_stored,
+        cacheMegabytes(cache.bytes),
+    )
+    cache.configuredMB > 0 -> stringResource(R.string.stream_cache_status_not_open)
+    cache.bytes > 0L -> stringResource(
+        R.string.stream_cache_status_off_stored,
+        cacheMegabytes(cache.bytes),
+    )
+    else -> null
 }
 
 private sealed interface UpdateCheckResult {
@@ -714,12 +874,86 @@ private fun sleepDescription(index: Int, labels: List<String>): String = when (i
 }
 
 @Composable
+private fun FilterSetting(model: AIContentSetting) {
+    val shown = model.state ?: return
+    val enabled = shown.enabled
+    val action = if (enabled == null) Modifier else Modifier.toggleable(
+        value = enabled, role = Role.Switch,
+        onValueChange = { model.change(shown, it) },
+    )
+    Row(Modifier.fillMaxWidth().then(action).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(stringResource(R.string.ai_filter_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(shown.message),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        when {
+            enabled != null -> Switch(checked = enabled, onCheckedChange = null)
+            shown.waiting -> CircularProgressIndicator(Modifier.size(24.dp))
+            else -> TextButton(onClick = { model.refresh(shown) }) { Text(stringResource(R.string.action_refresh)) }
+        }
+    }
+}
+
+@Composable
 private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // The row is the control: one target, read as one switch with its title.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** Phone only. The alias is absent on TV, so the switch stays hidden there.
+ *  The manifest leaves it disabled: the default component state is off. */
+@Composable
+private fun DeezerLinkSwitch() {
+    val context = LocalContext.current
+    val component = remember {
+        ComponentName(context.packageName, context.packageName + ".DeezerLinkAlias")
+    }
+    val exists = remember {
+        runCatching {
+            context.packageManager.getActivityInfo(
+                component,
+                PackageManager.MATCH_DISABLED_COMPONENTS,
+            )
+        }.isSuccess
+    }
+    if (!exists) return
+    var enabled by remember {
+        mutableStateOf(
+            context.packageManager.getComponentEnabledSetting(component) ==
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+        )
+    }
+    SettingSwitch(
+        stringResource(R.string.setting_open_links),
+        stringResource(R.string.setting_open_links_sub),
+        enabled,
+    ) { on ->
+        enabled = on
+        context.packageManager.setComponentEnabledSetting(
+            component,
+            if (on) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            },
+            PackageManager.DONT_KILL_APP,
+        )
     }
 }

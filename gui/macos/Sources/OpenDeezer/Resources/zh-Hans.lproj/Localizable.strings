@@ -13,7 +13,14 @@
 "About OpenDeezer" = "关于 OpenDeezer";
 "Settings…" = "设置…";
 "Log in / Switch account…" = "登录 / 切换账户…";
-"Settings" = "设置";
+"Sign Out…" = "退出登录…";
+"Sign out of OpenDeezer?" = "要退出登录 OpenDeezer 吗？";
+"Playback stops and this Mac forgets your Deezer login. You will need to log in again to listen." = "播放将停止，这台 Mac 不再保存你的 Deezer 登录信息。需要重新登录才能收听。";
+"Sign Out" = "退出登录";
+"Your login is still saved" = "登录信息仍然保存着";
+"OpenDeezer couldn't delete your saved login, so it will sign in again the next time it opens. Delete this file to stay signed out: %@" = "OpenDeezer 无法删除已保存的登录信息，因此下次打开时会再次登录。要保持退出状态，请删除此文件：%@";
+"Your login is still set" = "登录信息仍然有效";
+"OpenDeezer was started with a login in the DEEZER_ARL environment variable, so it will sign in again the next time it opens. Remove that variable to stay signed out." = "OpenDeezer 启动时使用了环境变量 DEEZER_ARL 中的登录信息，因此下次打开时会再次登录。要保持退出状态，请移除该变量。";
 
 /* Update banner */
 "OpenDeezer %@ is available" = "OpenDeezer %@ 已可用";
@@ -68,15 +75,11 @@
 /* Playlist grid + create/rename/delete */
 "New Playlist" = "新建歌单";
 "Open" = "打开";
-"Rename…" = "重命名…";
 "Delete…" = "删除…";
 "Playlist name" = "歌单名称";
 "Create" = "创建";
 "Cancel" = "取消";
-"Name your new playlist." = "为你的新歌单命名。";
-"Rename Playlist" = "重命名歌单";
 "Save" = "保存";
-"Enter a new name." = "输入新名称。";
 "Delete “%@”?" = "删除“%@”？";
 "Delete" = "删除";
 "This can't be undone." = "此操作无法撤销。";
@@ -93,7 +96,6 @@
 "Normal · MP3 128" = "普通 · MP3 128";
 "High · MP3 320" = "高 · MP3 320";
 "HiFi · FLAC lossless" = "HiFi · FLAC 无损";
-"Applied immediately and on next launch." = "立即生效，并在下次启动时应用。";
 "Output Device" = "输出设备";
 "System Default" = "系统默认";
 "%@ (System Default)" = "%@（系统默认）";
@@ -119,13 +121,11 @@
 /* Settings — remote control */
 "Remote control" = "远程控制";
 "Lets other devices control playback over the network." = "允许网络上的其他设备控制播放。";
-"Enable" = "启用";
 "Allow on local network (LAN)" = "允许在局域网（LAN）中使用";
 "Access token" = "访问令牌";
 "None" = "无";
 "Phone Remote" = "手机遥控";
 "Scan with your phone (same Wi-Fi), then enter the code." = "用手机扫描（同一 Wi-Fi），然后输入代码。";
-"Stored in %@" = "存储于 %@";
 
 /* Settings — sleep timer captions */
 "Playback pauses when the current track ends." = "当前歌曲播放结束后将暂停。";
@@ -186,6 +186,7 @@
 
 /* AppState — status / errors / list subtitles */
 "Login failed — invalid or expired ARL." = "登录失败——ARL 无效或已过期。";
+"Your saved login could not be read: the system's keychain may be locked." = "无法读取已保存的登录信息：系统钥匙串可能已锁定。";
 "OpenDeezer %@ is available." = "OpenDeezer %@ 已可用。";
 "You're up to date." = "你已是最新版本。";
 "plan" = "套餐";
@@ -201,6 +202,9 @@
 "No Internet Connection" = "无网络连接";
 "Check your connection and try again." = "请检查网络连接后重试。";
 "Retry" = "重试";
+"Couldn't play this track" = "无法播放这首歌曲";
+"Couldn't update the queue" = "无法更新播放队列";
+"Couldn't load this list" = "无法加载此列表";
 
 /* Downloads + preview + free tier */
 "Downloads" = "下载";
@@ -209,7 +213,6 @@
 "Choose…" = "选择…";
 "Choose" = "选择";
 "Requires a paid Deezer plan" = "需要付费的 Deezer 套餐";
-"Downloading “%@”…" = "正在下载“%@”…";
 "Saved “%@”" = "已保存“%@”";
 "Download failed." = "下载失败。";
 "Preview" = "试听";
@@ -230,11 +233,17 @@
 "Download playlist" = "下载播放列表";
 "History" = "历史记录";
 "Last 30 days" = "最近 30 天";
+"Last 7 days" = "最近 7 天";
+"All time" = "全部时间";
+"Period" = "时间段";
+"Export…" = "导出…";
+"Export failed" = "导出失败";
+"Couldn't save to %@" = "无法保存到 %@";
 "No listening history yet" = "暂无收听历史";
 "Nothing in the queue" = "队列中没有内容";
 "Offline download failed." = "离线下载失败。";
 "On" = "开";
-"On-disk cache for streamed audio (0 = off). Applies at next launch." = "用于流式音频的磁盘缓存（0 = 关闭）。将在下次启动时生效。";
+"On-disk cache for streamed audio (0 = off). Applies immediately." = "用于流式音频的磁盘缓存（0 = 关闭）。立即生效。";
 "One" = "单曲";
 "Play a track and it'll show up here." = "播放一首曲目，它就会显示在这里。";
 "Play next" = "下一首播放";
@@ -243,7 +252,6 @@
 "Recently played" = "最近播放";
 "Remove from queue" = "从队列中移除";
 "Repeat" = "循环播放";
-"Saved %1$d, %2$d failed" = "已保存 %1$d 首，%2$d 首失败";
 "Saving “%@” for offline…" = "正在保存“%@”以离线播放…";
 "Start radio" = "启动电台";
 "Stream cache" = "流媒体缓存";
@@ -257,6 +265,18 @@
 "Resume %@" = "继续播放 %@";
 "Couldn't resume" = "无法继续播放";
 "The saved session couldn't be started." = "无法启动已保存的会话。";
+"Dismiss" = "关闭";
+"Remove from List" = "移出列表";
+"Keep the files and remove this entry." = "移除此条记录并保留文件。";
+
+/* Playlist order */
+"Move song" = "移动歌曲";
+"Move song…" = "移动歌曲…";
+"New position" = "新位置";
+"You can’t move songs in a playlist with repeated tracks." = "歌单中有重复歌曲，无法调整歌曲顺序。";
+"The playlist changed. Review the order before moving a song." = "歌单已更改。移动歌曲前，请先检查歌曲顺序。";
+"You can’t edit this playlist." = "你无法编辑此歌单。";
+"Couldn't delete the saved session" = "无法删除已保存的会话";
 "Who's listening?" = "谁在听？";
 "Kids" = "儿童";
 "Admin" = "管理员";
@@ -274,5 +294,287 @@
 "%@ stored" = "已存储 %@";
 "Remove" = "移除";
 "Clear cache" = "清除缓存";
+"Clear cache?" = "清除缓存？";
+"Cached tracks and offline collections will be deleted for every profile on this Mac." = "此 Mac 上所有个人资料的已缓存歌曲和离线收藏都将被删除。";
 "Pairing required" = "需要配对";
-"This device requires pairing. This computer cannot enter a pairing code." = "此设备需要配对。这台电脑无法输入配对码。";
+
+"Couldn't confirm the change." = "无法确认更改。";
+"No saved albums, artists or playlists." = "还没有收藏专辑、艺人或歌单。";
+
+/* Playlist settings */
+"Edit Playlist…" = "编辑歌单…";
+"Edit Playlist" = "编辑歌单";
+"Description" = "简介";
+"Visibility" = "可见性";
+"Private" = "私密";
+"Public" = "公开";
+"Collaborative" = "协作";
+"Reload" = "重新载入";
+"Couldn’t load playlist settings." = "无法载入歌单设置。";
+"Only the owner can edit this playlist." = "只有创建者可以编辑此歌单。";
+"This playlist changed. Reload to replace your draft with the latest settings." = "歌单已更改。重新载入会用最新设置替换你的草稿。";
+"Check Playlists before trying again. Deezer didn’t confirm the change." = "Deezer 未确认更改。请先检查歌单，再决定是否重试。";
+
+/* Save music and review repeated tracks */
+"Playlist created" = "歌单已创建";
+"Added to playlist" = "已添加到歌单";
+"Playlist created. Check its tracks before adding them again." = "歌单已创建。请先查看歌单中的歌曲，避免重复添加。";
+"The selection or playlist changed. Open the picker again." = "所选内容或歌单已更改。请重新打开选择器。";
+"You can’t add tracks to this playlist." = "你无权向此歌单添加歌曲。";
+"Couldn’t read the complete selection." = "无法读取所有选中的歌曲。";
+"Save queue as playlist" = "将播放队列保存为歌单";
+
+/* Names read by VoiceOver */
+"Pause" = "暂停";
+"Volume" = "音量";
+"Playback position" = "播放位置";
+"%@ of %@" = "%@ / %@";
+"Account" = "账户";
+"QR code with the address of the remote" = "包含遥控器地址的二维码";
+"Back" = "返回";
+"Saving…" = "正在保存…";
+"Repeated tracks: %d" = "重复次数：%d";
+"Some tracks are already in the playlist or appear more than once in your selection. Add every occurrence in order?" = "部分歌曲已在歌单中，或在所选内容中出现多次。要按顺序添加所有歌曲并保留重复项吗？";
+"Keep repeats" = "保留重复项";
+"Editable playlists" = "可编辑的歌单";
+"Couldn’t load your playlists." = "无法加载你的歌单。";
+"No editable playlists." = "没有可编辑的歌单。";
+"Add album to playlist…" = "将专辑添加到歌单…";
+"Save queue…" = "保存播放队列…";
+
+/* Flow */
+"Flow preferences saved." = "已保存 Flow 偏好。";
+"Could not confirm the Flow change." = "无法确认 Flow 更改。";
+"Could not load Flow settings." = "无法加载 Flow 设置。";
+"This mix has no adjustable groups." = "此混音没有可调整的分组。";
+"Edited" = "已编辑";
+"Used by Flow" = "Flow 采用的分组";
+"Outside this mix" = "未纳入此混音";
+"Block this track from recommendations?" = "要从推荐中屏蔽这首歌吗？";
+"Reset all group changes for this mix?" = "要重置此混音的所有分组设置吗？";
+"Allow this track in recommendations again?" = "要重新允许推荐这首歌吗？";
+"No mix available" = "No mix available";
+"Flow mixes" = "Flow 混音";
+"Flow settings…" = "Flow 设置…";
+"New Flow" = "新建 Flow";
+"Reset groups" = "重置分组";
+"Block track" = "屏蔽歌曲";
+"Allow track" = "允许推荐歌曲";
+"Block from recommendations…" = "从推荐中屏蔽…";
+"Allow in recommendations…" = "允许再次推荐…";
+"The queue changed. Open Flow again." = "队列已更改。请重新打开 Flow。";
+"Play Flow on this Mac to keep the mix going." = "请在这台 Mac 上播放 Flow，以便继续添加歌曲。";
+"Reset groups…" = "重置分组…";
+
+"This device requires pairing. Turn on the phone remote there and type its 6-digit code:" = "此设备需要配对。请在该设备上开启手机遥控，然后输入其 6 位代码：";
+"That code was not accepted. Check that the phone remote is on there and type the code it shows now." = "此代码未被接受。请确认该设备已开启手机遥控，然后输入它当前显示的代码。";
+"Require pairing" = "要求配对";
+"Other devices need the 6-digit code from the phone remote before they can control this one. A pairing lasts 12 hours and ends when this app restarts." = "其他设备需要输入手机遥控显示的 6 位代码，才能控制此设备。配对有效期为 12 小时，应用重启后失效。";
+"These songs are kept on this device and play without a connection." = "这些歌曲保存在此设备上，无需联网即可播放。";
+"Autoplay" = "自动播放";
+"Keep playing similar tracks when the queue ends." = "队列结束后继续播放相似的曲目。";
+"The queue ended" = "队列已结束";
+"Play similar tracks?" = "播放相似的曲目？";
+"Not now" = "暂时不要";
+"Couldn't find similar tracks" = "没有找到相似的曲目";
+"Copy link" = "复制链接";
+"Share" = "分享";
+"Link copied" = "链接已复制";
+"That link could not be opened" = "无法打开该链接";
+
+/* Library files */
+"Library files" = "音乐库文件";
+"Export liked songs" = "导出喜欢的歌曲";
+"Save them as CSV, M3U, or JSON" = "保存为 CSV、M3U 或 JSON";
+"Back up the library" = "备份音乐库";
+"Liked songs and playlists in one file" = "喜欢的歌曲和歌单保存在一个文件里";
+"Import a playlist" = "导入歌单";
+"Preview the file, then save it" = "先查看文件，再保存";
+"Restore a backup" = "恢复备份";
+"Preview the file, then write it" = "先查看文件，再写入";
+"Export format" = "导出格式";
+"Matching %1$lld of %2$lld" = "正在匹配 %1$lld / %2$lld";
+"Matched: %lld" = "已匹配：%lld";
+"Not matched: %lld" = "未匹配：%lld";
+"Playlists: %lld" = "歌单：%lld";
+"Liked songs: %lld" = "喜欢的歌曲：%lld";
+"%1$@ (%2$lld)" = "%1$@（%2$lld）";
+"That file could not be read." = "无法读取该文件。";
+"That format is not CSV, M3U, or JSON." = "该格式不是 CSV、M3U 或 JSON。";
+"Nothing matched." = "没有匹配。";
+"Not logged in." = "尚未登录。";
+"The account changed. Nothing more was written." = "账号已更换。之后没有再写入。";
+"Canceled." = "已取消。";
+"That could not be written." = "无法写入。";
+"Nothing is written until you confirm." = "确认之前不会写入。";
+"What was already written stays. Retry continues from the item that failed." = "已经写入的会留下。重试从失败的那一项继续。";
+"Saved the playlist." = "歌单已保存。";
+"Restored liked songs and playlists." = "已恢复喜欢的歌曲和歌单。";
+"Nothing to write." = "没有要写入的内容。";
+"Exported %lld liked songs." = "已导出 %lld 首喜欢的歌曲。";
+"Backed up liked songs and playlists." = "音乐库备份已保存。";
+"Restore" = "恢复";
+"Writing…" = "正在写入…";
+"Reading the file." = "正在读取文件。";
+"Close" = "关闭";
+"Unknown" = "未知";
+
+/* Offline collections */
+"%@ needed · %@ available" = "需要 %@ · 可用 %@";
+"%d of %d tracks · %@" = "已处理 %d 首，共 %d 首 · %@";
+"%d rows · %d cached · %d missing" = "共 %d 行 · 已缓存 %d 首 · 缺少 %d 首";
+"Another download is running." = "已有其他下载正在进行。";
+"Checking download size…" = "正在计算下载大小…";
+"Could not verify the download size." = "无法确认下载大小。";
+"Download cancelled" = "下载已取消";
+"Download failed. Refresh to retry." = "下载失败，请刷新重试。";
+"Download finished" = "下载完成";
+"Downloading…" = "正在下载…";
+"No saved collections" = "暂无已保存的收藏";
+"Not enough cache space" = "缓存空间不足";
+"Offline collections" = "离线收藏";
+"Pending" = "待下载";
+"Remove saved list?" = "移除已保存的列表？";
+"Save offline…" = "离线保存…";
+"Shared tracks stay available." = "其他列表中的歌曲仍可播放。";
+"Sign in to access saved lists" = "请登录以访问已保存的列表";
+"Skipped: %d" = "已跳过 %d 首";
+"This estimate expired. Check again." = "估算已过期，请重新检查。";
+"Turn on the stream cache in Settings." = "请在设置中启用流媒体缓存。";
+"Choose Save offline on an album, playlist or Liked Songs." = "在专辑、歌单或喜欢的歌曲中选择“离线保存”。";
+"Unavailable offline" = "无法离线播放";
+
+/* Flow recommendations */
+"Allow artist" = "允许该艺人";
+"Allow this artist in recommendations again?" = "允许再次推荐此艺人？";
+"Block artist" = "屏蔽该艺人";
+"Block this artist from recommendations?" = "从推荐中排除此艺人？";
+"Change unconfirmed. Check the list again." = "未能确认更改，请再次查看列表。";
+"Could not load recommendations." = "无法加载推荐。";
+"Excluded artists" = "已排除的艺人";
+"Excluded tracks" = "已排除的歌曲";
+"Included artists" = "已包含的艺人";
+"Row %d" = "第 %d 行";
+"Tune my recommendations" = "调整我的推荐";
+"Recommendation settings saved." = "推荐设置已保存。";
+
+/* Deezer account filter */
+"Filter AI-generated content" = "过滤 AI 生成的内容";
+"Loading filter setting…" = "正在加载过滤设置…";
+"This filter applies to your Deezer account." = "此过滤设置适用于你的 Deezer 账号。";
+"Deezer returned a different setting. The switch shows the current value." = "Deezer 返回了不同的设置。开关显示的是当前状态。";
+"Couldn’t load the filter setting." = "无法加载过滤设置。";
+"Deezer rejected this change. Refresh to check the setting." = "Deezer 拒绝了此次更改。请刷新以查看当前设置。";
+"The change may have gone through. Refresh to check the setting." = "更改可能已生效。请刷新以查看当前设置。";
+
+// Podcasts
+"My podcasts" = "我的播客";
+"Latest episodes" = "最新单集";
+"Follow a show to see new episodes on this Mac." = "关注节目，即可在这台 Mac 上查看新单集。";
+"Some shows couldn’t load. Refresh to try again." = "部分节目未能载入。请刷新重试。";
+"No episodes yet" = "暂无单集";
+"Follow" = "关注";
+"Unfollow" = "取消关注";
+"Played" = "已听";
+"Mark as unplayed" = "标为未听";
+"Mark as played" = "标为已听";
+"Couldn’t update podcasts" = "无法更新播客";
+"Back 15 seconds" = "后退 15 秒";
+"Forward 30 seconds" = "前进 30 秒";
+
+/* Downloads */
+"Preview only" = "仅可试听";
+"Choose a writable download folder in Settings." = "请在设置中选择可写入的下载文件夹。";
+"The profile changed. Sign in again to see downloads." = "个人资料已切换。请重新登录以查看下载任务。";
+"The queue is full. Remove finished downloads from the list to make space." = "队列已满。请移除已结束的下载任务以腾出空间。";
+"Check Downloads before trying again." = "请先检查下载列表，再决定是否重试。";
+"Refresh to see the latest progress." = "请刷新以查看最新进度。";
+"Download quality" = "下载音质";
+"Download folder" = "下载文件夹";
+"Loading…" = "正在加载…";
+"File name" = "文件名";
+"Artist and title" = "艺人和歌名";
+"Artist / Album / Number and title" = "艺人 / 专辑 / 编号和歌名";
+"Fetch extra tags" = "获取更多标签";
+"Embed lyrics" = "嵌入歌词";
+"Replace existing files" = "替换已有文件";
+"Matching files will be overwritten." = "将覆盖同名文件。";
+"Existing files keep their current quality and tags." = "已有文件将保留原来的音质和标签。";
+"Track %@" = "歌曲 %@";
+"No downloads" = "暂无下载";
+"Choose Download on a track, album or playlist." = "在歌曲、专辑或歌单上选择“下载”。";
+"%d of %d tracks" = "已完成 %d 首，共 %d 首";
+"%d failed" = "失败：%d";
+"Show in Finder" = "在访达中显示";
+"Cancel download" = "取消下载";
+"Playback" = "播放控制";
+"Forward 10 Seconds" = "快进 10 秒";
+"Back 10 Seconds" = "快退 10 秒";
+"Increase Volume" = "调高音量";
+"Decrease Volume" = "调低音量";
+"Mute" = "静音";
+"Move Up" = "上移";
+"Move Down" = "下移";
+"General" = "常规";
+"Preset" = "预设";
+"Reset" = "重置";
+
+/* Albums and songs in detail */
+"EP" = "EP";
+"Single" = "单曲";
+"Compilation" = "合辑";
+"EPs" = "EP";
+"Singles" = "单曲";
+"Compilations" = "合辑";
+"Go to Album" = "查看专辑";
+"Song Details" = "歌曲详情";
+"Release date" = "发行日期";
+"Track number" = "曲目编号";
+"Credits" = "制作人员";
+"Composer" = "作曲";
+"Lyricist" = "作词";
+"Producer" = "制作人";
+"Lead vocals" = "主唱";
+"Mixing" = "混音";
+"Mastering" = "母带处理";
+"Couldn't load the details." = "无法加载详情。";
+"Couldn't open the album" = "无法打开专辑";
+
+/* Explore */
+"Explore" = "探索";
+"Picked by Deezer" = "Deezer 精选";
+"Genres" = "流派";
+"Radios" = "电台";
+"Nothing to explore right now." = "暂时没有可探索的内容。";
+"Show All" = "显示全部";
+"Recent Searches" = "最近搜索";
+"Nothing found." = "未找到结果。";
+"Couldn't search." = "无法搜索。";
+
+/* Settings: listening privacy, pairing */
+"Listening privacy" = "听歌隐私";
+"Private listening" = "私密收听";
+"Private listening pauses Last.fm, ListenBrainz and Discord. Local history stays on." = "私密收听时，系统会暂停向 Last.fm、ListenBrainz 和 Discord 分享听歌信息。本地仍会记录播放历史。";
+"Set up Last.fm in the terminal app first." = "请先在终端应用中设置 Last.fm。";
+"More" = "更多";
+"Connect" = "连接";
+"ListenBrainz user token" = "ListenBrainz 用户令牌";
+"Couldn't save this. Check your account and settings." = "无法保存。请检查你的账户和设置。";
+"Code for other devices: %@" = "其他设备的代码：%@";
+"Find devices" = "查找设备";
+"With Tailscale, Connect lists the players below instead of searching your network." = "使用 Tailscale 时，Connect 会列出下方的播放器，而不搜索你的网络。";
+"On this network" = "在此网络中";
+"Address of a player" = "播放器地址";
+"Add" = "添加";
+"Type the full HTTPS address the player shows." = "请输入播放器显示的完整 HTTPS 地址。";
+"Partly set by environment variables." = "部分由环境变量设定。";
+"Not reachable" = "无法连接";
+"Paired" = "已配对";
+"Asks for a pairing code" = "需要配对码";
+"Players in your tailnet" = "你的 tailnet 中的播放器";
+"No players yet. Add one in Settings, under Remote control." = "还没有播放器。请在设置的“远程控制”中添加。";
+"Open pairing on the player and type its 6-digit code:" = "请在播放器上打开配对，并输入它的 6 位配对码：";
+"That code was not accepted. Open pairing on the player again and type the new code." = "该配对码未被接受。请在播放器上重新打开配对，并输入新的配对码。";
+"Over Tailscale you control what a player is playing. Choose the songs on the player itself." = "通过 Tailscale，你可以控制播放器正在播放的内容。请在播放器上选择歌曲。";
+"Over Tailscale you control what a player is playing. Its settings decide whether you may also choose the songs." = "通过 Tailscale，你可以控制播放器正在播放的内容。能否选择歌曲取决于播放器的设置。";
+"This player chooses its own songs" = "此播放器自行选择歌曲";

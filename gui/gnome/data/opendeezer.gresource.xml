@@ -5,4 +5,8 @@
   <gresource prefix="/org/opendeezer/OpenDeezer/icons/512x512/apps">
     <file alias="org.opendeezer.OpenDeezer.png">opendeezer.png</file>
   </gresource>
+  <!-- Adwaita has no equalizer icon. -->
+  <gresource prefix="/org/opendeezer/OpenDeezer/icons/scalable/actions">
+    <file alias="opendeezer-equalizer-symbolic.svg">icons/opendeezer-equalizer-symbolic.svg</file>
+  </gresource>
 </gresources>

@@ -4,7 +4,7 @@ on:
   push:
     tags:
       - "v*"
-  workflow_dispatch: {} # allow manual runs (artifacts attach only on tag pushes)
+  workflow_dispatch: {} # allow manual runs (only a tag publishes; the run keeps the Windows app)
 
 # Only the jobs that upload to the release may write.
 permissions:
@@ -337,6 +337,15 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: OpenDeezer-windows-x64.zip
+      # A manual run publishes nothing: this is how to try its app on a Windows PC.
+      - name: Keep the app of a manual run
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: OpenDeezer-windows-x64
+          path: ${{ steps.pub.outputs.dir }}
+          if-no-files-found: error
+          retention-days: 14
 
   # ---- Android app (Kotlin/Compose via gomobile AAR) ----
   android:
@@ -615,8 +624,8 @@ jobs:
           TAG="${GITHUB_REF_NAME#v}"
           # Capture the section starting at ## [TAG] until the next ## [ or EOF.
           # This becomes the GitHub Release body.
-          awk -v tag="## \\[${TAG}\\]" '
-            $0 ~ tag { insec=1; print; next }
+          awk -v tag="## [${TAG}]" '
+            index($0, tag) == 1 { insec=1; print; next }
             insec && /^## \[/ { insec=0; exit }
             insec { print }
           ' CHANGELOG.md > RELEASE_NOTES.md || true

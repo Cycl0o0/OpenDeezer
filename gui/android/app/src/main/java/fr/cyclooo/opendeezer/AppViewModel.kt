@@ -11,10 +11,12 @@ import androidx.lifecycle.viewModelScope
 import fr.cyclooo.opendeezer.data.Prefs
 import fr.cyclooo.opendeezer.engine.Account
 import fr.cyclooo.opendeezer.engine.Engine
+import fr.cyclooo.opendeezer.engine.ShelfSource
+import fr.cyclooo.opendeezer.engine.Track
 import fr.cyclooo.opendeezer.engine.UpdateInfo
-import fr.cyclooo.opendeezer.player.PlaybackService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -30,7 +32,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Activity's viewModelScope: playback + its poll loop must outlive Activity/
     // ViewModel teardown (swipe-from-recents) so the foreground service can never
     // strand zombie audio nothing drives. See OpenDeezerApplication.
-    val player = (app as OpenDeezerApplication).player
+    private val owner = app as OpenDeezerApplication
+    val player = owner.player
 
     var stage by mutableStateOf(AuthStage.LOADING)
         private set
@@ -42,16 +45,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var updateInfo by mutableStateOf<UpdateInfo?>(null)
         private set
+
+    private val fileJobs = owner.fileDownloads
+    internal val exports get() = fileJobs.current
+
+    // Counts the logins, the sign-outs and the Family attempts. Only the last of them
+    // may set stage, busy and account. It also changes on a failed attempt, which keeps
+    // the same profile and library: a Settings approval from before it still expires.
+    var listenerEpoch by mutableStateOf(0)
+        private set
+
     var profileGeneration by mutableStateOf(0)
+        private set
+    // The Family profile that is active but could not be saved for the next launch.
+    var unsavedProfileId by mutableStateOf<String?>(null)
+        private set
+
+    internal var shelfOpen by mutableStateOf(false)
+        private set
+    private var shelfRequest: ShelfSource? = null
+
+    internal fun openShelf(source: ShelfSource?) {
+        if (shelfOpen || busy || savedListener.isBlank()) return
+        shelfRequest = source
+        shelfOpen = true
+    }
+
+    internal fun takeShelfRequest() = shelfRequest.also { shelfRequest = null }
+
+    internal fun closeShelf() {
+        shelfOpen = false
+        shelfRequest = null
+    }
+
+    var savedListener by mutableStateOf("")
+        private set
+
+    // Cached tracks the No-Internet screen can play. Empty unless the engine
+    // came up in offline mode with something in its cache.
+    var offlineTracks by mutableStateOf<List<Track>>(emptyList())
         private set
 
     // The last ARL that failed Engine.init — the WebView auto-capture must not
     // retry it in a loop (the login page would reset every few seconds).
     private var lastFailedArl: String? = null
 
+    // A login that found no internet, and is not saved: Retry takes it.
+    private var unsavedArl: String? = null
+
     init {
-        // Advertise this client to OpenDeezer Connect peers.
-        Engine.setClientInfo("android", "OpenDeezer (Android)")
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) { prefs.loadArl() }
             if (saved.isNullOrBlank()) {
@@ -63,26 +105,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // F-Droid builds disable every upstream update path and rely on the
         // repository client. GitHub builds keep one non-blocking launch check.
         if (BuildConfig.ENABLE_UPSTREAM_UPDATES) checkForUpdate()
-
-        // Foreground playback service: runs while a track is loaded so audio
-        // survives backgrounding and lock-screen controls are available.
-        PlaybackService.controller = player
-        viewModelScope.launch {
-            var running = false
-            player.state.collect { st ->
-                // Keep the service across the brief STOPPED gap between queue
-                // tracks — background FGS restarts are rejected on Android 12+.
-                val idle = st.queue.isEmpty() && (st.state == Engine.STOPPED || st.state == Engine.ERROR)
-                val want = st.current != null && !idle
-                if (want && !running) {
-                    PlaybackService.start(getApplication())
-                    running = true
-                } else if (!want && running) {
-                    PlaybackService.stop(getApplication())
-                    running = false
-                }
-            }
-        }
     }
 
     /** Silently checks GitHub for a newer release; surfaces it via [updateInfo] if found. */
@@ -106,10 +128,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         loginError = null
+        unsavedArl = null
+        unsavedProfileId = null
+        fileJobs.bind("")
+        val epoch = ++listenerEpoch
+        DownloadNetwork.dismiss()
+        closeShelf()
         busy = true
         stage = AuthStage.LOADING
+        Engine.shows("")
         viewModelScope.launch {
+            owner.signingOut?.join()
+            if (epoch != listenerEpoch) return@launch
             val ok = Engine.init(arl)
+            if (epoch != listenerEpoch) return@launch
             if (!ok) {
                 val failureKind = Engine.loginErrorKind()
                 // Tell "offline" apart from "bad/expired ARL": when the engine
@@ -117,7 +149,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // show the No-Internet screen (with Retry) instead of wiping
                 // prefs and bouncing the user back to sign-in.
                 if (failureKind == 2) {
+                    savedListener = Engine.savedListener()
+                    offlineTracks = if (Engine.offlineMode()) {
+                        Engine.cacheInfo().tracks.map { it.asTrack() }
+                    } else {
+                        emptyList()
+                    }
+                    if (offlineTracks.isNotEmpty() || savedListener.isNotEmpty()) owner.applyPlaybackSettings()
                     busy = false
+                    if (persist) unsavedArl = arl
                     stage = AuthStage.NO_INTERNET
                     return@launch
                 }
@@ -136,6 +176,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val acct = Engine.account()
+            if (epoch != listenerEpoch) return@launch
             if (acct == null || !acct.loggedIn) {
                 // Engine.init succeeded, so explicitly drop its in-memory client
                 // before returning to sign-in even though the saved credential is
@@ -170,21 +211,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // per-track Download action is premium-only, so record premium
             // before READY so every screen's TrackRow reads a stable value.
             player.premium = acct.premium
+            savedListener = Engine.savedListener()
+            offlineTracks = emptyList()
+            player.refreshOfflineIds()
+            fileJobs.bind(Engine.libraryListener())
+            Engine.shows(Engine.libraryListener())
             stage = AuthStage.READY
             player.start()
-            applyRemoteHosts()
+            owner.applySettings()
         }
     }
 
     /**
-     * Re-attempts sign-in with the saved ARL. Backs the No-Internet screen's
-     * Retry button — reuses the exact launch path, so a recovered connection
-     * proceeds to READY, a still-offline engine stays on NO_INTERNET, and an
-     * expired ARL falls through to NEEDS_LOGIN.
+     * Re-attempts sign-in with the new ARL, or else the saved one. Backs the
+     * No-Internet screen's Retry button — reuses the exact launch path, so a
+     * recovered connection proceeds to READY, a still-offline engine stays on
+     * NO_INTERNET, and an expired ARL falls through to NEEDS_LOGIN.
      */
     fun retry() {
+        unsavedArl?.let { return login(it) }
+        fileJobs.bind("")
+        listenerEpoch++
+        DownloadNetwork.dismiss()
+        closeShelf()
         busy = true
         stage = AuthStage.LOADING
+        Engine.shows("")
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) { prefs.loadArl() }
             if (saved.isNullOrBlank()) {
@@ -196,73 +248,139 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Re-apply persisted device + audio settings once logged in. The engine holds
-     * these in memory only, so without this they reset on every relaunch. The
-     * Connect host also needs the account for same-account auth. Mirrors the iOS
-     * RemoteHostStore / AudioPrefs applyOnLaunch().
-     */
-    private fun applyRemoteHosts() {
-        if (prefs.connectHostEnabled) Engine.setConnectHostEnabled(true)
-        if (prefs.phoneRemoteEnabled) Engine.setWebRemoteEnabled(true)
+    // The shelf can change while a cache read is on a worker. Keep the
+    // flat cold-start list in sync on return from removal or a partial save.
+    internal fun updateSavedTracks(owner: String) {
+        if (stage != AuthStage.NO_INTERNET || busy || savedListener != owner) return
+        // A confirmed removal can outlive the dialog that initiated it.
+        viewModelScope.launch {
+            val rows = Engine.cacheInfo(owner).tracks.map { it.asTrack() }
+            if (stage == AuthStage.NO_INTERNET && !busy && savedListener == owner) offlineTracks = rows
+        }
+    }
 
-        if (prefs.audioQuality >= 0) Engine.setQuality(prefs.audioQuality)
-        if (prefs.replayGain >= 0) Engine.setReplayGain(prefs.replayGain == 1)
-        if (prefs.gapless >= 0) Engine.setGapless(prefs.gapless == 1)
-        if (prefs.crossfadeMs >= 0) Engine.setCrossfadeMs(prefs.crossfadeMs)
-        // Re-apply the stream-cache budget so the engine attaches the cache at
-        // startup (it can only be set before playback begins).
-        if (prefs.mediaCacheMb >= 0) Engine.setMediaCacheMB(prefs.mediaCacheMb)
+    internal fun playSaved(owner: String, songs: List<Track>, index: Int): Boolean {
+        if (busy || owner.isBlank() || owner != savedListener || owner != Engine.savedListener() ||
+            stage != AuthStage.READY && stage != AuthStage.NO_INTERNET || index !in songs.indices
+        ) return false
+        player.playQueue(songs, index)
+        if (stage == AuthStage.NO_INTERNET) player.startOffline()
+        return true
+    }
+
+    /**
+     * Plays the cached tracks from [index], continuing down the list. Backs the
+     * No-Internet screen: nobody is logged in, so only the player's poll loop
+     * is started; the queue, media session and notification work as usual.
+     */
+    fun playOffline(index: Int) {
+        val tracks = offlineTracks
+        if (tracks.isEmpty()) return
+        // Queue first: the poll's first tick then finds it in place instead of
+        // mirroring an empty queue to the engine alongside this one.
+        player.playQueue(tracks, index)
+        player.startOffline()
     }
 
     // Switches Family profile. The engine saves the outgoing session and
     // empties playback; the UI then drops that listener's queue and library.
+    // 0 is a failure: the listener stays and the music goes on. 2 has switched, but
+    // the next launch would start with the last profile: a warning offers Retry.
     fun switchProfile(userId: String) {
         if (userId.isBlank() || busy) return
+        if (userId == account?.userId) return
+        fileJobs.bind("")
+        val epoch = ++listenerEpoch
+        DownloadNetwork.dismiss()
+        closeShelf()
         busy = true
         viewModelScope.launch {
-            val result = Engine.switchProfile(userId)
-            if (result == 0) {
-                android.widget.Toast.makeText(
-                    getApplication<Application>(),
-                    R.string.profile_switch_failed,
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-                busy = false
-                return@launch
+            try {
+                val result = Engine.switchProfile(userId)
+                if (epoch != listenerEpoch) return@launch
+                savedListener = Engine.savedListener()
+                fileJobs.bind(Engine.libraryListener())
+                if (result == 0) {
+                    android.widget.Toast.makeText(
+                        getApplication<Application>(),
+                        R.string.profile_switch_failed,
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+                player.resetForProfileSwitch()
+                val now = Engine.account()
+                if (epoch != listenerEpoch) return@launch
+                if (now != null) {
+                    account = now
+                    player.premium = now.premium
+                }
+                unsavedProfileId = if (result == 2) userId else null
+                profileGeneration++
+                Engine.shows(Engine.libraryListener())
+            } finally {
+                if (epoch == listenerEpoch) busy = false
+                if (!isActive) Engine.shows("") // the app was closed: nothing follows the engine any more
             }
-            player.resetForProfileSwitch()
-            Engine.account()?.let {
-                account = it
-                player.premium = it.premium
-            }
-            profileGeneration++
-            busy = false
         }
     }
 
+    // Only saves the profile that is active: the engine refuses once it is another one.
+    fun retrySaveProfile() {
+        val id = unsavedProfileId ?: return
+        if (busy) return
+        val epoch = listenerEpoch
+        val listener = Engine.libraryListener()
+        unsavedProfileId = null
+        busy = true
+        viewModelScope.launch {
+            try {
+                val saved = Engine.saveProfile(listener)
+                if (epoch == listenerEpoch && !saved) unsavedProfileId = id
+            } finally {
+                if (epoch == listenerEpoch) busy = false
+            }
+        }
+    }
+
+    fun dismissUnsavedProfileWarning() {
+        unsavedProfileId = null
+    }
+
     fun logout() {
-        player.stop()
-        player.stopPlayback()
+        if (owner.signingOut?.isCompleted == false) return
+        val epoch = ++listenerEpoch
+        unsavedArl = null
+        unsavedProfileId = null
+        fileJobs.bind("")
+        savedListener = ""
+        offlineTracks = emptyList()
+        // Only the app's own side stops here. A stop or an empty queue sent ahead of
+        // Engine.logout() would replace the resume point that Go saves there.
+        player.suspendForLogout()
         // Stop serving/advertising for the signed-out account: the Connect host
         // and web remote would otherwise keep accepting commands with its ARL.
         Engine.setConnectHostEnabled(false)
         Engine.setWebRemoteEnabled(false)
+        DownloadNetwork.dismiss()
+        closeShelf()
         busy = true
         stage = AuthStage.LOADING
-        viewModelScope.launch {
+        Engine.shows("")
+        account = null
+        owner.signingOut = viewModelScope.launch {
             var credentialCleared = false
             try {
                 // Logout is a security boundary: cancellation or a storage
                 // failure must not skip the remaining cleanup steps.
                 withContext(NonCancellable) {
-                    Engine.saveSession()
                     // Keep durable credential deletion off Compose's main thread.
                     credentialCleared = clearStoredArl()
-                    Engine.disconnectDevice()
-                    // Tear the engine session down too — without this the Go core
-                    // keeps the old account's client (and its ARL) alive in memory.
+                    // Go saves the resume point, cancels in-flight downloads,
+                    // halts any Connect peer, stops playback and wipes the
+                    // session in one ordered call.
                     Engine.logout()
+                    player.endSuspension()
                     // CookieManager clears asynchronously. Await its callback
                     // before exposing the WebView or it can re-capture the
                     // signed-out ARL.
@@ -270,16 +388,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } finally {
                 // Never strand the UI even if an unexpected cleanup error escapes.
-                loginError = if (credentialCleared) {
-                    null
-                } else {
-                    getApplication<Application>().getString(R.string.login_error_secure_clear)
+                if (epoch == listenerEpoch) {
+                    loginError = if (credentialCleared) {
+                        null
+                    } else {
+                        getApplication<Application>().getString(R.string.login_error_secure_clear)
+                    }
+                    busy = false
+                    stage = AuthStage.NEEDS_LOGIN
                 }
-                busy = false
-                stage = AuthStage.NEEDS_LOGIN
             }
         }
-        account = null
     }
 
     /** Removes both current and legacy persisted credentials off the main thread. */

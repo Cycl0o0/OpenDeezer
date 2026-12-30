@@ -7,6 +7,7 @@
     <string name="action_clear">مسح</string>
     <string name="action_download">تنزيل</string>
     <string name="action_retry">إعادة المحاولة</string>
+    <string name="play_failed">تعذّر تشغيل هذه الأغنية</string>
     <string name="action_refresh">تحديث</string>
     <string name="action_ok">موافق</string>
     <string name="action_sign_out">تسجيل الخروج</string>
@@ -22,10 +23,17 @@
 
     <string name="cd_connect">اتصال</string>
     <string name="cd_like">إعجاب</string>
-    <string name="cd_play_pause">تشغيل/إيقاف مؤقت</string>
+    <string name="action_unlike">إلغاء الإعجاب</string>
     <string name="cd_shuffle">تشغيل عشوائي</string>
     <string name="cd_repeat">تكرار</string>
     <string name="cd_volume">مستوى الصوت</string>
+    <string name="cd_seek">موضع التشغيل</string>
+    <string name="cd_seek_value">%1$s من %2$s</string>
+    <string name="repeat_off">متوقف</string>
+    <string name="repeat_all">قائمة الانتظار كلها</string>
+    <string name="repeat_one">مقطع واحد</string>
+    <string name="action_move_up">نقل لأعلى</string>
+    <string name="action_move_down">نقل لأسفل</string>
     <string name="cd_connected">متصل</string>
     <string name="cd_now_playing">قيد التشغيل</string>
     <string name="cd_explicit">محتوى صريح</string>
@@ -44,6 +52,7 @@
     <!-- No internet (retry reuses action_retry) -->
     <string name="no_internet_title">لا يوجد اتصال بالإنترنت</string>
     <string name="no_internet_body">تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="no_internet_cached_caption">هذه المقاطع محفوظة على هذا الجهاز وتعمل دون اتصال.</string>
 
     <string name="device_type_terminal">الطرفية</string>
     <string name="device_type_generic">جهاز</string>
@@ -65,6 +74,7 @@
     <string name="home_liked">الأغاني المفضلة</string>
     <string name="section_top_tracks">أبرز الأغاني</string>
     <string name="section_your_playlists">قوائم التشغيل الخاصة بك</string>
+    <string name="action_see_all">عرض الكل</string>
 
     <string name="settings_audio_quality">جودة الصوت</string>
     <string name="quality_normal">عادية</string>
@@ -75,6 +85,19 @@
     <string name="setting_replaygain_sub">توحيد مستوى الصوت بين الأغاني</string>
     <string name="setting_gapless_title">تشغيل دون فواصل</string>
     <string name="setting_gapless_sub">بلا صمت بين الأغاني</string>
+    <string name="setting_autoplay_title">تشغيل تلقائي</string>
+    <string name="setting_autoplay_sub">واصِل التشغيل بمقاطع مشابهة عند انتهاء قائمة الانتظار</string>
+    <string name="autoplay_offer_title">انتهت قائمة الانتظار</string>
+    <string name="autoplay_offer_body">تشغيل مقاطع مشابهة؟</string>
+    <string name="autoplay_not_now">ليس الآن</string>
+    <string name="autoplay_play">تشغيل</string>
+    <string name="autoplay_none">لم يُعثر على مقاطع مشابهة</string>
+    <string name="action_copy_link">نسخ الرابط</string>
+    <string name="action_share">مشاركة</string>
+    <string name="link_copied">تم نسخ الرابط</string>
+    <string name="link_open_failed">تعذّر فتح هذا الرابط</string>
+    <string name="setting_open_links">فتح روابط ديزر</string>
+    <string name="setting_open_links_sub">يظهر OpenDeezer عند فتح رابط ديزر</string>
     <string name="settings_crossfade">التلاشي المتقاطع</string>
     <string name="crossfade_seconds">%1$d ث</string>
     <string name="settings_eq_sub">موازن من 10 نطاقات، إعدادات مسبقة وصوت أحادي</string>
@@ -131,7 +154,6 @@
     <string name="playlists_empty">ليس لديك قوائم تشغيل بعد.</string>
 
     <string name="podcasts_search_hint">ابحث عن البرامج</string>
-    <string name="podcasts_empty_prompt">ابحث في بودكاست Deezer.</string>
     <string name="podcasts_no_results">لم يُعثر على برامج.</string>
 
     <string name="premium_required">يلزم Premium</string>
@@ -141,6 +163,7 @@
     <string name="search_hint">أغانٍ، ألبومات، فنانون، قوائم تشغيل</string>
     <string name="search_empty_prompt">ابحث في كتالوج Deezer.</string>
     <string name="search_no_results">لا نتائج.</string>
+    <string name="search_recent">عمليات البحث الأخيرة</string>
 
     <string name="section_tracks">الأغاني</string>
     <string name="section_albums">الألبومات</string>
@@ -149,8 +172,8 @@
 
     <string name="tracklist_empty">لا شيء هنا بعد.</string>
 
-    <string name="section_related_artists">Related Artists</string>
-    <string name="artist_load_error">Couldn\'t load this artist — check your connection.</string>
+    <string name="section_related_artists">فنانون ذوو صلة</string>
+    <string name="artist_load_error">تعذّر تحميل هذا الفنان. تحقّق من اتصالك.</string>
 
     <string name="update_release_notes">ملاحظات الإصدار</string>
 
@@ -180,7 +203,6 @@
     <string name="tv_login_manual_help">يقرأ تسجيل الدخول عبر الويب ARL تلقائيًا — لا تلصقه هنا إلا إذا كان لديك الرمز بالفعل.</string>
 
     <string name="tv_section_audio">الصوت</string>
-    <string name="tv_quality">الجودة</string>
     <string name="tv_hifi_needs_plan">يتطلب HiFi خطة Deezer HiFi.</string>
     <string name="tv_high_hifi_needs_plan">يتطلب High/HiFi خطة Deezer HQ أو HiFi.</string>
     <string name="eq_custom_edited">مخصص — تم تعديل النطاقات يدويًا</string>
@@ -242,8 +264,6 @@
     <string name="download_folder_reset">استخدام المجلد الافتراضي</string>
     <string name="download_requires_premium">يتطلب خطة Deezer مدفوعة</string>
     <string name="download_started">جارٍ تنزيل %1$s…</string>
-    <string name="download_saved">تم الحفظ في %1$s</string>
-    <string name="download_saved_generic">تم تنزيل %1$s</string>
     <string name="download_failed">فشل التنزيل: %1$s</string>
     <string name="download_failed_generic">فشل التنزيل</string>
     <string name="favorite_update_failed">تعذّر تحديث الإعجاب — تحقّق من اتصالك.</string>
@@ -254,24 +274,33 @@
     <string name="setting_disable_ads_disclaimer">Deezer Free مدعوم بالإعلانات. الإبلاغ عن عمليات الاستماع — مثل التطبيق الرسمي — يكافئ الفنانين ويشغّل الإعلانات. تعطيل هذا الخيار يزيل الإعلانات لكنه يوقف الإبلاغ عن عمليات الاستماع، مما يحرم الفنانين من عدد مرات الاستماع ويخالف شروط استخدام Deezer. استخدمه على مسؤوليتك الخاصة.</string>
 
     <!-- v2.2 features (English placeholders) -->
-    <string name="action_start_radio">Start radio</string>
-    <string name="action_download_album">Download album</string>
-    <string name="action_download_playlist">Download playlist</string>
-    <string name="cd_more">More options</string>
-    <string name="cd_decrease">Decrease</string>
-    <string name="cd_increase">Increase</string>
-    <string name="download_batch_saved">Downloaded %1$d tracks</string>
-    <string name="download_batch_partial">Downloaded %1$d tracks, %2$d failed</string>
-    <string name="history_title">Recently played</string>
-    <string name="history_empty">No listening history yet.</string>
-    <string name="history_stats_section">Last 30 days</string>
-    <string name="history_top_artists">Top Artists</string>
-    <string name="history_total">%1$s listened</string>
+    <string name="action_start_radio">بدء الراديو</string>
+    <string name="action_download_album">تنزيل الألبوم</string>
+    <string name="action_download_playlist">تنزيل قائمة التشغيل</string>
+    <string name="cd_more">خيارات أخرى</string>
+    <string name="cd_decrease">تقليل</string>
+    <string name="cd_increase">زيادة</string>
+    <string name="history_title">شُغّل مؤخرًا</string>
+    <string name="history_empty">لا يوجد سجل استماع بعد</string>
+    <string name="history_stats_section">آخر 30 يومًا</string>
+    <string name="history_top_artists">أفضل الفنانين</string>
+    <string name="history_total">%1$s من الاستماع</string>
+    <string name="history_stats">إحصائيات الاستماع</string>
+    <string name="history_last_7_days">آخر 7 أيام</string>
+    <string name="history_all_time">كل الوقت</string>
+    <string name="history_export">تصدير</string>
+    <string name="history_export_as">تصدير بصيغة %1$s</string>
+    <string name="history_exported">تم تصدير السجل</string>
+    <string name="history_export_failed">فشل التصدير</string>
     <string name="dur_hm">%1$dh %2$dm</string>
     <string name="dur_m">%1$dm</string>
-    <string name="settings_stream_cache">Stream cache</string>
+    <string name="settings_stream_cache">التخزين المؤقت للتدفق</string>
     <string name="stream_cache_mb">%1$d MB</string>
-    <string name="stream_cache_hint">Applies at next launch. 0 = off.</string>
+    <string name="stream_cache_hint">يُطبَّق فورًا. 0 = إيقاف.</string>
+    <string name="stream_cache_status_on">تشغيل · %1$s من %2$d ميغابايت</string>
+    <string name="stream_cache_status_off_stored">إيقاف · %1$s ميغابايت ما زالت على القرص</string>
+    <string name="stream_cache_status_not_open">تعذّر فتح ذاكرة التخزين المؤقت.</string>
+    <string name="stream_cache_status_not_open_stored">تعذّر فتح ذاكرة التخزين المؤقت · %1$s ميغابايت ما زالت على القرص</string>
     <plurals name="n_plays">
         <item quantity="zero">%1$d مرة تشغيل</item>
         <item quantity="one">%1$d مرة تشغيل</item>
@@ -291,6 +320,10 @@
     <string name="offline_ready">%1$s متاح دون اتصال</string>
     <string name="offline_already">%1$s متاح بالفعل دون اتصال</string>
     <string name="offline_needs_cache">فعّل ذاكرة التخزين المؤقت للبث في الإعدادات للتنزيل دون اتصال</string>
+    <string name="offline_busy">يجري تنزيل هذا المقطع بالفعل</string>
+    <string name="offline_too_large">حجم هذا المقطع أكبر من سعة ذاكرة التخزين المؤقت للبث</string>
+    <string name="offline_not_cacheable">لا يمكن حفظ هذا المقطع للاستماع إليه دون اتصال</string>
+    <string name="offline_full">المقاطع المحفوظة تملأ ذاكرة التخزين المؤقت. ارفع الحد أو أزل مقطعًا.</string>
     <string name="device_self_phone">OpenDeezer (Android)</string>
     <string name="device_self_tv">OpenDeezer (Android TV)</string>
     <string name="settings_connect">OpenDeezer Connect</string>
@@ -301,18 +334,304 @@
     <string name="action_resume">استئناف</string>
     <string name="resume_named">استئناف %1$s</string>
     <string name="resume_failed">تعذّر استئناف الجلسة المحفوظة</string>
+    <string name="resume_dismiss_failed">تعذّر حذف الجلسة المحفوظة</string>
     <string name="action_remove_from_playlist">إزالة من قائمة التشغيل</string>
     <string name="settings_cached_tracks">المقاطع المخزّنة مؤقتًا</string>
     <string name="cache_empty">لا يوجد شيء في الذاكرة المؤقتة.</string>
     <string name="cache_clear">مسح الذاكرة المؤقتة</string>
     <string name="cache_clear_confirm">هل تريد مسح الذاكرة المؤقتة؟</string>
-    <string name="cache_clear_body">ستُحذف المقاطع المحفوظة للاستماع دون اتصال من هذا الجهاز.</string>
+    <string name="cache_clear_body">ستُحذف المقاطع المخزّنة مؤقتًا والمجموعات بلا اتصال لكل الملفات الشخصية على هذا الجهاز.</string>
     <string name="cache_remove_named">إزالة %1$s من الذاكرة المؤقتة</string>
     <string name="settings_family">الملفات الشخصية العائلية</string>
     <string name="family_who">من يستمع؟</string>
     <string name="family_switch">التبديل إلى هذا الملف الشخصي</string>
     <string name="profile_kids">أطفال</string>
     <string name="profile_current">الحالي</string>
-    <string name="connect_needs_pairing">يتطلب ذلك الجهاز الاقتران، وهو ما لا يدعمه هذا التطبيق بعد</string>
+    <string name="connect_pairing_title">الاقتران مطلوب</string>
+    <string name="connect_pairing_body">يتطلب هذا الجهاز الاقتران. فعّل التحكم من الهاتف عليه ثم أدخل رمزه المكوّن من 6 أرقام:</string>
+    <string name="connect_pairing_failed">لم يُقبل هذا الرمز. تأكد من تفعيل التحكم من الهاتف على ذلك الجهاز ثم أدخل الرمز الظاهر عليه الآن.</string>
+    <string name="connect_require_pairing_title">فرض الاقتران</string>
+    <string name="connect_require_pairing_sub">تحتاج الأجهزة الأخرى إلى الرمز المكوّن من 6 أرقام الذي يعرضه التحكم من الهاتف قبل أن تتحكم في هذا الجهاز. يستمر الاقتران 12 ساعة وينتهي عند إعادة تشغيل التطبيق.</string>
     <string name="profile_switch_failed">تعذّر تبديل الملف الشخصي.</string>
+    <string name="profile_not_saved_title">لم يتم حفظ الملف الشخصي</string>
+    <string name="profile_not_saved_body">أنت الآن على هذا الملف الشخصي، لكن تعذّر على OpenDeezer حفظ هذا الاختيار. سيُفتح ملفك الشخصي السابق عند التشغيل التالي.</string>
+    <string name="library_save">حفظ</string>
+    <string name="library_follow">متابعة</string>
+    <string name="library_unfollow">إلغاء المتابعة</string>
+    <string name="library_change_failed">تعذّر تأكيد التغيير. تحقّق من مكتبتك.</string>
+    <string name="playlist_new">قائمة تشغيل جديدة</string>
+    <string name="playlist_edit">تعديل قائمة التشغيل</string>
+    <string name="playlist_name">اسم قائمة التشغيل</string>
+    <string name="playlist_description">الوصف</string>
+    <string name="playlist_private">خاصة</string>
+    <string name="playlist_public">عامة</string>
+    <string name="playlist_collaborative">تعاونية</string>
+    <string name="playlist_create">إنشاء</string>
+    <string name="playlist_reload">إعادة التحميل</string>
+    <string name="playlist_changed">تغيّرت قائمة التشغيل. أعد تحميلها لاستبدال مسودتك بأحدث الإعدادات.</string>
+    <string name="playlist_readonly">لا يمكن تغيير هذه الإعدادات إلا لمن أنشأ قائمة التشغيل.</string>
+    <string name="playlist_unconfirmed">لم يتم تأكيد التغيير. تحقّق من قوائم التشغيل قبل المحاولة مجددًا.</string>
+    <string name="playlist_move">نقل الأغنية</string>
+    <string name="playlist_move_menu">نقل الأغنية…</string>
+    <string name="playlist_move_position">الموضع %1$d من %2$d</string>
+    <string name="playlist_move_repeated">لا يمكنك نقل الأغاني في قائمة تشغيل تحتوي على أغانٍ مكررة.</string>
+    <string name="playlist_move_denied">لا يمكنك تعديل قائمة التشغيل هذه.</string>
+    <string name="playlist_add">إضافة إلى قائمة تشغيل</string>
+    <string name="playlist_queue">حفظ قائمة الانتظار</string>
+    <string name="playlist_repeat_title">هل تريد الاحتفاظ بالتكرارات؟</string>
+    <string name="playlist_repeats">عدد التكرارات: %1$d. هل تريد إضافة كل المقاطع بالترتيب؟</string>
+    <string name="playlist_keep">الاحتفاظ بالتكرارات</string>
+    <string name="playlist_added">تم حفظ المقاطع.</string>
+    <string name="playlist_partial">تم إنشاء قائمة التشغيل. تحقّق من محتواها قبل إضافة المقاطع مجددًا.</string>
+    <string name="playlist_selection_changed">تغيّرت قائمة التشغيل. تحقّق من محتواها واختر مجددًا.</string>
+
+    <!-- Flow preferences -->
+    <string name="mix_new">Flow جديد</string>
+    <string name="mix_choose">اختيار مزيج</string>
+    <string name="mix_review">إعدادات %1$s</string>
+    <string name="mix_feedback">التوصيات</string>
+    <string name="mix_feedback_for">خيارات التوصية لأغنية %1$s</string>
+    <string name="mix_feedback_body">هل تريد أن يوصي Deezer بهذه الأغنية؟ لن تتغيّر مفضلاتك أو قائمة الانتظار.</string>
+    <string name="mix_ban">إيقاف التوصية</string>
+    <string name="mix_allow">السماح بالتوصية</string>
+    <string name="mix_included">المجموعات المشمولة</string>
+    <string name="mix_excluded">المجموعات المستبعدة</string>
+    <string name="mix_none">لا توجد مجموعات</string>
+    <string name="mix_on">مفعّل</string>
+    <string name="mix_off">معطّل</string>
+    <string name="mix_edited">%1$s · عدّلته بنفسك</string>
+    <string name="mix_reset">إعادة ضبط المجموعات</string>
+    <string name="mix_reset_title">هل تريد إعادة ضبط مجموعات %1$s؟</string>
+    <string name="mix_reset_body">ستُحذف تعديلاتك من قائمتَي هذا المزيج.</string>
+    <string name="mix_saved">حُفظت تفضيلات Flow.</string>
+    <string name="mix_unconfirmed">لم يؤكد Deezer التغيير. تحقّق من إعداداتك قبل المحاولة مجددًا.</string>
+    <string name="mix_read_failed">تعذر تحميل Flow.</string>
+    <string name="mix_options_failed">بعض إعدادات المزيج غير متاحة.</string>
+    <string name="mix_local">شغّل Flow على هذا الجهاز لمتابعة المزيج.</string>
+    <string name="mix_reopen">تغيّرت قائمة الانتظار. افتح Flow من جديد.</string>
+    <string name="mix_empty">لا توجد أغانٍ جديدة في هذا المزيج.</string>
+    <string name="action_add_to_playlist">إضافة إلى قائمة تشغيل</string>
+    <string name="playlist_name_hint">اسم قائمة التشغيل</string>
+    <string name="action_create">إنشاء</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="playlist_create_failed">تعذّر إنشاء قائمة التشغيل.</string>
+    <string name="action_rename">إعادة تسمية</string>
+    <string name="playlist_rename_title">إعادة تسمية قائمة التشغيل</string>
+    <string name="playlist_rename_failed">تعذّر إعادة تسمية قائمة التشغيل.</string>
+    <string name="playlist_delete">حذف قائمة التشغيل</string>
+    <string name="playlist_delete_confirm">هل تريد حذف قائمة التشغيل هذه؟</string>
+    <string name="playlist_delete_failed">تعذّر حذف قائمة التشغيل.</string>
+    <string name="action_delete">حذف</string>
+    <string name="queue_clear_title">هل تريد إفراغ قائمة الانتظار؟</string>
+    <string name="queue_clear_body">سيؤدي هذا إلى إزالة كل الأغاني من قائمة الانتظار.</string>
+    <string name="cd_move_up">نقل لأعلى</string>
+    <string name="cd_move_down">نقل لأسفل</string>
+    <string name="playlist_add_failed">تعذّر إضافة هذه الأغنية.</string>
+    <string name="impex_section">ملفات المكتبة</string>
+    <string name="impex_export_likes">تصدير الأغاني المفضلة</string>
+    <string name="impex_export_likes_sub">حفظها بصيغة CSV أو M3U أو JSON</string>
+    <string name="impex_backup">نسخ المكتبة احتياطيًا</string>
+    <string name="impex_backup_sub">الأغاني المفضلة وقوائم التشغيل في ملف واحد</string>
+    <string name="impex_import">استيراد قائمة تشغيل</string>
+    <string name="impex_import_sub">عرض الملف ثم حفظه</string>
+    <string name="impex_restore">استعادة نسخة احتياطية</string>
+    <string name="impex_restore_sub">عرض الملف ثم كتابته</string>
+    <string name="impex_format">صيغة التصدير</string>
+    <string name="impex_matching">مطابقة %1$d من %2$d</string>
+    <string name="impex_matched">المتطابق: %1$d</string>
+    <string name="impex_unmatched">غير المتطابق: %1$d</string>
+    <string name="impex_playlists">قوائم التشغيل: %1$d</string>
+    <string name="impex_likes">الأغاني المفضلة: %1$d</string>
+    <string name="impex_untitled">قائمة تشغيل</string>
+    <string name="impex_list_line">%1$s (%2$d)</string>
+    <string name="impex_bad_file">تعذّر قراءة هذا الملف.</string>
+    <string name="impex_bad_format">هذه الصيغة ليست CSV أو M3U أو JSON.</string>
+    <string name="impex_no_match">لا يوجد تطابق.</string>
+    <string name="impex_not_ready">لم يتم تسجيل الدخول.</string>
+    <string name="impex_profile">تغيّر الحساب. لم يُكتب شيء بعد ذلك.</string>
+    <string name="impex_canceled">أُلغي.</string>
+    <string name="impex_failed">تعذّرت الكتابة.</string>
+    <string name="impex_wait">لا يُكتب شيء قبل التأكيد.</string>
+    <string name="impex_kept">ما كُتب يبقى. إعادة المحاولة تتابع من العنصر الذي فشل.</string>
+    <string name="impex_saved">حُفظت قائمة التشغيل.</string>
+    <string name="impex_restored">استُعيدت الأغاني المفضلة وقوائم التشغيل.</string>
+    <string name="impex_nothing">لا شيء للكتابة.</string>
+    <string name="impex_exported">تم تصدير %1$d من الأغاني المفضلة.</string>
+    <string name="impex_backed_up">نُسخت المكتبة احتياطيًا.</string>
+    <string name="impex_save">حفظ</string>
+    <string name="impex_apply_restore">استعادة</string>
+    <string name="impex_writing">جارٍ الكتابة…</string>
+    <string name="impex_reading">جارٍ قراءة الملف.</string>
+
+    <!-- Saved offline lists -->
+    <string name="shelf_title">المجموعات بلا اتصال</string>
+    <string name="shelf_hint">الألبومات وقوائم التشغيل والأغاني المفضلة</string>
+    <string name="shelf_listener">سجّل الدخول للوصول إلى القوائم المحفوظة</string>
+    <string name="shelf_pending">قيد الانتظار</string>
+    <string name="shelf_remove">إزالة القائمة المحفوظة؟</string>
+    <string name="shelf_shared">ستظل الأغاني المشتركة متاحة.</string>
+    <string name="shelf_check">جارٍ حساب حجم التنزيل…</string>
+    <string name="shelf_review">مراجعة التنزيل</string>
+    <string name="shelf_downloading">جارٍ التنزيل…</string>
+    <string name="shelf_done">اكتمل التنزيل</string>
+    <string name="shelf_cancelled">أُلغي التنزيل</string>
+    <string name="shelf_full">المساحة في الذاكرة المؤقتة غير كافية</string>
+    <string name="shelf_size">تعذّر التحقق من حجم التنزيل.</string>
+    <string name="shelf_changed">انتهت صلاحية التقدير. تحقّق مجددًا.</string>
+    <string name="shelf_busy">هناك تنزيل آخر قيد التنفيذ.</string>
+    <string name="shelf_error">فشل التنزيل. حدّث القائمة لإعادة المحاولة.</string>
+    <string name="shelf_space">المطلوب %1$s · المتاح %2$s</string>
+    <string name="shelf_rows">الصفوف %1$d · المخزّن %2$d · الناقص %3$d</string>
+    <string name="shelf_unavailable">غير متاح بلا اتصال</string>
+    <string name="shelf_count">%1$d من %2$d أغنية · %3$s</string>
+    <string name="shelf_prepare">حفظ بلا اتصال…</string>
+    <string name="shelf_save_liked">حفظ الأغاني المفضلة بلا اتصال…</string>
+    <string name="shelf_save">حفظ</string>
+    <string name="shelf_skipped">الأغاني التي تم تخطيها</string>
+    <string name="shelf_reselect">تغيّرت الأغاني المحفوظة أو حالة التشغيل. راجع القائمة واختر أغنية من جديد.</string>
+    <string name="data_wifi_quality">الجودة عبر Wi-Fi</string>
+    <string name="data_mobile_quality">الجودة عبر بيانات الجوّال</string>
+    <string name="data_tv_quality">الجودة عبر Wi-Fi وإيثرنت</string>
+    <string name="data_next">تسري التغييرات على الأغاني التي لم تُحمَّل بعد. تبقى جودة الأغنية الحالية والأغاني المحمّلة مسبقًا كما هي.</string>
+    <string name="data_wifi_only">التنزيل عبر Wi-Fi فقط</string>
+    <string name="data_tv_only">التنزيل عبر Wi-Fi أو إيثرنت فقط</string>
+    <string name="data_wifi_hint">يسري هذا الإعداد على حفظ الأغاني وتصدير الملفات الصوتية. يمكنك مواصلة تشغيل الأغاني المخزنة مؤقتًا.</string>
+    <string name="data_metered">اتصال محدود البيانات</string>
+    <string name="data_unknown">حجم التنزيل غير معروف. قد يفرض مزوّد الخدمة رسومًا على البيانات. هل تريد التنزيل على أي حال؟</string>
+    <string name="data_warning">يحتاج هذا التنزيل إلى نحو %1$s عبر اتصال محدود البيانات. قد تُفرض رسوم على البيانات.</string>
+    <string name="data_continue">التنزيل على أي حال</string>
+    <string name="data_blocked">توقف التنزيل. راجع الاتصال وإعدادات التنزيل.</string>
+    <!-- Recommendation lists -->
+    <string name="tune_title">ضبط توصياتي</string>
+    <string name="tune_included">الفنانون المشمولون</string>
+    <string name="tune_artists">الفنانون المستبعدون</string>
+    <string name="tune_tracks">المقاطع المستبعدة</string>
+    <string name="tune_ban_question">هل تريد استبعاد هذا الفنان من التوصيات؟</string>
+    <string name="tune_artist_question">هل تريد السماح بهذا الفنان في التوصيات مجددًا؟</string>
+    <string name="tune_saved">حُفظت إعدادات التوصيات.</string>
+    <string name="tune_unconfirmed">لم يتأكد التغيير. تحقّق من القائمة مجددًا.</string>
+    <string name="tune_failed">تعذّر تحميل التوصيات.</string>
+    <string name="tune_track_question">هل تريد السماح باقتراح هذا المقطع مجددًا؟</string>
+    <string name="tune_ban">حظر الفنان</string>
+    <string name="tune_allow">السماح مجددًا</string>
+    <string name="tune_position">الصف %1$d</string>
+    <string name="tune_id">المعرّف: %1$s</string>
+    <string name="tune_estimate">المجموع التقريبي: %1$d</string>
+    <!-- Deezer account filter -->
+    <string name="ai_filter_title">تصفية المحتوى المُنشأ بالذكاء الاصطناعي</string>
+    <string name="ai_filter_account">ينطبق هذا الفلتر على حسابك في Deezer.</string>
+    <string name="ai_filter_loading">جارٍ تحميل إعداد الفلتر…</string>
+    <string name="ai_filter_saving">جارٍ حفظ إعداد الفلتر…</string>
+    <string name="ai_filter_different">أعاد Deezer إعدادًا مختلفًا. يعرض المفتاح القيمة الحالية.</string>
+    <string name="ai_filter_unavailable">تعذّر تحميل إعداد الفلتر.</string>
+    <string name="ai_filter_rejected">رفض Deezer التغيير. حدّث الصفحة للتحقق من الإعداد.</string>
+    <string name="ai_filter_unconfirmed">ربما تم تطبيق التغيير. حدّث الصفحة للتحقق من الإعداد.</string>
+    <string name="pod_mine">بودكاستاتي</string>
+    <string name="pod_latest">أحدث الحلقات</string>
+    <string name="pod_empty">تابع برنامجًا لرؤية حلقاته الجديدة على هذا الجهاز.</string>
+    <string name="pod_missing">بعض البرامج غير متاحة. حدّث القائمة للمحاولة مجددًا.</string>
+    <string name="pod_played">تم الاستماع</string>
+    <string name="pod_played_action">تحديد كحلقة تم الاستماع إليها</string>
+    <string name="pod_unplay">تحديد كحلقة لم تُسمع</string>
+    <string name="pod_back">الرجوع 15 ثانية</string>
+    <string name="pod_forward">التقدّم 30 ثانية</string>
+    <string name="share_privacy">خصوصية الاستماع</string>
+    <string name="share_private">الاستماع الخاص</string>
+    <string name="share_private_hint">إيقاف الخدمتين مؤقتًا مع استمرار السجل المحلي.</string>
+    <string name="share_scrobbles">مشاركة الأغنية الحالية وسجل الاستماع</string>
+    <string name="share_brainz_token">رمز مستخدم ListenBrainz</string>
+    <string name="share_brainz_connect">ربط ListenBrainz</string>
+    <string name="share_failed">تعذّر حفظ إعدادات الاستماع لهذا الملف الشخصي.</string>
+    <string name="fm_connect">ربط Last.fm</string>
+    <string name="fm_own">استخدم حساب API الخاص بك على Last.fm. عند الموافقة تبدأ المشاركة لهذا الملف الشخصي في ديزر ويُحفظ مفتاح API والسر المشترك والجلسة على هذا الجهاز. أدخل كلمة المرور على Last.fm فقط.</string>
+    <string name="fm_create">إنشاء حساب API</string>
+    <string name="fm_key">مفتاح API</string>
+    <string name="fm_secret">السر المشترك</string>
+    <string name="fm_working">جارٍ الاتصال بـ Last.fm…</string>
+    <string name="fm_instructions">اسمح بالوصول في المتصفح ثم عُد إلى هنا للتأكيد. سيشارك هذا الملف الشخصي عناوين الأغاني وأسماء الفنانين مع Last.fm.</string>
+    <string name="fm_browser">فتح Last.fm</string>
+    <string name="fm_no_browser">ثبّت متصفحًا على هذا الجهاز ثم أعد المحاولة.</string>
+    <string name="fm_request">طلب رابط الموافقة</string>
+    <string name="fm_confirm">التحقق من الموافقة</string>
+    <string name="fm_waiting">ما زال Last.fm ينتظر الموافقة. اسمح بالوصول في المتصفح ثم تحقّق مجددًا.</string>
+    <string name="fm_conflict">هذا الجهاز مرتبط بملف شخصي آخر أو حساب Last.fm آخر. تم الاحتفاظ بالاتصال الحالي.</string>
+    <string name="fm_failed">فشل الطلب أو انتهت صلاحيته. تحقّق من بيانات API وابدأ مجددًا.</string>
+    <string name="fm_disconnect">فصل Last.fm</string>
+    <string name="fm_remove_name">فصل Last.fm ‏(%1$s)</string>
+    <string name="fm_erase">هل تريد فصل %1$s عن هذا الجهاز؟ سيؤدي ذلك إلى حذف بيانات الدخول المحفوظة ومرات الاستماع التي لم تُرسل. لإلغاء الإذن على Last.fm أيضًا، استخدم موقع Last.fm.</string>
+    <string name="fm_retry_save">وافق Last.fm على الوصول، لكن تعذّر حفظه على الجهاز. أعد محاولة الحفظ دون تسجيل الدخول مجددًا.</string>
+
+    <!-- File download queue -->
+    <string name="files_preview">للمعاينة فقط</string>
+    <string name="files_storage">تعذّر الحفظ في هذا المجلد. تحقق من الأذونات والمساحة المتاحة.</string>
+    <string name="files_full">أزل تنزيلًا منتهيًا من القائمة لإفساح مكان في قائمة الانتظار.</string>
+    <string name="files_check">تحقق من التنزيلات قبل إعادة المحاولة.</string>
+    <string name="files_saving">جارٍ حفظ الملفات…</string>
+    <string name="files_copies">تُحفظ الملفات الموجودة. قد يُضاف رقم لأسماء النسخ الجديدة.</string>
+    <string name="files_quality">جودة التنزيل</string>
+    <string name="files_numbered">الرقم والعنوان</string>
+    <string name="files_detailed">الفنان والألبوم والرقم والعنوان</string>
+    <string name="files_default">الفنان والعنوان</string>
+    <string name="files_naming">اسم الملف</string>
+    <string name="files_tags">جلب وسوم إضافية</string>
+    <string name="files_lyrics">تضمين كلمات الأغنية</string>
+    <string name="files_empty">اختر «تنزيل» لأغنية أو ألبوم أو قائمة تشغيل.</string>
+    <string name="files_failed">عدد الإخفاقات: %1$d</string>
+    <string name="files_unsaved">تعذّر حفظ %1$d من الملفات. أعد المحاولة قبل إزالة التنزيل من القائمة.</string>
+    <string name="files_save_again">إعادة محاولة الحفظ</string>
+    <string name="files_dismiss">إزالة من القائمة</string>
+    <string name="files_prev">السابق</string>
+    <string name="files_next">التالي</string>
+
+    <!-- Album and song details -->
+    <string name="action_go_to_album">الانتقال إلى الألبوم</string>
+    <string name="album_open_failed">تعذّر فتح الألبوم</string>
+    <string name="song_without_album">هذه الأغنية ليست جزءًا من ألبوم.</string>
+    <string name="song_details">تفاصيل الأغنية</string>
+    <string name="song_details_failed">تعذّر تحميل التفاصيل.</string>
+    <string name="release_album">ألبوم</string>
+    <string name="release_ep">أسطوانة مطوّلة</string>
+    <string name="release_single">أغنية منفردة</string>
+    <string name="release_compilation">مجموعة مختارة</string>
+    <string name="section_eps">الأسطوانات المطوّلة</string>
+    <string name="section_singles">الأغاني المنفردة</string>
+    <string name="section_compilations">المجموعات المختارة</string>
+    <string name="fact_artist">فنان</string>
+    <string name="fact_release_date">تاريخ الإصدار</string>
+    <string name="fact_track_number">رقم الأغنية في الألبوم</string>
+    <string name="section_credits">فريق العمل</string>
+    <string name="credit_composer">التلحين</string>
+    <string name="credit_lyricist">كتابة الكلمات</string>
+    <string name="credit_producer">الإنتاج</string>
+    <string name="credit_vocals">الغناء الرئيسي</string>
+    <string name="credit_mixing">المزج الصوتي</string>
+    <string name="credit_mastering">الماسترينغ</string>
+
+    <string name="explore_title">استكشاف</string>
+    <string name="section_picked">اختيارات Deezer</string>
+    <string name="section_genres">الأنواع الموسيقية</string>
+    <string name="section_radios">الإذاعات</string>
+    <string name="explore_empty">لا شيء لاستكشافه الآن.</string>
+    <string name="radio_failed">تعذّر تشغيل الإذاعة</string>
+    <string name="content_language">ar</string>
+
+    <!-- Settings: the pairing code for other apps -->
+    <string name="phone_remote_connect_code">رمز الأجهزة الأخرى: %1$s</string>
+
+    <!-- Players of the user's tailnet -->
+    <string name="device_own_songs">هذا المشغّل يختار أغانيه بنفسه</string>
+    <string name="connect_tailnet_unreachable">يتعذّر الوصول إليه</string>
+    <string name="connect_tailnet_paired">مقترن</string>
+    <string name="connect_tailnet_needs_code">يطلب رمز اقتران</string>
+    <string name="connect_tailnet_note">عبر Tailscale تتحكّم فيما يشغّله المشغّل. إعداداته تحدّد ما إذا كان بإمكانك اختيار الأغاني أيضًا.</string>
+    <string name="connect_tailnet_add">إضافة مشغّل عبر Tailscale</string>
+    <string name="connect_tailnet_add_body">يجب أن يكون Tailscale متصلًا على هذا الجهاز أيضًا.</string>
+    <string name="connect_tailnet_address">عنوان مشغّل</string>
+    <string name="connect_tailnet_refused">أدخل عنوان HTTPS الكامل الذي يعرضه المشغّل.</string>
+    <string name="connect_tailnet_remove">إزالة %1$s</string>
+    <string name="connect_tailnet_pairing_body">افتح الاقتران على المشغّل وأدخل رمزه المكوّن من 6 أرقام:</string>
+    <string name="connect_tailnet_pairing_failed">لم يُقبل هذا الرمز. افتح الاقتران على المشغّل مرة أخرى وأدخل الرمز الجديد.</string>
+
+    <!-- On the screen of a car -->
+    <string name="car_sign_in">افتح OpenDeezer على هاتفك وسجّل الدخول.</string>
 </resources>

@@ -38,8 +38,10 @@ if [[ "$SKIP_BIND" -eq 0 ]]; then
     [[ -f "$f" ]] || continue
     if grep -q -- '-Werror' "$f" && ! grep -q -- '-Wno-error=comment' "$f"; then
       chmod u+w "$f"
-      sed 's/-fblocks -Werror/-fblocks -Werror -Wno-error=comment/' "$f" > "$f.patched"
-      cp "$f.patched" "$f" && rm -f "$f.patched"
+      # The edited copy goes to the tools directory: nothing can be created
+      # next to $f.
+      sed 's/-fblocks -Werror/-fblocks -Werror -Wno-error=comment/' "$f" > "$TOOLS_DIR/seq_darwin.patched"
+      cp "$TOOLS_DIR/seq_darwin.patched" "$f"
     fi
   done
   rm -rf "$IOS_DIR/Odmobile.xcframework"

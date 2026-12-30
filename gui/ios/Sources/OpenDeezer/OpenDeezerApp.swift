@@ -4,6 +4,9 @@ import AVFoundation
 @main
 struct OpenDeezerApp: App {
     init() {
+        // Before Init, and before the audio session: the engine log and
+        // media.json have to live in a directory that survives a relaunch.
+        Engine.prepareStorage()
         configureAudioSession()
     }
 
@@ -18,6 +21,7 @@ struct OpenDeezerApp: App {
                     }
                 }
         }
+        .commands { PlaybackCommands() }
     }
 
     /// `.playback` category so audio keeps going in the background / with the

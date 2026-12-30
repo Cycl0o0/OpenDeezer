@@ -25,6 +25,13 @@
 //	st, _ := rc.PlayPause()
 //	fmt.Println("state:", st.State)
 //
+// # Out: drive a device over HTTPS
+//
+//	ep, _ := connect.ParseEndpoint("https://desk.example.ts.net:8443")
+//	rc, err := connect.NewSecureClient(ep, nil)
+//	token, err := rc.Pair("123456") // the code the device shows
+//	rc.SetSession(token, nil)
+//
 // # In: be a controllable device
 //
 // [Host] ties a control endpoint together with LAN advertising, so this

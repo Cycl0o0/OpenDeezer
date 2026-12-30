@@ -11,7 +11,7 @@ struct EqualizerView: View {
     @State private var preset = "flat"
     @State private var presets: [String] = []
     @State private var gains: [Double] = Array(repeating: 0, count: 10)
-    @State private var bands: [Double] = []
+    @State private var bands: [Double] = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     @State private var preamp: Double = 0
 
     /// True while engine state is being applied to the controls, so their
@@ -30,7 +30,7 @@ struct EqualizerView: View {
     var body: some View {
         List {
             Section {
-                Toggle("Equalizer", isOn: $enabled)
+                Toggle("Equalizer", isOn: $enabled).tint(Palette.fill)
                     .onChange(of: enabled) { _, value in
                         guard !syncing else { return }
                         Engine.setEQEnabled(value)
@@ -53,35 +53,23 @@ struct EqualizerView: View {
             }
 
             Section("Bands") {
-                HStack(alignment: .bottom, spacing: 0) {
-                    ForEach(gains.indices, id: \.self) { index in
-                        bandColumn(index)
+                ForEach(gains.indices, id: \.self) { index in
+                    GainRow(name: bandLabel(index), gain: bandBinding(index)) {
+                        Engine.setEQBand(index: index, gainDb: gains[index])
                     }
                 }
-                .padding(.vertical, 4)
             }
 
             Section {
-                VStack(alignment: .leading) {
-                    HStack {
-                        Text("Preamp")
-                        Spacer()
-                        Text("\(gainText(preamp)) dB")
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(value: preampBinding, in: -12...12, step: 0.5) { editing in
-                        if !editing { Engine.setEQPreamp(preamp) }
-                    }
-                    .tint(Palette.accent)
-                    .accessibilityLabel("Preamp")
-                    .accessibilityValue(String(localized: "\(gainText(preamp)) dB"))
+                GainRow(name: String(localized: "Preamp"), gain: preampBinding) {
+                    Engine.setEQPreamp(preamp)
                 }
             } footer: {
                 Text("Lower the preamp if boosted bands make loud tracks clip.")
             }
 
             Section {
-                Toggle("Mono Audio", isOn: $mono)
+                Toggle("Mono Audio", isOn: $mono).tint(Palette.fill)
                     .onChange(of: mono) { _, value in
                         guard !syncing else { return }
                         Engine.setEQMono(value)
@@ -95,34 +83,6 @@ struct EqualizerView: View {
         .navigationTitle("Equalizer")
         .navigationBarTitleDisplayMode(.inline)
         .task { await refresh() }
-    }
-
-    // MARK: - Band column
-
-    /// One vertical slider: gain readout on top, frequency label underneath.
-    /// SwiftUI has no vertical `Slider`, so a horizontal one is laid out at
-    /// the target height, rotated -90°, then clamped back into a narrow column.
-    private func bandColumn(_ index: Int) -> some View {
-        VStack(spacing: 8) {
-            Text(gainText(gains[index]))
-                .font(.system(size: 9).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Slider(value: bandBinding(index), in: -12...12, step: 0.5) { editing in
-                if !editing { Engine.setEQBand(index: index, gainDb: gains[index]) }
-            }
-            .tint(Palette.accent)
-            .frame(width: 150)
-            .rotationEffect(.degrees(-90))
-            .frame(width: 24, height: 150)
-            .accessibilityLabel(bandLabel(index))
-            .accessibilityValue(String(localized: "\(gainText(gains[index])) dB"))
-            Text(bandLabel(index))
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Live-drag bindings (throttled)
@@ -164,7 +124,7 @@ struct EqualizerView: View {
         preset = state.preset
         presets = state.presets
         gains = state.gainsDb
-        bands = state.bands
+        if !state.bands.isEmpty { bands = state.bands }
         preamp = state.preampDb
         // Clear after the pending view update so the onChange handlers fired
         // by the assignments above still see syncing == true.
@@ -186,15 +146,64 @@ struct EqualizerView: View {
         return String(localized: String.LocalizationValue(titled))
     }
 
-    /// Band center in compact form: 31, 63, … 1K, 2K, … 16K.
+    /// Band center with its unit, as the reader's language writes it: "31 Hz", "1 kHz".
     private func bandLabel(_ index: Int) -> String {
         guard index < bands.count else { return "" }
         let hz = bands[index]
-        return hz >= 1000 ? "\(Int(hz / 1000))K" : "\(Int(hz))"
+        let center = hz >= 1000 ? Measurement(value: hz / 1000, unit: UnitFrequency.kilohertz)
+                                : Measurement(value: hz.rounded(.down), unit: UnitFrequency.hertz)
+        return center.formatted(.measurement(width: .abbreviated, usage: .asProvided,
+                                             numberFormatStyle: .number.precision(.fractionLength(0))))
+    }
+}
+
+/// One gain: name, slider, value. Ten 44 pt columns don't fit across an iPhone,
+/// so each band has a row of its own, as wide as the list; the slider moves
+/// under the text at the accessibility text sizes.
+private struct GainRow: View {
+    let name: String
+    @Binding var gain: Double
+    /// Called when the drag ends, to send the final value.
+    let onEnd: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var nameWidth = 58
+    @ScaledMetric(relativeTo: .subheadline) private var valueWidth = 62
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack { nameText; Spacer(); valueText }
+                    slider
+                }
+            } else {
+                HStack(spacing: 10) {
+                    nameText.frame(minWidth: nameWidth, alignment: .leading)
+                    slider
+                    valueText.frame(minWidth: valueWidth, alignment: .trailing)
+                }
+            }
+        }
+        .font(.subheadline)
+        .frame(minHeight: 44)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+    }
+
+    private var nameText: some View { Text(name).lineLimit(1).accessibilityHidden(true) }
+    private var valueText: some View {
+        Text("\(gainText) dB").monospacedDigit().lineLimit(1)
+            .foregroundStyle(.secondary).accessibilityHidden(true)
+    }
+    private var slider: some View {
+        Slider(value: $gain, in: -12...12, step: 0.5) { editing in
+            if !editing { onEnd() }
+        }
+        .tint(Palette.fill)
+        .accessibilityLabel(name)
+        .accessibilityValue(String(localized: "\(gainText) dB"))
     }
 
     /// Signed compact dB: "+4.5", "-6", "0".
-    private func gainText(_ db: Double) -> String {
-        db == 0 ? "0" : String(format: "%+g", db)
-    }
+    private var gainText: String { gain == 0 ? "0" : String(format: "%+g", gain) }
 }

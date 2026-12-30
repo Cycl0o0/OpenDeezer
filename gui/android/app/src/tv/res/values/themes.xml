@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android TV has no light mode to follow: most devices offer no such setting
+         and report "not night". The TV app is dark in both cases. -->
+    <style name="Theme.OpenDeezer" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/tv_window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+    <!-- Same as TvPalette.Ground. -->
+    <color name="tv_window_background">#121216</color>
+</resources>
