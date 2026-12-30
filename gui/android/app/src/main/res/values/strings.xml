@@ -601,6 +601,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">Go to album</string>
+    <string name="action_go_to_artist">Go to artist</string>
     <string name="album_open_failed">Couldn\'t open the album</string>
     <string name="song_without_album">This song is not part of an album.</string>
     <string name="song_details">Song details</string>

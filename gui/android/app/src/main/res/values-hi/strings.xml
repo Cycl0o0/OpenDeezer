@@ -566,6 +566,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">एल्बम पर जाएँ</string>
+    <string name="action_go_to_artist">कलाकार पर जाएँ</string>
     <string name="album_open_failed">एल्बम नहीं खुल सका</string>
     <string name="song_without_album">यह गाना किसी एल्बम का हिस्सा नहीं है।</string>
     <string name="song_details">गाने का विवरण</string>

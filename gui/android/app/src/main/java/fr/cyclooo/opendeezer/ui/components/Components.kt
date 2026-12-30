@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.DropdownMenu
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import fr.cyclooo.opendeezer.R
+import fr.cyclooo.opendeezer.engine.Artist
 import fr.cyclooo.opendeezer.engine.ConnectDevice
 import fr.cyclooo.opendeezer.engine.Track
 import fr.cyclooo.opendeezer.player.PlayerController
@@ -126,18 +128,36 @@ fun Artwork(
 }
 
 /**
- * The pages every song menu leads to; null where the app has none (Android TV).
- * [openAlbum] is null for the songs of an album's own page.
+ * The pages every song menu leads to; null on Android TV, where the details have
+ * a button. [openAlbum] is null for the songs of an album's own page.
  */
-class SongPlaces(val openAlbum: ((Track) -> Unit)?, val showDetails: (Track) -> Unit)
+class SongPlaces(
+    val openAlbum: ((Track) -> Unit)?,
+    val openArtist: (Artist) -> Unit,
+    val showDetails: (Track) -> Unit,
+)
 
 val LocalSongPlaces = staticCompositionLocalOf<SongPlaces?> { null }
+
+/** The artists that have a page: an uploaded song names one that has none. */
+internal fun List<Artist>.withPage() = filter { it.id.isNotBlank() && it.id != "0" }
 
 /** The entries [LocalSongPlaces] adds to a song's menu; none for an episode. */
 @Composable
 fun SongPlaceItems(track: Track, closeMenu: () -> Unit) {
     val places = LocalSongPlaces.current
     if (places == null || track.isEpisode) return
+    val artist = track.artists.withPage().firstOrNull()
+    if (artist != null) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.action_go_to_artist)) },
+            leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
+            onClick = {
+                closeMenu()
+                places.openArtist(artist)
+            },
+        )
+    }
     places.openAlbum?.let { openAlbum ->
         DropdownMenuItem(
             text = { Text(stringResource(R.string.action_go_to_album)) },

@@ -562,6 +562,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">查看专辑</string>
+    <string name="action_go_to_artist">查看艺人</string>
     <string name="album_open_failed">无法打开专辑</string>
     <string name="song_without_album">这首歌曲不属于任何专辑。</string>
     <string name="song_details">歌曲详情</string>

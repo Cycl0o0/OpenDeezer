@@ -571,6 +571,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">Voir l\'album</string>
+    <string name="action_go_to_artist">Voir l\'artiste</string>
     <string name="album_open_failed">Impossible d\'ouvrir l\'album</string>
     <string name="song_without_album">Ce titre ne fait partie d\'aucun album.</string>
     <string name="song_details">Détails du titre</string>

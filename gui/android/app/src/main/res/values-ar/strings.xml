@@ -586,6 +586,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">الانتقال إلى الألبوم</string>
+    <string name="action_go_to_artist">الانتقال إلى الفنان</string>
     <string name="album_open_failed">تعذّر فتح الألبوم</string>
     <string name="song_without_album">هذه الأغنية ليست جزءًا من ألبوم.</string>
     <string name="song_details">تفاصيل الأغنية</string>

@@ -576,6 +576,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">Перейти к альбому</string>
+    <string name="action_go_to_artist">Перейти к исполнителю</string>
     <string name="album_open_failed">Не удалось открыть альбом</string>
     <string name="song_without_album">Этот трек не входит ни в один альбом.</string>
     <string name="song_details">Сведения о треке</string>
