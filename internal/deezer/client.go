@@ -687,6 +687,24 @@ func gwError(body []byte) (string, error) {
 	return s, nil
 }
 
+// staleToken tells whether the gateway refused the API token, so that nothing was done
+// and the call can be repeated after a new login. It says so in two ways. The second
+// has a name that also stands for other errors, so its whole text has to match.
+func staleToken(detail string) bool {
+	var names map[string]json.RawMessage
+	if json.Unmarshal([]byte(detail), &names) != nil {
+		return false // a list, or only words
+	}
+	if names["VALID_TOKEN_REQUIRED"] != nil {
+		return true
+	}
+	var message string
+	raw := names["GATEWAY_ERROR"]
+	return raw != nil && json.Unmarshal(raw, &message) == nil && strings.EqualFold(message, staleTokenText)
+}
+
+const staleTokenText = "invalid api token"
+
 // jsonEsc renders s as a JSON string literal so caller-supplied ids can never
 // break out of a gw body built with Sprintf (quotes/backslashes get escaped).
 func jsonEsc(s string) string {
@@ -708,7 +726,7 @@ func (c *Client) gwFor(s session, method, jsonBody string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if gwErr != "" && strings.Contains(gwErr, "TOKEN") {
+	if gwErr != "" && staleToken(gwErr) {
 		// Stale token: re-login once and retry.
 		if s, err = c.renew(s); err != nil {
 			return nil, fmt.Errorf("re-login: %w", err)
