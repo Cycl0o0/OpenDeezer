@@ -120,8 +120,8 @@ func TestPairingRequiredDuringARebuild(t *testing.T) {
 	lifecycleMu.Lock() // a rebuild is under way
 	done := run(func() error { return setRequirePairing(true) })
 	select {
-	case <-done:
-		t.Error("the setting did not wait for the server that is being built")
+	case err := <-done:
+		t.Error("the setting did not wait for the server that is being built:", err)
 	case <-time.After(50 * time.Millisecond):
 	}
 	lifecycleMu.Unlock()

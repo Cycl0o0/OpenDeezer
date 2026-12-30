@@ -302,8 +302,8 @@ func TestSwitchProfileInOneAfterTheOther(t *testing.T) {
 			})
 		}()
 		select {
-		case <-second:
-			t.Error("the second switch did not wait")
+		case err := <-second:
+			t.Error("the second switch did not wait:", err)
 		case <-time.After(20 * time.Millisecond):
 		}
 		enter()

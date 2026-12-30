@@ -95,8 +95,8 @@ func TestSharedDownloadWaitsForAStart(t *testing.T) {
 		got <- err
 	}()
 	select {
-	case <-got:
-		t.Fatal("the download did not wait")
+	case err := <-got:
+		t.Fatal("the download did not wait:", err)
 	case <-time.After(100 * time.Millisecond):
 	}
 	if tmps, _ := filepath.Glob(filepath.Join(dir, ".tmp-*")); len(tmps) != 0 {

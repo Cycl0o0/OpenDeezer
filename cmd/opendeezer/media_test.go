@@ -57,7 +57,14 @@ func TestMediaDownloadKeepsQuotedFolder(t *testing.T) {
 	for _, folder := range []string{" Music", "Music ", " ~/Music", "  "} {
 		cmd, err := parseMedia(t.Context(), []string{"download", "--replace", "--folder", folder, "deezer:track:7"}, io.Discard)
 		want, absErr := filepath.Abs(folder)
-		if err != nil || absErr != nil || cmd.folder != want {
+		if absErr != nil {
+			// Windows has no folder whose name is spaces alone: it must be refused.
+			if err == nil {
+				t.Fatalf("folder %q was accepted as %q (%v)", folder, cmd.folder, absErr)
+			}
+			continue
+		}
+		if err != nil || cmd.folder != want {
 			t.Fatalf("folder %q resolved to %q, want %q (%v, %v)", folder, cmd.folder, want, err, absErr)
 		}
 	}

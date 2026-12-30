@@ -52,7 +52,9 @@ func waitEnd(t *testing.T, ends chan Finish) Finish {
 	select {
 	case f := <-ends:
 		return f
-	case <-time.After(10 * time.Second):
+	// A whole file decoded under the race detector, next to ten others, takes more than
+	// ten seconds on a small machine.
+	case <-time.After(time.Minute):
 		t.Fatal("the track did not end")
 		return Finish{}
 	}
