@@ -525,7 +525,9 @@ typedef struct {
   char                 *np_art;        /* artwork URL last loaded into np_cover (refetch guard) */
 
   GtkButton            *like_btn;      /* heart toggle on the now-playing bar */
-  GtkWidget            *np_link_btn;   /* Copy link for the track or episode that is playing */
+  GtkWidget            *np_link_btn;   /* Copy link for the episode that is playing */
+  GtkWidget            *np_menu_btn;   /* the menu of the song that is playing */
+  GtkWidget            *np_more;       /* holds the two */
   GtkButton            *offline_btn;   /* "Download for offline" toggle on the now-playing bar */
   gboolean              cur_liked;     /* like state for the current track (from liked_ids) */
   GHashTable           *liked_ids;     /* set of liked track ids (id -> id); seeded from
@@ -1543,12 +1545,37 @@ static void np_share_target(App *a, char **kind_out, char **id_out) {
     *id_out = g_strdup(a->np_id);
   }
 }
+/* The song's menu, from the queue, or from the engine when a device plays; id is
+ * "" without a song. An open menu closes when the song or the listener changes:
+ * its entries were for the last one. */
+static void np_menu_set(App *a, const char *id) {
+  GObject *mb = G_OBJECT(a->np_menu_btn);
+  gboolean same = !g_strcmp0(id, g_object_get_data(mb, "tm_id")) &&
+                  GPOINTER_TO_UINT(g_object_get_data(mb, "listener_gen")) == a->listener_gen;
+  if (same && (!*id || *(const char *)g_object_get_data(mb, "tm_artist"))) return;
+  if (!same) gtk_menu_button_popdown(GTK_MENU_BUTTON(mb));
+  g_autoptr(DzTrack) t = *id ? mpris_current_track(a) : NULL;
+  if (*id && (!t || g_strcmp0(t->id, id))) {
+    g_clear_object(&t);
+    char *json = DZNowPlayingJSON();
+    g_autoptr(JsonNode) root = json ? json_from_string(json, NULL) : NULL;
+    if (json) DZFree(json);
+    if (root && JSON_NODE_HOLDS_OBJECT(root)) t = dz_track_from_json(json_node_get_object(root));
+  }
+  gboolean known = t && !g_strcmp0(t->id, id);
+  track_menu_set(GTK_WIDGET(mb), id, known ? t->name : gtk_label_get_label(a->np_title),
+                 known ? t->artist_id : "", known ? t->album : "");
+}
 static void update_np_link_button(App *a) {
   if (!a || !a->np_link_btn) return;
   char *kind = NULL, *id = NULL;
   np_share_target(a, &kind, &id);
   char *url = share_url_dup(kind, id);
   gtk_widget_set_sensitive(a->np_link_btn, url != NULL);
+  gboolean song = !g_strcmp0(kind, "track");
+  gtk_widget_set_visible(a->np_menu_btn, song);
+  gtk_widget_set_visible(a->np_link_btn, !song);
+  np_menu_set(a, song ? id : "");
   g_free(url);
   g_free(kind);
   g_free(id);
@@ -6326,13 +6353,14 @@ static void on_tm_remove(GtkButton *b, gpointer mb) {
 
 /* Rows are recycled between lists, so decide when the menu opens. */
 static void on_track_menu_open(GtkMenuButton *mb, gpointer remove_btn) {
+  gboolean playing = GTK_WIDGET(mb) == APP->np_menu_btn; /* not one of the page's songs */
   move_menu(mb);
-  gtk_widget_set_visible(GTK_WIDGET(remove_btn), can_remove_from_playlist(APP));
+  gtk_widget_set_visible(GTK_WIDGET(remove_btn), !playing && can_remove_from_playlist(APP));
   gtk_button_set_label(g_object_get_data(G_OBJECT(mb), "tm_like_btn"),
                        liked_contains(APP, g_object_get_data(G_OBJECT(mb), "tm_id"))
                            ? _("Remove from Liked Songs") : _("Add to Liked Songs"));
   ListPage *l = visible_list(APP); /* the songs of an album are there already */
-  gtk_widget_set_visible(g_object_get_data(G_OBJECT(mb), "tm_album_btn"), !l || l->kind != LOAD_ALBUM);
+  gtk_widget_set_visible(g_object_get_data(G_OBJECT(mb), "tm_album_btn"), playing || !l || l->kind != LOAD_ALBUM);
 }
 
 static GtkWidget *make_track_menu_button(void) {
@@ -8240,7 +8268,9 @@ static void artist_apply(ArtistPage *ap, const char *json) {
       gtk_widget_add_css_class(dl, "numeric");
       adw_action_row_add_suffix(ADW_ACTION_ROW(row), dl);
       g_free(dt);
-      add_copy_suffix(row, "track", t->id);
+      GtkWidget *mb = make_track_menu_button();
+      track_menu_set(mb, t->id, t->name, t->artist_id, t->album);
+      adw_action_row_add_suffix(ADW_ACTION_ROW(row), mb);
       g_object_set_data(G_OBJECT(row), "idx", GINT_TO_POINTER((int)i));
       gtk_list_box_append(GTK_LIST_BOX(lb), row);
     }
@@ -8364,7 +8394,7 @@ static GtkWidget *page_column(GtkWidget **box) {
 }
 
 static void open_artist(App *a, const char *artist_id) {
-  if (!artist_id || !*artist_id) { toast(a, _("No artist for this track")); return; }
+  if (!artist_id || !*artist_id || !strcmp(artist_id, "0")) { toast(a, _("No artist for this track")); return; }
   ArtistPage *top = artist_of(adw_navigation_view_get_visible_page(a->nav));
   if (top && g_strcmp0(top->id, artist_id) == 0) return; /* already there */
 
@@ -9988,7 +10018,6 @@ static GtkWidget *upnext_make_row(App *a, JsonObject *o, guint i, int cur, guint
     set_hint(dot, _("Available offline"));
     adw_action_row_add_suffix(ADW_ACTION_ROW(row), dot);
   }
-  add_copy_suffix(row, "track", id);
   GtkWidget *up = gtk_button_new_from_icon_name("go-up-symbolic");
   gtk_widget_add_css_class(up, "flat");
   gtk_widget_set_valign(up, GTK_ALIGN_CENTER);
@@ -10015,6 +10044,10 @@ static GtkWidget *upnext_make_row(App *a, JsonObject *o, guint i, int cur, guint
   g_object_set_data(G_OBJECT(rm), "qidx", GINT_TO_POINTER((int)i));
   g_signal_connect(rm, "clicked", G_CALLBACK(on_upnext_remove), a);
   adw_action_row_add_suffix(ADW_ACTION_ROW(row), rm);
+  g_autoptr(DzTrack) t = dz_track_from_json(o);
+  GtkWidget *mb = make_track_menu_button();
+  track_menu_set(mb, t->id, t->name, t->artist_id, t->album);
+  adw_action_row_add_suffix(ADW_ACTION_ROW(row), mb);
 
   g_free(id); g_free(name); g_free(artist); g_free(album);
   return row;
@@ -12780,7 +12813,13 @@ static GtkWidget *build_now_playing(App *a) {
   set_accessible_name(a->np_link_btn, _("Copy link"));
   gtk_widget_set_sensitive(a->np_link_btn, FALSE); /* enabled once something plays */
   g_signal_connect(a->np_link_btn, "clicked", G_CALLBACK(on_np_link_clicked), a);
-  gtk_box_append(GTK_BOX(info), a->np_link_btn);
+  a->np_menu_btn = make_track_menu_button();
+  track_menu_set(a->np_menu_btn, "", "", "", "");
+  gtk_widget_set_visible(a->np_menu_btn, FALSE);
+  a->np_more = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_box_append(GTK_BOX(a->np_more), a->np_link_btn);
+  gtk_box_append(GTK_BOX(a->np_more), a->np_menu_btn);
+  gtk_box_append(GTK_BOX(info), a->np_more);
 
   /* transport */
   a->prev_btn = transport_button("media-skip-backward-symbolic");
@@ -13015,7 +13054,7 @@ static void setup_adaptive_layout(App *a) {
       G_OBJECT(a->np_top), "spacing", 6,
       G_OBJECT(a->np_transport), "halign", GTK_ALIGN_CENTER,
       G_OBJECT(a->search), "width-request", -1,
-      G_OBJECT(a->np_link_btn), "visible", FALSE, /* room for the title */
+      G_OBJECT(a->np_more), "visible", FALSE, /* room for the title */
       NULL);
   adw_application_window_add_breakpoint(a->win, bp);
 }
