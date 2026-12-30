@@ -8,6 +8,7 @@ import (
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -157,5 +158,39 @@ func TestDownloadFolderFromTheSettings(t *testing.T) {
 	enter("")
 	if got := selected(t, m).desc; got != config.DefaultDownloadDir() {
 		t.Errorf("empty gives %q, want the usual folder", got)
+	}
+}
+
+func TestPodcastSpeedKey(t *testing.T) {
+	config.SetBaseDir(t.TempDir())
+	t.Cleanup(func() { config.SetBaseDir("") })
+	m := settingsModel(t)
+	for _, want := range []float64{1.25, 1.5, 1.75, 2, 0.5, 0.75, 1} {
+		m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("S")})
+		if got := m.player.EpisodeSpeed(); got != want {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+		if saved, ok := config.LoadEpisodeSpeed(); !ok || saved != want || m.status != "Podcast speed: "+speedText(want) {
+			t.Fatal(saved, ok, m.status)
+		}
+	}
+	if m.times() != "0:00 / 0:00" {
+		t.Error("the speed shows without an episode:", m.times())
+	}
+}
+
+func TestControlHearsASpeed(t *testing.T) {
+	a := &control.State{State: "playing", PositionMS: 1000}
+	if b := *a; controlStateChanged(a, &b) {
+		t.Error("nothing changed")
+	}
+	if b := (control.State{State: "playing", PositionMS: 1000, Speed: 1.5}); !controlStateChanged(a, &b) {
+		t.Error("a new speed was missed")
+	}
+	a.Speed = 2
+	for ms, want := range map[int64]bool{3000: false, 6000: false, 8000: true, 500: true} {
+		if b := (control.State{State: "playing", PositionMS: ms, Speed: 2}); controlStateChanged(a, &b) != want {
+			t.Errorf("to %d ms: want %v", ms, want)
+		}
 	}
 }

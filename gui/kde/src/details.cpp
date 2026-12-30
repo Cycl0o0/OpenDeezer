@@ -155,6 +155,8 @@ void SongDetails::addLink(const QString &label, const QString &text, std::functi
 // ---- from the menu of a song ----------------------------------------------
 
 void MainWindow::addDetailActions(QMenu &menu, const Track &t, bool toAlbum) {
+    menu.addAction(tr("Go to Artist"), this, [this, id = t.artistId] { openArtist(id); })
+        ->setEnabled(!t.artistId.isEmpty() && t.artistId != QLatin1String("0"));
     if (toAlbum)
         menu.addAction(tr("Go to Album"), this, [this, id = t.id] { goToAlbum(id); });
     menu.addAction(tr("Song Details"), this, [this, t] {

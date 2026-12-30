@@ -374,6 +374,7 @@
     <string name="playlist_added">Треки сохранены.</string>
     <string name="playlist_partial">Плейлист создан. Проверьте его содержимое перед повторным добавлением треков.</string>
     <string name="playlist_selection_changed">Плейлист изменился. Проверьте его содержимое и выберите снова.</string>
+    <string name="playlist_move_differs">Порядок в Deezer может отличаться от выбранного вами. Сейчас он такой.</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">Новый Flow</string>
@@ -525,6 +526,7 @@
     <string name="pod_unplay">Отметить как непрослушанное</string>
     <string name="pod_back">Назад на 15 секунд</string>
     <string name="pod_forward">Вперёд на 30 секунд</string>
+    <string name="playback_speed">Скорость воспроизведения</string>
     <string name="share_privacy">Конфиденциальность прослушивания</string>
     <string name="share_private">Приватное прослушивание</string>
     <string name="share_private_hint">Приостановить оба сервиса. Локальная история сохраняется.</string>
@@ -575,6 +577,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">Перейти к альбому</string>
+    <string name="action_go_to_artist">Перейти к исполнителю</string>
     <string name="album_open_failed">Не удалось открыть альбом</string>
     <string name="song_without_album">Этот трек не входит ни в один альбом.</string>
     <string name="song_details">Сведения о треке</string>

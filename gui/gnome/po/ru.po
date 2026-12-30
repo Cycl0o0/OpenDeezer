@@ -4,7 +4,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: opendeezer-gnome 4.1.1\n"
+"Project-Id-Version: opendeezer-gnome 4.1.2\n"
 "Report-Msgid-Bugs-To: https://github.com/Cycl0o0/OpenDeezer/issues\n"
 "POT-Creation-Date: 2026-12-29 20:29+0000\n"
 "PO-Revision-Date: 2026-07-02 22:00+0000\n"
@@ -1685,6 +1685,9 @@ msgstr "Предыдущий"
 msgid "Forward 30 seconds"
 msgstr "Вперёд на 30 секунд"
 
+msgid "Playback speed"
+msgstr "Скорость воспроизведения"
+
 #: src/main.c:11015
 msgid "Pause"
 msgstr "Пауза"
@@ -2144,6 +2147,9 @@ msgid "The playlist changed. Reopen it to check the order."
 msgstr ""
 "Плейлист изменился. Откройте его заново, чтобы проверить порядок песен."
 
+msgid "The order on Deezer may differ from the one you chose. This is the order there now."
+msgstr "Порядок в Deezer может отличаться от выбранного вами. Сейчас он такой."
+
 #: src/playlist_move.inc:259
 msgid "Move song"
 msgstr "Переместить песню"
@@ -2152,6 +2158,9 @@ msgstr "Переместить песню"
 #, c-format
 msgid "Select the new position for “%s”."
 msgstr "Выберите новую позицию для песни «%s»."
+
+msgid "New position"
+msgstr "Новая позиция"
 
 #: src/exports.inc:74
 msgid "Preview only"

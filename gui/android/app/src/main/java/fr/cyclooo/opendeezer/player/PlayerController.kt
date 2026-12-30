@@ -42,10 +42,14 @@ data class PlayerState(
     // 30-second preview of the current track. Published with the poll so a
     // composition does not read the engine on its own.
     val preview: Boolean = false,
+    val episodeSpeed: Double = 1.0, // for every episode; the engine keeps it
     // Whose state this is. Nobody's from the moment a sign-out begins.
     val listener: String = "",
 ) {
     val isPlaying: Boolean get() = state == Engine.PLAYING
+
+    // An episode plays here, so its speed can be changed. A device has its own.
+    val hasEpisodeSpeed: Boolean get() = current?.isEpisode == true && connectedDevice.isBlank()
 
     // A song is loaded, also in the brief STOPPED gap between two of the queue:
     // Android 12 and later may refuse to start the service again from the background.
@@ -717,6 +721,8 @@ class PlayerController(
 
     fun setVolume(v: Double) = control { Engine.setVolume(v.coerceIn(0.0, 1.0)) }
 
+    fun setEpisodeSpeed(speed: Double) = control { Engine.setEpisodeSpeed(speed) }
+
     fun stopPlayback() {
         if (suspended) return
         dropQueue()
@@ -1276,6 +1282,7 @@ class PlayerController(
             repeatMode = repeatMode,
             shuffle = shuffleEnabled,
             preview = current != null && Engine.isPreview(),
+            episodeSpeed = Engine.episodeSpeed(),
             listener = Engine.libraryListener(),
         )
         syncEngineQueue()

@@ -369,6 +369,7 @@
     <string name="playlist_added">Titres enregistrés.</string>
     <string name="playlist_partial">Playlist créée. Vérifiez son contenu avant de rajouter les titres.</string>
     <string name="playlist_selection_changed">La playlist a changé. Vérifiez son contenu et choisissez à nouveau.</string>
+    <string name="playlist_move_differs">L’ordre sur Deezer peut différer de celui que vous avez choisi. Voici l’ordre actuel.</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">Nouveau Flow</string>
@@ -520,6 +521,7 @@
     <string name="pod_unplay">Marquer comme non écouté</string>
     <string name="pod_back">Reculer de 15 secondes</string>
     <string name="pod_forward">Avancer de 30 secondes</string>
+    <string name="playback_speed">Vitesse de lecture</string>
     <string name="share_privacy">Confidentialité des écoutes</string>
     <string name="share_private">Écoute privée</string>
     <string name="share_private_hint">Suspend les deux services. L’historique local reste actif.</string>
@@ -570,6 +572,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">Voir l\'album</string>
+    <string name="action_go_to_artist">Voir l\'artiste</string>
     <string name="album_open_failed">Impossible d\'ouvrir l\'album</string>
     <string name="song_without_album">Ce titre ne fait partie d\'aucun album.</string>
     <string name="song_details">Détails du titre</string>

@@ -1,5 +1,5 @@
 // What is known about an album and a song: the line under an album's title, an artist's
-// releases by type, and "Go to Album" and "Song Details" in the menu of a song.
+// releases by type, and "Go to Artist", "Go to Album" and "Song Details" in the menu of a song.
 
 using System;
 using System.Collections.Generic;
@@ -167,19 +167,31 @@ public sealed partial class MainWindow
     // ---- from the menu of a song ---------------------------------------------
     private void AddDetailItems(MenuFlyout menu, Track t, bool toAlbum)
     {
+        if (t.ArtistId is not ("" or "0")) Add("Menu_GoToArtist", () => OpenArtist(t.ArtistId));
         if (toAlbum) Add("Menu_GoToAlbum", () => GoToAlbum(t.Id));
         Add("Menu_SongDetails", () => ShowSongDetails(t.Id, t.Name));
         void Add(string text, Action run)
         {
             var item = new MenuFlyoutItem { Text = Loc.S(text) };
-            item.Click += (_, _) => run();
+            item.Click += (_, _) =>
+            {
+                _queueFlyout?.Hide(); // the page would open behind Up Next
+                run();
+            };
             menu.Items.Add(item);
         }
     }
 
-    /// The same two for the song that is playing.
-    private void AddNowPlayingItems(MenuFlyout menu)
+    /// The same for the song that is playing. The bar's own menu has its artist already.
+    private void AddNowPlayingItems(MenuFlyout menu, bool toArtist)
     {
+        if (toArtist)
+        {
+            var artist = new MenuFlyoutItem { Text = Loc.S("Menu_GoToArtist") };
+            artist.Click += (_, _) => OpenArtist(CurrentArtistId());
+            menu.Items.Add(artist);
+            menu.Opening += (_, _) => artist.IsEnabled = !_nowIsEpisode && CurrentArtistId() is not ("" or "0");
+        }
         var album = new MenuFlyoutItem { Text = Loc.S("Menu_GoToAlbum") };
         album.Click += (_, _) => GoToAlbum(CurrentTrackId());
         var details = new MenuFlyoutItem { Text = Loc.S("Menu_SongDetails") };

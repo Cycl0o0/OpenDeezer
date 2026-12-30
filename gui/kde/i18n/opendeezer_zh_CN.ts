@@ -1273,6 +1273,10 @@
         <translation>前进 30 秒</translation>
     </message>
     <message>
+        <source>Playback speed</source>
+        <translation>播放速度</translation>
+    </message>
+    <message>
         <source>Play</source>
         <translation>播放</translation>
     </message>
@@ -1626,6 +1630,10 @@
         <location filename="../src/mainwindow.cpp" line="3962"/>
         <source>Move unconfirmed. Reload the playlist before editing again.</source>
         <translation>未能确认移动结果。请重新加载歌单后再编辑。</translation>
+    </message>
+    <message>
+        <source>The order on Deezer may differ from the one you chose. This is the order there now.</source>
+        <translation>Deezer 上的顺序可能与你选择的不同。这是目前的顺序。</translation>
     </message>
     <message>
         <source>The queue ended</source>

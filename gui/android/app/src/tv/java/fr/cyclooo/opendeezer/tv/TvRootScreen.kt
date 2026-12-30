@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import fr.cyclooo.opendeezer.LocalShelf
 import fr.cyclooo.opendeezer.engine.ShelfSource
 import fr.cyclooo.opendeezer.RecommendationButton
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -28,19 +29,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.relocation.BringIntoViewResponder
+import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.DownloadForOffline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
@@ -58,7 +64,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,14 +75,22 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.cyclooo.opendeezer.AppViewModel
 import fr.cyclooo.opendeezer.LocalPlaylistListener
@@ -84,12 +101,15 @@ import fr.cyclooo.opendeezer.LocalLibrary
 import fr.cyclooo.opendeezer.AutoplayOfferDialog
 import fr.cyclooo.opendeezer.R
 import fr.cyclooo.opendeezer.engine.Album
+import fr.cyclooo.opendeezer.engine.AlbumDetails
+import fr.cyclooo.opendeezer.engine.Artist
 import fr.cyclooo.opendeezer.engine.ArtistInfo
 import fr.cyclooo.opendeezer.engine.Engine
 import fr.cyclooo.opendeezer.engine.HistoryEntry
 import fr.cyclooo.opendeezer.engine.HistoryStats
 import fr.cyclooo.opendeezer.engine.HomeData
 import fr.cyclooo.opendeezer.engine.Playlist
+import fr.cyclooo.opendeezer.engine.Release
 import fr.cyclooo.opendeezer.engine.SearchResults
 import fr.cyclooo.opendeezer.engine.Track
 import fr.cyclooo.opendeezer.engine.TrackStat
@@ -99,9 +119,26 @@ import fr.cyclooo.opendeezer.player.PlayerController
 import fr.cyclooo.opendeezer.rememberLibrary
 import fr.cyclooo.opendeezer.ui.components.Artwork
 import fr.cyclooo.opendeezer.ui.components.LeftToRight
+import fr.cyclooo.opendeezer.ui.components.withPage
+import fr.cyclooo.opendeezer.ui.nextEpisodeSpeed
+import fr.cyclooo.opendeezer.ui.screens.albumKind
+import fr.cyclooo.opendeezer.ui.screens.albumLength
+import fr.cyclooo.opendeezer.ui.screens.albumNotes
+import fr.cyclooo.opendeezer.ui.screens.ofType
+import fr.cyclooo.opendeezer.ui.speedText
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
-/** A pushed album/playlist detail view, shown as an overlay over the content. */
+/** What an album's or an artist's page says besides its songs. */
+private class TvAbout {
+    var album by mutableStateOf<AlbumDetails?>(null)
+    var artist by mutableStateOf<ArtistInfo?>(null)
+    var releases by mutableStateOf<List<Release>>(emptyList())
+}
+
+/** A pushed album/artist/playlist detail view, shown as an overlay over the content. */
 private data class TvDetailData(
     val title: String,
     val subtitle: String,
@@ -114,17 +151,24 @@ private data class TvDetailData(
     val orderOwner: PlaylistListener? = null,
     // A replacement with the same tracks still retires pending D-pad actions.
     val page: Any = Any(),
-    val radioArtistId: String? = null,
+    val artistId: String? = null,
+    val about: TvAbout = TvAbout(),
+    // The page's place in its list is kept under this while another one covers it.
+    val key: String = UUID.randomUUID().toString(),
 )
 
 @Composable
 fun TvRootScreen(vm: AppViewModel) {
     var nav by remember { mutableStateOf(TvNav.Home) }
-    var detail by remember { mutableStateOf<TvDetailData?>(null) }
+    // An album opened from an artist's page covers it: Back returns there.
+    var details by remember { mutableStateOf(emptyList<TvDetailData>()) }
+    val places = rememberSaveableStateHolder()
+    var songShown by remember { mutableStateOf<Track?>(null) }
     val library = LocalLibrary.current
     val orderOwner = LocalPlaylistListener.current
     val exports = LocalFileTransfers.current
-    var detailBusy by remember { mutableStateOf(false) }
+    var opening by remember { mutableStateOf<Job?>(null) }
+    val detailBusy = opening != null
     var detailRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
     val player = vm.player
     val playerState by player.state.collectAsStateWithLifecycle()
@@ -137,71 +181,92 @@ fun TvRootScreen(vm: AppViewModel) {
     }
     val scope = rememberCoroutineScope()
 
-    // Remote/hardware BACK: close the unsaved-profile notice or the detail overlay
-    // first, then fall back to Home; disabled on Home with none of them so BACK
-    // exits the app as expected.
+    fun stopOpening() {
+        opening?.cancel()
+        opening = null
+        detailRetry = null
+    }
+    fun close(count: Int = 1) {
+        details.takeLast(count).forEach { places.removeState(it.key) }
+        details = details.dropLast(count)
+    }
+
+    // Remote/hardware BACK: close the unsaved-profile notice, a page that is still
+    // loading or the detail overlay first, then fall back to Home; disabled on Home
+    // with none of them so BACK exits the app as expected.
     BackHandler(
-        enabled = vm.unsavedProfileId != null || detail != null || detailRetry != null || nav != TvNav.Home,
+        enabled = vm.unsavedProfileId != null || details.isNotEmpty() || detailBusy || detailRetry != null ||
+            nav != TvNav.Home,
     ) {
         when {
             vm.unsavedProfileId != null -> vm.dismissUnsavedProfileWarning()
-            detailRetry != null -> detailRetry = null
-            detail != null -> detail = null
+            detailBusy || detailRetry != null -> stopOpening()
+            details.isNotEmpty() -> close()
             else -> nav = TvNav.Home
         }
     }
 
-    fun openAlbum(a: Album): kotlinx.coroutines.Job = scope.launch {
-        detailBusy = true
-        detailRetry = null
-        val tracks = Engine.albumTracksOrNull(a.id)
-        detailBusy = false
-        if (tracks == null) {
-            detailRetry = { openAlbum(a) }
-            return@launch
+    // The page [load] returns, or [failed] without one. The last page asked for wins.
+    fun open(failed: () -> Unit, load: suspend () -> TvDetailData?) {
+        stopOpening()
+        opening = scope.launch {
+            val page = load()
+            opening = null
+            when {
+                page == null -> failed()
+                page.orderOwner?.current?.invoke() != false -> details = details + page
+            }
         }
-        detail = TvDetailData(a.name, a.artistLine, a.artworkUrl, tracks, albumId = a.id)
     }
-    fun openArtist(a: ArtistInfo): kotlinx.coroutines.Job = scope.launch {
-        detailBusy = true
-        detailRetry = null
-        val tracks = Engine.artistTopOrNull(a.id)
-        detailBusy = false
-        if (tracks == null) {
-            detailRetry = { openArtist(a) }
-            return@launch
+    // What [about] holds comes with the songs. When it is slow it does not hold them back.
+    suspend fun ready(work: Job) = withTimeoutOrNull(2_000) { work.join() }
+
+    fun openAlbum(a: Album) {
+        if (details.lastOrNull()?.albumId == a.id) return stopOpening()
+        open({ detailRetry = { openAlbum(a) } }) {
+            val about = TvAbout()
+            val work = scope.launch { about.album = Engine.albumDetails(a.id) }
+            Engine.albumTracksOrNull(a.id)?.let { tracks ->
+                ready(work)
+                TvDetailData(a.name, a.artistLine, a.artworkUrl, tracks, albumId = a.id, about = about)
+            }
         }
-        detail = TvDetailData(a.name, "", a.artworkUrl, tracks, radioArtistId = a.id)
     }
-    fun openPlaylist(p: Playlist): kotlinx.coroutines.Job = scope.launch {
+    fun openArtist(a: ArtistInfo) {
+        if (details.lastOrNull()?.artistId == a.id) return stopOpening()
+        open({ detailRetry = { openArtist(a) } }) {
+            val about = TvAbout()
+            val work = scope.launch {
+                // One opened from a song or by its link comes without its picture.
+                if (a.name.isBlank() || a.artworkUrl.isBlank()) {
+                    launch { about.artist = Engine.artistProfile(a.id)?.artist }
+                }
+                about.releases = Engine.discography(a.id)
+            }
+            Engine.artistTopOrNull(a.id)?.let { tracks ->
+                ready(work)
+                TvDetailData(a.name, "", a.artworkUrl, tracks, artistId = a.id, about = about)
+            }
+        }
+    }
+    fun openPlaylist(p: Playlist): Unit = open({ detailRetry = { openPlaylist(p) } }) {
         library.load()
-        detailBusy = true
-        detailRetry = null
-        val tracks = Engine.playlistTracksOrNull(p.id)
-        detailBusy = false
-        if (tracks == null) {
-            detailRetry = { openPlaylist(p) }
-            return@launch
+        Engine.playlistTracksOrNull(p.id)?.let { tracks ->
+            TvDetailData(p.name, p.owner, p.artworkUrl, tracks, playlistId = p.id, orderOwner = orderOwner)
         }
-        if (orderOwner != null && !orderOwner.current()) return@launch
-        detail = TvDetailData(p.name, p.owner, p.artworkUrl, tracks, playlistId = p.id, orderOwner = orderOwner)
     }
     // A show link has only an id. A failed fetch says so and does not open a screen.
-    fun openShow(id: String) = scope.launch {
-        detailBusy = true
-        detailRetry = null
-        val episodes = Engine.podcastEpisodesOrNull(id)
-        detailBusy = false
-        if (episodes == null) {
-            Toast.makeText(context, context.getString(R.string.link_open_failed), Toast.LENGTH_SHORT).show()
-            return@launch
+    fun openShow(id: String) = open({
+        Toast.makeText(context, context.getString(R.string.link_open_failed), Toast.LENGTH_SHORT).show()
+    }) {
+        Engine.podcastEpisodesOrNull(id)?.let { episodes ->
+            TvDetailData(
+                title = "",
+                subtitle = "",
+                artworkUrl = episodes.firstOrNull()?.artworkUrl.orEmpty(),
+                tracks = episodes.map { it.asTrack() },
+            )
         }
-        detail = TvDetailData(
-            title = "",
-            subtitle = "",
-            artworkUrl = episodes.firstOrNull()?.artworkUrl.orEmpty(),
-            tracks = episodes.map { it.asTrack() },
-        )
     }
     val playTracks = { list: List<Track>, i: Int -> player.playQueue(list, i) }
 
@@ -230,20 +295,34 @@ fun TvRootScreen(vm: AppViewModel) {
 
     Box(Modifier.fillMaxSize().background(TvPalette.Ground)) {
         val modalOpen = vm.unsavedProfileId != null
+        // Below, canFocus is never set to true: that would reach the groups inside too, the
+        // side menu for one, and they would take the focus in place of their entries.
         Row(
             Modifier
                 .fillMaxSize()
-                .focusProperties { canFocus = !modalOpen }
+                .focusProperties { if (modalOpen) canFocus = false }
                 .padding(bottom = if (playerState.current != null) 108.dp else 0.dp),
         ) {
             TvNavRail(
                 selected = nav,
-                onSelect = { nav = it; detail = null },
+                onSelect = {
+                    nav = it
+                    stopOpening()
+                    close(details.size)
+                },
             )
             Box(Modifier.weight(1f).fillMaxSize()) {
-                // Underlying content — made unfocusable while the overlay is up so
-                // D-pad focus can't leak onto hidden cards behind the detail sheet.
-                Box(Modifier.fillMaxSize().focusProperties { canFocus = detail == null }) {
+                // The page under the details keeps what it has loaded, but it is not placed:
+                // focusProperties stops at its lists, and the D-pad went on to the hidden
+                // cards inside them.
+                Box(
+                    Modifier.fillMaxSize().layout { page, room ->
+                        val it = page.measure(room)
+                        layout(it.width, it.height) {
+                            if (details.isEmpty() && detailRetry == null) it.place(0, 0)
+                        }
+                    },
+                ) {
                     when (nav) {
                         TvNav.Home -> TvBrowse(
                             player = player,
@@ -268,7 +347,7 @@ fun TvRootScreen(vm: AppViewModel) {
                         )
                         TvNav.Podcasts -> TvPodcasts(player)
                         TvNav.History -> TvHistory(onPlay = { track -> player.playQueue(listOf(track), 0) })
-                        TvNav.Queue -> TvQueue(player)
+                        TvNav.Queue -> TvQueue(player, onSongDetails = { songShown = it })
                         TvNav.Settings -> TvSettingsScreen(
                             vm = vm,
                             player = player,
@@ -280,51 +359,65 @@ fun TvRootScreen(vm: AppViewModel) {
                     Box(Modifier.fillMaxSize().background(TvPalette.Ground).focusGroup()) {
                         TvLoadError(onRetry = { detailRetry?.invoke() })
                     }
-                } else detail?.let { d ->
-                    Box(Modifier.fillMaxSize().focusGroup()) {
+                } else details.lastOrNull()?.let { d ->
+                    // An album opened by its link comes without its name, artist and cover.
+                    val title = d.title.ifBlank { d.about.album?.name ?: d.about.artist?.name.orEmpty() }
+                    val artwork = d.artworkUrl.ifBlank {
+                        d.about.artist?.artworkUrl.orEmpty().ifBlank { d.tracks.firstOrNull()?.artworkUrl.orEmpty() }
+                    }
+                    Box(Modifier.fillMaxSize().focusGroup()) { places.SaveableStateProvider(d.key) {
                         TvDetail(
                             albumId = d.albumId,
-                            title = d.title,
-                            subtitle = d.subtitle,
-                            artworkUrl = d.artworkUrl,
+                            title = title,
+                            subtitle = d.subtitle.ifBlank {
+                                d.about.album?.artists.orEmpty().joinToString(", ") { it.name }
+                            },
+                            artworkUrl = artwork,
                             tracks = d.tracks,
+                            about = d.about,
+                            onOpenAlbum = { openAlbum(it) },
+                            onOpenArtist = { openArtist(ArtistInfo(it.id, it.name, "", 0)) },
+                            onSongDetails = { songShown = it },
                             premium = player.premium,
-                            onBack = { detail = null },
+                            onBack = { close() },
                             onPlayAll = { player.playQueue(d.tracks, 0) },
                             onPlay = { i -> player.playQueue(d.tracks, i) },
                             // Radio: seed from the artist when known, else the first track.
-                            onRadio = d.radioArtistId?.let { id -> ({ player.startArtistRadio(id) }) }
+                            onRadio = d.artistId?.let { id -> ({ player.startArtistRadio(id) }) }
                                 ?: d.tracks.firstOrNull()?.let { t -> ({ player.startTrackRadio(t) }) },
                             // Batch download only for album/playlist detail origins.
-                            savedSource = d.albumId?.let { ShelfSource("album", it, d.title, d.artworkUrl) }
+                            savedSource = d.albumId?.let { ShelfSource("album", it, title, artwork) }
                                 ?: d.playlistId?.let { ShelfSource("playlist", it, d.title, d.artworkUrl) },
-                            onDownload = d.albumId?.let { id -> ({ exports?.open(FileSource("album", id, d.title)); Unit }) }
+                            onDownload = d.albumId?.let { id -> ({ exports?.open(FileSource("album", id, title)); Unit }) }
                                 ?: d.playlistId?.let { id -> ({ exports?.open(FileSource("playlist", id, d.title)); Unit }) },
                             playlistId = d.playlistId?.takeIf { d.orderOwner === orderOwner && !detailBusy },
-                            visible = { detail === d && !detailBusy },
+                            visible = { details.lastOrNull() === d && opening == null },
                             replace = { updated, verified ->
-                                if (detail === d) detail = updated?.let {
-                                    d.copy(tracks = it, page = Any(), orderOwner = orderOwner?.takeIf { verified })
+                                if (details.lastOrNull() === d) {
+                                    if (updated == null) close()
+                                    else details = details.dropLast(1) + d.copy(
+                                        tracks = updated, page = Any(), orderOwner = orderOwner?.takeIf { verified },
+                                    )
                                 }
                             },
                             onRemoveFromPlaylist = if (d.playlistId != null && d.orderOwner === orderOwner && !detailBusy && !library.loading && library.rows?.editable(d.playlistId) == true) {
                                 { track ->
                                     scope.launch {
-                                        if (detail !== d || detailBusy || orderOwner?.current?.invoke() != true) return@launch
+                                        if (details.lastOrNull() !== d || opening != null || orderOwner?.current?.invoke() != true) return@launch
                                         val pid = d.playlistId
                                         if (!Engine.removeLibraryTrack(library.listener, pid, track.id)) return@launch
-                                        val current = detail ?: return@launch
-                                        if (current === d) {
-                                            library.playlistChanged()
-                                            detail = current.copy(tracks = current.tracks.filterNot { it.id == track.id })
-                                        }
+                                        // Another page can cover it by now.
+                                        if (details.none { it === d }) return@launch
+                                        library.playlistChanged()
+                                        val left = d.copy(tracks = d.tracks.filterNot { it.id == track.id })
+                                        details = details.map { if (it === d) left else it }
                                     }
                                 }
                             } else {
                                 null
                             },
                         )
-                    }
+                    } }
                 }
                 if (detailBusy) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -354,9 +447,21 @@ fun TvRootScreen(vm: AppViewModel) {
                     if (episodeSkip) player.seek((player.state.value.positionMs - 15_000).coerceAtLeast(0))
                     else player.prev()
                 },
+                onDetails = { songShown = cur },
+                speed = playerState.episodeSpeed.takeIf { playerState.hasEpisodeSpeed },
+                onSpeed = { player.setEpisodeSpeed(nextEpisodeSpeed(playerState.episodeSpeed)) },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .focusProperties { canFocus = !modalOpen },
+                    .focusProperties { if (modalOpen) canFocus = false },
+            )
+        }
+
+        songShown?.let { song ->
+            TvSongDetails(
+                song,
+                onAlbum = { songShown = null; openAlbum(it) },
+                onArtist = { songShown = null; openArtist(ArtistInfo(it.id, it.name, "", 0)) },
+                onDismiss = { songShown = null },
             )
         }
 
@@ -943,6 +1048,15 @@ private fun TrackStat.asHistoryTrack(): Track = Track(
     artistLine = artist, albumName = "", artworkUrl = "", explicit = false,
 )
 
+/** A button of the header that takes the focus shows all of the header, its title too. */
+@OptIn(ExperimentalFoundationApi::class)
+private class WholeHeader : BringIntoViewResponder {
+    var size = Size.Zero
+    override fun calculateRectForParent(localRect: Rect) = size.toRect()
+    override suspend fun bringChildIntoView(localRect: () -> Rect?) = Unit
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TvDetail(
     albumId: String?,
@@ -951,6 +1065,10 @@ private fun TvDetail(
     artworkUrl: String,
     tracks: List<Track>,
     premium: Boolean,
+    about: TvAbout,
+    onOpenAlbum: (Album) -> Unit,
+    onOpenArtist: (Artist) -> Unit,
+    onSongDetails: (Track) -> Unit,
     onBack: () -> Unit,
     onPlayAll: () -> Unit,
     onPlay: (Int) -> Unit,
@@ -963,58 +1081,134 @@ private fun TvDetail(
     onRemoveFromPlaylist: ((Track) -> Unit)? = null,
 ) {
     val library = LocalLibrary.current
-    val playFocus = remember { FocusRequester() }
     val shelf = LocalShelf.current
-    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+    // The first button takes the focus, or the line that led to the page this one comes back from.
+    val start = remember { FocusRequester() }
+    val back = remember { FocusRequester() }
+    var left by rememberSaveable { mutableStateOf("") }
+    val header = remember { WholeHeader() }
+    fun Modifier.returnsTo(line: String) = if (line == left) focusRequester(back) else this
+    LaunchedEffect(Unit) {
+        withFrameNanos { } // the page before this one gives the focus up first, to the side menu
+        if (left.isEmpty() || runCatching { back.requestFocus() }.isFailure) runCatching { start.requestFocus() }
+    }
 
-    Column(
-        Modifier.fillMaxSize().background(TvPalette.Ground).padding(48.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(180.dp).clip(RoundedCornerShape(16.dp))) {
-                Artwork(artworkUrl, Modifier.fillMaxSize(), corner = 16)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotBlank()) {
-                    Text(subtitle, style = MaterialTheme.typography.titleMedium, color = TvPalette.TextDim)
-                }
-                Text(
-                    if (tracks.isEmpty()) stringResource(R.string.tracklist_empty)
-                    else pluralStringResource(R.plurals.n_tracks, tracks.size, tracks.size),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TvPalette.TextDim,
-                )
-                if (albumId != null) {
-                    TvPill(stringResource(R.string.playlist_add), onClick = {
-                        library.startAddition(PlaylistAddition.album(library.listener, albumId))
-                    })
-                }
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (tracks.isNotEmpty()) item {
-                        TvPill(stringResource(R.string.action_play_all), onClick = onPlayAll, focusRequester = playFocus, leadingIcon = Icons.Filled.PlayArrow)
-                    }
-                    if (onRadio != null) item {
-                        TvPill(stringResource(R.string.action_start_radio), onClick = onRadio, leadingIcon = Icons.Filled.Radio)
-                    }
-                    // Downloads are premium-only, so only show the pill for premium.
-                    if (onDownload != null && premium) item {
-                        TvPill(stringResource(R.string.action_download), onClick = onDownload, leadingIcon = Icons.Filled.Download)
-                    }
-                    if (savedSource != null && shelf != null && premium) item {
-                        TvPill(stringResource(R.string.shelf_prepare), onClick = { shelf.show(savedSource) })
-                    }
-                    item { TvPill(stringResource(R.string.action_back), onClick = onBack) }
-                }
-            }
-        }
+    Column(Modifier.fillMaxSize().background(TvPalette.Ground).padding(start = 32.dp, end = 32.dp, top = 24.dp)) {
         val move = playlistMoveAction(playlistId, tracks, visible, replace, tv = true)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // The header scrolls with the songs: together with the bar it leaves them little room.
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            item(key = "header") {
+                Row(
+                    Modifier
+                        .onSizeChanged { header.size = it.toSize() }
+                        .bringIntoViewResponder(header)
+                        .padding(bottom = 22.dp),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(180.dp).clip(RoundedCornerShape(16.dp))) {
+                        Artwork(artworkUrl, Modifier.fillMaxSize(), corner = 16)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (subtitle.isNotBlank()) {
+                            Text(subtitle, style = MaterialTheme.typography.titleMedium, color = TvPalette.TextDim)
+                        }
+                        val album = about.album
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                when {
+                                    tracks.isEmpty() -> stringResource(R.string.tracklist_empty)
+                                    album != null -> albumKind(album) + " · " + albumLength(tracks)
+                                    albumId != null -> albumLength(tracks)
+                                    else -> pluralStringResource(R.plurals.n_tracks, tracks.size, tracks.size)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TvPalette.TextDim,
+                            )
+                            val notes = album?.let(::albumNotes).orEmpty()
+                            if (notes.isNotEmpty()) {
+                                Text(
+                                    notes.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TvPalette.TextDim,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        // Keys: the artists come later than the rest when Deezer is slow.
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            if (tracks.isNotEmpty()) item(key = "play") {
+                                TvPill(stringResource(R.string.action_play_all), onClick = onPlayAll, focusRequester = start, leadingIcon = Icons.Filled.PlayArrow)
+                            }
+                            if (onRadio != null) item(key = "radio") {
+                                TvPill(stringResource(R.string.action_start_radio), onClick = onRadio, leadingIcon = Icons.Filled.Radio)
+                            }
+                            // Downloads are premium-only, so only show the pill for premium.
+                            if (onDownload != null && premium) item(key = "download") {
+                                TvPill(stringResource(R.string.action_download), onClick = onDownload, leadingIcon = Icons.Filled.Download)
+                            }
+                            if (albumId != null) item(key = "add") {
+                                TvPill(stringResource(R.string.playlist_add), onClick = {
+                                    library.startAddition(PlaylistAddition.album(library.listener, albumId))
+                                })
+                            }
+                            for (artist in album?.artists.orEmpty().withPage().distinctBy { it.id }.take(3)) {
+                                item(key = "artist ${artist.id}") {
+                                    TvPill(
+                                        artist.name,
+                                        onClick = { left = "artist ${artist.id}"; onOpenArtist(artist) },
+                                        modifier = Modifier.returnsTo("artist ${artist.id}"),
+                                        leadingIcon = Icons.Filled.Person,
+                                        description = stringResource(R.string.action_go_to_artist),
+                                    )
+                                }
+                            }
+                            if (savedSource != null && shelf != null && premium) item(key = "shelf") {
+                                TvPill(stringResource(R.string.shelf_prepare), onClick = { shelf.show(savedSource) })
+                            }
+                            item(key = "back") {
+                                TvPill(stringResource(R.string.action_back), onClick = onBack, focusRequester = start.takeIf { tracks.isEmpty() })
+                            }
+                        }
+                    }
+                }
+            }
+            // Before the songs: there are up to 50, too many for the way down with a D-pad.
+            for ((type, name) in RELEASES) {
+                val group = about.releases.ofType(type)
+                if (group.isNotEmpty()) item(key = type) {
+                    TvRow(stringResource(name), group) { _, release ->
+                        val line = "release ${release.album.id}"
+                        TvCard(
+                            release.album.name,
+                            release.releaseDate.take(4),
+                            release.album.artworkUrl,
+                            onClick = { left = line; onOpenAlbum(release.album) },
+                            modifier = Modifier.returnsTo(line),
+                        )
+                    }
+                }
+            }
+            if (about.releases.isNotEmpty() && tracks.isNotEmpty()) item(key = "songs") {
+                Text(
+                    stringResource(R.string.section_top_tracks),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
+                )
+            }
             itemsIndexed(tracks) { i, t ->
                 TvTrackRow(
                     t,
                     onClick = { onPlay(i) },
+                    modifier = Modifier.returnsTo("song $i"),
+                    onDetails = { left = "song $i"; onSongDetails(t) },
                     onMoveSong = move?.let { open -> { open(i) } },
                     onRemoveFromPlaylist = onRemoveFromPlaylist?.let { remove -> { remove(t) } },
                 )
@@ -1023,10 +1217,19 @@ private fun TvDetail(
     }
 }
 
+private val RELEASES = listOf(
+    "album" to R.string.section_albums,
+    "ep" to R.string.section_eps,
+    "single" to R.string.section_singles,
+    "compile" to R.string.section_compilations,
+)
+
 @Composable
 internal fun TvTrackRow(
     track: Track,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onDetails: (() -> Unit)? = null,
     onMoveSong: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
@@ -1037,52 +1240,64 @@ internal fun TvTrackRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
-            Artwork(track.artworkUrl, Modifier.fillMaxSize(), corner = 8)
+        // Only the song itself plays. The D-pad cannot reach a button inside something that
+        // has the focus, so the buttons are beside it.
+        Row(
+            modifier
+                .weight(1f)
+                .onFocusChanged { focused = it.isFocused }
+                // The whole row shows the focus.
+                .clickable(interactionSource = null, indication = null, onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
+                Artwork(track.artworkUrl, Modifier.fillMaxSize(), corner = 8)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    track.artistLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TvPalette.TextDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (focused) Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.action_play), tint = TvPalette.Accent)
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                track.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                track.artistLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = TvPalette.TextDim,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (focused) Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.action_play), tint = TvPalette.Accent)
         if (exports != null && !track.isEpisode && exports.premium) {
-            TvPill(stringResource(R.string.action_download), onClick = { exports.track(track) }, leadingIcon = Icons.Filled.Download)
+            TvPill("", onClick = { exports.track(track) }, leadingIcon = Icons.Filled.Download, description = stringResource(R.string.action_download))
         }
         if (!track.isEpisode && library.listener.isNotBlank()) {
-            TvPill(stringResource(R.string.playlist_add), onClick = {
-                library.startAddition(PlaylistAddition.music(library.listener, listOf(track)))
-            })
+            TvPill(
+                "",
+                onClick = { library.startAddition(PlaylistAddition.music(library.listener, listOf(track))) },
+                leadingIcon = Icons.AutoMirrored.Filled.PlaylistAdd,
+                description = stringResource(R.string.playlist_add),
+            )
+        }
+        if (onDetails != null && !track.isEpisode) {
+            TvPill("", onClick = onDetails, leadingIcon = Icons.Filled.Info, description = stringResource(R.string.song_details))
         }
         if (onMoveSong != null) {
             TvPill("", onClick = onMoveSong, leadingIcon = Icons.Filled.SwapVert, description = stringResource(R.string.playlist_move_menu))
         }
         if (onRemoveFromPlaylist != null) {
-            TvPill(
-                stringResource(R.string.action_remove_from_playlist),
-                onClick = onRemoveFromPlaylist,
-                leadingIcon = Icons.Filled.Delete,
-            )
+            TvPill("", onClick = onRemoveFromPlaylist, leadingIcon = Icons.Filled.Delete, description = stringResource(R.string.action_remove_from_playlist))
         }
     }
 }
@@ -1099,6 +1314,10 @@ internal fun TvNowPlayingBar(
     // An episode has 15 s back and 30 s forward in place of previous and next.
     episodeSkip: Boolean = false,
     episodeSeekEnabled: Boolean = false,
+    onDetails: (() -> Unit)? = null,
+    // The speed of an episode, or null for a song. Each press takes the next one.
+    speed: Double? = null,
+    onSpeed: () -> Unit = {},
     modifier: Modifier = Modifier,
     errored: Boolean = false,
 ) {
@@ -1154,6 +1373,13 @@ internal fun TvNowPlayingBar(
                     }
                 }
             }
+            if (speed != null) {
+                val label = stringResource(R.string.playback_speed)
+                TvPill(speedText(speed), onClick = onSpeed, modifier = Modifier.semantics { contentDescription = label })
+            }
+            if (onDetails != null && !track.isEpisode) {
+                TvPill("", onClick = onDetails, leadingIcon = Icons.Filled.Info, description = stringResource(R.string.song_details))
+            }
         }
     }
 }
@@ -1165,7 +1391,7 @@ internal fun TvNowPlayingBar(
  * the poll re-adopts and the list stays in lockstep with playback.
  */
 @Composable
-private fun TvQueue(player: PlayerController) {
+private fun TvQueue(player: PlayerController, onSongDetails: (Track) -> Unit) {
     val library = LocalLibrary.current
     val state by player.state.collectAsStateWithLifecycle()
     val offlineIds by player.offlineIds.collectAsStateWithLifecycle()
@@ -1210,6 +1436,7 @@ private fun TvQueue(player: PlayerController) {
                         premium = player.premium,
                         canUp = i > 0,
                         canDown = i < queue.lastIndex,
+                        onDetails = { onSongDetails(t) },
                         onPlay = { player.jumpTo(i) },
                         onUp = { player.moveInQueue(i, i - 1) },
                         onDown = { player.moveInQueue(i, i + 1) },
@@ -1230,6 +1457,7 @@ private fun TvQueueRow(
     premium: Boolean,
     canUp: Boolean,
     canDown: Boolean,
+    onDetails: () -> Unit,
     onPlay: () -> Unit,
     onUp: () -> Unit,
     onDown: () -> Unit,
@@ -1237,6 +1465,7 @@ private fun TvQueueRow(
     onDownloadOffline: () -> Unit,
 ) {
     val exports = LocalFileTransfers.current
+    var named by remember { mutableStateOf(false) }
     val bg = if (isCurrent) TvPalette.Purple.copy(alpha = 0.18f) else Color.Transparent
     Row(
         Modifier
@@ -1247,25 +1476,40 @@ private fun TvQueueRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))) {
-            Artwork(track.artworkUrl, Modifier.fillMaxSize(), corner = 8)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                track.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                track.artistLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = TvPalette.TextDim,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        // There is no room for one more button: the song itself opens its details.
+        Row(
+            Modifier
+                .weight(1f)
+                .onFocusChanged { named = it.isFocused }
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (named) TvPalette.Purple else Color.Transparent)
+                .then(
+                    if (track.isEpisode) Modifier
+                    else Modifier.clickable(onClickLabel = stringResource(R.string.song_details), onClick = onDetails),
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))) {
+                Artwork(track.artworkUrl, Modifier.fillMaxSize(), corner = 8)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    track.artistLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (named) Color.White else TvPalette.TextDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (offlineDownloaded) {
             Icon(Icons.Filled.DownloadDone, contentDescription = stringResource(R.string.cd_downloaded), tint = TvPalette.Accent)

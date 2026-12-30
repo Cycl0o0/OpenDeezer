@@ -577,6 +577,9 @@ enum Engine {
     static func markAutoplayOffered() { OdmobileMarkAutoplayOffered() }
     static func setCrossfadeMS(_ ms: Int) { OdmobileSetCrossfadeMS(ms) }
     static func crossfadeMS() -> Int { OdmobileCrossfadeMS() }
+    /// How fast podcast episodes are played, 0.5 to 2. Songs always play at 1.
+    static func setEpisodeSpeed(_ speed: Double) { OdmobileSetEpisodeSpeed(speed) }
+    static func episodeSpeed() -> Double { OdmobileEpisodeSpeed() }
 
     /// On-disk raw-stream cache budget in MB (0 = disabled). Both read and write
     /// touch `media.json`, so they run off the main thread. A change applies

@@ -644,7 +644,7 @@ func desktopPresence(p *audio.Player) discord.State {
 	// remotePoller already keeps) so RP reflects the remote track.
 	if routedRemote() != nil {
 		st := remoteSnapshot()
-		ds := discord.State{PositionMS: st.PositionMS, DurationMS: st.DurationMS}
+		ds := discord.State{PositionMS: st.PositionMS, DurationMS: st.DurationMS, Speed: st.Speed}
 		if st.Track != nil {
 			ds.Title, ds.Artist, ds.Album = st.Track.Title, st.Track.Artist, st.Track.Album
 			if st.Track.DurationMS > 0 {
@@ -664,7 +664,7 @@ func desktopPresence(p *audio.Player) discord.State {
 	cur := currentTrack()
 	ds := discord.State{
 		Title: cur.Name, Artist: cur.ArtistLine(), Album: cur.AlbumName,
-		DurationMS: cur.DurationMS, PositionMS: p.PositionMS(),
+		DurationMS: cur.DurationMS, PositionMS: p.PositionMS(), Speed: p.Speed(),
 	}
 	switch p.State() {
 	case audio.Playing:
@@ -702,6 +702,9 @@ func engineState() control.State {
 	st.Volume, st.Format = p.Volume(), p.Format()
 	st.SleepActive, st.SleepEndOfTrack = p.SleepActive(), p.SleepEndOfTrack()
 	st.SleepRemainingMS = p.SleepRemainingMS()
+	if v := p.Speed(); v != 1 {
+		st.Speed = v
+	}
 	switch p.State() {
 	case audio.Playing:
 		st.State = "playing"

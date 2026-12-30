@@ -1123,6 +1123,9 @@
   <data name="Menu_GoToAlbum" xml:space="preserve">
     <value>Go to Album</value>
   </data>
+  <data name="Menu_GoToArtist" xml:space="preserve">
+    <value>Go to Artist</value>
+  </data>
   <data name="Menu_SongDetails" xml:space="preserve">
     <value>Song Details</value>
   </data>
@@ -1469,6 +1472,9 @@
   <data name="Pod_Forward" xml:space="preserve">
     <value>Forward 30 seconds</value>
   </data>
+  <data name="Tooltip_Speed" xml:space="preserve">
+    <value>Playback speed</value>
+  </data>
   <data name="Files_Title" xml:space="preserve">
     <value>Downloads</value>
   </data>
@@ -1582,6 +1588,9 @@
   </data>
   <data name="Move_Changed" xml:space="preserve">
     <value>The playlist changed after saving. Reload to check the latest order.</value>
+  </data>
+  <data name="Move_Differs" xml:space="preserve">
+    <value>The order on Deezer may differ from the one you chose. This is the order there now.</value>
   </data>
   <data name="Move_Unconfirmed" xml:space="preserve">
     <value>The move couldn’t be confirmed. Reload to check the order before trying again.</value>

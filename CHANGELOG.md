@@ -6,6 +6,54 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.1.2]
+
+### Added
+- **Playback speed for podcast episodes, from 0.5× to 2×.** The voice keeps its pitch, a
+  new speed is heard at once and the app remembers it. Music always plays at its own speed.
+  While an episode plays, the button takes the place of the heart, or of shuffle on iPhone.
+  On macOS and KDE it is also in the Playback menu. In the terminal client press `S`, or
+  use Settings. The times shown, the place you stopped at and the progress bar stay those
+  of the episode. The speed is set where the episode plays: it can't be changed from
+  another device yet, but `/status` of the control API names it (`speed`, left out at 1×).
+- **Album and song details on Android TV.** An album shows its type, year, length, date,
+  genres and label. An artist's page shows every release: albums, EPs, singles and
+  compilations. The new button on a song and on the player bar shows its album, artists,
+  date, track number and credits. In the queue, choose the song itself. Back returns from
+  an album to the artist you came from.
+- **"Go to artist", "Go to album" and "Song details" where they were missing:** in Up Next
+  on macOS, Windows, GNOME and KDE, on the player bar and an artist's top songs on GNOME,
+  on the player bar on Windows and KDE, in the Playback menu on macOS and KDE, and in the
+  song menus on iPhone and Android.
+
+### Changed
+- On Android TV, "Download", "Add to playlist" and "Remove from playlist" on a song are
+  icons, so that its title has room.
+- **Move a song in a playlist of any length.** It stopped at 40 songs. For a place far
+  away, type its number on macOS, iPhone, GNOME and KDE, pick it from the list on Windows,
+  use the slider and the arrows on Android and Android TV, or Page Up, Page Down, Home and
+  End in the terminal client. After a move the app reads the whole playlist again. If
+  Deezer then has another order than the one you chose, the app shows that order and says
+  so. A playlist that holds a song twice still can't be changed this way.
+
+### Fixed
+- **On Android TV the remote reaches the buttons on a song.** In 4.1.1, nothing you pressed
+  got to "Download", "Add to playlist", "Move song" or "Remove from playlist" in the list
+  of an album or a playlist. In "Move song", Left and Right now move the slider, faster
+  when you hold them.
+- **On Android TV the side menu shows where you are at once.** In 4.1.1, Left went to the
+  menu, but no entry was marked until you had pressed OK.
+- **On Android TV the remote no longer gets lost behind an open album, artist or playlist,**
+  on songs and covers of the page below that nobody could see.
+
+### Know before you update
+- **The playback speed and moving a song in a long playlist were tried with a real
+  account on macOS only.** A move sends what Deezer's own web player sends, and that was
+  recorded with lists of up to 160 songs.
+- **Nobody has run the Windows app of this version.** It has only been compiled.
+- **The new pages of Android TV have not been tested on a television** or with a real
+  account, only in an emulator with a made-up library.
+
 ## [4.1.1]
 
 ### Fixed

@@ -149,6 +149,12 @@ struct SongPlaceItems: View {
     var isInItsAlbum = false
 
     var body: some View {
+        // A song the listener uploaded has an artist without a page.
+        if let artist = track.artists.first?.id, !artist.isEmpty, artist != "0" {
+            Button { app.openArtist(artist) } label: {
+                Label(L("Go to Artist"), systemImage: "music.mic")
+            }
+        }
         if !isInItsAlbum {
             Button { app.openAlbum(of: track) } label: {
                 Label(L("Go to Album"), systemImage: "square.stack")

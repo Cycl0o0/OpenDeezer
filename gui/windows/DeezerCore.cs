@@ -125,6 +125,8 @@ internal static class DeezerCore
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZAutoplayMissCount();
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern void DZSetCrossfadeMS(int ms);
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern int DZCrossfadeMS();
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern double DZEpisodeSpeed();
+    [DllImport(Dll, CallingConvention = Cdecl)] internal static extern void DZSetEpisodeSpeed(double speed);
     [DllImport(Dll, CallingConvention = Cdecl)] internal static extern void DZPreload([MarshalAs(UnmanagedType.LPUTF8Str)] string trackID, long durationMS);
     // A pasted Deezer link. Resolve blocks (a short link is followed); free with TakeJson.
     // LooksLikeLink is 1 for one link and 0 for a search. ShareURL is the public page, or "".

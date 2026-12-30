@@ -1291,6 +1291,10 @@
         <translation>Вперёд на 30 секунд</translation>
     </message>
     <message>
+        <source>Playback speed</source>
+        <translation>Скорость воспроизведения</translation>
+    </message>
+    <message>
         <source>Play</source>
         <translation>Воспроизвести</translation>
     </message>
@@ -1644,6 +1648,10 @@
         <location filename="../src/mainwindow.cpp" line="3962"/>
         <source>Move unconfirmed. Reload the playlist before editing again.</source>
         <translation>Перемещение не подтверждено. Обновите плейлист перед следующей правкой.</translation>
+    </message>
+    <message>
+        <source>The order on Deezer may differ from the one you chose. This is the order there now.</source>
+        <translation>Порядок в Deezer может отличаться от выбранного вами. Сейчас он такой.</translation>
     </message>
     <message>
         <source>The queue ended</source>

@@ -80,6 +80,8 @@ func runPlaylistForm(editor deezer.PlaylistEditor, profile string, req playlistR
 		out := playlistWriteResult(req.ID, err)
 		out.Order = order
 		switch {
+		case errors.Is(err, deezer.ErrPlaylistOrderDiffers):
+			out.Status = "differs"
 		case errors.Is(err, deezer.ErrPlaylistOrderLimit):
 			out.Status = "limit"
 		case errors.Is(err, deezer.ErrPlaylistDuplicates):

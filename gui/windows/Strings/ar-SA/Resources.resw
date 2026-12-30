@@ -1195,6 +1195,9 @@
   <data name="Menu_GoToAlbum" xml:space="preserve">
     <value>الانتقال إلى الألبوم</value>
   </data>
+  <data name="Menu_GoToArtist" xml:space="preserve">
+    <value>الانتقال إلى الفنان</value>
+  </data>
   <data name="Menu_SongDetails" xml:space="preserve">
     <value>تفاصيل الأغنية</value>
   </data>
@@ -1541,6 +1544,9 @@
   <data name="Pod_Forward" xml:space="preserve">
     <value>التقدّم 30 ثانية</value>
   </data>
+  <data name="Tooltip_Speed" xml:space="preserve">
+    <value>سرعة التشغيل</value>
+  </data>
   <data name="Files_Title" xml:space="preserve">
     <value>التنزيلات</value>
   </data>
@@ -1654,6 +1660,9 @@
   </data>
   <data name="Move_Changed" xml:space="preserve">
     <value>تغيّرت قائمة التشغيل بعد الحفظ. أعد تحميلها للتحقق من الترتيب الحالي.</value>
+  </data>
+  <data name="Move_Differs" xml:space="preserve">
+    <value>قد يختلف الترتيب على Deezer عن الترتيب الذي اخترته. هذا هو الترتيب الحالي.</value>
   </data>
   <data name="Move_Unconfirmed" xml:space="preserve">
     <value>تعذّر تأكيد نقل الأغنية. أعد تحميل قائمة التشغيل للتحقق من الترتيب قبل المحاولة مجددًا.</value>

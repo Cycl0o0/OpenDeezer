@@ -91,6 +91,8 @@ void MainWindow::buildPlaybackMenu() {
         });
     }
 
+    menu->addMenu(speedMenu());
+
     menu->addSeparator();
     QAction *up = add(theme::icon({"audio-volume-high"}), tr("Increase volume"),
                       Qt::CTRL | Qt::Key_Up,
@@ -114,6 +116,8 @@ void MainWindow::buildPlaybackMenu() {
                           Qt::CTRL | Qt::Key_L, &MainWindow::openLyrics);
     QAction *artist = add(theme::icon({"view-media-artist", "im-user", "user"}), tr("Go to Artist"), {},
                           &MainWindow::openArtistForCurrent);
+    QAction *album = add(theme::icon({"view-media-album-cover", "media-optical-audio", "media-optical"}),
+                         tr("Go to Album"), {}, &MainWindow::openAlbumForCurrent);
     menu->addSeparator();
     QAction *cast = add(theme::icon({"network-wireless", "video-display"}), tr("Connect to a device"), {},
                         &MainWindow::openConnectPicker);
@@ -151,6 +155,7 @@ void MainWindow::buildPlaybackMenu() {
         down->setEnabled(volume > 0);
         mute->setChecked(volume == 0);
         like->setEnabled(song);
+        album->setEnabled(song);
         const bool liked = song && m_likedIds.contains(m_current.id);
         if (like->data().toBool() != liked) {
             like->setData(liked);

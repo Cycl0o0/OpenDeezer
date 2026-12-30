@@ -360,6 +360,7 @@
     <string name="playlist_added">歌曲已保存。</string>
     <string name="playlist_partial">歌单已创建。请先检查歌单中的歌曲，再决定是否重新添加。</string>
     <string name="playlist_selection_changed">歌单已更改。请检查其中的歌曲并重新选择。</string>
+    <string name="playlist_move_differs">Deezer 上的顺序可能与你选择的不同。这是目前的顺序。</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">新建 Flow</string>
@@ -511,6 +512,7 @@
     <string name="pod_unplay">标为未听</string>
     <string name="pod_back">后退 15 秒</string>
     <string name="pod_forward">前进 30 秒</string>
+    <string name="playback_speed">播放速度</string>
     <string name="share_privacy">收听隐私</string>
     <string name="share_private">私密收听</string>
     <string name="share_private_hint">暂停两项服务，继续记录本地历史。</string>
@@ -561,6 +563,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">查看专辑</string>
+    <string name="action_go_to_artist">查看艺人</string>
     <string name="album_open_failed">无法打开专辑</string>
     <string name="song_without_album">这首歌曲不属于任何专辑。</string>
     <string name="song_details">歌曲详情</string>

@@ -275,6 +275,7 @@
 "New position" = "Nueva posición";
 "You can’t move songs in a playlist with repeated tracks." = "No puedes mover canciones si la playlist contiene canciones repetidas.";
 "The playlist changed. Review the order before moving a song." = "La playlist ha cambiado. Revisa el orden antes de mover una canción.";
+"The order on Deezer may differ from the one you chose. This is the order there now." = "El orden en Deezer puede no ser el que elegiste. Este es el orden actual.";
 "You can’t edit this playlist." = "No puedes editar esta playlist.";
 "Couldn't delete the saved session" = "No se pudo eliminar la sesión guardada";
 "Who's listening?" = "¿Quién escucha?";
@@ -481,6 +482,7 @@
 "Couldn’t update podcasts" = "No se pudieron actualizar los podcasts";
 "Back 15 seconds" = "Retroceder 15 segundos";
 "Forward 30 seconds" = "Avanzar 30 segundos";
+"Playback speed" = "Velocidad de reproducción";
 
 /* Downloads */
 "Preview only" = "Solo vista previa";

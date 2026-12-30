@@ -226,9 +226,10 @@ private:
     void showArtist(const QString &artistId); // without a way back
 
     // ---- details (details.cpp) ----
-    // "Go to Album" and "Song Details" in the menu of a song.
+    // "Go to Artist", "Go to Album" and "Song Details" in the menu of a song.
     void addDetailActions(QMenu &menu, const Track &t, bool toAlbum = true);
     void goToAlbum(const QString &trackId);
+    void openAlbumForCurrent();
     void loadReleases(const QString &artistId);
     void setReleases(int type, const QVector<Album> &releases);
     void fillReleases();
@@ -575,6 +576,13 @@ private:
     QToolButton   *m_copyListBtn = nullptr;     // Copy link for that album or playlist
 
     QToolButton *m_prevBtn = nullptr, *m_playBtn = nullptr, *m_nextBtn = nullptr;
+    // The speed of podcast episodes, which the engine keeps. The button takes the place of
+    // the heart while one plays here; the menu is in the Playback menu too.
+    QToolButton *m_speedBtn = nullptr;
+    QMenu       *m_speedMenu = nullptr;
+    QMenu       *speedMenu();
+    void         syncSpeed(bool episode);
+    bool         episodeHere() const;
     QToolButton *m_likeBtn = nullptr;
     QToolButton *m_connectBtn = nullptr;        // OpenDeezer Connect device picker
     QToolButton *m_shuffleBtn = nullptr, *m_repeatBtn = nullptr;

@@ -152,7 +152,7 @@ func (c *Client) PodcastEpisodeStream(episodeID string) (*StreamPlan, error) {
 			var u string
 			if json.Unmarshal(raw, &u) == nil && strings.HasPrefix(u, "http") {
 				odlog.Info("episode %s: stream url from field %s", episodeID, k)
-				return &StreamPlan{CDNURL: u, TrackID: episodeID, Format: "MP3", Encrypted: false}, nil
+				return &StreamPlan{CDNURL: u, TrackID: episodeID, Format: "MP3", Encrypted: false, Episode: true}, nil
 			}
 		}
 	}
@@ -162,7 +162,7 @@ func (c *Client) PodcastEpisodeStream(episodeID string) (*StreamPlan, error) {
 	// mentioning STREAM/MEDIA/URL; skip picture/image/cover fields.
 	if u, k := findStreamURL(r.Results); u != "" {
 		odlog.Info("episode %s: stream url detected from field %s", episodeID, k)
-		return &StreamPlan{CDNURL: u, TrackID: episodeID, Format: "MP3", Encrypted: false}, nil
+		return &StreamPlan{CDNURL: u, TrackID: episodeID, Format: "MP3", Encrypted: false, Episode: true}, nil
 	}
 
 	return nil, fmt.Errorf("episode %s: no direct stream url (gw keys: %s)", episodeID, strings.Join(keys, ","))

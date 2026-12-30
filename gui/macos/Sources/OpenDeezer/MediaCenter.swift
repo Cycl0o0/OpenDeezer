@@ -15,6 +15,12 @@ final class NowPlayingController {
     // Guards against a slow artwork fetch landing on a track the user skipped past.
     private var artworkToken = 0
 
+    /// How fast the elapsed time moves: the system works it out between two updates.
+    private func rate(_ state: PlayerState) -> Double {
+        guard state == .playing else { return 0 }
+        return app?.hasEpisodeSpeed == true ? app?.episodeSpeed ?? 1 : 1
+    }
+
     // MARK: command center
 
     /// Register the remote-command handlers once, wiring each to AppState's
@@ -103,7 +109,7 @@ final class NowPlayingController {
         d[MPMediaItemPropertyAlbumTitle] = track.albumName
         d[MPMediaItemPropertyPlaybackDuration] = Double(max(0, durationMs)) / 1000.0
         d[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Double(max(0, positionMs)) / 1000.0
-        d[MPNowPlayingInfoPropertyPlaybackRate] = (state == .playing) ? 1.0 : 0.0
+        d[MPNowPlayingInfoPropertyPlaybackRate] = rate(state)
         info.nowPlayingInfo = d
         info.playbackState = Self.mpState(state)
         loadArtwork(url: track.artworkUrl)
@@ -118,7 +124,7 @@ final class NowPlayingController {
             return
         }
         d[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Double(max(0, positionMs)) / 1000.0
-        d[MPNowPlayingInfoPropertyPlaybackRate] = (state == .playing) ? 1.0 : 0.0
+        d[MPNowPlayingInfoPropertyPlaybackRate] = rate(state)
         if durationMs > 0 {
             d[MPMediaItemPropertyPlaybackDuration] = Double(durationMs) / 1000.0
         }

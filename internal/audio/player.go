@@ -165,7 +165,8 @@ type source struct {
 	plan        *deezer.StreamPlan
 	durMS       int64
 	format      string
-	rgFac       float64 // ReplayGain amplitude factor (immutable; read from RT callback)
+	rgFac       float64    // ReplayGain amplitude factor (immutable; read from RT callback)
+	stretch     *stretcher // plays an episode faster or slower; nil for music
 	// cache is the optional raw-stream cache handed down from the Player
 	// (nil = off). Immutable once download() starts.
 	cache   StreamCache
@@ -253,6 +254,7 @@ type Player struct {
 	lastErr     atomic.Value // string
 	format      atomic.Value // string
 	volume      atomic.Uint64
+	speed       atomic.Uint64 // float64 bits, for episodes only (see speed.go)
 	gainFac     atomic.Uint64
 	rgOn        atomic.Bool
 	gapless     atomic.Bool
@@ -439,7 +441,7 @@ func (p *Player) SleepRemainingMS() int64 {
 	}
 	if p.sleepEOT.Load() {
 		if r := p.DurationMS() - p.PositionMS(); r > 0 {
-			return r
+			return int64(float64(r) / p.Speed()) // a fast episode is over sooner
 		}
 		return 0
 	}
@@ -466,6 +468,7 @@ func NewPlayer() (*Player, error) {
 	p.sleepGain.Store(math.Float64bits(1))
 	p.gapless.Store(true)
 	p.loadVolume()
+	p.loadSpeed()
 	p.loadEQ()
 	p.out.setLostHandler(p.onDeviceLost)
 	if err := p.out.start(p.readPCM); err != nil {
@@ -507,7 +510,14 @@ func (p *Player) readPCM(out []byte) int {
 		return 0
 	}
 
-	n := cur.ring.read(out)
+	var n int
+	var episode int64 // how much of an episode is in n
+	if cur.stretch != nil {
+		eof := cur.eof.Load() // before the ring is read: it cannot grow after that
+		n, episode = cur.stretch.read(cur.ring, out, p.EpisodeSpeed(), eof)
+	} else {
+		n = cur.ring.read(out)
+	}
 	if n > 0 && cur.progress != nil && !cur.audible.Load() {
 		cur.audible.Store(true)
 	}
@@ -581,7 +591,11 @@ func (p *Player) readPCM(out []byte) int {
 			}
 		}
 	}
-	p.played.Add(int64(n))
+	if cur.stretch != nil {
+		p.played.Add(episode)
+	} else {
+		p.played.Add(int64(n))
+	}
 
 	// Diagnostics: a short read means the ring didn't have a full callback's
 	// worth of PCM ready (decode/producer starvation). Counted so we can tell
@@ -666,7 +680,7 @@ func (p *Player) PositionMS() int64 {
 	played := p.played.Load()
 	var latencyBytes int64
 	if p.out != nil {
-		latencyBytes = int64(p.out.latencyFrames() * frameBytes)
+		latencyBytes = int64(float64(p.out.latencyFrames()*frameBytes) * p.Speed())
 	}
 	bytes := played - latencyBytes
 	if bytes < 0 {
@@ -881,7 +895,7 @@ func (p *Player) manage() {
 			// parked decode goroutine only clears eof after it wakes — without
 			// the guard a tick landing in that window would skip the track,
 			// discarding the seek.
-			if cur.eof.Load() && cur.ring.buffered() == 0 && cur.seekTo.Load() < 0 {
+			if cur.drained() && cur.seekTo.Load() < 0 {
 				// How it ended, read before the next track replaces the position.
 				end := Finish{Err: cur.lastErr(), PlayedMS: p.played.Load() * 1000 / bytesPerSec}
 				if end.Err != "" && cur.decoded.Load() == 0 {
@@ -1137,6 +1151,9 @@ func newSource(plan *deezer.StreamPlan, durMS int64) *source {
 		if err := s.sb.enableDiskSpill(); err != nil {
 			odlog.Error("no spill file for plain stream, buffering it in memory: %v", err)
 		}
+	}
+	if plan.Episode {
+		s.stretch = newStretcher()
 	}
 	s.cond = sync.NewCond(&s.mu)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
@@ -1713,6 +1730,12 @@ func (s *source) waitSeekOrDead() bool {
 		s.cond.Wait()
 	}
 	return s.seekTo.Load() >= 0
+}
+
+// drained reports that everything that was decoded has been played, and that no more
+// will come.
+func (s *source) drained() bool {
+	return s.eof.Load() && s.ring.buffered() == 0 && (s.stretch == nil || s.stretch.empty.Load())
 }
 
 func (s *source) requestSeek(pcmOffset int64) {

@@ -1070,11 +1070,6 @@ struct TrackRowView: View {
             }
             .disabled(!app.isPremium)
             .help(app.isPremium ? L("Download for offline") : L("Requires a paid Deezer plan"))
-            if let aid = track.artists.first?.id {
-                Button { app.openArtist(aid) } label: {
-                    Label(L("Go to Artist"), systemImage: "music.mic")
-                }
-            }
             SongPlaceItems(track: track, isInItsAlbum: isInItsAlbum)
             Divider()
             deezerLinkMenuItems(kind: "track", id: track.id, app: app)

@@ -62,6 +62,7 @@ import fr.cyclooo.opendeezer.ui.components.Artwork
 import fr.cyclooo.opendeezer.ui.components.CenteredMessage
 import fr.cyclooo.opendeezer.ui.components.LocalSongPlaces
 import fr.cyclooo.opendeezer.ui.components.SongPlaces
+import fr.cyclooo.opendeezer.ui.components.withPage
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -86,11 +87,8 @@ internal fun List<Release>.ofType(type: String): List<Release> = filter {
     it.type == type || (type == "album" && it.type !in setOf("ep", "single", "compile"))
 }
 
-/** The artists that have a page. */
-private fun List<Artist>.withPage() = filter { it.id.isNotBlank() && it.id != "0" }
-
 @Composable
-private fun releaseTypeName(type: String): String = stringResource(
+internal fun releaseTypeName(type: String): String = stringResource(
     when (type) {
         "ep" -> R.string.release_ep
         "single" -> R.string.release_single
@@ -126,16 +124,10 @@ fun AlbumHeader(tracks: List<Track>, details: AlbumDetails?, onArtist: (Artist) 
                 )
             }
             if (details != null) {
-                Text(
-                    listOf(releaseTypeName(details.type), details.releaseDate.take(4))
-                        .filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(albumKind(details), style = MaterialTheme.typography.bodyMedium)
             }
-            val seconds = tracks.sumOf { it.durationMs } / 1000
             Text(
-                pluralStringResource(R.plurals.n_tracks, tracks.size, tracks.size) +
-                    if (seconds >= 60) " · " + formatListened(seconds) else "",
+                albumLength(tracks),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -143,11 +135,27 @@ fun AlbumHeader(tracks: List<Track>, details: AlbumDetails?, onArtist: (Artist) 
     }
 }
 
-/** Under an album's songs: the date, the genres and the label. */
+/** "Album · 2001" */
+@Composable
+internal fun albumKind(details: AlbumDetails): String =
+    listOf(releaseTypeName(details.type), details.releaseDate.take(4)).filter { it.isNotBlank() }.joinToString(" · ")
+
+/** "14 tracks · 1 h 1 min" */
+@Composable
+internal fun albumLength(tracks: List<Track>): String {
+    val seconds = tracks.sumOf { it.durationMs } / 1000
+    return pluralStringResource(R.plurals.n_tracks, tracks.size, tracks.size) +
+        if (seconds >= 60) " · " + formatListened(seconds) else ""
+}
+
+/** The date, the genres and the label, as far as they are known. */
+internal fun albumNotes(details: AlbumDetails): List<String> =
+    listOf(longDate(details.releaseDate), details.genres.joinToString(", "), details.label).filter { it.isNotBlank() }
+
+/** Under an album's songs. */
 @Composable
 fun AlbumNotes(details: AlbumDetails) {
-    val notes = listOf(longDate(details.releaseDate), details.genres.joinToString(", "), details.label)
-        .filter { it.isNotBlank() }
+    val notes = albumNotes(details)
     if (notes.isEmpty()) return
     Text(
         notes.joinToString("\n"),
@@ -158,17 +166,20 @@ fun AlbumNotes(details: AlbumDetails) {
 }
 
 /**
- * Gives every song menu in [content] its "Go to album" and "Song details", and
- * shows the sheet.
+ * Gives every song menu in [content] its "Go to artist", "Go to album" and
+ * "Song details", and shows the sheet.
  */
 @Composable
 fun SongPlacesHost(navController: NavController, content: @Composable () -> Unit) {
     var shown by remember { mutableStateOf<Track?>(null) }
+    fun openArtist(artist: Artist) =
+        navController.openOnce(Routes.ARTIST, artist.id, Routes.artist(artist.id, artist.name))
     val places = remember(navController) {
         SongPlaces(
             openAlbum = { track ->
                 navController.openOnce(Routes.ALBUM_OF, track.id, Routes.albumOf(track.id, track.albumName))
             },
+            openArtist = ::openArtist,
             showDetails = { shown = it },
         )
     }
@@ -182,7 +193,7 @@ fun SongPlacesHost(navController: NavController, content: @Composable () -> Unit
             },
             onArtist = {
                 shown = null
-                navController.openOnce(Routes.ARTIST, it.id, Routes.artist(it.id, it.name))
+                openArtist(it)
             },
             onDismiss = { shown = null },
         )
@@ -197,7 +208,7 @@ fun AlbumScreen(id: String, name: String, player: PlayerController, onBack: () -
     val title = name.ifBlank { details?.name.orEmpty() }
     val exports = LocalFileTransfers.current
     val places = LocalSongPlaces.current
-    val here = remember(places) { places?.let { SongPlaces(openAlbum = null, showDetails = it.showDetails) } }
+    val here = remember(places) { places?.let { SongPlaces(openAlbum = null, it.openArtist, it.showDetails) } }
     CompositionLocalProvider(LocalSongPlaces provides here) {
         TrackListScreen(
             title = title,
@@ -350,44 +361,58 @@ private fun SongDetailsSheet(
 
 @Composable
 private fun SongFacts(details: TrackDetails, onAlbum: (Album) -> Unit, onArtist: (Artist) -> Unit) {
-    details.album?.let { album -> Fact(stringResource(R.string.release_album), album.name) { onAlbum(album) } }
-    details.artists.withPage().forEach { artist ->
-        Fact(stringResource(R.string.fact_artist), artist.name) { onArtist(artist) }
-    }
-    if (details.releaseDate.isNotBlank()) {
-        Fact(stringResource(R.string.fact_release_date), longDate(details.releaseDate))
-    }
-    trackNumber(details).takeIf { it.isNotEmpty() }?.let { Fact(stringResource(R.string.fact_track_number), it) }
+    songFacts(details, onAlbum, onArtist).forEach { Fact(it) }
     if (details.credits.isEmpty()) return
     Text(
         stringResource(R.string.section_credits),
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
     )
-    details.credits.forEach { Fact(creditName(it.role), it.names.joinToString(", ")) }
+    songCredits(details).forEach { Fact(it) }
 }
 
-/** A name and its value, which opens a page when there is an [onClick]. */
+/** A name and its value, which leads to a page when there is an [open]. */
+internal class SongFact(val name: String, val value: String, val open: (() -> Unit)? = null)
+
+/** Where the song comes from. The credits have a heading of their own. */
 @Composable
-private fun Fact(name: String, value: String, onClick: (() -> Unit)? = null) {
+internal fun songFacts(details: TrackDetails, onAlbum: (Album) -> Unit, onArtist: (Artist) -> Unit): List<SongFact> =
+    buildList {
+        details.album?.let { add(SongFact(stringResource(R.string.release_album), it.name) { onAlbum(it) }) }
+        for (artist in details.artists.withPage()) {
+            add(SongFact(stringResource(R.string.fact_artist), artist.name) { onArtist(artist) })
+        }
+        if (details.releaseDate.isNotBlank()) {
+            add(SongFact(stringResource(R.string.fact_release_date), longDate(details.releaseDate)))
+        }
+        val number = trackNumber(details)
+        if (number.isNotEmpty()) add(SongFact(stringResource(R.string.fact_track_number), number))
+    }
+
+@Composable
+internal fun songCredits(details: TrackDetails): List<SongFact> =
+    details.credits.map { SongFact(creditName(it.role), it.names.joinToString(", ")) }
+
+@Composable
+private fun Fact(fact: SongFact) {
     Column(
         Modifier
             .fillMaxWidth()
             .then(
-                if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick)
+                if (fact.open != null) Modifier.clickable(role = Role.Button, onClick = fact.open)
                 else Modifier.semantics(mergeDescendants = true) {},
             )
             .padding(horizontal = 24.dp, vertical = 8.dp),
     ) {
         Text(
-            name,
+            fact.name,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            value,
+            fact.value,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = if (fact.open != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         )
     }
 }

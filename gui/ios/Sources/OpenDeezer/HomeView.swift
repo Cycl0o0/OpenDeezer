@@ -291,6 +291,7 @@ struct TrackTile: View {
     var startsMix = false
     @EnvironmentObject private var player: PlayerController
     @State private var linkCopied = false
+    @State private var details: Track?
 
     var body: some View {
         Button {
@@ -313,7 +314,9 @@ struct TrackTile: View {
         .buttonStyle(.plain)
         .contextMenu {
             DeezerLinks.menuItems(kind: track.isEpisode ? "episode" : "track", id: track.id, copied: $linkCopied)
+            if !track.isEpisode { SongPlaceItems(track: track, details: $details) }
         }
+        .sheet(item: $details) { SongDetailsSheet(track: $0) }
         .linkCopiedAlert($linkCopied)
     }
 }

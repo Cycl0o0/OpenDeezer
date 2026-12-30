@@ -33,6 +33,46 @@ public sealed partial class MainWindow
         Set(_podcastNext, episode ? "Pod_Forward" : "Tooltip_Next", "\uE893", "+30");
     }
 
+    // The speed of episodes, which the engine keeps: in the place of the heart while one
+    // plays here. A song always plays at 1.
+    private Button _speedBtn = null!;
+    private double _speedShown, _smtcRate = 1;
+
+    private static string SpeedText(double speed) => speed.ToString("0.##") + "×";
+
+    private Button SpeedButton()
+    {
+        _speedBtn = new Button { Padding = new Thickness(6, 2, 6, 2), FontSize = 12, Visibility = Visibility.Collapsed };
+        ToolTipService.SetToolTip(_speedBtn, Loc.S("Tooltip_Speed"));
+        var menu = new MenuFlyout();
+        foreach (double speed in new[] { 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2 })
+        {
+            var item = new RadioMenuFlyoutItem { Text = SpeedText(speed), GroupName = "EpisodeSpeed" };
+            item.Click += (_, _) => { DeezerCore.DZSetEpisodeSpeed(speed); ShowSpeed(); };
+            menu.Opening += (_, _) => item.IsChecked = speed == DeezerCore.DZEpisodeSpeed();
+            menu.Items.Add(item);
+        }
+        _speedBtn.Flyout = menu;
+        return _speedBtn;
+    }
+
+    private void ShowSpeed()
+    {
+        double speed = DeezerCore.DZEpisodeSpeed();
+        _speedBtn.Visibility = Shown(_skipEpisode);
+        _likeBtn.Visibility = Shown(!_skipEpisode);
+        if (speed != _speedShown)
+        {
+            _speedShown = speed;
+            _speedBtn.Content = SpeedText(speed);
+            AutomationProperties.SetName(_speedBtn, $"{Loc.S("Tooltip_Speed")}: {SpeedText(speed)}");
+        }
+        double rate = _skipEpisode ? speed : 1;
+        if (_smtc == null || rate == _smtcRate) return;
+        _smtcRate = rate;
+        try { _smtc.PlaybackRate = rate; } catch { }
+    }
+
     // The buttons on both sides of Play, and their keys.
     private void GoPrevious() { if (_skipEpisode) EpisodeJump(-15_000); else Prev(); }
     private void GoNext() { if (_skipEpisode) EpisodeJump(30_000); else Next(); }

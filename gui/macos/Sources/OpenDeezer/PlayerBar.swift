@@ -207,15 +207,19 @@ struct PlayerBar: View {
     // `all` is false where the bar is at its narrowest: the rest is in the Playback menu.
     private func utilities(all: Bool = true) -> some View {
         HStack(spacing: 14) {
-            // Like / unlike the now-playing track (one-shot; local toggle state).
-            iconButton(app.isCurrentLiked ? "heart.fill" : "heart",
-                       tint: app.isCurrentLiked ? DZ.accent : DZ.textSec) {
-                app.toggleLikeCurrent()
+            if app.hasEpisodeSpeed {
+                speedMenu
+            } else {
+                // Like / unlike the now-playing track (one-shot; local toggle state).
+                iconButton(app.isCurrentLiked ? "heart.fill" : "heart",
+                           tint: app.isCurrentLiked ? DZ.accent : DZ.textSec) {
+                    app.toggleLikeCurrent()
+                }
+                .disabled(app.current == nil || app.playingEpisode)
+                .help(app.isCurrentLiked ? L("Unlike") : L("Like"))
+                .accessibilityLabel(L("Like"))
+                .accessibilityValue(app.isCurrentLiked ? L("On") : L("Off"))
             }
-            .disabled(app.current == nil || app.playingEpisode)
-            .help(app.isCurrentLiked ? L("Unlike") : L("Like"))
-            .accessibilityLabel(L("Like"))
-            .accessibilityValue(app.isCurrentLiked ? L("On") : L("Off"))
             panelButton("quote.bubble", L("Lyrics"), .lyrics)
                 .disabled(app.current == nil && app.panel != .lyrics)
             if all {
@@ -251,6 +255,22 @@ struct PlayerBar: View {
         .fixedSize()
     }
 
+    /// Where the heart is for a song: an episode can't be liked, but it has a speed.
+    private var speedMenu: some View {
+        Menu {
+            EpisodeSpeedPicker().pickerStyle(.inline).labelsHidden()
+        } label: {
+            Text(AppState.speedText(app.episodeSpeed))
+                .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(app.episodeSpeed == 1 ? DZ.textSec : DZ.accent)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .fixedSize()
+        .help(L("Playback speed"))
+        .accessibilityLabel(L("Playback speed"))
+        .accessibilityValue(AppState.speedText(app.episodeSpeed))
+    }
+
     /// Opens a panel beside the page, or closes it.
     private func panelButton(_ symbol: String, _ name: String, _ panel: SidePanel) -> some View {
         let open = app.showing(panel)
@@ -268,6 +288,18 @@ struct PlayerBar: View {
             Image(systemName: symbol).font(.system(size: size)).foregroundStyle(tint)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The speeds an episode can be played at, for the player bar and the Playback menu.
+struct EpisodeSpeedPicker: View {
+    @EnvironmentObject var app: AppState
+
+    var body: some View {
+        Picker(L("Playback speed"),
+               selection: Binding(get: { app.episodeSpeed }, set: { app.setEpisodeSpeed($0) })) {
+            ForEach(AppState.episodeSpeeds, id: \.self) { Text(AppState.speedText($0)).tag($0) }
+        }
     }
 }
 

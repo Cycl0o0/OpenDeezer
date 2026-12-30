@@ -525,7 +525,12 @@ typedef struct {
   char                 *np_art;        /* artwork URL last loaded into np_cover (refetch guard) */
 
   GtkButton            *like_btn;      /* heart toggle on the now-playing bar */
-  GtkWidget            *np_link_btn;   /* Copy link for the track or episode that is playing */
+  GtkWidget            *speed_btn;     /* in its place during a podcast episode */
+  GSimpleAction        *speed_action;  /* the speed of episodes, as the engine has it */
+  double                mpris_rate;    /* last published Rate; 0 = none yet */
+  GtkWidget            *np_link_btn;   /* Copy link for the episode that is playing */
+  GtkWidget            *np_menu_btn;   /* the menu of the song that is playing */
+  GtkWidget            *np_more;       /* holds the two */
   GtkButton            *offline_btn;   /* "Download for offline" toggle on the now-playing bar */
   gboolean              cur_liked;     /* like state for the current track (from liked_ids) */
   GHashTable           *liked_ids;     /* set of liked track ids (id -> id); seeded from
@@ -785,7 +790,6 @@ static void read_shelves(App *a);
 static void library_changed(App *a);
 static void show_library(App *a);
 static gboolean queue_edit_full(App *a, int op, int from, int to, const char *js);
-#define ORDER_LIMIT 40
 static void order_retire(App *a, ListPage *l);
 static void move_dismiss(App *a);
 static void order_rows_changed(GListModel *store, guint at, guint removed, guint added, gpointer data);
@@ -815,6 +819,7 @@ static DzTrack *mpris_current_track(App *a);
 static void mpris_notify_track(App *a);
 static void mpris_notify_status(App *a, const char *status);
 static void mpris_notify_volume(App *a, double vol);
+static void speed_refresh(App *a);
 static void mpris_emit_seeked(App *a, gint64 pos_ms);
 static void mpris_setup(App *a);
 
@@ -1544,12 +1549,37 @@ static void np_share_target(App *a, char **kind_out, char **id_out) {
     *id_out = g_strdup(a->np_id);
   }
 }
+/* The song's menu, from the queue, or from the engine when a device plays; id is
+ * "" without a song. An open menu closes when the song or the listener changes:
+ * its entries were for the last one. */
+static void np_menu_set(App *a, const char *id) {
+  GObject *mb = G_OBJECT(a->np_menu_btn);
+  gboolean same = !g_strcmp0(id, g_object_get_data(mb, "tm_id")) &&
+                  GPOINTER_TO_UINT(g_object_get_data(mb, "listener_gen")) == a->listener_gen;
+  if (same && (!*id || *(const char *)g_object_get_data(mb, "tm_artist"))) return;
+  if (!same) gtk_menu_button_popdown(GTK_MENU_BUTTON(mb));
+  g_autoptr(DzTrack) t = *id ? mpris_current_track(a) : NULL;
+  if (*id && (!t || g_strcmp0(t->id, id))) {
+    g_clear_object(&t);
+    char *json = DZNowPlayingJSON();
+    g_autoptr(JsonNode) root = json ? json_from_string(json, NULL) : NULL;
+    if (json) DZFree(json);
+    if (root && JSON_NODE_HOLDS_OBJECT(root)) t = dz_track_from_json(json_node_get_object(root));
+  }
+  gboolean known = t && !g_strcmp0(t->id, id);
+  track_menu_set(GTK_WIDGET(mb), id, known ? t->name : gtk_label_get_label(a->np_title),
+                 known ? t->artist_id : "", known ? t->album : "");
+}
 static void update_np_link_button(App *a) {
   if (!a || !a->np_link_btn) return;
   char *kind = NULL, *id = NULL;
   np_share_target(a, &kind, &id);
   char *url = share_url_dup(kind, id);
   gtk_widget_set_sensitive(a->np_link_btn, url != NULL);
+  gboolean song = !g_strcmp0(kind, "track");
+  gtk_widget_set_visible(a->np_menu_btn, song);
+  gtk_widget_set_visible(a->np_link_btn, !song);
+  np_menu_set(a, song ? id : "");
   g_free(url);
   g_free(kind);
   g_free(id);
@@ -1996,7 +2026,7 @@ static void playlists_done(GObject *src, GAsyncResult *res, gpointer data) {
           char *art = jstr(pl, "artworkUrl");
           playlist_cover_remember(id, art);
           g_free(art);
-          if (tc > 1 && tc <= ORDER_LIMIT)
+          if (tc > 1 && tc <= G_MAXINT)
             g_object_set_data(G_OBJECT(row), "order-count", GUINT_TO_POINTER((guint)tc));
           gtk_list_box_append(APP->sidebar, row);
           g_free(name); g_free(owner); g_free(id); g_free(sub);
@@ -6327,13 +6357,14 @@ static void on_tm_remove(GtkButton *b, gpointer mb) {
 
 /* Rows are recycled between lists, so decide when the menu opens. */
 static void on_track_menu_open(GtkMenuButton *mb, gpointer remove_btn) {
+  gboolean playing = GTK_WIDGET(mb) == APP->np_menu_btn; /* not one of the page's songs */
   move_menu(mb);
-  gtk_widget_set_visible(GTK_WIDGET(remove_btn), can_remove_from_playlist(APP));
+  gtk_widget_set_visible(GTK_WIDGET(remove_btn), !playing && can_remove_from_playlist(APP));
   gtk_button_set_label(g_object_get_data(G_OBJECT(mb), "tm_like_btn"),
                        liked_contains(APP, g_object_get_data(G_OBJECT(mb), "tm_id"))
                            ? _("Remove from Liked Songs") : _("Add to Liked Songs"));
   ListPage *l = visible_list(APP); /* the songs of an album are there already */
-  gtk_widget_set_visible(g_object_get_data(G_OBJECT(mb), "tm_album_btn"), !l || l->kind != LOAD_ALBUM);
+  gtk_widget_set_visible(g_object_get_data(G_OBJECT(mb), "tm_album_btn"), playing || !l || l->kind != LOAD_ALBUM);
 }
 
 static GtkWidget *make_track_menu_button(void) {
@@ -7165,9 +7196,9 @@ static GVariant *mpris_get_prop(GDBusConnection *c, const char *sender, const ch
     if (!g_strcmp0(prop, "PlaybackStatus")) return g_variant_new_string(mpris_status_str(DZState()));
     if (!g_strcmp0(prop, "Metadata"))       return mpris_metadata(a);
     if (!g_strcmp0(prop, "Position"))       return g_variant_new_int64(DZPositionMS() * 1000);
-    if (!g_strcmp0(prop, "Rate"))           return g_variant_new_double(1.0);
-    if (!g_strcmp0(prop, "MinimumRate"))    return g_variant_new_double(1.0);
-    if (!g_strcmp0(prop, "MaximumRate"))    return g_variant_new_double(1.0);
+    if (!g_strcmp0(prop, "Rate"))           return g_variant_new_double(a->mpris_rate ? a->mpris_rate : 1.0);
+    if (!g_strcmp0(prop, "MinimumRate"))    return g_variant_new_double(0.5);
+    if (!g_strcmp0(prop, "MaximumRate"))    return g_variant_new_double(2.0);
     if (!g_strcmp0(prop, "Volume"))         return g_variant_new_double(DZVolume());
     if (!g_strcmp0(prop, "CanGoNext"))      return g_variant_new_boolean(TRUE);
     if (!g_strcmp0(prop, "CanGoPrevious"))  return g_variant_new_boolean(TRUE);
@@ -7192,7 +7223,12 @@ static gboolean mpris_set_prop(GDBusConnection *c, const char *sender, const cha
     mpris_notify_volume(a, v);
     return TRUE;
   }
-  if (!g_strcmp0(prop, "Rate")) return TRUE; /* fixed at 1.0, accept silently */
+  if (!g_strcmp0(prop, "Rate")) {
+    /* only an episode has a speed; for a song it stays at 1.0, accept silently */
+    if (a->episode_controls) DZSetEpisodeSpeed(g_variant_get_double(value));
+    speed_refresh(a);
+    return TRUE;
+  }
   return FALSE;
 }
 
@@ -7289,6 +7325,16 @@ static void mpris_notify_volume(App *a, double vol) {
   GVariantBuilder b;
   g_variant_builder_init(&b, G_VARIANT_TYPE("a{sv}"));
   g_variant_builder_add(&b, "{sv}", "Volume", g_variant_new_double(vol));
+  g_dbus_connection_emit_signal(
+      a->bus, NULL, MPRIS_OBJ_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+      g_variant_new("(sa{sv}as)", MPRIS_PLAYER_IFC, &b, NULL), NULL);
+}
+
+static void mpris_notify_rate(App *a) {
+  if (!a->bus) return;
+  GVariantBuilder b;
+  g_variant_builder_init(&b, G_VARIANT_TYPE("a{sv}"));
+  g_variant_builder_add(&b, "{sv}", "Rate", g_variant_new_double(a->mpris_rate));
   g_dbus_connection_emit_signal(
       a->bus, NULL, MPRIS_OBJ_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
       g_variant_new("(sa{sv}as)", MPRIS_PLAYER_IFC, &b, NULL), NULL);
@@ -8241,7 +8287,9 @@ static void artist_apply(ArtistPage *ap, const char *json) {
       gtk_widget_add_css_class(dl, "numeric");
       adw_action_row_add_suffix(ADW_ACTION_ROW(row), dl);
       g_free(dt);
-      add_copy_suffix(row, "track", t->id);
+      GtkWidget *mb = make_track_menu_button();
+      track_menu_set(mb, t->id, t->name, t->artist_id, t->album);
+      adw_action_row_add_suffix(ADW_ACTION_ROW(row), mb);
       g_object_set_data(G_OBJECT(row), "idx", GINT_TO_POINTER((int)i));
       gtk_list_box_append(GTK_LIST_BOX(lb), row);
     }
@@ -8365,7 +8413,7 @@ static GtkWidget *page_column(GtkWidget **box) {
 }
 
 static void open_artist(App *a, const char *artist_id) {
-  if (!artist_id || !*artist_id) { toast(a, _("No artist for this track")); return; }
+  if (!artist_id || !*artist_id || !strcmp(artist_id, "0")) { toast(a, _("No artist for this track")); return; }
   ArtistPage *top = artist_of(adw_navigation_view_get_visible_page(a->nav));
   if (top && g_strcmp0(top->id, artist_id) == 0) return; /* already there */
 
@@ -9989,7 +10037,6 @@ static GtkWidget *upnext_make_row(App *a, JsonObject *o, guint i, int cur, guint
     set_hint(dot, _("Available offline"));
     adw_action_row_add_suffix(ADW_ACTION_ROW(row), dot);
   }
-  add_copy_suffix(row, "track", id);
   GtkWidget *up = gtk_button_new_from_icon_name("go-up-symbolic");
   gtk_widget_add_css_class(up, "flat");
   gtk_widget_set_valign(up, GTK_ALIGN_CENTER);
@@ -10016,6 +10063,10 @@ static GtkWidget *upnext_make_row(App *a, JsonObject *o, guint i, int cur, guint
   g_object_set_data(G_OBJECT(rm), "qidx", GINT_TO_POINTER((int)i));
   g_signal_connect(rm, "clicked", G_CALLBACK(on_upnext_remove), a);
   adw_action_row_add_suffix(ADW_ACTION_ROW(row), rm);
+  g_autoptr(DzTrack) t = dz_track_from_json(o);
+  GtkWidget *mb = make_track_menu_button();
+  track_menu_set(mb, t->id, t->name, t->artist_id, t->album);
+  adw_action_row_add_suffix(ADW_ACTION_ROW(row), mb);
 
   g_free(id); g_free(name); g_free(artist); g_free(album);
   return row;
@@ -11029,6 +11080,60 @@ static void flow_open(App *a) {
  * 300 ms poll: scrubber position, transport icon, natural-finish auto-advance
  * ------------------------------------------------------------------------- */
 
+/* The speed of podcast episodes: shown while one plays here, kept by the engine. */
+static void speed_refresh(App *a) {
+  if (!a->speed_btn) return;
+  double speed = DZEpisodeSpeed();
+  gtk_widget_set_visible(a->speed_btn, a->episode_controls);
+  gtk_widget_set_visible(GTK_WIDGET(a->like_btn), !a->episode_controls);
+  char *text = g_strdup_printf("%g×", speed);
+  if (g_strcmp0(gtk_menu_button_get_label(GTK_MENU_BUTTON(a->speed_btn)), text)) {
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(a->speed_btn), text);
+    g_simple_action_set_state(a->speed_action, g_variant_new_double(speed));
+    char *name = g_strdup_printf("%s: %s", _("Playback speed"), text);
+    set_accessible_name(a->speed_btn, name);
+    g_free(name);
+  }
+  g_free(text);
+  double rate = a->episode_controls ? speed : 1.0;
+  if (rate != a->mpris_rate) {
+    a->mpris_rate = rate;
+    mpris_notify_rate(a);
+  }
+}
+
+static void on_episode_speed(GSimpleAction *act, GVariant *speed, gpointer data) {
+  (void)act;
+  DZSetEpisodeSpeed(g_variant_get_double(speed));
+  speed_refresh(data);
+}
+
+static GtkWidget *build_speed_button(App *a) {
+  a->speed_action = g_simple_action_new_stateful("episode-speed", G_VARIANT_TYPE_DOUBLE,
+                                                 g_variant_new_double(1.0));
+  g_signal_connect(a->speed_action, "activate", G_CALLBACK(on_episode_speed), a);
+  g_action_map_add_action(G_ACTION_MAP(a->app), G_ACTION(a->speed_action));
+  static const double speeds[] = {0.5, 0.75, 1, 1.25, 1.5, 1.75, 2};
+  GMenu *menu = g_menu_new();
+  for (guint i = 0; i < G_N_ELEMENTS(speeds); i++) {
+    char *text = g_strdup_printf("%g×", speeds[i]);
+    GMenuItem *item = g_menu_item_new(text, NULL);
+    g_menu_item_set_action_and_target(item, "app.episode-speed", "d", speeds[i]);
+    g_menu_append_item(menu, item);
+    g_object_unref(item);
+    g_free(text);
+  }
+  GtkWidget *b = gtk_menu_button_new();
+  gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(b), G_MENU_MODEL(menu));
+  g_object_unref(menu);
+  gtk_widget_add_css_class(b, "flat");
+  gtk_widget_add_css_class(b, "numeric");
+  gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+  gtk_widget_set_tooltip_text(b, _("Playback speed"));
+  gtk_widget_set_visible(b, FALSE);
+  return a->speed_btn = b;
+}
+
 static gboolean tick(gpointer data) {
   App *a = data;
   /* A job may finish after the dialog is dismissed. Sample the version
@@ -11052,6 +11157,7 @@ static gboolean tick(gpointer data) {
     set_hint(GTK_WIDGET(a->prev_btn), prev);
     set_hint(GTK_WIDGET(a->next_btn), next);
   }
+  speed_refresh(a);
   if (state == 4) show_play_error(a);
   else if (state == 2 || state == 3) a->play_error_shown = FALSE;
   if ((state == 2) != a->shows_pause) {
@@ -12151,7 +12257,7 @@ static void on_about(GSimpleAction *action, GVariant *param, gpointer data) {
   adw_about_dialog_set_application_name(ADW_ABOUT_DIALOG(about), "OpenDeezer");
   adw_about_dialog_set_application_icon(ADW_ABOUT_DIALOG(about), "org.opendeezer.OpenDeezer");
   adw_about_dialog_set_developer_name(ADW_ABOUT_DIALOG(about), "Cycl0o0");
-  adw_about_dialog_set_version(ADW_ABOUT_DIALOG(about), "4.1.1");
+  adw_about_dialog_set_version(ADW_ABOUT_DIALOG(about), "4.1.2");
   adw_about_dialog_set_comments(ADW_ABOUT_DIALOG(about), comments);
   adw_about_dialog_set_license_type(ADW_ABOUT_DIALOG(about), GTK_LICENSE_AGPL_3_0);
   adw_about_dialog_set_copyright(ADW_ABOUT_DIALOG(about), "© Cycl0o0");
@@ -12162,7 +12268,7 @@ static void on_about(GSimpleAction *action, GVariant *param, gpointer data) {
       "application-name", "OpenDeezer",
       "application-icon", "org.opendeezer.OpenDeezer",
       "developer-name", "Cycl0o0",
-      "version", "4.1.1",
+      "version", "4.1.2",
       "comments", comments,
       "license-type", GTK_LICENSE_AGPL_3_0,
       "copyright", "© Cycl0o0",
@@ -12749,6 +12855,7 @@ static GtkWidget *build_now_playing(App *a) {
   set_hint(GTK_WIDGET(a->like_btn), _("Like"));
   g_signal_connect(a->like_btn, "clicked", G_CALLBACK(on_like_clicked), a);
   gtk_box_append(GTK_BOX(info), GTK_WIDGET(a->like_btn));
+  gtk_box_append(GTK_BOX(info), build_speed_button(a));
 
   /* "Download for offline" — Premium-gated; the icon flips to a check once the
    * current track is saved (update_offline_button, driven by update_now_playing_ui) */
@@ -12781,7 +12888,13 @@ static GtkWidget *build_now_playing(App *a) {
   set_accessible_name(a->np_link_btn, _("Copy link"));
   gtk_widget_set_sensitive(a->np_link_btn, FALSE); /* enabled once something plays */
   g_signal_connect(a->np_link_btn, "clicked", G_CALLBACK(on_np_link_clicked), a);
-  gtk_box_append(GTK_BOX(info), a->np_link_btn);
+  a->np_menu_btn = make_track_menu_button();
+  track_menu_set(a->np_menu_btn, "", "", "", "");
+  gtk_widget_set_visible(a->np_menu_btn, FALSE);
+  a->np_more = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_box_append(GTK_BOX(a->np_more), a->np_link_btn);
+  gtk_box_append(GTK_BOX(a->np_more), a->np_menu_btn);
+  gtk_box_append(GTK_BOX(info), a->np_more);
 
   /* transport */
   a->prev_btn = transport_button("media-skip-backward-symbolic");
@@ -13016,7 +13129,7 @@ static void setup_adaptive_layout(App *a) {
       G_OBJECT(a->np_top), "spacing", 6,
       G_OBJECT(a->np_transport), "halign", GTK_ALIGN_CENTER,
       G_OBJECT(a->search), "width-request", -1,
-      G_OBJECT(a->np_link_btn), "visible", FALSE, /* room for the title */
+      G_OBJECT(a->np_more), "visible", FALSE, /* room for the title */
       NULL);
   adw_application_window_add_breakpoint(a->win, bp);
 }

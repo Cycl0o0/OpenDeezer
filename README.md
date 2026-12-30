@@ -57,7 +57,7 @@ Prebuilt binaries for everything are on the [Releases](../../releases) page.
   thing in RAM, and your listening history keeps podcasts out of the music
   top-tracks/artists stats.
 
-Android TV has no Explore, no album or song details, no lyrics and no podcasts in search.
+Android TV has no Explore, no lyrics and no podcasts in search.
 
 **Library editing**
 - **Like / unlike** tracks; **save** albums and **follow** artists and playlists; **add
@@ -101,6 +101,8 @@ Android TV has no Explore, no album or song details, no lyrics and no podcasts i
   and **Clear**. It surfaces as sheets on macOS/iOS, a dock on KDE, a sidebar on
   GNOME, a flyout on Windows, phone/TV screens on Android, and the TUI queue view.
 - **Gapless** transitions, **crossfade**, **ReplayGain** loudness normalization.
+- **Playback speed** for podcast episodes, from 0.5× to 2×. The voice keeps its pitch, and
+  the app remembers the speed. Music always plays at its own speed.
 - **Sleep timer** — pause after 15/30/45/60 min or at the end of the current
   track, with a smooth fade-out (on every client + the web remote).
 - **Output-device selection** on Linux and Windows. On macOS, iOS and Android the
@@ -258,7 +260,7 @@ Progress goes to stderr. Completed and reused paths go to stdout in source order
 | s | stop | | t | cycle theme |
 | T | sleep timer | | D | choose download options for a track, album or playlist (paid plans) |
 | , | settings and equalizer | | X / del | remove track from your playlist |
-| i | about | | | |
+| i | about | | S | speed of podcast episodes |
 | ? | help | | q | quit |
 
 Home screen entries: Liked Songs · My Playlists · Saved albums · Followed artists ·
@@ -278,11 +280,12 @@ the selection or are already in the destination, **y** keeps every occurrence
 and **n** cancels. Check the destination after an uncertain response.
 
 Open an editable playlist from **My Playlists** and clear any local filter.
-Press **J** or **K** on a song to preview a move down or up. Use **↑/↓** to
-choose its final position, **Enter** to save or **Esc** to cancel. Playback
-keeps its current queue. Moving requires 2 to 40 distinct tracks because the
-service takes a full replacement list and could drop repeated songs. If the
-save is uncertain, reopen the playlist to check its order before editing again.
+Press **J** or **K** on a song to preview a move down or up. Use **↑/↓**,
+**PgUp/PgDn**, **Home** and **End** to choose its final position, **Enter** to
+save or **Esc** to cancel. Playback keeps its current queue. A playlist that
+holds the same song twice can't be reordered: the service takes a list of songs
+and could drop one of the two. If the save is uncertain, reopen the playlist to
+check its order before editing again.
 
 In **My Playlists**, press **N** to create a private playlist or **R** to
 edit a playlist you own. **Tab** and **Shift+Tab** move between the title,

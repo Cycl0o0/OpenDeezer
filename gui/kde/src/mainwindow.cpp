@@ -52,6 +52,7 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QListWidget>
+#include <QActionGroup>
 #include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
@@ -119,6 +120,8 @@ extern "C" void  DZSetGapless(int on);
 extern "C" int   DZGapless(void);
 extern "C" void  DZSetCrossfadeMS(int ms);
 extern "C" int   DZCrossfadeMS(void);
+extern "C" double DZEpisodeSpeed(void);
+extern "C" void  DZSetEpisodeSpeed(double speed);
 extern "C" void  DZPreload(char *trackID, long long durationMs);
 
 // DZDownloadDir returns the configured download folder (malloc'd — free with DZFree);
@@ -803,6 +806,11 @@ void MainWindow::setupMpris() {
     connect(m_mpris, &MprisController::volumeChangeRequested, this, [this](double v) {
         m_vol->setValue(static_cast<int>(qRound(qBound(0.0, v, 1.0) * 100)));
     });
+    connect(m_mpris, &MprisController::rateChangeRequested, this, [this](double v) {
+        if (episodeHere()) // a song has no other speed
+            DZSetEpisodeSpeed(v);
+        syncSpeed(episodeHere());
+    });
     connect(m_mpris, &MprisController::raiseRequested, this, [this] {
         showNormal();
         raise();
@@ -1271,7 +1279,7 @@ void MainWindow::buildMenu() {
     auto *about = help->addAction(tr("&About OpenDeezer"));
     connect(about, &QAction::triggered, this, [this] {
         QString text =
-            QStringLiteral("<h3>OpenDeezer 4.1.1</h3><p>") +
+            QStringLiteral("<h3>OpenDeezer 4.1.2</h3><p>") +
             tr("A Deezer client for the desktop.") + QStringLiteral("</p>");
         // Show the signed-in account tier (from DZAccountJSON) when available.
         if (m_haveAccount && !m_accountName.isEmpty())
@@ -1869,6 +1877,13 @@ QWidget *MainWindow::buildTransport() {
     connect(m_likeBtn, &QToolButton::clicked, this, &MainWindow::toggleLikeCurrent);
     setLikeButton(false);
     h->addWidget(m_likeBtn);
+
+    m_speedBtn = iconButton({}, tr("Playback speed"));
+    m_speedBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_speedBtn->setPopupMode(QToolButton::InstantPopup);
+    m_speedBtn->setMenu(speedMenu());
+    m_speedBtn->hide();
+    h->addWidget(m_speedBtn);
 
     m_prevBtn = iconButton(style()->standardIcon(QStyle::SP_MediaSkipBackward), tr("Previous"));
     m_playBtn = iconButton(style()->standardIcon(QStyle::SP_MediaPlay), tr("Play"));
@@ -3165,7 +3180,7 @@ bool editableOrder(const QString &id, const QByteArray &browse, const QJsonObjec
     const auto rows = list.value("tracks").toArray();
     if (metadata.contains("error") || !matchingPlaylist(list, id) || data.value("id").toString() != id ||
         !data.value("canEdit").toBool() || data.value("trackCount").toInt(-1) != rows.size() ||
-        rows.size() < 2 || rows.size() > 40)
+        rows.size() < 2)
         return false;
     for (const auto &value : rows) {
         const auto row = value.toObject();
@@ -3184,6 +3199,20 @@ bool repeatedSongs(const QVector<Track> &tracks) {
         seen.insert(t.id);
     }
     return false;
+}
+
+// The move was accepted and the playlist, read twice since, has another order.
+bool otherOrder(const QString &id, const QJsonObject &reply, const QByteArray &browse) {
+    const auto list = QJsonDocument::fromJson(browse).object();
+    const auto order = reply.value("order").toArray(), rows = list.value("tracks").toArray();
+    if (reply.contains("error") || reply.value("status").toString() != "differs" || order.isEmpty() ||
+        !matchingPlaylist(list, id) || rows.size() != order.size())
+        return false;
+    for (int i = 0; i < rows.size(); ++i) {
+        const auto song = rows.at(i).toObject();
+        if (song.value("id") != order.at(i) || song.contains("kind")) return false;
+    }
+    return true;
 }
 
 bool verifiedMove(const QString &id, const QJsonArray &expected,
@@ -3877,7 +3906,7 @@ void MainWindow::previewPlaylistMove(int row) {
     const auto songs = m_tableTracks;
     const int count = int(songs.size());
     if (!current() || m_playlistForm || !m_canMove || !m_currentPlaylistCanEdit ||
-        owner.isEmpty() || id.isEmpty() || row < 0 || row >= count || count < 2 || count > 40 ||
+        owner.isEmpty() || id.isEmpty() || row < 0 || row >= count || count < 2 ||
         repeatedSongs(songs)) return;
 
     PlaylistSettingsDialog dialog(this);
@@ -3982,6 +4011,14 @@ void MainWindow::previewPlaylistMove(int row) {
     *approval = false;
     if (result != QDialog::Accepted || !dialog.saving || !watcher.isFinished() || !current()) return;
     const auto answer = watcher.result();
+    if (otherOrder(id, answer.reply, answer.rows)) {
+        // Deezer said yes and has another order. It is the one to go on from.
+        m_tableTracks = parseTracks(answer.rows);
+        fillTrackTable(m_trackTable, m_tableTracks);
+        m_canMove = true;
+        statusBar()->showMessage(tr("The order on Deezer may differ from the one you chose. This is the order there now."));
+        return;
+    }
     if (!verifiedMove(id, expected, answer.reply, answer.rows)) {
         // Keep the displayed snapshot and require a new read. Never retry a write.
         retirePlaylistOrder();
@@ -4251,8 +4288,6 @@ void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
                     return;
                 }
                 QMenu menu(this);
-                QAction *goArtist = menu.addAction(tr("Go to Artist"));
-                goArtist->setEnabled(!t.artistId.isEmpty());
                 addDetailActions(menu, t, table != m_trackTable || m_currentAlbumId.isEmpty());
                 QAction *showLy = menu.addAction(tr("Show Lyrics"));
                 QAction *radio  = menu.addAction(tr("Start radio"));
@@ -4287,8 +4322,7 @@ void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
                 const auto epoch = m_orderEpoch;
                 QAction *move = nullptr;
                 if (table == m_trackTable && m_canMove && m_currentPlaylistCanEdit &&
-                    !m_currentPlaylistId.isEmpty() && !m_playlistForm && m_tableTracks.size() >= 2 &&
-                    m_tableTracks.size() <= 40) {
+                    !m_currentPlaylistId.isEmpty() && !m_playlistForm && m_tableTracks.size() >= 2) {
                     if (repeatedSongs(m_tableTracks)) {
                         menu.addAction(tr("Moving songs is unavailable because this playlist has repeats."))->setEnabled(false);
                     } else {
@@ -4303,9 +4337,7 @@ void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
                 QAction *copy = addCopyAction(&menu, QStringLiteral("track"), t.id);
                 QAction *chosen = menu.exec(table->viewport()->mapToGlobal(pos));
                 if (!chosen || listener != m_listenerGen || m_profileSwitching) return;
-                if (chosen == goArtist)
-                    openArtist(t.artistId);
-                else if (chosen == showLy)
+                if (chosen == showLy)
                     openLyricsFor(t.id, t.name + QStringLiteral("   ·   ") + t.artistLine);
                 else if (chosen == radio)
                     startTrackRadio(t.id);
@@ -5378,6 +5410,19 @@ void MainWindow::openArtistForCurrent() {
         return;
     }
     openArtist(m_current.artistId);
+}
+
+// The one that plays, here or on the connected device.
+void MainWindow::openAlbumForCurrent() {
+    Track t;
+    if (castingNow())
+        t = parseTrack(QJsonDocument::fromJson(takeJson(DZNowPlayingJSON())).object());
+    else if (m_hasCurrent)
+        t = m_current;
+    if (t.id.isEmpty())
+        statusBar()->showMessage(tr("Nothing is playing"), 3000);
+    else
+        goToAlbum(t.id);
 }
 
 void MainWindow::openArtist(const QString &artistId) {
@@ -6604,6 +6649,47 @@ void MainWindow::refreshConnectButton() {
     }
 }
 
+// ---- the speed of podcast episodes ----------------------------------------
+
+bool MainWindow::episodeHere() const { return m_currentIsEpisode && !castingNow(); }
+
+static QString speedText(double speed) { return QLocale().toString(speed, 'g', 3) + QStringLiteral("×"); }
+
+QMenu *MainWindow::speedMenu() {
+    if (m_speedMenu)
+        return m_speedMenu;
+    m_speedMenu = new QMenu(tr("Playback speed"), this);
+    m_speedMenu->setEnabled(false);
+    auto *group = new QActionGroup(m_speedMenu);
+    for (const double speed : {0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0}) {
+        QAction *a = group->addAction(m_speedMenu->addAction(speedText(speed)));
+        a->setCheckable(true);
+        a->setData(speed);
+        connect(a, &QAction::triggered, this, [this, speed] {
+            DZSetEpisodeSpeed(speed);
+            syncSpeed(episodeHere());
+        });
+    }
+    return m_speedMenu;
+}
+
+void MainWindow::syncSpeed(bool episode) {
+    const double speed = DZEpisodeSpeed();
+    const QString text = speedText(speed);
+    if (m_speedMenu->isEnabled() != episode)
+        m_speedMenu->setEnabled(episode);
+    m_speedBtn->setVisible(episode);
+    m_likeBtn->setVisible(!episode);
+    if (m_speedBtn->text() != text) {
+        m_speedBtn->setText(text);
+        m_speedBtn->setAccessibleName(tr("Playback speed") + QStringLiteral(": ") + text);
+        for (QAction *a : m_speedMenu->actions())
+            a->setChecked(a->data().toDouble() == speed);
+    }
+    if (m_mpris)
+        m_mpris->updateRate(episode ? speed : 1.0);
+}
+
 // ---- poll loop ------------------------------------------------------------
 
 void MainWindow::tick() {
@@ -6619,7 +6705,8 @@ void MainWindow::tick() {
     const int   st  = DZState();
     const qint64 pos = DZPositionMS();
     const qint64 dur = DZDurationMS();
-    const bool episode = m_currentIsEpisode && !castingNow();
+    const bool episode = episodeHere();
+    syncSpeed(episode);
     if (m_prevBtn->property("episode").toBool() != episode) {
         m_prevBtn->setProperty("episode", episode);
         m_prevBtn->setToolTip(episode ? tr("Back 15 seconds") : tr("Previous"));

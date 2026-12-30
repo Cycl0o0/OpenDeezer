@@ -635,6 +635,9 @@ enum Core {
     static var autoplayMissCount: Int { Int(DZAutoplayMissCount()) }
     static func setCrossfadeMS(_ ms: Int) { DZSetCrossfadeMS(Int32(ms)) }
     static var crossfadeMS: Int { Int(DZCrossfadeMS()) }
+    /// How fast podcast episodes are played, 0.5 to 2. Songs always play at 1.
+    static func setEpisodeSpeed(_ speed: Double) { DZSetEpisodeSpeed(speed) }
+    static var episodeSpeed: Double { DZEpisodeSpeed() }
     /// Preloads the next track for a gapless/crossfaded transition.
     static func preload(_ trackID: String, durationMs: Int64) {
         withC(trackID) { DZPreload($0, Int64(durationMs)) }

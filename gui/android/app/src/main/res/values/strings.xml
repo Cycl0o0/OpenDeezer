@@ -399,6 +399,7 @@
     <string name="playlist_added">Tracks saved.</string>
     <string name="playlist_partial">Playlist created. Check its tracks before adding them again.</string>
     <string name="playlist_selection_changed">The playlist changed. Check its tracks and choose again.</string>
+    <string name="playlist_move_differs">The order on Deezer may differ from the one you chose. This is the order there now.</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">New Flow</string>
@@ -550,6 +551,7 @@
     <string name="pod_unplay">Mark as unplayed</string>
     <string name="pod_back">Back 15 seconds</string>
     <string name="pod_forward">Forward 30 seconds</string>
+    <string name="playback_speed">Playback speed</string>
     <string name="share_privacy">Listening privacy</string>
     <string name="share_private">Private listening</string>
     <string name="share_private_hint">Pause both services. Local history stays on.</string>
@@ -600,6 +602,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">Go to album</string>
+    <string name="action_go_to_artist">Go to artist</string>
     <string name="album_open_failed">Couldn\'t open the album</string>
     <string name="song_without_album">This song is not part of an album.</string>
     <string name="song_details">Song details</string>

@@ -240,6 +240,7 @@ final class AppState: ObservableObject {
     @Published var shuffle = false
     @Published var repeatMode: RepeatMode = .off
     @Published var playingEpisode = false   // current item is a podcast episode (standalone)
+    @Published private(set) var episodeSpeed = 1.0 // for every episode; the engine keeps it
     @Published var autoplayAsk = false
     private var autoplayBusy = false
     private var autoplayClosing = false
@@ -1595,7 +1596,7 @@ final class AppState: ObservableObject {
                 // A later edit can supersede even a verified gateway move.
                 let expected = draft.preview(destination).map(\.id)
                 guard reply?.id == id, reply?.order == expected else { return ("unconfirmed", nil, rows) }
-                guard rows?.map(\.id) == expected else { return ("changed", nil, rows) }
+                guard rows?.map(\.id) == expected else { return ("differs", nil, rows) }
             }
             return (reply?.status ?? "unconfirmed", reply?.order, rows)
         }.value
@@ -1621,6 +1622,8 @@ final class AppState: ObservableObject {
         switch status {
         case "ok": return
         case "changed": message = L("The playlist changed. Review the order before moving a song.")
+        case "differs" where fresh != nil:
+            message = L("The order on Deezer may differ from the one you chose. This is the order there now.")
         case "readonly": message = L("You can’t edit this playlist.")
         case "repeated": message = L("You can’t move songs in a playlist with repeated tracks.")
         default: message = L("Check Playlists before trying again. Deezer didn’t confirm the change.")
@@ -2174,6 +2177,26 @@ final class AppState: ObservableObject {
         settings.save()
     }
 
+    // MARK: speed of podcast episodes (kept by the engine)
+
+    static let episodeSpeeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+    static func speedText(_ speed: Double) -> String { speed.formatted() + "×" }
+
+    /// An episode plays here, so its speed can be changed. A device has its own.
+    var hasEpisodeSpeed: Bool { playingEpisode && !isConnectedRemote }
+
+    func setEpisodeSpeed(_ speed: Double) {
+        Core.setEpisodeSpeed(speed)
+        syncEpisodeSpeed()
+    }
+
+    private func syncEpisodeSpeed() {
+        let speed = Core.episodeSpeed
+        guard speed != episodeSpeed else { return }
+        episodeSpeed = speed
+        nowPlaying.updatePlayback(state: state, positionMs: positionMs, durationMs: durationMs)
+    }
+
     // MARK: sleep timer (engine-owned timing; sleepMode mirrors the armed choice)
 
     // Arm or replace the sleep timer. mode: 0 = off, N > 0 = pause (with a
@@ -2690,6 +2713,7 @@ final class AppState: ObservableObject {
         if format != outputFormat { outputFormat = format }
         let preview = Core.isPreview()
         if preview != isPreview { isPreview = preview }
+        syncEpisodeSpeed()
         // Mirror volume changed externally (phone remote / control API / remote
         // device) while no local send is pending, so the slider tracks reality
         // and the next local nudge can't snap audio to a stale value.

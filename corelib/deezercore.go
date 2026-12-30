@@ -345,6 +345,7 @@ func DZPodcastLibraryJSON(listener, request *C.char) *C.char {
 // DZPlaylistFormJSON reads or saves playlist settings for the initiating listener.
 // Move one track with action "move", id, tracks (complete displayed IDs), from
 // and to (zero-based). Reload after every answer. Never replay a lost reply.
+// Status "differs" means that Deezer accepted the move and shows another order.
 // The caller owns the returned JSON string and releases it with DZFree.
 //
 //export DZPlaylistFormJSON
@@ -1497,6 +1498,25 @@ func DZCrossfadeMS() C.int {
 	v := 0
 	withPlayer(func(p *audio.Player) { v = p.CrossfadeMS() })
 	return C.int(v)
+}
+
+// DZEpisodeSpeed returns how fast podcast episodes are played, from 0.5 to 2 (1 is
+// normal). The voice keeps its pitch, and music always plays at 1. Positions and
+// durations stay in the episode's own time.
+//
+//export DZEpisodeSpeed
+func DZEpisodeSpeed() C.double {
+	v := 1.0
+	withPlayer(func(p *audio.Player) { v = p.EpisodeSpeed() })
+	return C.double(v)
+}
+
+// DZSetEpisodeSpeed changes the speed of the current episode and of later ones, and
+// saves it. A value outside 0.5 to 2 is moved to the nearest end.
+//
+//export DZSetEpisodeSpeed
+func DZSetEpisodeSpeed(speed C.double) {
+	withPlayerNotify(func(p *audio.Player) { p.SetEpisodeSpeed(float64(speed)) })
 }
 
 // DZSetSleepTimer arms the sleep timer: pause after `minutes` (with a fade-out),

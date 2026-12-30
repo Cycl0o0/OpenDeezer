@@ -1123,6 +1123,9 @@
   <data name="Menu_GoToAlbum" xml:space="preserve">
     <value>एल्बम पर जाएँ</value>
   </data>
+  <data name="Menu_GoToArtist" xml:space="preserve">
+    <value>कलाकार पर जाएँ</value>
+  </data>
   <data name="Menu_SongDetails" xml:space="preserve">
     <value>गाने का विवरण</value>
   </data>
@@ -1469,6 +1472,9 @@
   <data name="Pod_Forward" xml:space="preserve">
     <value>30 सेकंड आगे जाएँ</value>
   </data>
+  <data name="Tooltip_Speed" xml:space="preserve">
+    <value>प्लेबैक की गति</value>
+  </data>
   <data name="Files_Title" xml:space="preserve">
     <value>डाउनलोड</value>
   </data>
@@ -1582,6 +1588,9 @@
   </data>
   <data name="Move_Changed" xml:space="preserve">
     <value>सेव करने के बाद प्लेलिस्ट बदल गई। नया क्रम जाँचने के लिए इसे फिर से लोड करें।</value>
+  </data>
+  <data name="Move_Differs" xml:space="preserve">
+    <value>Deezer पर क्रम आपके चुने हुए क्रम से अलग हो सकता है। अभी वहाँ यही क्रम है।</value>
   </data>
   <data name="Move_Unconfirmed" xml:space="preserve">
     <value>गाने की जगह बदलने की पुष्टि नहीं हो सकी। दोबारा कोशिश करने से पहले प्लेलिस्ट फिर से लोड करके क्रम जाँचें।</value>

@@ -364,6 +364,7 @@
     <string name="playlist_added">गाने सेव हो गए।</string>
     <string name="playlist_partial">प्लेलिस्ट बन गई। गाने दोबारा जोड़ने से पहले उसकी जाँच करें।</string>
     <string name="playlist_selection_changed">प्लेलिस्ट बदल गई है। गाने जाँचें और फिर से चुनें।</string>
+    <string name="playlist_move_differs">Deezer पर क्रम आपके चुने हुए क्रम से अलग हो सकता है। अभी वहाँ यही क्रम है।</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">नया Flow</string>
@@ -515,6 +516,7 @@
     <string name="pod_unplay">अनसुना के रूप में चिह्नित करें</string>
     <string name="pod_back">15 सेकंड पीछे जाएँ</string>
     <string name="pod_forward">30 सेकंड आगे जाएँ</string>
+    <string name="playback_speed">प्लेबैक की गति</string>
     <string name="share_privacy">सुनने की गोपनीयता</string>
     <string name="share_private">निजी रूप से सुनें</string>
     <string name="share_private_hint">दोनों सेवाएँ रोकें। स्थानीय इतिहास चालू रहेगा।</string>
@@ -565,6 +567,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">एल्बम पर जाएँ</string>
+    <string name="action_go_to_artist">कलाकार पर जाएँ</string>
     <string name="album_open_failed">एल्बम नहीं खुल सका</string>
     <string name="song_without_album">यह गाना किसी एल्बम का हिस्सा नहीं है।</string>
     <string name="song_details">गाने का विवरण</string>

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"unicode"
@@ -130,6 +131,14 @@ func (m *Model) moveKey(key string) tea.Cmd {
 		r.to = min(len(r.ids)-1, r.to+1)
 	case "K", "k", "up":
 		r.to = max(0, r.to-1)
+	case "pgdown":
+		r.to = min(len(r.ids)-1, r.to+m.moveRows())
+	case "pgup":
+		r.to = max(0, r.to-m.moveRows())
+	case "home":
+		r.to = 0
+	case "end":
+		r.to = len(r.ids) - 1
 	case "enter":
 		if r.to == r.from || !m.moveFits() {
 			return nil
@@ -149,6 +158,10 @@ func (m *Model) finishMove(msg songMoveMsg) tea.Cmd {
 		return nil
 	}
 	m.retireMove()
+	if errors.Is(msg.err, deezer.ErrPlaylistOrderDiffers) && m.showOrder(msg.order) {
+		m.status = i18n.T("The order on Deezer may differ from the one you chose. This is the order there now.")
+		return nil
+	}
 	if msg.err != nil {
 		// The server might have committed the move even if its answer was lost.
 		// Retire this snapshot so another keypress cannot submit it again.
@@ -168,28 +181,40 @@ func (m *Model) finishMove(msg songMoveMsg) tea.Cmd {
 		}
 		return nil
 	}
-	// Rebuild both the rows and the subsequent Play selection from readback.
-	// The currently playing queue is an independent snapshot.
-	byID := make(map[string]deezer.Track, len(m.browse))
-	for _, t := range m.browse {
-		byID[t.ID] = t
-	}
-	tracks := make([]deezer.Track, len(msg.order))
-	items := make([]list.Item, len(tracks))
-	for i, id := range msg.order {
-		tracks[i] = byID[id]
-		items[i] = trackRow(tracks[i])
-	}
-	m.browse = tracks
-	m.list.SetItems(items)
+	m.showOrder(msg.order)
 	m.list.Select(r.to)
 	m.status = i18n.Tf("Moved track %d to position %d.", r.from+1, r.to+1)
 	return nil
 }
 
+// showOrder rebuilds both the rows and the subsequent Play selection from readback.
+// The currently playing queue is an independent snapshot. It returns false when the
+// order does not hold the songs on screen.
+func (m *Model) showOrder(order []string) bool {
+	byID := make(map[string]deezer.Track, len(m.browse))
+	for _, t := range m.browse {
+		byID[t.ID] = t
+	}
+	tracks := make([]deezer.Track, len(order))
+	items := make([]list.Item, len(tracks))
+	for i, id := range order {
+		t, ok := byID[id]
+		if !ok || len(order) != len(m.browse) {
+			return false
+		}
+		tracks[i], items[i] = t, trackRow(t)
+	}
+	m.browse = tracks
+	m.list.SetItems(items)
+	return true
+}
+
+// moveRows is how many songs the preview shows.
+func (m *Model) moveRows() int { return max(1, min(m.height-3, len(m.browse))) }
+
 func (m *Model) movePrompt() string {
 	r := m.move
-	return i18n.Tf("Move track %d to position %d", r.from+1, r.to+1) + "\n" + i18n.T("↑/↓ choose position · enter save · esc cancel")
+	return i18n.Tf("Move track %d to position %d", r.from+1, r.to+1) + "\n" + i18n.T("↑/↓ PgUp/PgDn choose position · enter save · esc cancel")
 }
 
 func (m *Model) moveFits() bool {
@@ -207,7 +232,7 @@ func (m *Model) moveView() string {
 	// Preview in a private slice. The real rows change only on verified success.
 	preview := slices.Clone(m.browse)
 	preview = slices.Insert(slices.Delete(preview, r.from, r.from+1), r.to, m.browse[r.from])
-	count := min(m.height-3, len(preview))
+	count, digits := m.moveRows(), len(strconv.Itoa(len(preview)))
 	first := min(max(0, r.to-count/2), len(preview)-count)
 	lines := []string{m.movePrompt(), ""}
 	for i := first; i < first+count; i++ {
@@ -218,7 +243,7 @@ func (m *Model) moveView() string {
 			}
 			return c
 		}, t.Name+" · "+t.ArtistLine())
-		line := fmt.Sprintf("%2d  %s", i+1, text)
+		line := fmt.Sprintf("%*d  %s", max(2, digits), i+1, text)
 		if i == r.to {
 			line = accent.Render("› " + line)
 		} else {

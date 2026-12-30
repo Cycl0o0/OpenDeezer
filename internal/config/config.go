@@ -451,6 +451,18 @@ func SaveVolume(v float64) error {
 
 func clampVolume(v float64) float64 { return math.Max(0, math.Min(1, v)) }
 
+// LoadEpisodeSpeed returns the speed podcast episodes are played at, and false when none
+// is saved. The player checks its range.
+func LoadEpisodeSpeed() (v float64, ok bool) {
+	v, err := strconv.ParseFloat(readFile("episode-speed.txt"), 64)
+	return v, err == nil && !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// SaveEpisodeSpeed persists the speed of podcast episodes.
+func SaveEpisodeSpeed(v float64) error {
+	return writeFile("episode-speed.txt", strconv.FormatFloat(v, 'f', -1, 64))
+}
+
 // LoadDiscordAppID returns the Discord application id for Rich Presence, from
 // $OPENDEEZER_DISCORD_APP_ID or ~/.config/opendeezer/discord-app-id.txt. Empty
 // disables the feature.

@@ -124,6 +124,11 @@ struct SongPlaceItems: View {
     @Binding var details: Track?
 
     var body: some View {
+        if let artist = track.artists.withPage.first {
+            Button { Navigation.shared.open(.artist(id: artist.id, name: artist.name)) } label: {
+                Label("Go to Artist", systemImage: "music.mic")
+            }
+        }
         if !isInItsAlbum {
             Button { Navigation.shared.open(.albumOf(track)) } label: {
                 Label("Go to Album", systemImage: "square.stack")

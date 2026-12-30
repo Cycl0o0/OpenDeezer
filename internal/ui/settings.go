@@ -58,6 +58,7 @@ func (m *Model) settingsRows() []list.Item {
 		setting(either(p.ReplayGain(), "ReplayGain on (loudness normalization)", "ReplayGain off"), "toggle ReplayGain (loudness normalization)", "R"),
 		setting(either(p.Gapless(), "Gapless on", "Gapless off"), "toggle gapless", "ctrl+g"),
 		setting(crossfade, "cycle crossfade (off/3/6/12s)", "x"),
+		setting(i18n.Tf("Podcast speed: %s", speedText(p.EpisodeSpeed())), "cycle the speed of podcast episodes (0.5× to 2×)", "S"),
 		setting(i18n.T("Output device"), "choose output device", "d"),
 		sectionRow(i18n.T("Other")),
 		setting(sleepStatus(p), "sleep timer (off → 15/30/45/60m → end of track)", "T"),

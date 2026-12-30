@@ -28,7 +28,7 @@ visibility. **Reload** replaces your draft with the latest settings.
 In an editable playlist, open a song’s **⋮** menu and choose **Move song…**.
 Select its new position in the numbered preview, then choose **Save**.
 This changes the playlist and leaves Up Next alone. The preview requires
-2–40 distinct songs. With repeats, the service may move the wrong copy.
+distinct songs. With repeats, the service may move the wrong copy.
 Reopen the playlist to check its order if the save is uncertain.
 
 In **Up Next**, choose **Save queue…** to copy the music queue in its current

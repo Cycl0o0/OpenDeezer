@@ -1159,6 +1159,9 @@
   <data name="Menu_GoToAlbum" xml:space="preserve">
     <value>Перейти к альбому</value>
   </data>
+  <data name="Menu_GoToArtist" xml:space="preserve">
+    <value>Перейти к исполнителю</value>
+  </data>
   <data name="Menu_SongDetails" xml:space="preserve">
     <value>Сведения о треке</value>
   </data>
@@ -1505,6 +1508,9 @@
   <data name="Pod_Forward" xml:space="preserve">
     <value>Вперёд на 30 секунд</value>
   </data>
+  <data name="Tooltip_Speed" xml:space="preserve">
+    <value>Скорость воспроизведения</value>
+  </data>
   <data name="Files_Title" xml:space="preserve">
     <value>Загрузки</value>
   </data>
@@ -1618,6 +1624,9 @@
   </data>
   <data name="Move_Changed" xml:space="preserve">
     <value>После сохранения плейлист изменился. Обновите его, чтобы проверить порядок треков.</value>
+  </data>
+  <data name="Move_Differs" xml:space="preserve">
+    <value>Порядок в Deezer может отличаться от выбранного вами. Сейчас он такой.</value>
   </data>
   <data name="Move_Unconfirmed" xml:space="preserve">
     <value>Не удалось подтвердить перемещение. Обновите плейлист и проверьте порядок треков перед следующей попыткой.</value>

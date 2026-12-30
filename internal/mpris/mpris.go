@@ -11,8 +11,9 @@ type State struct {
 	Artist     string
 	Album      string
 	ArtURL     string
-	LengthUS   int64 // track length in microseconds
-	PositionUS int64 // playback position in microseconds
+	LengthUS   int64   // track length in microseconds
+	PositionUS int64   // playback position in microseconds
+	Rate       float64 // how fast the position moves; 0 means 1
 }
 
 // Commands are invoked by the desktop (media keys / overlay) and must drive the

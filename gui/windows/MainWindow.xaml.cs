@@ -718,10 +718,10 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(_downloadBtn, Loc.S("Tooltip_DownloadOffline"));
         AutomationProperties.SetName(_downloadBtn, Loc.S("Tooltip_DownloadOffline"));
         _downloadBtn.Click += OnDownloadCurrentOffline;
-        leftBtns.Children.Add(_likeBtn); leftBtns.Children.Add(_addBtn); leftBtns.Children.Add(_downloadBtn);
+        leftBtns.Children.Add(_likeBtn); leftBtns.Children.Add(SpeedButton()); leftBtns.Children.Add(_addBtn); leftBtns.Children.Add(_downloadBtn);
         Grid.SetColumn(leftBtns, 2); left.Children.Add(leftBtns);
         var nowMenu = new MenuFlyout();
-        AddNowPlayingItems(nowMenu);
+        AddNowPlayingItems(nowMenu, toArtist: true);
         left.ContextFlyout = nowMenu;
         Grid.SetColumn(left, 0); bar.Children.Add(left);
 
@@ -2672,6 +2672,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         var mf = new MenuFlyout();
+        if (!_nowIsEpisode) AddNowPlayingItems(mf, toArtist: true);
         AddCopyItem(mf, kind, _nowId);
         _nowPanel.ContextFlyout = mf;
     }
@@ -3928,7 +3929,10 @@ public sealed partial class MainWindow : Window
         rm.IsEnabled = !current;
         rm.Click += OnQueueRemove;
         Grid.SetColumn(rm, 4); g.Children.Add(rm);
-        AttachCopy(g, t.IsEpisode ? "episode" : "track", t.Id);
+        var menu = new MenuFlyout();
+        if (!t.IsEpisode && t.Id != "") AddDetailItems(menu, t, true);
+        AddCopyItem(menu, t.IsEpisode ? "episode" : "track", t.Id);
+        if (menu.Items.Count > 0) g.ContextFlyout = menu;
         return g;
     }
     private static Button QueueIconButton(string glyph, string tip, int index)
@@ -4412,6 +4416,7 @@ public sealed partial class MainWindow : Window
             SeedOfflineIds();
         int st = DeezerCore.DZState();
         EpisodeTransport(_nowIsEpisode && st is (1 or 2 or 3) && !Casting());
+        ShowSpeed();
         if (ReferenceEquals(_nav.Content, _podcastPage)) _refreshProgress?.Invoke();
         long pos = DeezerCore.DZPositionMS(), dur = DeezerCore.DZDurationMS();
         if (dur > 0)
@@ -5295,7 +5300,7 @@ public sealed partial class MainWindow : Window
     private async void ShowAbout()
     {
         var sp = new StackPanel { Spacing = 8 };
-        sp.Children.Add(new TextBlock { Text = "OpenDeezer 4.1.1", FontSize = 22, FontWeight = FontWeights.SemiBold, Style = Themed("AccentText") }); // brand + version: not localized
+        sp.Children.Add(new TextBlock { Text = "OpenDeezer 4.1.2", FontSize = 22, FontWeight = FontWeights.SemiBold, Style = Themed("AccentText") }); // brand + version: not localized
         sp.Children.Add(new TextBlock { Text = Loc.S("About_Tagline"), TextWrapping = TextWrapping.Wrap });
         sp.Children.Add(new TextBlock
         {

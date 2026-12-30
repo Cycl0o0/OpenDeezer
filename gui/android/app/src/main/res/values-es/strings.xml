@@ -368,6 +368,7 @@
     <string name="playlist_added">Canciones guardadas.</string>
     <string name="playlist_partial">Playlist creada. Comprueba su contenido antes de volver a añadir las canciones.</string>
     <string name="playlist_selection_changed">La playlist ha cambiado. Comprueba su contenido y vuelve a elegir.</string>
+    <string name="playlist_move_differs">El orden en Deezer puede no ser el que elegiste. Este es el orden actual.</string>
 
     <!-- Flow preferences -->
     <string name="mix_new">Nuevo Flow</string>
@@ -519,6 +520,7 @@
     <string name="pod_unplay">Marcar como no reproducido</string>
     <string name="pod_back">Retroceder 15 segundos</string>
     <string name="pod_forward">Avanzar 30 segundos</string>
+    <string name="playback_speed">Velocidad de reproducción</string>
     <string name="share_privacy">Privacidad de escucha</string>
     <string name="share_private">Escucha privada</string>
     <string name="share_private_hint">Pausa ambos servicios. El historial local sigue activo.</string>
@@ -569,6 +571,7 @@
 
     <!-- Album and song details -->
     <string name="action_go_to_album">Ir al álbum</string>
+    <string name="action_go_to_artist">Ir al artista</string>
     <string name="album_open_failed">No se pudo abrir el álbum</string>
     <string name="song_without_album">Esta canción no forma parte de ningún álbum.</string>
     <string name="song_details">Detalles de la canción</string>

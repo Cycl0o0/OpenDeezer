@@ -20,9 +20,15 @@ type moveFixture struct {
 	writes    int
 	body, ack string
 	ids       []string
+	spoil     func(ids []string) // Deezer has another order after a move
 }
 
 func moveModel(t *testing.T) (*Model, *moveFixture) {
+	t.Helper()
+	return moveModelOf(t, "10", "11", "12")
+}
+
+func moveModelOf(t *testing.T, ids ...string) (*Model, *moveFixture) {
 	t.Helper()
 	old := i18n.Locale()
 	i18n.SetLocale("en")
@@ -31,22 +37,26 @@ func moveModel(t *testing.T) (*Model, *moveFixture) {
 	m.ready = true
 	m.client = loggedInFakeClient(t, "42", nil)
 	m.acct = m.client.Account()
-	f := &moveFixture{ids: []string{"10", "11", "12"}, ack: `{"error":[],"results":true}`}
+	f := &moveFixture{ids: ids, ack: `{"error":[],"results":true}`}
 	m.client.SetTransport(uiRTFunc(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.Query().Get("method") {
 		case "deezer.pagePlaylist":
-			return fakeJSONResp(`{"error":[],"results":{"DATA":{"PLAYLIST_ID":"900","TITLE":"List","NB_SONG":3,"STATUS":1,"PARENT_USER_ID":"42"},"SONGS":{"data":[]}}}`), nil
+			return fakeJSONResp(fmt.Sprintf(`{"error":[],"results":{"DATA":{"PLAYLIST_ID":"900","TITLE":"List","NB_SONG":%d,"STATUS":1,"PARENT_USER_ID":"42"},"SONGS":{"data":[]}}}`, len(f.ids))), nil
 		case "playlist.getSongs":
 			if f.afterRead != nil {
 				hook := f.afterRead
 				f.afterRead = nil
 				hook()
 			}
+			var ask struct{ Start, Nb int }
+			if err := json.NewDecoder(req.Body).Decode(&ask); err != nil {
+				return nil, err
+			}
 			var rows []string
-			for _, id := range f.ids {
+			for _, id := range f.ids[min(ask.Start, len(f.ids)):min(ask.Start+ask.Nb, len(f.ids))] {
 				rows = append(rows, fmt.Sprintf(`{"SNG_ID":"%s","SNG_TITLE":"Song %s"}`, id, id))
 			}
-			return fakeJSONResp(`{"error":[],"results":{"total":3,"data":[` + strings.Join(rows, ",") + `]}}`), nil
+			return fakeJSONResp(fmt.Sprintf(`{"error":[],"results":{"total":%d,"data":[%s]}}`, len(f.ids), strings.Join(rows, ","))), nil
 		case "playlist.updateOrder":
 			body, err := io.ReadAll(req.Body)
 			if err != nil {
@@ -58,16 +68,19 @@ func moveModel(t *testing.T) (*Model, *moveFixture) {
 			if err := json.Unmarshal(body, &posted); err != nil {
 				return nil, err
 			}
-			f.ids = posted.Order
+			f.ids = append(posted.Order, f.ids[min(len(posted.Order), len(f.ids)):]...)
+			if f.spoil != nil {
+				f.spoil(f.ids)
+			}
 			return fakeJSONResp(f.ack), nil
 		default:
 			t.Fatalf("unexpected method %s", req.URL.Query().Get("method"))
 			return nil, nil
 		}
 	}))
-	p := deezer.Playlist{ID: "900", Name: "List", OwnerID: "42", TrackCount: 3}
+	p := deezer.Playlist{ID: "900", Name: "List", OwnerID: "42", TrackCount: len(ids)}
 	m.Update(m.playlistTracksCmd(p, true)())
-	if len(m.browse) != 3 || m.browse[0].ID != "10" {
+	if len(m.browse) != len(ids) || m.browse[0].ID != ids[0] {
 		t.Fatal(m.status, m.browse)
 	}
 	return m, f
@@ -105,6 +118,50 @@ func TestTerminalMoveCommit(t *testing.T) {
 	keyRunes(m, 'K')
 	if m.move == nil || m.move.from != 2 || m.move.to != 1 {
 		t.Fatal("wrong selection after save")
+	}
+}
+
+// A long playlist: whole screens at a time, and only its beginning is sent.
+func TestTerminalMoveLong(t *testing.T) {
+	ids := make([]string, 206)
+	for i := range ids {
+		ids[i] = fmt.Sprint(i + 1)
+	}
+	m, f := moveModelOf(t, slices.Clone(ids)...)
+	m.height = 13 // ten songs in the preview
+	m.list.Select(159)
+	keyRunes(m, 'K')
+	for _, step := range []struct {
+		key tea.KeyType
+		to  int
+	}{{tea.KeyPgUp, 148}, {tea.KeyPgDown, 158}, {tea.KeyEnd, 205}, {tea.KeyPgDown, 205}, {tea.KeyHome, 0}, {tea.KeyPgUp, 0}, {tea.KeyDown, 1}} {
+		formKey(m, step.key)
+		if m.move == nil || m.move.to != step.to || !strings.Contains(m.View(), fmt.Sprintf("position %d", step.to+1)) {
+			t.Fatalf("%v: %+v", step.key, m.move)
+		}
+	}
+	m.Update(formKey(m, tea.KeyEnter)())
+	want := slices.Insert(slices.Delete(slices.Clone(ids), 159, 160), 1, "160")
+	var sent struct{ Order []string }
+	if err := json.Unmarshal([]byte(f.body), &sent); err != nil || !slices.Equal(sent.Order, want[:160]) || !slices.Equal(f.ids, want) {
+		t.Fatalf("sent %v, %v", sent.Order, err)
+	}
+	if m.browse[1].ID != "160" || m.browse[205].ID != "206" || m.list.Index() != 1 || !m.canMoveSong() {
+		t.Fatal(m.status, m.list.Index())
+	}
+
+	// Deezer says yes and shows another order: that one is on screen, with a word about it.
+	f.spoil = func(ids []string) { ids[0], ids[1] = ids[1], ids[0] }
+	m.list.Select(5)
+	keyRunes(m, 'J')
+	m.Update(formKey(m, tea.KeyEnter)())
+	if f.writes != 2 || !strings.Contains(m.status, "may differ") {
+		t.Fatal(f.writes, m.status)
+	}
+	for i, id := range f.ids {
+		if m.browse[i].ID != id || m.list.Items()[i].(row).track.ID != id {
+			t.Fatalf("row %d is %s, Deezer has %s", i+1, m.browse[i].ID, id)
+		}
 	}
 }
 
@@ -306,7 +363,7 @@ func TestTerminalMoveLimitAndClipping(t *testing.T) {
 	if m.canMoveSong() || strings.Contains(m.footerHelp("", "", 0), "J/K") {
 		t.Fatal("over-limit move advertised")
 	}
-	rows = rows[:deezer.PlaylistMoveLimit]
+	rows = rows[:40]
 	setTrackList(m, rows)
 	m.openPlaylist.TrackCount = len(rows)
 	m.list.Select(39)

@@ -280,16 +280,20 @@ struct NowPlayingView: View {
 
     private var transport: some View {
         HStack(spacing: 0) {
-            Button { player.toggleShuffle() } label: {
-                Image(systemName: "shuffle")
-                    .font(.title3)
-                    .foregroundStyle(player.isShuffle ? Palette.accent : Palette.onArtwork)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
+            if player.hasEpisodeSpeed {
+                speedMenu
+            } else {
+                Button { player.toggleShuffle() } label: {
+                    Image(systemName: "shuffle")
+                        .font(.title3)
+                        .foregroundStyle(player.isShuffle ? Palette.accent : Palette.onArtwork)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .disabled(player.queue.count < 2 && !player.deviceHasOwnMusic)
+                .accessibilityLabel("Shuffle")
+                .accessibilityAddTraits(player.isShuffle ? .isSelected : [])
             }
-            .disabled(player.queue.count < 2 && !player.deviceHasOwnMusic)
-            .accessibilityLabel("Shuffle")
-            .accessibilityAddTraits(player.isShuffle ? .isSelected : [])
             Button { if player.current?.isEpisode == true { player.skipEpisode(-15) } else { player.previous() } } label: {
                 Image(systemName: player.current?.isEpisode == true ? "gobackward.15" : "backward.fill")
                     .font(.title)
@@ -337,6 +341,26 @@ struct NowPlayingView: View {
         .foregroundStyle(.primary)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1) // five controls share one row
         .environment(\.layoutDirection, .leftToRight) // so that "next" still points forward
+    }
+
+    /// Where shuffle is for songs: an episode is not in a queue, but it has a speed.
+    private var speedMenu: some View {
+        Menu {
+            Picker("Playback speed", selection: Binding(get: { player.episodeSpeed },
+                                                        set: { player.setEpisodeSpeed($0) })) {
+                ForEach(PlayerController.episodeSpeeds, id: \.self) {
+                    Text(verbatim: PlayerController.speedText($0)).tag($0)
+                }
+            }
+        } label: {
+            Text(verbatim: PlayerController.speedText(player.episodeSpeed))
+                .font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(player.episodeSpeed == 1 ? Palette.onArtwork : Palette.accent)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Playback speed")
+        .accessibilityValue(PlayerController.speedText(player.episodeSpeed))
     }
 
     /// The volume of the Connect device, or of this one.

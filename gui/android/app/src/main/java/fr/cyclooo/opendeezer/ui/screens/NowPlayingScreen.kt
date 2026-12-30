@@ -79,6 +79,7 @@ import fr.cyclooo.opendeezer.engine.Track
 import fr.cyclooo.opendeezer.player.PlayerController
 import fr.cyclooo.opendeezer.player.PlayerState
 import fr.cyclooo.opendeezer.ui.DeezerLinkMenuItems
+import fr.cyclooo.opendeezer.ui.EpisodeSpeedButton
 import fr.cyclooo.opendeezer.ui.HingeSplit
 import fr.cyclooo.opendeezer.ui.LocalFoldState
 import fr.cyclooo.opendeezer.ui.components.Artwork
@@ -349,16 +350,20 @@ private fun PlayerControls(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconToggleButton(
-                checked = liked,
-                onCheckedChange = { player.toggleFavorite(track, listener) },
-                enabled = !track.isEpisode,
-            ) {
-                Icon(
-                    if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = stringResource(R.string.cd_like),
-                    tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
+            if (state.hasEpisodeSpeed) {
+                EpisodeSpeedButton(state.episodeSpeed, player::setEpisodeSpeed)
+            } else {
+                IconToggleButton(
+                    checked = liked,
+                    onCheckedChange = { player.toggleFavorite(track, listener) },
+                    enabled = !track.isEpisode,
+                ) {
+                    Icon(
+                        if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = stringResource(R.string.cd_like),
+                        tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
             // A connected device with a queue of its own takes only previous and next.
             val episodeSkip = track.isEpisode && !state.ownMusic

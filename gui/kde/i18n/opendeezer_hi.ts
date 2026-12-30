@@ -1282,6 +1282,10 @@
         <translation>30 सेकंड आगे जाएँ</translation>
     </message>
     <message>
+        <source>Playback speed</source>
+        <translation>प्लेबैक की गति</translation>
+    </message>
+    <message>
         <source>Play</source>
         <translation>चलाएँ</translation>
     </message>
@@ -1635,6 +1639,10 @@
         <location filename="../src/mainwindow.cpp" line="3962"/>
         <source>Move unconfirmed. Reload the playlist before editing again.</source>
         <translation>गाने की जगह बदलने की पुष्टि नहीं हुई। दोबारा बदलाव करने से पहले प्लेलिस्ट फिर से लोड करें।</translation>
+    </message>
+    <message>
+        <source>The order on Deezer may differ from the one you chose. This is the order there now.</source>
+        <translation>Deezer पर क्रम आपके चुने हुए क्रम से अलग हो सकता है। अभी वहाँ यही क्रम है।</translation>
     </message>
     <message>
         <source>The queue ended</source>

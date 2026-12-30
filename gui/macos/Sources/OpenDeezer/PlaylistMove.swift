@@ -10,7 +10,7 @@ final class PlaylistOrder {
     let repeated: Bool
 
     init?(owner: String, playlist: String, rows: [Track]) {
-        guard !owner.isEmpty, !playlist.isEmpty, (2...40).contains(rows.count),
+        guard !owner.isEmpty, !playlist.isEmpty, rows.count > 1,
               rows.allSatisfy({ row in UInt64(row.id).map { $0 > 0 && String($0) == row.id } == true }) else { return nil }
         self.owner = owner
         self.playlist = playlist
@@ -64,11 +64,21 @@ struct PlaylistMoveSheet: View {
     @EnvironmentObject private var app: AppState
     let move: PlaylistMove
     @State private var destination: Int
+    @State private var typed: String
     @State private var saving = false
 
     init(move: PlaylistMove) {
         self.move = move
         _destination = State(initialValue: move.from)
+        _typed = State(initialValue: String(move.from + 1))
+    }
+
+    // The place somebody typed, in the digits of any keyboard.
+    private func place(_ text: String) -> Int? {
+        let digits = text.filter { !$0.isWhitespace }.map(\.wholeNumberValue)
+        guard (1...9).contains(digits.count), !digits.contains(nil) else { return nil }
+        let place = digits.reduce(0) { $0 * 10 + ($1 ?? 0) } - 1
+        return move.order.rows.indices.contains(place) ? place : nil
     }
 
     var body: some View {
@@ -76,16 +86,29 @@ struct PlaylistMoveSheet: View {
             Text(L("Move song")).font(.title2.bold())
             let song = move.order.rows[move.from]
             Text(song.name + " · " + song.artistLine).lineLimit(2)
-            Picker(L("New position"), selection: $destination) {
-                ForEach(move.order.rows.indices, id: \.self) { i in
-                    Text(String(i + 1)).tag(i)
-                }
-            }.disabled(saving)
+            HStack {
+                Text(L("New position")).accessibilityHidden(true)
+                TextField(L("New position"), text: $typed)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(width: 56)
+                    .onChange(of: typed) { _, text in
+                        if let place = place(text) { destination = place }
+                    }
+                Stepper(L("New position"), value: $destination, in: 0...(move.order.rows.count - 1))
+                    .labelsHidden()
+                    .accessibilityValue(String(destination + 1))
+            }
+            .disabled(saving)
+            .onChange(of: destination) { _, to in
+                if place(typed) != to { typed = String(to + 1) }
+            }
             ScrollViewReader { reader in
                 List(Array(move.preview(destination).enumerated()), id: \.offset) { index, track in
                     HStack {
                         Text(String(index + 1)).monospacedDigit().foregroundStyle(.secondary)
-                            .frame(width: 26, alignment: .trailing)
+                            .frame(minWidth: 26, alignment: .trailing)
                         Text(track.name).lineLimit(1)
                         Spacer()
                         Text(track.artistLine).lineLimit(1).foregroundStyle(.secondary)
@@ -110,7 +133,7 @@ struct PlaylistMoveSheet: View {
                     Task { await app.saveMove(move, to: target) }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(saving || destination == move.from)
+                .disabled(saving || destination == move.from || place(typed) != destination)
             }
         }
         .padding(24)
