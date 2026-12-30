@@ -11,8 +11,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - **The filter for AI-generated content, Tune my recommendations, the Flow settings, a
   playlist's visibility and the lists of saved albums, followed artists and playlists
-  load again.** In 4.1.0 they failed: the app asked Deezer for their
-  access in a way Deezer refuses.
+  load again.** In 4.1.0 they failed: the app asked Deezer for their access in a way
+  Deezer refuses.
 - **After a long pause the app works on.** Deezer has two ways to say that a login has to
   be renewed, and the app knew only one. With the other, requests failed with "Invalid API
   token" until the next start. A change to your library or a playlist is also no longer
