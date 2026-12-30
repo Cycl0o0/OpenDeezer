@@ -15,7 +15,6 @@ namespace OpenDeezer;
 
 internal sealed class PlaylistMove
 {
-    internal const int Limit = 40;
     private readonly string[] _ids;
     public string Id { get; }
     public List<Track> Rows { get; }
@@ -35,7 +34,7 @@ internal sealed class PlaylistMove
     // Check the original wire rows too. The music table drops the kind field.
     public static PlaylistMove? Read(string id, string json, List<Track> rows)
     {
-        if (!Valid(id) || rows.Count is < 2 or > Limit) return null;
+        if (!Valid(id) || rows.Count < 2) return null;
         try
         {
             using var doc = JsonDocument.Parse(json);
@@ -71,6 +70,7 @@ internal sealed class PlaylistMove
     }
 
     // One approval, one call. Reload only reads, even if the answer was lost.
+    // A page and a message: the page has another order than the one that was saved.
     public (PlaylistMove? Page, string Message) Save(string listener, int from, int to,
         Func<bool> active, Func<string> owner, Func<string, string, string> send, Func<string, string> browse)
     {
@@ -103,6 +103,10 @@ internal sealed class PlaylistMove
             string status = result.Str("status");
             if (status == "repeated") return (null, "Move_Repeated");
             if (status is "changed" or "readonly" or "limit") return (null, "Playlist_SelectionChanged");
+            if (status == "differs" && page != null && result.TryGetProperty("order", out var there) &&
+                there.ValueKind == JsonValueKind.Array &&
+                there.EnumerateArray().Select(x => x.GetString()).SequenceEqual(page._ids))
+                return (page, "Move_Differs");
             if (status != "ok" || result.Str("id") != Id ||
                 !result.TryGetProperty("order", out var order) || order.ValueKind != JsonValueKind.Array ||
                 !order.EnumerateArray().Select(x => x.GetString()).SequenceEqual(expected))
@@ -232,8 +236,12 @@ public sealed partial class MainWindow
                 _tracks = result.Page.Rows;
                 _artGen++;
                 FillTrackList(_trackList, _tracks);
-                _trackList.ScrollIntoView(_trackList.Items[to]);
-                dialog.Hide();
+                _trackList.ScrollIntoView(_trackList.Items[Math.Min(to, _tracks.Count - 1)]);
+                if (result.Message == "") { dialog.Hide(); return; }
+                message.Text = Loc.S(result.Message);
+                picker.Visibility = preview.Visibility = Visibility.Collapsed;
+                dialog.PrimaryButtonText = "";
+                dialog.CloseButtonText = Loc.S("Btn_Close");
                 return;
             }
 

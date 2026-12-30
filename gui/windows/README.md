@@ -39,7 +39,8 @@ The buttons show their key in the tooltip. See `PlaybackKeys.cs`.
 
 In an editable playlist, right-click a song or press Shift+F10 and choose
 **Move song…**. Pick a position, check the numbered preview and select
-**Save**. Up Next keeps its order. This works for 2–40 distinct songs.
+**Save**. Up Next keeps its order. This works in a playlist of any
+length that holds every song once.
 If a song appears twice, the service may move the wrong copy. **Reload**
 checks the saved playlist after an uncertain result without saving again.
 

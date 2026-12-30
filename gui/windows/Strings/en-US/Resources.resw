@@ -1583,6 +1583,9 @@
   <data name="Move_Changed" xml:space="preserve">
     <value>The playlist changed after saving. Reload to check the latest order.</value>
   </data>
+  <data name="Move_Differs" xml:space="preserve">
+    <value>The order on Deezer may differ from the one you chose. This is the order there now.</value>
+  </data>
   <data name="Move_Unconfirmed" xml:space="preserve">
     <value>The move couldn’t be confirmed. Reload to check the order before trying again.</value>
   </data>

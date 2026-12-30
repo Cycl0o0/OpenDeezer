@@ -1655,6 +1655,9 @@
   <data name="Move_Changed" xml:space="preserve">
     <value>تغيّرت قائمة التشغيل بعد الحفظ. أعد تحميلها للتحقق من الترتيب الحالي.</value>
   </data>
+  <data name="Move_Differs" xml:space="preserve">
+    <value>قد يختلف الترتيب على Deezer عن الترتيب الذي اخترته. هذا هو الترتيب الحالي.</value>
+  </data>
   <data name="Move_Unconfirmed" xml:space="preserve">
     <value>تعذّر تأكيد نقل الأغنية. أعد تحميل قائمة التشغيل للتحقق من الترتيب قبل المحاولة مجددًا.</value>
   </data>

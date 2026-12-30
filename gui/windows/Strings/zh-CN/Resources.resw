@@ -1583,6 +1583,9 @@
   <data name="Move_Changed" xml:space="preserve">
     <value>保存后歌单已更改。请重新加载以查看最新顺序。</value>
   </data>
+  <data name="Move_Differs" xml:space="preserve">
+    <value>Deezer 上的顺序可能与你选择的不同。这是目前的顺序。</value>
+  </data>
   <data name="Move_Unconfirmed" xml:space="preserve">
     <value>无法确认歌曲是否已移动。请重新加载歌单，检查顺序后再试。</value>
   </data>

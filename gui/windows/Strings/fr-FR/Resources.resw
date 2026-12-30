@@ -1583,6 +1583,9 @@
   <data name="Move_Changed" xml:space="preserve">
     <value>La playlist a changé après l’enregistrement. Rechargez-la pour vérifier l’ordre actuel.</value>
   </data>
+  <data name="Move_Differs" xml:space="preserve">
+    <value>L’ordre sur Deezer peut différer de celui que vous avez choisi. Voici l’ordre actuel.</value>
+  </data>
   <data name="Move_Unconfirmed" xml:space="preserve">
     <value>Le déplacement n’a pas pu être confirmé. Rechargez la playlist pour vérifier l’ordre avant de réessayer.</value>
   </data>

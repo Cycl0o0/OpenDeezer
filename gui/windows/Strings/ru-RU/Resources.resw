@@ -1619,6 +1619,9 @@
   <data name="Move_Changed" xml:space="preserve">
     <value>После сохранения плейлист изменился. Обновите его, чтобы проверить порядок треков.</value>
   </data>
+  <data name="Move_Differs" xml:space="preserve">
+    <value>Порядок в Deezer может отличаться от выбранного вами. Сейчас он такой.</value>
+  </data>
   <data name="Move_Unconfirmed" xml:space="preserve">
     <value>Не удалось подтвердить перемещение. Обновите плейлист и проверьте порядок треков перед следующей попыткой.</value>
   </data>

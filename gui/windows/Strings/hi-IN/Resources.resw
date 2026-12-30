@@ -1583,6 +1583,9 @@
   <data name="Move_Changed" xml:space="preserve">
     <value>सेव करने के बाद प्लेलिस्ट बदल गई। नया क्रम जाँचने के लिए इसे फिर से लोड करें।</value>
   </data>
+  <data name="Move_Differs" xml:space="preserve">
+    <value>Deezer पर क्रम आपके चुने हुए क्रम से अलग हो सकता है। अभी वहाँ यही क्रम है।</value>
+  </data>
   <data name="Move_Unconfirmed" xml:space="preserve">
     <value>गाने की जगह बदलने की पुष्टि नहीं हो सकी। दोबारा कोशिश करने से पहले प्लेलिस्ट फिर से लोड करके क्रम जाँचें।</value>
   </data>
