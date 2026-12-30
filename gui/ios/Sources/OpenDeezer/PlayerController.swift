@@ -100,6 +100,7 @@ final class PlayerController: ObservableObject {
     /// True when the engine fell back to Deezer's 30-second preview for the
     /// current track (rare — Free normally streams the full 128 kbps track).
     @Published private(set) var isPreview = false
+    @Published private(set) var episodeSpeed = 1.0 // for every episode; the engine keeps it
     @Published private(set) var artwork: UIImage?
     @Published private(set) var connectedDeviceAddr: String = ""
     /// Friendly name of the routed Connect device, captured when we connect so
@@ -361,6 +362,7 @@ final class PlayerController: ObservableObject {
         }
         let addr = Engine.connectedDevice()
         connectedDeviceAddr = addr
+        syncEpisodeSpeed()
         followDevice()
         // The Connect device's volume, or ours if a remote changed it.
         if volumeTask == nil, volume != Engine.volume() { volume = Engine.volume() }
@@ -621,6 +623,24 @@ final class PlayerController: ObservableObject {
         guard !suspended else { return }
         beginAudioPlayback()
         Task { await Engine.resume() }
+    }
+
+    static let episodeSpeeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+    static func speedText(_ speed: Double) -> String { speed.formatted() + "×" }
+
+    /// An episode plays here, so its speed can be changed. A device has its own.
+    var hasEpisodeSpeed: Bool { connectedDeviceAddr.isEmpty && current?.isEpisode == true }
+
+    func setEpisodeSpeed(_ speed: Double) {
+        Engine.setEpisodeSpeed(speed)
+        syncEpisodeSpeed()
+    }
+
+    private func syncEpisodeSpeed() {
+        let speed = Engine.episodeSpeed()
+        guard speed != episodeSpeed else { return }
+        episodeSpeed = speed
+        updateNowPlayingInfo()
     }
 
     var canSkipEpisode: Bool {
@@ -1340,7 +1360,7 @@ final class PlayerController: ObservableObject {
             MPMediaItemPropertyAlbumTitle: track.albumName,
             MPMediaItemPropertyPlaybackDuration: Double(durationMs) / 1000,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(positionMs) / 1000,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? (hasEpisodeSpeed ? episodeSpeed : 1) : 0,
         ]
         if let artwork {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
