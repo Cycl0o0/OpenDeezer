@@ -278,11 +278,12 @@ the selection or are already in the destination, **y** keeps every occurrence
 and **n** cancels. Check the destination after an uncertain response.
 
 Open an editable playlist from **My Playlists** and clear any local filter.
-Press **J** or **K** on a song to preview a move down or up. Use **↑/↓** to
-choose its final position, **Enter** to save or **Esc** to cancel. Playback
-keeps its current queue. Moving requires 2 to 40 distinct tracks because the
-service takes a full replacement list and could drop repeated songs. If the
-save is uncertain, reopen the playlist to check its order before editing again.
+Press **J** or **K** on a song to preview a move down or up. Use **↑/↓**,
+**PgUp/PgDn**, **Home** and **End** to choose its final position, **Enter** to
+save or **Esc** to cancel. Playback keeps its current queue. A playlist that
+holds the same song twice can't be reordered: the service takes a list of songs
+and could drop one of the two. If the save is uncertain, reopen the playlist to
+check its order before editing again.
 
 In **My Playlists**, press **N** to create a private playlist or **R** to
 edit a playlist you own. **Tab** and **Shift+Tab** move between the title,
