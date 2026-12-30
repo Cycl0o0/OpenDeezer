@@ -70,6 +70,7 @@ type Responder struct {
 	closed      bool
 	info        func() Info
 	controlPort int
+	listenPort  int
 	done        chan struct{}
 	wg          sync.WaitGroup
 	baseIPs     []string // IP baseline captured in Advertise (before the supervisor goroutine starts)
@@ -80,7 +81,12 @@ type Responder struct {
 // interface. info supplies the current identity; controlPort is the control API
 // TCP port controllers should connect to.
 func Advertise(info func() Info, controlPort int) (*Responder, error) {
+	return advertise(info, controlPort, Port)
+}
+
+func advertise(info func() Info, controlPort, listenPort int) (*Responder, error) {
 	r := &Responder{
+		listenPort:  listenPort,
 		info:        info,
 		controlPort: controlPort,
 		done:        make(chan struct{}),
@@ -115,7 +121,7 @@ func (r *Responder) rebind() error {
 	}
 
 	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error { return setReusePort(c) }}
-	pc, err := lc.ListenPacket(context.Background(), "udp4", ":"+strconv.Itoa(Port))
+	pc, err := lc.ListenPacket(context.Background(), "udp4", ":"+strconv.Itoa(r.listenPort))
 	if err != nil {
 		return err
 	}
@@ -125,6 +131,9 @@ func (r *Responder) rebind() error {
 		_ = p.JoinGroup(&ifi, &net.UDPAddr{IP: groupIP})
 	}
 	r.conn = conn
+	if r.listenPort == 0 {
+		r.listenPort = conn.LocalAddr().(*net.UDPAddr).Port
+	}
 
 	r.wg.Add(1)
 	go r.serve(conn)
@@ -196,37 +205,50 @@ func (r *Responder) Close() {
 // use a different control port and are kept. Any optional staticPeers are probed
 // directly via unicast.
 func Discover(timeout time.Duration, selfPort int, staticPeers ...string) ([]Device, error) {
+	return DiscoverContext(context.Background(), timeout, selfPort, staticPeers...)
+}
+
+// DiscoverContext stops both name resolution and UDP traffic on dismissal.
+func DiscoverContext(parent context.Context, timeout time.Duration, selfPort int, staticPeers ...string) ([]Device, error) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error { return setBroadcast(c) }}
-	pc, err := lc.ListenPacket(context.Background(), "udp4", ":0") // ephemeral
+	pc, err := lc.ListenPacket(ctx, "udp4", ":0") // ephemeral
 	if err != nil {
 		return nil, err
 	}
 	conn := pc.(*net.UDPConn)
 	defer func() { _ = conn.Close() }()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 
 	probe := []byte(probeMagic)
 	group := &net.UDPAddr{IP: groupIP, Port: Port}
 
-	// Send initial probes
-	sendProbes(conn, probe, group, staticPeers)
-
-	// Send periodically every 2 seconds in a background goroutine
+	// Read multicast replies while offline static names are still resolving.
+	// Keep all sends in one goroutine so rounds cannot overlap.
 	done := make(chan struct{})
-	defer close(done)
+	defer func() { cancel(); <-done }()
 	go func() {
 		ticker := time.NewTicker(2 * time.Second)
 		defer ticker.Stop()
+		defer close(done)
+		sendProbes(ctx, conn, probe, group, staticPeers)
 		for {
 			select {
 			case <-ticker.C:
-				sendProbes(conn, probe, group, staticPeers)
-			case <-done:
+				sendProbes(ctx, conn, probe, group, staticPeers)
+			case <-ctx.Done():
 				return
 			}
 		}
 	}()
 
-	_ = conn.SetReadDeadline(time.Now().Add(timeout))
+	deadline, _ := ctx.Deadline()
+	_ = conn.SetReadDeadline(deadline)
 	locals := localIPs()
 	seen := map[string]bool{}
 	var out []Device
@@ -256,10 +278,10 @@ func Discover(timeout time.Duration, selfPort int, staticPeers ...string) ([]Dev
 		}
 		out = append(out, Device{Name: name, Addr: addr, Client: rep.Client, Version: rep.Version})
 	}
-	return out, nil
+	return out, parent.Err()
 }
 
-func sendProbes(conn *net.UDPConn, probe []byte, group *net.UDPAddr, staticPeers []string) {
+func sendProbes(ctx context.Context, conn *net.UDPConn, probe []byte, group *net.UDPAddr, staticPeers []string) {
 	p := ipv4.NewPacketConn(conn)
 	_ = p.SetMulticastTTL(4)
 
@@ -281,15 +303,18 @@ func sendProbes(conn *net.UDPConn, probe []byte, group *net.UDPAddr, staticPeers
 	}
 	_, _ = conn.WriteToUDP(probe, &net.UDPAddr{IP: net.IPv4bcast, Port: Port})
 
-	// Unicast static peers in parallel
+	// Resolve unicast peers under the same deadline as the receive loop.
 	for _, peer := range staticPeers {
 		host, _, err := net.SplitHostPort(peer)
 		if err != nil {
 			host = peer
 		}
-		addrStr := net.JoinHostPort(host, strconv.Itoa(Port))
-		if udpAddr, err := net.ResolveUDPAddr("udp4", addrStr); err == nil {
-			_, _ = conn.WriteToUDP(probe, udpAddr)
+		if ctx.Err() != nil {
+			return
+		}
+		ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", host)
+		if err == nil && len(ips) > 0 {
+			_, _ = conn.WriteToUDP(probe, &net.UDPAddr{IP: ips[0], Port: Port})
 		}
 	}
 }

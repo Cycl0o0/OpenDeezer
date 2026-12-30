@@ -7,4 +7,7 @@ export default defineConfig({
   site: 'https://opendeezer.cyclooo.fr',
   trailingSlash: 'ignore',
   build: { assets: 'assets' },
+  // The default drops line breaks beside an element, and with them the space
+  // between a word and the code or link on the next line.
+  compressHTML: true,
 });

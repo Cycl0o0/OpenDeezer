@@ -61,12 +61,13 @@ func (m *Model) handleWheel(up bool) (tea.Model, tea.Cmd) {
 		} else {
 			m.lyricsOffset++ // clamped by lyricsView
 		}
-	case screenMenu, screenList, screenDevices, screenRemote, screenPlaylistPick, screenProfiles:
+	case screenMenu, screenList, screenDownloads, screenSaved, screenDevices, screenRemote, screenPlaylistPick, screenProfiles:
 		if up {
 			m.list.CursorUp()
 		} else {
 			m.list.CursorDown()
 		}
+		m.skipHeader(!up)
 	}
 	return m, nil
 }
@@ -80,7 +81,7 @@ func (m *Model) handleClick(x, y int) (tea.Model, tea.Cmd) {
 		return m, m.clickSeek(x)
 	}
 	switch m.screen {
-	case screenMenu, screenList, screenDevices, screenRemote, screenPlaylistPick, screenProfiles:
+	case screenMenu, screenList, screenDownloads, screenSaved, screenDevices, screenRemote, screenPlaylistPick, screenProfiles:
 		return m.clickList(y)
 	case screenQueue:
 		return m.clickQueue(y)
@@ -130,6 +131,9 @@ func (m *Model) clickList(y int) (tea.Model, tea.Cmd) {
 	}
 	if idx == m.list.Index() {
 		return m.activate()
+	}
+	if r, ok := m.list.VisibleItems()[idx].(row); ok && r.kind == rowSection {
+		return m, nil
 	}
 	m.list.Select(idx)
 	return m, nil

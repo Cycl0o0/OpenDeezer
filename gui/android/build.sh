@@ -4,7 +4,7 @@
 #   1. binds the Go engine (./mobile) into an Android AAR with gomobile, and
 #   2. assembles the debug APK with Gradle.
 #
-# Requirements: Go 1.24+, JDK 17, the Android SDK + NDK (ANDROID_NDK_HOME / a
+# Requirements: Go 1.26+, JDK 17, the Android SDK + NDK (ANDROID_NDK_HOME / a
 # local.properties pointing at the SDK), and an internet connection (the Gradle
 # wrapper downloads Gradle 8.7 on first run).
 #

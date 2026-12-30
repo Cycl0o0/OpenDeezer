@@ -33,7 +33,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import fr.cyclooo.opendeezer.R
-import fr.cyclooo.opendeezer.ui.theme.DeezerPurple
 import fr.cyclooo.opendeezer.ui.LoginWebViewClient
 
 private const val LOGIN_URL = "https://www.deezer.com/login"
@@ -70,7 +69,7 @@ fun LoginScreen(
             Text(
                 stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineSmall,
-                color = DeezerPurple,
+                color = MaterialTheme.colorScheme.primary,
             )
             Text(
                 if (manual) stringResource(R.string.login_manual_prompt) else stringResource(R.string.login_web_prompt),
@@ -83,7 +82,7 @@ fun LoginScreen(
             }
             if (busy) {
                 Spacer(Modifier.height(12.dp))
-                CircularProgressIndicator(color = DeezerPurple)
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         }
 

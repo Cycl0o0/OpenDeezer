@@ -14,6 +14,9 @@ import (
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/peers"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -22,6 +25,7 @@ func TestNormalizePeer(t *testing.T) {
 		{"192.168.1.5", "http://192.168.1.5:7654", "192.168.1.5:7654"},
 		{"192.168.1.5:9000", "http://192.168.1.5:9000", "192.168.1.5:9000"},
 		{"http://host:7654/", "http://host:7654", "host:7654"},
+		{"https://Player.Example./", "https://player.example:443", "https://player.example:443"},
 		{"  host  ", "http://host:7654", "host:7654"},
 		{"", "", ""},
 	}
@@ -49,16 +53,41 @@ func stopCountingServer(t *testing.T, stops *int32, hit chan<- struct{}) *httpte
 	}))
 }
 
-// TestRemoteEscDetachesWithoutStoppingPeer pins B18: leaving the remote screen
-// with esc must detach non-destructively — it must NOT send Stop to the peer
-// (disconnect != stop its music) and must not make a blocking HTTP call on the
-// update loop (esc returns nil, no cmd, and never hits the peer).
+// assertHomeMenu verifies m is back on Home with menu rows (not lingering peer
+// picker items from discovery).
+func assertHomeMenu(t *testing.T, m *Model) {
+	t.Helper()
+	if m.screen != screenMenu {
+		t.Fatalf("screen = %v, want screenMenu", m.screen)
+	}
+	if m.list.Title != "OpenDeezer" {
+		t.Fatalf("list.Title = %q, want OpenDeezer", m.list.Title)
+	}
+	items := m.list.Items()
+	if len(items) == 0 {
+		t.Fatal("Home menu has no items")
+	}
+	for _, it := range items {
+		r, ok := it.(row)
+		if !ok || r.kind != rowMenu || r.action == actRemoteManual {
+			t.Fatalf("stale non-Home row left in list after disconnect: %+v", it)
+		}
+	}
+}
+
+// TestRemoteEscDetachesWithoutStoppingPeer pins B18 + BUG-G-21: leaving the
+// remote screen with esc must detach non-destructively (no /stop) AND restore
+// the Home menu rows instead of leaving the device picker on screen.
 func TestRemoteEscDetachesWithoutStoppingPeer(t *testing.T) {
+	i18n.SetLocale("en")
 	var stops int32
 	srv := stopCountingServer(t, &stops, nil)
 	defer srv.Close()
 
-	m := interactionModel(screenRemoteCtl)
+	m := interactionModel(screenMenu)
+	// Populate the shared list with discovered peers, then connect (mirrors real flow).
+	_, _ = m.Update(devicesDiscoveredMsg{peers: []discovery.Device{{Name: "Den", Addr: "127.0.0.1:7654"}}})
+	m.screen = screenRemoteCtl
 	m.remote = control.NewClient(srv.URL, "", "acct")
 	m.remoteState = control.State{Volume: 0.5}
 
@@ -66,9 +95,7 @@ func TestRemoteEscDetachesWithoutStoppingPeer(t *testing.T) {
 	if m.remote != nil {
 		t.Fatal("esc did not detach the remote client")
 	}
-	if m.screen != screenMenu {
-		t.Fatalf("screen = %v, want screenMenu", m.screen)
-	}
+	assertHomeMenu(t, m)
 	if cmd != nil {
 		t.Fatal("esc returned a cmd; detach must be non-blocking with no peer call")
 	}
@@ -80,30 +107,43 @@ func TestRemoteEscDetachesWithoutStoppingPeer(t *testing.T) {
 }
 
 // TestRemoteStopKeyStopsPeerAndDetaches pins the explicit stop-and-disconnect
-// key ('S'): it detaches AND stops the peer, but does so via a tea.Cmd off the
-// update loop (never a synchronous call that could freeze on an unreachable peer).
+// key ('S') + BUG-G-21: detaches immediately, restores Home menu rows, reports
+// disconnecting immediately, and reports the actual stop outcome asynchronously.
 func TestRemoteStopKeyStopsPeerAndDetaches(t *testing.T) {
+	i18n.SetLocale("en")
 	var stops int32
 	hit := make(chan struct{}, 1)
 	srv := stopCountingServer(t, &stops, hit)
 	defer srv.Close()
 
-	m := interactionModel(screenRemoteCtl)
+	m := interactionModel(screenMenu)
+	_, _ = m.Update(devicesDiscoveredMsg{peers: []discovery.Device{{Name: "Den", Addr: "127.0.0.1:7654"}}})
+	m.screen = screenRemoteCtl
 	m.remote = control.NewClient(srv.URL, "", "acct")
 
 	_, cmd := m.handleRemoteKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'S'}})
 	if m.remote != nil {
 		t.Fatal("S did not detach the remote client")
 	}
-	if m.screen != screenMenu {
-		t.Fatalf("screen = %v, want screenMenu", m.screen)
+	assertHomeMenu(t, m)
+	if m.status != "Disconnected — stopping remote…" {
+		t.Fatalf("immediate status = %q, want disconnecting notice before /stop completes", m.status)
 	}
 	if cmd == nil {
 		t.Fatal("S must return an async stop-and-detach cmd")
 	}
-	// The cmd runs off the update loop and discards its result.
-	if msg := cmd(); msg != nil {
-		t.Fatalf("stop-detach cmd returned %v, want nil (result discarded)", msg)
+	msg := cmd()
+	wrapped, ok := msg.(listenerMsg)
+	if !ok {
+		t.Fatalf("stop-detach cmd returned %#v, want listenerMsg", msg)
+	}
+	done, ok := wrapped.msg.(remoteStopDoneMsg)
+	if !ok || done.err != nil {
+		t.Fatalf("stop-detach inner msg = %#v, want nil-err remoteStopDoneMsg", wrapped.msg)
+	}
+	_, _ = m.Update(msg)
+	if m.status != "Stopped remote and disconnected" {
+		t.Fatalf("post-stop status = %q, want Stopped remote and disconnected", m.status)
 	}
 	select {
 	case <-hit:
@@ -113,6 +153,45 @@ func TestRemoteStopKeyStopsPeerAndDetaches(t *testing.T) {
 	if n := atomic.LoadInt32(&stops); n != 1 {
 		t.Fatalf("peer received %d /stop, want exactly 1", n)
 	}
+}
+
+func TestRemoteStopFailureAndNilGuardRestoreHome(t *testing.T) {
+	i18n.SetLocale("en")
+	failSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	defer failSrv.Close()
+
+	m := interactionModel(screenMenu)
+	_, _ = m.Update(devicesDiscoveredMsg{peers: []discovery.Device{{Name: "Den", Addr: "127.0.0.1:7654"}}})
+	m.screen = screenRemoteCtl
+	m.remote = control.NewClient(failSrv.URL, "", "acct")
+
+	_, cmd := m.handleRemoteKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'S'}})
+	assertHomeMenu(t, m)
+	_, _ = m.Update(cmd())
+	if !strings.Contains(m.status, "couldn't stop remote") {
+		t.Fatalf("failed stop status = %q, want error report", m.status)
+	}
+
+	// A late remoteStopDoneMsg after a listener switch must not clobber the new
+	// listener's status.
+	m.screen = screenRemoteCtl
+	m.remote = control.NewClient(failSrv.URL, "", "acct")
+	_, lateCmd := m.handleRemoteKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'S'}})
+	m.listenerGen++
+	m.status = "Switched to Kid"
+	_, _ = m.Update(lateCmd())
+	if m.status != "Switched to Kid" {
+		t.Fatalf("stale remoteStopDoneMsg overwrote new listener status: %q", m.status)
+	}
+
+	// Nil-remote guard must also restore Home menu rows instead of leaving peers.
+	_, _ = m.Update(devicesDiscoveredMsg{peers: []discovery.Device{{Name: "Den", Addr: "127.0.0.1:7654"}}})
+	m.screen = screenRemoteCtl
+	m.remote = nil
+	_, _ = m.handleRemoteKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	assertHomeMenu(t, m)
 }
 
 // TestRepeatShuffleKeysDoNotMutateLocalWhenRemote pins item 3: while driving a
@@ -242,5 +321,84 @@ func TestFetchCoverRefusesHugeCanvas(t *testing.T) {
 	body = huge.Bytes()
 	if _, err := fetchCover(srv.URL); err == nil {
 		t.Fatal("want an error")
+	}
+}
+
+// A previously paired player is still an untrusted candidate during a scan.
+// Capture the requests on both sides of selection with real credentials set.
+func TestPickerWaitsForSelectionBeforeSendingCredentials(t *testing.T) {
+	dir := t.TempDir()
+	config.SetBaseDir(dir)
+	t.Cleanup(func() { config.SetBaseDir("") })
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	t.Setenv("OPENDEEZER_CONTROL_TOKEN", "local-token")
+	var selected atomic.Bool
+	var probes, statuses atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		account := r.Header.Get("X-OpenDeezer-Account")
+		session := r.Header.Get("X-OpenDeezer-Session")
+		if r.Header.Get("X-OpenDeezer-Token") != "" || r.Header.Get("Authorization") != "" ||
+			r.Header.Get("Cookie") != "" || r.URL.RawQuery != "" {
+			t.Error("unexpected credential or query on picker request")
+		}
+		switch r.URL.Path {
+		case "/pair":
+			_, _ = w.Write([]byte(`{"token":"saved-session"}`))
+		case "/whoami":
+			probes.Add(1)
+			if account != "" || session != "" {
+				t.Error("probe disclosed a credential")
+			}
+			_, _ = w.Write([]byte(`{"name":"Desk","auth":"session"}`))
+		case "/status":
+			statuses.Add(1)
+			if !selected.Load() || account != "42" || session != "saved-session" {
+				t.Error("status sent before selection or with wrong credentials")
+			}
+			_, _ = w.Write([]byte(`{"state":"playing"}`))
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	if err := peers.Pair(addr, "123456"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENDEEZER_CONNECT_PEERS", addr)
+	m := interactionModel(screenRemote)
+	m.client = loggedInFakeClient(t, "42", nil)
+	scan := m.discoverDevicesCmd()().(devicesDiscoveredMsg)
+	for _, d := range scan.peers {
+		if d.Addr != addr {
+			continue
+		}
+		if statuses.Load() != 0 || probes.Load() != 1 {
+			t.Fatalf("scan made %d probes and %d status requests", probes.Load(), statuses.Load())
+		}
+		selected.Store(true)
+		result := m.remoteConnectCmd(peerRow(d).peerAddr, false)().(remoteConnMsg)
+		if result.err != nil || statuses.Load() != 1 || result.state.State != "playing" {
+			t.Fatalf("selected player status: %v, %d requests", result.err, statuses.Load())
+		}
+		return
+	}
+	t.Fatal("configured peer missing from picker")
+}
+
+func TestDismissedScanCannotReopenPicker(t *testing.T) {
+	m := interactionModel(screenMenu)
+	scan := m.discoverDevicesCmd()
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(scan())
+	if m.screen != screenMenu || m.scanCancel != nil || m.loading {
+		t.Fatal("late scan reopened picker or left scan active")
+	}
+	next := m.discoverDevicesCmd()
+	defer m.cancelDeviceScan()
+	m.Update(devicesDiscoveredMsg{id: m.scanID - 1})
+	if next == nil || m.screen != screenMenu || m.scanCancel == nil {
+		t.Fatal("superseded scan displaced current scan")
 	}
 }

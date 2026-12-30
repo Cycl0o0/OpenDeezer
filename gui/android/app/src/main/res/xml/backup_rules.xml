@@ -9,4 +9,17 @@
     <exclude domain="sharedpref" path="opendeezer.xml" />
     <!-- WebView's cookie database also contains the ARL during browser login. -->
     <exclude domain="root" path="app_webview/" />
+    <!-- Regenerable audio. Backing it up is large and the files are not a document. -->
+    <exclude domain="file" path="opendeezer/mediacache/" />
+    <!-- Keys to paired devices, of no use on another phone or after 12 hours. -->
+    <exclude domain="file" path="opendeezer/peer-sessions.json" />
+    <!-- Provider secrets, pending listens and per-profile consent stay on this device. -->
+    <exclude domain="file" path="opendeezer/lastfm.json" />
+    <exclude domain="file" path="opendeezer/lastfm-session.json" />
+    <exclude domain="file" path="opendeezer/listening-staging/" />
+    <exclude domain="file" path="opendeezer/opendeezer.log" />
+    <exclude domain="file" path="opendeezer/lastfm-queue.json" />
+    <exclude domain="file" path="opendeezer/listening.json" />
+    <exclude domain="file" path="opendeezer/listenbrainz.json" />
+    <exclude domain="file" path="opendeezer/listenbrainz-queue.json" />
 </full-backup-content>

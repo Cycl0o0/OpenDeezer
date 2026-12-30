@@ -32,12 +32,22 @@ func validProfileID(id string) bool {
 	return err == nil
 }
 
+// cleanProfileID returns id without surrounding space, or an error unless it is a
+// profile id or "" (the account's default profile).
+func cleanProfileID(id string) (string, error) {
+	id = strings.TrimSpace(id)
+	if id != "" && !validProfileID(id) {
+		return "", fmt.Errorf("invalid profile id %q", id)
+	}
+	return id, nil
+}
+
 // SetProfileID selects the Family profile Login switches to ("" = the account's
 // default profile). It does not log in; use SwitchProfile for a live switch.
 func (c *Client) SetProfileID(id string) error {
-	id = strings.TrimSpace(id)
-	if id != "" && !validProfileID(id) {
-		return fmt.Errorf("invalid profile id %q", id)
+	id, err := cleanProfileID(id)
+	if err != nil {
+		return err
 	}
 	c.mu.Lock()
 	c.profileID = id
@@ -94,18 +104,40 @@ func (c *Client) Profiles() ([]Profile, error) {
 	return out, nil
 }
 
-// SwitchProfile switches the live session to the given Family profile and
-// remembers it for future re-logins. On failure the previous profile is
-// restored (best effort) and the error returned.
+// SwitchProfile switches the live session to the given Family profile ("" = the
+// account's default one) and remembers it for future logins. On failure nothing
+// changes: the session of the previous profile was never touched.
 func (c *Client) SwitchProfile(id string) error {
-	prev := c.ProfileID()
-	if err := c.SetProfileID(id); err != nil {
+	return c.SwitchProfileIn(id, func(_, _ string, enter func()) error {
+		enter()
+		return nil
+	})
+}
+
+// SwitchProfileIn is SwitchProfile for a player that has more to hand over than the
+// client. Deezer is asked first, while c still answers for the previous listener. Then
+// step runs with what Identity will return, and c becomes the next listener when step
+// calls enter, so that the player can change in one step with it. A step that returns
+// an error must not have called enter: nothing has changed then, as after any failure.
+//
+// One switch follows the other, each with its whole step. step must not send a request
+// with c: it runs with the lock that renews an expired token.
+func (c *Client) SwitchProfileIn(id string, step func(root, profile string, enter func()) error) error {
+	id, err := cleanProfileID(id)
+	if err != nil {
 		return err
 	}
-	if err := c.Login(); err != nil {
-		_ = c.SetProfileID(prev)
-		_ = c.Login()
+	c.beginListenerChange()
+	defer c.endListenerChange()
+
+	s, err := c.openSession(c.current().arl, id)
+	if err != nil {
 		return err
 	}
-	return nil
+	return step(s.rootID, s.userID, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.setSession(s)
+		c.profileID = id
+	})
 }

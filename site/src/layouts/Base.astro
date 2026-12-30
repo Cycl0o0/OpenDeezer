@@ -20,7 +20,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 const nav = [
   { href: `${base}/#clients`, label: 'Clients', on: false },
   { href: `${base}/developers/`, label: 'Developers', on: current === 'developers' },
-  { href: REPO, label: 'Source', on: false },
+  { href: REPO, label: 'Source', on: false, away: true },
 ];
 ---
 <!doctype html>
@@ -35,7 +35,7 @@ const nav = [
     <link rel="preload" href={dotoLatin} as="font" type="font/woff2" crossorigin />
     <link rel="icon" href={`${base}/icon.png`} type="image/png" />
     <link rel="apple-touch-icon" href={`${base}/icon.png`} />
-    <meta name="theme-color" content="#c6c6c2" />
+    <meta name="theme-color" content="#d8d9db" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -58,7 +58,11 @@ const nav = [
             {nav.map((item) => (
               <li>
                 <a class:list={['switch', { 'is-on': item.on }]} href={item.href} aria-current={item.on ? 'page' : undefined}>
-                  <span class="lamp" aria-hidden="true"></span>
+                  {item.away ? (
+                    <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3.5 2.5h6v6M9 3 2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  ) : (
+                    <span class="lamp" aria-hidden="true"></span>
+                  )}
                   {item.label}
                 </a>
               </li>
@@ -90,12 +94,14 @@ const nav = [
       </div>
     </footer>
 
+    <p class="visually-hidden" role="status" data-copy-status></p>
+
     <script>
-      // Code windows that overflow get a caption under them saying they scroll.
-      const scrollers = [...document.querySelectorAll<HTMLElement>('.code, .cmd pre')];
+      // Code windows and tables that overflow get a caption under them saying they scroll.
+      const scrollers = [...document.querySelectorAll<HTMLElement>('.code pre, .cmd pre, .plate-table')];
       function markOverflow() {
         for (const el of scrollers) {
-          const box = el.matches('.cmd pre') ? (el.closest('.cmd') as HTMLElement) : el;
+          const box = el.closest<HTMLElement>('.code, .cmd') ?? el;
           const cue = box.nextElementSibling?.classList.contains('scroll-cue') ? box.nextElementSibling : null;
           const over = el.scrollWidth > el.clientWidth + 1;
           if (over && !cue) {
@@ -111,25 +117,36 @@ const nav = [
       markOverflow();
       document.fonts?.ready.then(markOverflow);
       addEventListener('load', markOverflow);
-      addEventListener('resize', markOverflow);
+      // A window that was hidden behind another input is measured once it shows.
+      const watcher = new ResizeObserver(markOverflow);
+      scrollers.forEach((el) => watcher.observe(el));
 
-      // Copy keys: copy the command beside them and say so for a moment.
+      // Copy keys: copy the command beside them and say so for a moment. Where
+      // the browser refuses, the command is selected, ready to copy by hand.
+      const copyStatus = document.querySelector<HTMLElement>('[data-copy-status]');
+      const resets = new WeakMap<HTMLButtonElement, number>();
       document.addEventListener('click', async (event) => {
         const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-copy]');
         if (!button) return;
         const target = document.getElementById(button.dataset.copy ?? '');
         if (!target) return;
+        clearTimeout(resets.get(button));
+        let said = 'Copied';
         try {
           await navigator.clipboard.writeText(target.textContent ?? '');
           button.dataset.copied = '';
-          button.textContent = 'Copied';
-          setTimeout(() => {
-            delete button.dataset.copied;
-            button.textContent = 'Copy';
-          }, 1600);
         } catch {
-          button.textContent = 'Select it';
+          getSelection()?.selectAllChildren(target);
+          delete button.dataset.copied;
+          said = 'Selected';
         }
+        button.textContent = said;
+        if (copyStatus) copyStatus.textContent = said === 'Copied' ? said : 'Could not copy. The text is selected.';
+        resets.set(button, window.setTimeout(() => {
+          delete button.dataset.copied;
+          button.textContent = 'Copy';
+          if (copyStatus) copyStatus.textContent = '';
+        }, 1600));
       });
     </script>
   </body>
@@ -145,10 +162,14 @@ const nav = [
     padding-bottom: clamp(2rem, 1.25rem + 2vw, 3rem);
   }
   .faceplate :global(.corner) { position: absolute; }
-  .faceplate :global(.tl) { left: 14px; top: 14px; }
-  .faceplate :global(.tr) { right: 14px; top: 14px; }
-  .faceplate :global(.bl) { left: 14px; bottom: 14px; }
-  .faceplate :global(.br) { right: 14px; bottom: 14px; }
+  .faceplate :global(.tl) { left: 8px; top: 8px; }
+  .faceplate :global(.tr) { right: 8px; top: 8px; }
+  .faceplate :global(.bl) { left: 8px; bottom: 8px; }
+  .faceplate :global(.br) { right: 8px; bottom: 8px; }
+  /* The margins are too narrow for screws here: they would sit on the text. */
+  @media (max-width: 900px) {
+    .faceplate :global(.corner) { display: none; }
+  }
 
   .topbar {
     display: flex;
@@ -197,10 +218,13 @@ const nav = [
     letter-spacing: 0.09em;
     text-transform: uppercase;
   }
+  .switch svg { width: 11px; height: 11px; flex: none; }
   .switch:hover { background: var(--alu-hi); }
+  .switch.is-on { background: var(--alu-hi); box-shadow: inset 0 1px 2px oklch(0 0 0 / 0.3); }
   .switch:active { transform: translateY(1px); box-shadow: inset 0 1px 2px oklch(0 0 0 / 0.3); }
 
   .baseplate {
+    --focus: #c08bff;
     margin-top: var(--section);
     background: var(--panel);
     color: var(--panel-ink-2);
@@ -224,8 +248,8 @@ const nav = [
   @media (max-width: 760px) {
     .topbar .model-line { order: 3; flex-basis: 100%; }
     .topbar nav { margin-left: 0; order: 4; width: 100%; }
-    .switches { flex-wrap: nowrap; gap: 0.4rem; }
+    .switches { gap: 0.4rem; }
     .switches li { flex: 1 1 auto; }
-    .switch { width: 100%; justify-content: center; gap: 0.35rem; padding-inline: 0.45rem; font-size: 0.62rem; letter-spacing: 0.05em; font-variation-settings: 'wdth' 108; }
+    .switch { width: 100%; justify-content: center; gap: 0.35rem; padding-inline: 0.4rem; letter-spacing: 0.03em; font-variation-settings: 'wdth' 100; }
   }
 </style>

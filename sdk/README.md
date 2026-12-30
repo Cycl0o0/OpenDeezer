@@ -42,7 +42,7 @@ Both sides cover the full control-API command set. `control.Client` and
 | Seek, volume | `SeekMS`, `SetVolume` | `Commands.Seek`, `Commands.SetVolume` |
 | Repeat (set / cycle) | `SetRepeat`, `CycleRepeat` | `Commands.SetRepeat`, `Commands.CycleRepeat` |
 | Shuffle (set / toggle) | `SetShuffle`, `ToggleShuffle` | `Commands.SetShuffle`, `Commands.ToggleShuffle` |
-| Play track / playlist | `PlayTrack`, `PlayPlaylist` | `Commands.PlayTrack`, `Commands.PlayPlaylist` |
+| Play track / playlist | `PlayTrack`, `PlayPlaylist` | `Commands.StartTrack`, `Commands.StartPlaylist`; or `Commands.PlayTrack`, `Commands.PlayPlaylist`, which can't report a failure |
 | Play album | `PlayAlbum` | `Commands.PlayAlbum` |
 | Play mix (track / artist seed) | `PlayMixTrack`, `PlayMixArtist` | `Commands.PlayMixTrack`, `Commands.PlayMixArtist` |
 | Queue (add / jump / remove / move) | `QueueAdd`, `QueueJump`, `QueueRemove`, `QueueMove` | `Commands.QueueAdd`, `Commands.QueueJump`, `Commands.QueueRemove`, `Commands.QueueMove` |
@@ -179,6 +179,16 @@ for _, d := range devices {
 rc := connect.NewRemoteClient(devices[0].Addr, "", myUserID)
 st, _ := rc.PlayPause()
 fmt.Println("state:", st.State)
+```
+
+A device with an HTTPS address, such as a player in your tailnet, takes a client that
+never uses anything else:
+
+```go
+ep, _ := connect.ParseEndpoint("https://desk.example.ts.net:8443")
+rc, err := connect.NewSecureClient(ep, nil) // or a Dialer that chooses the address
+token, err := rc.Pair("123456")             // the code the device shows
+rc.SetSession(token, nil)
 ```
 
 ### In — be a controllable device

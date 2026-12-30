@@ -81,8 +81,21 @@ func TestSecretsNeverReachTheLog(t *testing.T) {
 		"missing license or track token":                              "missing license or track token",
 		"early start, inside=1":                                       "early start, inside=1",
 	} {
-		if got := redact(in); got != want {
-			t.Errorf("redact(%q) = %q, want %q", in, got, want)
+		if got := Redact(in); got != want {
+			t.Errorf("Redact(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestRedact: text that leaves the process outside the log gets the same masking
+// as a log line.
+func TestRedact(t *testing.T) {
+	in := `Post "https://www.deezer.com/ajax/gw-light.php?method=song.getData&api_token=dummy-token-123": no such host`
+	got := Redact(in)
+	if strings.Contains(got, "dummy-token-123") {
+		t.Errorf("Redact kept the token: %q", got)
+	}
+	if !strings.Contains(got, "method=song.getData") || !strings.Contains(got, "no such host") {
+		t.Errorf("Redact dropped the rest of the message: %q", got)
 	}
 }

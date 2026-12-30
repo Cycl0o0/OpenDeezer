@@ -27,6 +27,10 @@ type Track struct {
 	// track/album release_date when present. Empty means unknown and the
 	// tagger skips the ID3 TYER / FLAC DATE field.
 	Year string
+	// Kind is "" for a song and "episode" for a podcast episode carried on the
+	// playback queue. Auto-advance uses it to pick the episode stream instead
+	// of the music resolver. Empty stays off the wire (omitempty).
+	Kind string
 }
 
 // ArtistLine joins artist names: "Artist A, Artist B".
@@ -116,6 +120,7 @@ func (e Episode) AsTrack() Track {
 		Artists:    []Artist{{Name: e.PodcastName}},
 		AlbumName:  e.PodcastName,
 		ArtworkURL: e.ArtworkURL,
+		Kind:       "episode",
 	}
 }
 
@@ -126,6 +131,23 @@ type Playlist struct {
 	Owner      string
 	TrackCount int
 	ArtworkURL string
+	// OwnerID is the Deezer user id of the playlist's creator. "" when the
+	// source did not say (it is then never treated as the signed-in user's).
+	OwnerID string
+	// Collaborative is true when Deezer marks the playlist as open to
+	// contributions from accounts other than its creator. Only PlaylistInfo and
+	// Playlists report it; search and chart results leave it false.
+	Collaborative bool
+}
+
+// EditableBy reports permission to contribute tracks. A signed-in listener
+// needs a matching creator ID or an explicit collaborative flag. Deezer has
+// the last word on each write (see ErrPlaylistReadOnly).
+func (p Playlist) EditableBy(userID string) bool {
+	if userID == "" {
+		return false
+	}
+	return p.Collaborative || p.OwnerID == userID
 }
 
 // SearchResults groups the searched entity kinds.

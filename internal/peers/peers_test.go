@@ -1,6 +1,8 @@
 package peers
 
 import (
+	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -58,7 +60,7 @@ func TestPairStoresAndForgetsSession(t *testing.T) {
 	if _, err := Client(host.Addr(), "", "").Status(); err == nil {
 		t.Fatal("a revoked session must fail")
 	}
-	if s := session(host.Addr()); s != "" {
+	if s := session("http://" + host.Addr()); s != "" {
 		t.Fatal("the revoked session is still stored")
 	}
 }
@@ -69,11 +71,11 @@ func TestSessionGoesOnlyToItsHost(t *testing.T) {
 	if err := Pair(a.Addr(), a.EnablePairing()); err != nil {
 		t.Fatal(err)
 	}
-	if session(b.Addr()) != "" {
+	if session("http://"+b.Addr()) != "" {
 		t.Fatal("host b got host a's session")
 	}
 	ForgetAll()
-	if session(a.Addr()) != "" {
+	if session("http://"+a.Addr()) != "" {
 		t.Fatal("ForgetAll kept a session")
 	}
 }
@@ -86,6 +88,45 @@ func TestDamagedStoreMeansNoSession(t *testing.T) {
 		}
 		if s := session("h:1"); s != "" {
 			t.Errorf("%q: session %q", content, s)
+		}
+	}
+}
+
+// A suggested device is reached through its route, for pairing too, and its name
+// is never looked up.
+func TestRouteReachesTheDevice(t *testing.T) {
+	useTempConfig(t)
+	host := startHost(t)
+	const origin = "http://192.0.2.7:8443"
+	dialled := 0
+	Route(origin, "nDesk/7", func(ctx context.Context, network, _ string) (net.Conn, error) {
+		dialled++
+		return (&net.Dialer{}).DialContext(ctx, network, host.Addr())
+	})
+	t.Cleanup(func() { delete(routes, origin) })
+	if err := Pair("192.0.2.7:8443", host.EnablePairing()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Client("192.0.2.7:8443", "", "").Status(); err != nil || dialled == 0 {
+		t.Fatal(err, dialled)
+	}
+}
+
+// A session belongs to the device and user that issued it, not to the name.
+func TestRouteForgetsSessionOfFormerOwner(t *testing.T) {
+	const origin = "https://desk.example.ts.net:8443"
+	t.Cleanup(func() { delete(routes, origin); delete(secureSessions, origin) })
+	if err := remember(origin, "issued"); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ owner, want string }{
+		{"nDesk/7", "issued"}, // paired by address before it was suggested
+		{"nDesk/7", "issued"},
+		{"nDesk/8", ""},
+	} {
+		Route(origin, step.owner, nil)
+		if got := session(origin); got != step.want {
+			t.Fatalf("%s: session %q, want %q", step.owner, got, step.want)
 		}
 	}
 }

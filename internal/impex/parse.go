@@ -1,20 +1,27 @@
 package impex
 
 import (
+	"bytes"
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
 
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
 )
 
 // Row is one imported playlist line, before resolution against Deezer.
+// ID, when set, is a Deezer track id from a file this app wrote. NoSearch
+// marks a JSON row that must not be looked up by title.
 type Row struct {
-	Title  string
-	Artist string
-	Album  string
-	ISRC   string
+	ID       string
+	Title    string
+	Artist   string
+	Album    string
+	ISRC     string
+	NoSearch bool
 }
 
 // maxImportBytes bounds an import file: far beyond any real playlist.
@@ -134,4 +141,111 @@ func parsePlainLines(data []byte) []Row {
 		rows = append(rows, Row{Title: title, Artist: artist})
 	}
 	return rows
+}
+
+// ParsePlaylist reads a playlist file. CSV and plain text match ParseCSV.
+// A JSON playlist this app wrote keeps each track id and does not ask for a
+// title search. An extended M3U keeps a Deezer track URL as an id. A library
+// backup is refused so it is restored on the backup path instead.
+func ParsePlaylist(r io.Reader) (name string, rows []Row, err error) {
+	data, err := fetch.ReadAll(r, maxImportBytes)
+	if err != nil {
+		return "", nil, err
+	}
+	data = bytes.TrimPrefix(bytes.TrimSpace(data), []byte("\uFEFF"))
+	if len(data) == 0 {
+		return "", nil, fmt.Errorf("no tracks found in input")
+	}
+	if data[0] == '{' {
+		return parseJSONPlaylist(data)
+	}
+	if bytes.HasPrefix(data, []byte("#EXTM3U")) {
+		return parseM3U(data)
+	}
+	rows, err = ParseCSV(bytes.NewReader(data))
+	return "", rows, err
+}
+
+func parseJSONPlaylist(data []byte) (string, []Row, error) {
+	var doc struct {
+		Name      string          `json:"name"`
+		Tracks    json.RawMessage `json:"tracks"`
+		Likes     json.RawMessage `json:"likes"`
+		Playlists json.RawMessage `json:"playlists"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return "", nil, err
+	}
+	if len(bytes.TrimSpace(doc.Tracks)) == 0 && (len(doc.Likes) > 0 || len(doc.Playlists) > 0) {
+		return "", nil, fmt.Errorf("that file is a library backup")
+	}
+	if len(bytes.TrimSpace(doc.Tracks)) == 0 || string(bytes.TrimSpace(doc.Tracks)) == "null" {
+		return "", nil, fmt.Errorf("no tracks found in input")
+	}
+	var tracks []struct {
+		ID      string   `json:"id"`
+		Title   string   `json:"title"`
+		Artists []string `json:"artists"`
+		Album   string   `json:"album"`
+	}
+	if err := json.Unmarshal(doc.Tracks, &tracks); err != nil {
+		return "", nil, err
+	}
+	rows := make([]Row, 0, len(tracks))
+	for _, t := range tracks {
+		if strings.TrimSpace(t.Title) == "" && strings.TrimSpace(t.ID) == "" {
+			continue
+		}
+		rows = append(rows, Row{
+			ID:       strings.TrimSpace(t.ID),
+			Title:    t.Title,
+			Artist:   strings.Join(t.Artists, ", "),
+			Album:    t.Album,
+			NoSearch: true,
+		})
+	}
+	if len(rows) == 0 {
+		return "", nil, fmt.Errorf("no tracks found in input")
+	}
+	return doc.Name, rows, nil
+}
+
+func parseM3U(data []byte) (string, []Row, error) {
+	var name, label string
+	var rows []Row
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "#") {
+			if rest, ok := strings.CutPrefix(line, "#PLAYLIST:"); ok {
+				name = strings.TrimSpace(rest)
+			} else if rest, ok := strings.CutPrefix(line, "#EXTINF:"); ok {
+				_, label, _ = strings.Cut(rest, ",")
+				label = strings.TrimSpace(label)
+			}
+			continue
+		}
+		artist, title := "", label
+		if a, ti, ok := strings.Cut(label, " - "); ok {
+			artist, title = strings.TrimSpace(a), strings.TrimSpace(ti)
+		}
+		label = ""
+		if link, err := deezer.ParseLink(line); err == nil && link.Kind == "track" {
+			rows = append(rows, Row{ID: link.ID, Title: title, Artist: artist})
+			continue
+		}
+		if title == "" {
+			title = line
+		}
+		if title == "" {
+			continue
+		}
+		rows = append(rows, Row{Title: title, Artist: artist})
+	}
+	if len(rows) == 0 {
+		return "", nil, fmt.Errorf("no tracks found in input")
+	}
+	return name, rows, nil
 }

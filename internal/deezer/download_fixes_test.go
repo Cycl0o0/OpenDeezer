@@ -345,6 +345,52 @@ func TestSaveAlbum_PreCancelledContextSkipsListing(t *testing.T) {
 	}
 }
 
+func TestSaveTrack_PreCancelledContextSkipsTrackFetch(t *testing.T) {
+	c := New("dummy")
+	loggedInPremium(c)
+	c.http = &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, errors.New("unexpected network call from a cancelled SaveTrack")
+	})}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if _, err := c.SaveTrack(ctx, "42", t.TempDir()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("SaveTrack err = %v, want context.Canceled", err)
+	}
+}
+
+func TestDownloadToWriter_MidBodyCancelReturnsCanceledNotShortFile(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	// Transport returns a body that cancels ctx and yields io.ErrUnexpectedEOF
+	// below the declared Content-Length.
+	old := downloadClient
+	downloadClient = &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		pr, pw := io.Pipe()
+		go func() {
+			_, _ = pw.Write([]byte("partial"))
+			cancel()
+			_ = pw.CloseWithError(io.ErrUnexpectedEOF)
+		}()
+		h := make(http.Header)
+		h.Set("Content-Length", "10000")
+		return &http.Response{
+			StatusCode:    http.StatusOK,
+			Status:        "200 OK",
+			Header:        h,
+			ContentLength: 10000,
+			Body:          pr,
+		}, nil
+	})}
+	t.Cleanup(func() { downloadClient = old })
+
+	plan := &StreamPlan{TrackID: "42", CDNURL: "http://example.invalid/audio", Format: "MP3_128"}
+	_, _, err := downloadToWriter(ctx, plan, io.Discard)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("downloadToWriter err = %v, want context.Canceled", err)
+	}
+}
+
 func TestSavePlaylist_PreCancelledContextSkipsListing(t *testing.T) {
 	c := New("dummy")
 	loggedInPremium(c)
@@ -442,7 +488,7 @@ func TestTagFLAC_ErrorLeavesOriginalBytesIntact(t *testing.T) {
 		if err := os.WriteFile(path, orig, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := tagFLAC(path, tr, nil, 0, ""); err == nil {
+		if err := tagFLAC(path, fileTags{Track: tr}, nil); err == nil {
 			t.Fatal("expected parse error for corrupt input")
 		}
 		got, _ := os.ReadFile(path)
@@ -475,7 +521,8 @@ func TestTagFLAC_ErrorLeavesOriginalBytesIntact(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(tmp, 0o755) })
 
-		if err := tagFLAC(path, tr, nil, 1, "2025"); err == nil {
+		tr.TrackNumber, tr.Year = 1, "2025"
+		if err := tagFLAC(path, fileTags{Track: tr}, nil); err == nil {
 			t.Fatal("expected tagging to fail in a read-only directory")
 		}
 		got, rerr := os.ReadFile(path)
@@ -488,22 +535,21 @@ func TestTagFLAC_ErrorLeavesOriginalBytesIntact(t *testing.T) {
 	})
 }
 
-func TestTagFile_DispatchesFLACUnderPartSuffix(t *testing.T) {
-	// saveTrack tags the not-yet-renamed "<name>.flac.part" file; the FLAC
-	// path must still be chosen despite the .part suffix.
-	tmp := t.TempDir()
-	path := filepath.Join(tmp, "song.flac.part")
+func TestSaveTrack_FLACVorbisTags(t *testing.T) {
 	raw, err := base64.StdEncoding.DecodeString(flacAudioB64)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, raw, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(raw)
+	}))
+	defer ts.Close()
 
-	tr := Track{Name: "Part Song", Artists: []Artist{{Name: "A"}}, AlbumName: "Alb"}
-	if err := tagFile(context.Background(), path, tr, "", 0, "", nil); err != nil {
-		t.Fatalf("tagFile(.flac.part): %v", err)
+	tr := Track{ID: "123", Name: "Part Song", Artists: []Artist{{Name: "A"}}, AlbumName: "Alb"}
+	plan := &StreamPlan{CDNURL: ts.URL, Format: "FLAC"}
+	path, err := New("dummy").saveTrack(t.Context(), tr, t.TempDir(), plan, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	f, err := flac.ParseFile(path)
@@ -695,6 +741,7 @@ func TestPlaylists_Paginates(t *testing.T) {
 	calls := 0
 	c := New("dummy")
 	loggedInPremium(c)
+	c.userID = "42"
 	c.http = &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
 		if !strings.Contains(r.URL.Path, "gw-light.php") {
 			return nil, fmt.Errorf("unexpected %s", r.URL)
@@ -706,9 +753,9 @@ func TestPlaylists_Paginates(t *testing.T) {
 		calls++
 		// respond based on index in body
 		if strings.Contains(string(b), `"index":100`) {
-			return jsonResponse(gwPlaylistsPage(100, 30)), nil
+			return jsonResponse(gwPlaylistsPage(101, 30)), nil
 		}
-		return jsonResponse(gwPlaylistsPage(0, 100)), nil
+		return jsonResponse(gwPlaylistsPage(1, 100)), nil
 	})}
 
 	pls, err := c.Playlists()
@@ -718,7 +765,7 @@ func TestPlaylists_Paginates(t *testing.T) {
 	if len(pls) != 130 {
 		t.Fatalf("got %d playlists, want 130", len(pls))
 	}
-	if pls[0].ID != "0" || pls[129].ID != "129" {
+	if pls[0].ID != "1" || pls[129].ID != "130" {
 		t.Errorf("order: first=%s last=%s", pls[0].ID, pls[129].ID)
 	}
 	if calls < 2 {
@@ -1020,5 +1067,20 @@ func TestSaveBatch_BoundedConcurrency_WorkerCountHonored_AllSaved_Progress(t *te
 	}
 	if pe != 0 {
 		t.Errorf("unexpected progress errs: %d", pe)
+	}
+}
+
+func TestStrictPlaylistLimit(t *testing.T) {
+	for _, total := range []int{maxTracks, maxTracks + 1} {
+		got, err := collectTrackPagesStrict(func(start, nb int) ([]Track, error) {
+			return make([]Track, min(total-start, nb)), nil
+		})
+		if total == maxTracks {
+			if err != nil || len(got) != total {
+				t.Fatalf("exact limit: got %d tracks, err = %v", len(got), err)
+			}
+		} else if err == nil || got != nil {
+			t.Fatalf("over limit: got %d tracks, err = %v", len(got), err)
+		}
 	}
 }

@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
@@ -153,4 +156,48 @@ func TestControlQueueEditPublishesBeforeReply(t *testing.T) {
 		t.Fatalf("snapshot tail = %+v, want the added track", st.Queue[3])
 	}
 	<-done
+}
+
+// TestControlCommandsRunHere: the remote screen shows another player, but a command of
+// the control API is for this one. Passed on, repeat and shuffle never ended when
+// players showed each other in a circle, and this one kept its own.
+func TestControlCommandsRunHere(t *testing.T) {
+	var asked atomic.Int32
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer peer.Close()
+
+	for _, tc := range []struct {
+		name string
+		do   func(control.Commands)
+		want func(*queue.Queue) bool
+	}{
+		{"cycle repeat", func(c control.Commands) { c.CycleRepeat() }, func(q *queue.Queue) bool { return q.Repeat() != queue.RepeatOff }},
+		{"set repeat", func(c control.Commands) { c.SetRepeat("all") }, func(q *queue.Queue) bool { return q.Repeat() == queue.RepeatAll }},
+		{"toggle shuffle", func(c control.Commands) { c.ToggleShuffle() }, (*queue.Queue).Shuffle},
+		{"set shuffle", func(c control.Commands) { c.SetShuffle(true) }, (*queue.Queue).Shuffle},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := ctrlPublishModel()
+			m.q.Set(testTracks(3), 0)
+			m.remote = control.NewClient(peer.URL, "", "")
+			m.screen = screenRemoteCtl
+			tc.do(buildControlCommands(func(msg tea.Msg) {
+				if _, cmd := m.Update(msg); cmd != nil {
+					cmd()
+				}
+			}, nil, nil))
+			if !tc.want(m.q) {
+				t.Errorf("it did not run here: repeat = %v, shuffle = %v", m.q.Repeat(), m.q.Shuffle())
+			}
+			if n := asked.Swap(0); n != 0 {
+				t.Errorf("the other player got %d requests", n)
+			}
+			if m.remote == nil || m.screen != screenRemoteCtl {
+				t.Error("the remote screen was closed")
+			}
+		})
+	}
 }

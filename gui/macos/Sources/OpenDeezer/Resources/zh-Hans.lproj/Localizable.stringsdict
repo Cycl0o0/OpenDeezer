@@ -72,5 +72,19 @@
             <string>将在 %d 分钟后淡出并暂停。</string>
         </dict>
     </dict>
+    <key>%d plays</key>
+    <dict>
+        <key>NSStringLocalizedFormatKey</key>
+        <string>%#@v@</string>
+        <key>v</key>
+        <dict>
+            <key>NSStringFormatSpecTypeKey</key>
+            <string>NSStringPluralRuleType</string>
+            <key>NSStringFormatValueTypeKey</key>
+            <string>d</string>
+            <key>other</key>
+            <string>%d 次播放</string>
+        </dict>
+    </dict>
 </dict>
 </plist>

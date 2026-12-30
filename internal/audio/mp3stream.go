@@ -50,20 +50,27 @@ func (m *mp3Stream) SampleRate() int { return m.rate }
 
 func (m *mp3Stream) Read(p []byte) (int, error) { return m.dec.Read(p) }
 
-func (m *mp3Stream) Seek(off int64, whence int) (int64, error) {
+func (m *mp3Stream) ensureIndex() error {
 	if !m.upgraded {
 		// Building go-mp3's frame index needs the whole stream; block until the
 		// download completes (graceful degradation to the pre-progressive path).
 		m.sb.waitDone()
 		if _, err := m.sb.Seek(0, io.SeekStart); err != nil {
-			return 0, err
+			return err
 		}
 		nd, err := mp3.NewDecoder(m.sb) // seekable: scans + indexes frames
 		if err != nil {
-			return 0, err
+			return err
 		}
 		m.dec = nd
 		m.upgraded = true
+	}
+	return nil
+}
+
+func (m *mp3Stream) Seek(off int64, whence int) (int64, error) {
+	if err := m.ensureIndex(); err != nil {
+		return 0, err
 	}
 	return m.dec.Seek(off, whence)
 }

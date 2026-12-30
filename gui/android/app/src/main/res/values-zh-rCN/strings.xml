@@ -7,6 +7,7 @@
     <string name="action_clear">清除</string>
     <string name="action_download">下载</string>
     <string name="action_retry">重试</string>
+    <string name="play_failed">无法播放这首歌曲</string>
     <string name="action_refresh">刷新</string>
     <string name="action_ok">确定</string>
     <string name="action_sign_out">退出登录</string>
@@ -22,10 +23,17 @@
 
     <string name="cd_connect">连接</string>
     <string name="cd_like">喜欢</string>
-    <string name="cd_play_pause">播放/暂停</string>
+    <string name="action_unlike">取消喜欢</string>
     <string name="cd_shuffle">随机播放</string>
     <string name="cd_repeat">循环播放</string>
     <string name="cd_volume">音量</string>
+    <string name="cd_seek">播放位置</string>
+    <string name="cd_seek_value">%1$s / %2$s</string>
+    <string name="repeat_off">关闭</string>
+    <string name="repeat_all">全部循环</string>
+    <string name="repeat_one">单曲循环</string>
+    <string name="action_move_up">上移</string>
+    <string name="action_move_down">下移</string>
     <string name="cd_connected">已连接</string>
     <string name="cd_now_playing">正在播放</string>
     <string name="cd_explicit">露骨内容</string>
@@ -44,6 +52,7 @@
     <!-- No internet (retry reuses action_retry) -->
     <string name="no_internet_title">无网络连接</string>
     <string name="no_internet_body">请检查网络连接后重试。</string>
+    <string name="no_internet_cached_caption">这些歌曲保存在此设备上，无需联网即可播放。</string>
 
     <string name="device_type_terminal">终端</string>
     <string name="device_type_generic">设备</string>
@@ -65,6 +74,7 @@
     <string name="home_liked">喜欢的歌曲</string>
     <string name="section_top_tracks">热门歌曲</string>
     <string name="section_your_playlists">你的歌单</string>
+    <string name="action_see_all">查看全部</string>
 
     <string name="settings_audio_quality">音质</string>
     <string name="quality_normal">普通</string>
@@ -75,6 +85,19 @@
     <string name="setting_replaygain_sub">统一各曲目的响度</string>
     <string name="setting_gapless_title">无缝播放</string>
     <string name="setting_gapless_sub">曲目间无静音间隔</string>
+    <string name="setting_autoplay_title">自动播放</string>
+    <string name="setting_autoplay_sub">队列结束后继续播放相似的曲目</string>
+    <string name="autoplay_offer_title">队列已结束</string>
+    <string name="autoplay_offer_body">播放相似的曲目？</string>
+    <string name="autoplay_not_now">暂时不要</string>
+    <string name="autoplay_play">播放</string>
+    <string name="autoplay_none">没有找到相似的曲目</string>
+    <string name="action_copy_link">复制链接</string>
+    <string name="action_share">分享</string>
+    <string name="link_copied">链接已复制</string>
+    <string name="link_open_failed">无法打开该链接</string>
+    <string name="setting_open_links">打开 Deezer 链接</string>
+    <string name="setting_open_links_sub">打开 Deezer 链接时会显示 OpenDeezer</string>
     <string name="settings_crossfade">淡入淡出</string>
     <string name="crossfade_seconds">%1$d 秒</string>
     <string name="settings_eq_sub">10 段均衡器、预设和单声道</string>
@@ -131,7 +154,6 @@
     <string name="playlists_empty">你还没有歌单。</string>
 
     <string name="podcasts_search_hint">搜索节目</string>
-    <string name="podcasts_empty_prompt">搜索 Deezer 的播客。</string>
     <string name="podcasts_no_results">未找到节目。</string>
 
     <string name="premium_required">需要 Premium</string>
@@ -141,6 +163,7 @@
     <string name="search_hint">歌曲、专辑、艺人、歌单</string>
     <string name="search_empty_prompt">搜索 Deezer 的曲库。</string>
     <string name="search_no_results">没有结果。</string>
+    <string name="search_recent">最近搜索</string>
 
     <string name="section_tracks">歌曲</string>
     <string name="section_albums">专辑</string>
@@ -149,8 +172,8 @@
 
     <string name="tracklist_empty">这里还没有内容。</string>
 
-    <string name="section_related_artists">Related Artists</string>
-    <string name="artist_load_error">Couldn\'t load this artist — check your connection.</string>
+    <string name="section_related_artists">相关艺人</string>
+    <string name="artist_load_error">无法加载该艺人，请检查网络连接。</string>
 
     <string name="update_release_notes">更新说明</string>
 
@@ -180,7 +203,6 @@
     <string name="tv_login_manual_help">网页登录会自动读取 ARL — 只有当你已有该令牌时才在此粘贴。</string>
 
     <string name="tv_section_audio">音频</string>
-    <string name="tv_quality">音质</string>
     <string name="tv_hifi_needs_plan">HiFi 需要 Deezer HiFi 套餐。</string>
     <string name="tv_high_hifi_needs_plan">High/HiFi 需要 Deezer HQ 或 HiFi 套餐。</string>
     <string name="eq_custom_edited">自定义 — 已手动调整各频段</string>
@@ -222,8 +244,6 @@
     <string name="download_folder_reset">使用默认文件夹</string>
     <string name="download_requires_premium">需要付费的 Deezer 套餐</string>
     <string name="download_started">正在下载 %1$s…</string>
-    <string name="download_saved">已保存到 %1$s</string>
-    <string name="download_saved_generic">已下载 %1$s</string>
     <string name="download_failed">下载失败：%1$s</string>
     <string name="download_failed_generic">下载失败</string>
     <string name="favorite_update_failed">无法更新喜欢，请检查网络连接。</string>
@@ -234,27 +254,36 @@
     <string name="setting_disable_ads_disclaimer">Deezer Free 靠广告支持。像官方应用一样上报你的播放记录，可以为艺人计入收益并支撑广告投放。关闭此项会移除广告，但会停止上报你的播放记录，使艺人无法获得播放计数，并违反 Deezer 的使用条款。请自行承担风险。</string>
 
     <!-- v2.2 features (English placeholders) -->
-    <string name="action_start_radio">Start radio</string>
-    <string name="action_download_album">Download album</string>
-    <string name="action_download_playlist">Download playlist</string>
-    <string name="cd_more">More options</string>
-    <string name="cd_decrease">Decrease</string>
-    <string name="cd_increase">Increase</string>
-    <string name="download_batch_saved">Downloaded %1$d tracks</string>
-    <string name="download_batch_partial">Downloaded %1$d tracks, %2$d failed</string>
-    <string name="history_title">Recently played</string>
-    <string name="history_empty">No listening history yet.</string>
-    <string name="history_stats_section">Last 30 days</string>
-    <string name="history_top_artists">Top Artists</string>
-    <string name="history_total">%1$s listened</string>
+    <string name="action_start_radio">启动电台</string>
+    <string name="action_download_album">下载专辑</string>
+    <string name="action_download_playlist">下载播放列表</string>
+    <string name="cd_more">更多选项</string>
+    <string name="cd_decrease">减少</string>
+    <string name="cd_increase">增加</string>
+    <string name="history_title">最近播放</string>
+    <string name="history_empty">暂无收听历史</string>
+    <string name="history_stats_section">最近 30 天</string>
+    <string name="history_top_artists">常听艺人</string>
+    <string name="history_total">已收听 %1$s</string>
+    <string name="history_stats">收听统计</string>
+    <string name="history_last_7_days">最近 7 天</string>
+    <string name="history_all_time">全部时间</string>
+    <string name="history_export">导出</string>
+    <string name="history_export_as">导出为 %1$s</string>
+    <string name="history_exported">收听记录已导出</string>
+    <string name="history_export_failed">导出失败</string>
     <string name="dur_hm">%1$dh %2$dm</string>
     <string name="dur_m">%1$dm</string>
-    <string name="settings_stream_cache">Stream cache</string>
+    <string name="settings_stream_cache">流媒体缓存</string>
     <string name="stream_cache_mb">%1$d MB</string>
-    <string name="stream_cache_hint">Applies at next launch. 0 = off.</string>
+    <string name="stream_cache_hint">立即生效。0 = 关闭。</string>
+    <string name="stream_cache_status_on">开 · %1$s / %2$d MB</string>
+    <string name="stream_cache_status_off_stored">关 · 磁盘上仍有 %1$s MB</string>
+    <string name="stream_cache_status_not_open">无法打开缓存。</string>
+    <string name="stream_cache_status_not_open_stored">无法打开缓存 · 磁盘上仍有 %1$s MB</string>
     <plurals name="n_plays">
-        <item quantity="one">%1$d play</item>
-        <item quantity="other">%1$d plays</item>
+        <item quantity="one">%1$d 次播放</item>
+        <item quantity="other">%1$d 次播放</item>
     </plurals>
     <!-- 队列编辑器 + 离线下载 -->
     <string name="action_play_next">下一首播放</string>
@@ -267,6 +296,10 @@
     <string name="offline_ready">%1$s 可离线播放</string>
     <string name="offline_already">%1$s 已离线</string>
     <string name="offline_needs_cache">在设置中启用流媒体缓存以下载离线内容</string>
+    <string name="offline_busy">这首歌正在下载中</string>
+    <string name="offline_too_large">这首歌的大小超出了流媒体缓存容量</string>
+    <string name="offline_not_cacheable">无法保存这首歌供离线收听</string>
+    <string name="offline_full">已下载的歌曲占满了缓存。请提高上限或移除一首。</string>
     <string name="device_self_phone">OpenDeezer (Android)</string>
     <string name="device_self_tv">OpenDeezer (Android TV)</string>
     <string name="settings_connect">OpenDeezer Connect</string>
@@ -277,18 +310,304 @@
     <string name="action_resume">继续播放</string>
     <string name="resume_named">继续播放 %1$s</string>
     <string name="resume_failed">无法继续已保存的会话</string>
+    <string name="resume_dismiss_failed">无法删除已保存的会话</string>
     <string name="action_remove_from_playlist">从播放列表中移除</string>
     <string name="settings_cached_tracks">已缓存的歌曲</string>
     <string name="cache_empty">缓存为空。</string>
     <string name="cache_clear">清除缓存</string>
     <string name="cache_clear_confirm">清除缓存？</string>
-    <string name="cache_clear_body">为离线收听保存的歌曲将从此设备中删除。</string>
+    <string name="cache_clear_body">此设备上所有个人资料的已缓存歌曲和离线收藏都将被删除。</string>
     <string name="cache_remove_named">从缓存中移除 %1$s</string>
     <string name="settings_family">家庭个人资料</string>
     <string name="family_who">谁在听？</string>
     <string name="family_switch">切换到此个人资料</string>
     <string name="profile_kids">儿童</string>
     <string name="profile_current">当前</string>
-    <string name="connect_needs_pairing">该设备需要配对，而此应用尚不支持配对</string>
+    <string name="connect_pairing_title">需要配对</string>
+    <string name="connect_pairing_body">此设备需要配对。请在该设备上开启手机遥控，然后输入其 6 位代码：</string>
+    <string name="connect_pairing_failed">此代码未被接受。请确认该设备已开启手机遥控，然后输入它当前显示的代码。</string>
+    <string name="connect_require_pairing_title">要求配对</string>
+    <string name="connect_require_pairing_sub">其他设备需要输入手机遥控显示的 6 位代码，才能控制此设备。配对有效期为 12 小时，应用重启后失效。</string>
     <string name="profile_switch_failed">无法切换个人资料。</string>
+    <string name="profile_not_saved_title">未保存个人资料</string>
+    <string name="profile_not_saved_body">你已切换到此个人资料，但 OpenDeezer 无法保存该选择。下次启动时将打开之前的个人资料。</string>
+    <string name="library_save">收藏</string>
+    <string name="library_follow">关注</string>
+    <string name="library_unfollow">取消关注</string>
+    <string name="library_change_failed">无法确认更改。请检查你的音乐库。</string>
+    <string name="playlist_new">新建歌单</string>
+    <string name="playlist_edit">编辑歌单</string>
+    <string name="playlist_name">歌单名称</string>
+    <string name="playlist_description">简介</string>
+    <string name="playlist_private">私密</string>
+    <string name="playlist_public">公开</string>
+    <string name="playlist_collaborative">协作</string>
+    <string name="playlist_create">创建</string>
+    <string name="playlist_reload">重新加载</string>
+    <string name="playlist_changed">歌单已更改。重新加载将用最新设置替换你的草稿。</string>
+    <string name="playlist_readonly">只有歌单创建者可以更改这些设置。</string>
+    <string name="playlist_unconfirmed">未能确认更改。请先检查你的歌单，再决定是否重试。</string>
+    <string name="playlist_move">移动歌曲</string>
+    <string name="playlist_move_menu">移动歌曲…</string>
+    <string name="playlist_move_position">第 %1$d 首，共 %2$d 首</string>
+    <string name="playlist_move_repeated">歌单中有重复歌曲，无法调整歌曲顺序。</string>
+    <string name="playlist_move_denied">你无法编辑此歌单。</string>
+    <string name="playlist_add">添加到歌单</string>
+    <string name="playlist_queue">保存队列</string>
+    <string name="playlist_repeat_title">保留重复歌曲？</string>
+    <string name="playlist_repeats">重复次数：%1$d。要按顺序添加所有歌曲并保留重复项吗？</string>
+    <string name="playlist_keep">保留重复项</string>
+    <string name="playlist_added">歌曲已保存。</string>
+    <string name="playlist_partial">歌单已创建。请先检查歌单中的歌曲，再决定是否重新添加。</string>
+    <string name="playlist_selection_changed">歌单已更改。请检查其中的歌曲并重新选择。</string>
+
+    <!-- Flow preferences -->
+    <string name="mix_new">新建 Flow</string>
+    <string name="mix_choose">选择混音</string>
+    <string name="mix_review">%1$s 的设置</string>
+    <string name="mix_feedback">推荐</string>
+    <string name="mix_feedback_for">%1$s 的推荐选项</string>
+    <string name="mix_feedback_body">允许 Deezer 推荐这首歌吗？收藏和播放队列将保持不变。</string>
+    <string name="mix_ban">停止推荐</string>
+    <string name="mix_allow">允许推荐</string>
+    <string name="mix_included">纳入的分组</string>
+    <string name="mix_excluded">排除的分组</string>
+    <string name="mix_none">无</string>
+    <string name="mix_on">已启用</string>
+    <string name="mix_off">已停用</string>
+    <string name="mix_edited">%1$s · 你已修改</string>
+    <string name="mix_reset">重置分组</string>
+    <string name="mix_reset_title">要重置 %1$s 的分组吗？</string>
+    <string name="mix_reset_body">此操作将清除此混音两个列表中的所有个人修改。</string>
+    <string name="mix_saved">已保存 Flow 偏好。</string>
+    <string name="mix_unconfirmed">Deezer 未确认更改。请先检查设置，再决定是否重试。</string>
+    <string name="mix_read_failed">无法加载 Flow。</string>
+    <string name="mix_options_failed">部分混音设置不可用。</string>
+    <string name="mix_local">在此设备上播放 Flow 以继续混音。</string>
+    <string name="mix_reopen">播放队列已更改。请重新打开 Flow。</string>
+    <string name="mix_empty">此混音暂无新曲目。</string>
+    <string name="action_add_to_playlist">加入歌单</string>
+    <string name="playlist_name_hint">歌单名称</string>
+    <string name="action_create">创建</string>
+    <string name="action_cancel">取消</string>
+    <string name="playlist_create_failed">无法创建该歌单。</string>
+    <string name="action_rename">重命名</string>
+    <string name="playlist_rename_title">重命名歌单</string>
+    <string name="playlist_rename_failed">无法重命名该歌单。</string>
+    <string name="playlist_delete">删除歌单</string>
+    <string name="playlist_delete_confirm">删除这个歌单？</string>
+    <string name="playlist_delete_failed">无法删除该歌单。</string>
+    <string name="action_delete">删除</string>
+    <string name="queue_clear_title">清空播放队列？</string>
+    <string name="queue_clear_body">这会从待播列表中移除所有歌曲。</string>
+    <string name="cd_move_up">上移</string>
+    <string name="cd_move_down">下移</string>
+    <string name="playlist_add_failed">无法添加这首歌曲。</string>
+    <string name="impex_section">音乐库文件</string>
+    <string name="impex_export_likes">导出喜欢的歌曲</string>
+    <string name="impex_export_likes_sub">保存为 CSV、M3U 或 JSON</string>
+    <string name="impex_backup">备份音乐库</string>
+    <string name="impex_backup_sub">喜欢的歌曲和歌单保存在一个文件里</string>
+    <string name="impex_import">导入歌单</string>
+    <string name="impex_import_sub">先查看文件，再保存</string>
+    <string name="impex_restore">恢复备份</string>
+    <string name="impex_restore_sub">先查看文件，再写入</string>
+    <string name="impex_format">导出格式</string>
+    <string name="impex_matching">正在匹配 %1$d / %2$d</string>
+    <string name="impex_matched">已匹配：%1$d</string>
+    <string name="impex_unmatched">未匹配：%1$d</string>
+    <string name="impex_playlists">歌单：%1$d</string>
+    <string name="impex_likes">喜欢的歌曲：%1$d</string>
+    <string name="impex_untitled">歌单</string>
+    <string name="impex_list_line">%1$s（%2$d）</string>
+    <string name="impex_bad_file">无法读取该文件。</string>
+    <string name="impex_bad_format">该格式不是 CSV、M3U 或 JSON。</string>
+    <string name="impex_no_match">没有匹配。</string>
+    <string name="impex_not_ready">尚未登录。</string>
+    <string name="impex_profile">账号已更换。之后没有再写入。</string>
+    <string name="impex_canceled">已取消。</string>
+    <string name="impex_failed">无法写入。</string>
+    <string name="impex_wait">确认之前不会写入。</string>
+    <string name="impex_kept">已经写入的会留下。重试从失败的那一项继续。</string>
+    <string name="impex_saved">歌单已保存。</string>
+    <string name="impex_restored">已恢复喜欢的歌曲和歌单。</string>
+    <string name="impex_nothing">没有要写入的内容。</string>
+    <string name="impex_exported">已导出 %1$d 首喜欢的歌曲。</string>
+    <string name="impex_backed_up">音乐库备份已保存。</string>
+    <string name="impex_save">保存</string>
+    <string name="impex_apply_restore">恢复</string>
+    <string name="impex_writing">正在写入…</string>
+    <string name="impex_reading">正在读取文件。</string>
+
+    <!-- Saved offline lists -->
+    <string name="shelf_title">离线收藏</string>
+    <string name="shelf_hint">专辑、歌单和喜欢的歌曲</string>
+    <string name="shelf_listener">请登录以访问已保存的列表</string>
+    <string name="shelf_pending">待下载</string>
+    <string name="shelf_remove">移除已保存的列表？</string>
+    <string name="shelf_shared">其他列表中的歌曲仍可播放。</string>
+    <string name="shelf_check">正在计算下载大小…</string>
+    <string name="shelf_review">确认下载详情</string>
+    <string name="shelf_downloading">正在下载…</string>
+    <string name="shelf_done">下载完成</string>
+    <string name="shelf_cancelled">下载已取消</string>
+    <string name="shelf_full">缓存空间不足</string>
+    <string name="shelf_size">无法确认下载大小。</string>
+    <string name="shelf_changed">估算已过期，请重新检查。</string>
+    <string name="shelf_busy">已有其他下载正在进行。</string>
+    <string name="shelf_error">下载失败，请刷新重试。</string>
+    <string name="shelf_space">需要 %1$s · 可用 %2$s</string>
+    <string name="shelf_rows">共 %1$d 行 · 已缓存 %2$d 首 · 缺少 %3$d 首</string>
+    <string name="shelf_unavailable">无法离线播放</string>
+    <string name="shelf_count">已处理 %1$d 首，共 %2$d 首 · %3$s</string>
+    <string name="shelf_prepare">离线保存…</string>
+    <string name="shelf_save_liked">离线保存喜欢的歌曲…</string>
+    <string name="shelf_save">保存</string>
+    <string name="shelf_skipped">已跳过的歌曲</string>
+    <string name="shelf_reselect">已保存的歌曲或播放状态有变化。请检查列表并重新选择歌曲。</string>
+    <string name="data_wifi_quality">无线局域网音质</string>
+    <string name="data_mobile_quality">移动数据音质</string>
+    <string name="data_tv_quality">无线局域网和以太网音质</string>
+    <string name="data_next">新设置适用于尚未加载的歌曲。正在播放和已预加载的歌曲将保持原音质。</string>
+    <string name="data_wifi_only">仅通过无线局域网下载</string>
+    <string name="data_tv_only">仅通过无线局域网或以太网下载</string>
+    <string name="data_wifi_hint">适用于保存歌曲和导出音频文件。已缓存的歌曲仍然可以播放。</string>
+    <string name="data_metered">按流量计费的网络</string>
+    <string name="data_unknown">下载大小未知，运营商可能会收取流量费。仍要下载吗？</string>
+    <string name="data_warning">此次下载预计使用 %1$s 流量，当前网络可能会收取流量费。</string>
+    <string name="data_continue">仍要下载</string>
+    <string name="data_blocked">下载已停止。请检查网络连接和下载设置。</string>
+    <!-- Recommendation lists -->
+    <string name="tune_title">调整我的推荐</string>
+    <string name="tune_included">已包含的艺人</string>
+    <string name="tune_artists">已排除的艺人</string>
+    <string name="tune_tracks">已排除的歌曲</string>
+    <string name="tune_ban_question">从推荐中排除此艺人？</string>
+    <string name="tune_artist_question">允许再次推荐此艺人？</string>
+    <string name="tune_saved">推荐设置已保存。</string>
+    <string name="tune_unconfirmed">未能确认更改，请再次查看列表。</string>
+    <string name="tune_failed">无法加载推荐。</string>
+    <string name="tune_track_question">要重新允许推荐这首歌吗？</string>
+    <string name="tune_ban">屏蔽该艺人</string>
+    <string name="tune_allow">重新允许</string>
+    <string name="tune_position">第 %1$d 行</string>
+    <string name="tune_id">编号：%1$s</string>
+    <string name="tune_estimate">预计共 %1$d 项</string>
+    <!-- Deezer account filter -->
+    <string name="ai_filter_title">过滤 AI 生成的内容</string>
+    <string name="ai_filter_account">此过滤设置适用于你的 Deezer 账号。</string>
+    <string name="ai_filter_loading">正在加载过滤设置…</string>
+    <string name="ai_filter_saving">正在保存过滤设置…</string>
+    <string name="ai_filter_different">Deezer 返回了不同的设置。开关显示的是当前状态。</string>
+    <string name="ai_filter_unavailable">无法加载过滤设置。</string>
+    <string name="ai_filter_rejected">Deezer 拒绝了此次更改。请刷新以查看当前设置。</string>
+    <string name="ai_filter_unconfirmed">更改可能已生效。请刷新以查看当前设置。</string>
+    <string name="pod_mine">我的播客</string>
+    <string name="pod_latest">最新单集</string>
+    <string name="pod_empty">关注节目，即可在此设备上查看新单集。</string>
+    <string name="pod_missing">部分节目暂时不可用，请刷新重试。</string>
+    <string name="pod_played">已听</string>
+    <string name="pod_played_action">标为已听</string>
+    <string name="pod_unplay">标为未听</string>
+    <string name="pod_back">后退 15 秒</string>
+    <string name="pod_forward">前进 30 秒</string>
+    <string name="share_privacy">收听隐私</string>
+    <string name="share_private">私密收听</string>
+    <string name="share_private_hint">暂停两项服务，继续记录本地历史。</string>
+    <string name="share_scrobbles">分享正在播放的歌曲和收听记录</string>
+    <string name="share_brainz_token">ListenBrainz 用户令牌</string>
+    <string name="share_brainz_connect">连接 ListenBrainz</string>
+    <string name="share_failed">无法保存此个人资料的收听设置。</string>
+    <string name="fm_connect">连接 Last.fm</string>
+    <string name="fm_own">请使用自己的 Last.fm API 帐户。授权后，此 Deezer 个人资料将开始分享收听信息，API 密钥、共享密钥和会话将保存在此设备上。请只在 Last.fm 上输入密码。</string>
+    <string name="fm_create">创建 API 帐户</string>
+    <string name="fm_key">API 密钥</string>
+    <string name="fm_secret">共享密钥</string>
+    <string name="fm_working">正在连接 Last.fm…</string>
+    <string name="fm_instructions">请在浏览器中授权，然后返回此处确认。此个人资料将与 Last.fm 分享歌曲名和艺人名。</string>
+    <string name="fm_browser">打开 Last.fm</string>
+    <string name="fm_no_browser">请在此设备上安装浏览器后重试。</string>
+    <string name="fm_request">获取授权链接</string>
+    <string name="fm_confirm">检查授权</string>
+    <string name="fm_waiting">Last.fm 仍在等待授权。请在浏览器中允许访问，然后再次检查。</string>
+    <string name="fm_conflict">此设备已关联其他个人资料或 Last.fm 帐户。已保留原连接。</string>
+    <string name="fm_failed">请求失败或已过期。请检查 API 凭据后重新开始。</string>
+    <string name="fm_disconnect">断开 Last.fm</string>
+    <string name="fm_remove_name">断开 Last.fm (%1$s)</string>
+    <string name="fm_erase">要在此设备上断开 %1$s 吗？这会删除已保存的凭据和待发送的收听记录。如需同时撤销 Last.fm 上的授权，请前往 Last.fm 网站。</string>
+    <string name="fm_retry_save">Last.fm 已授权，但设备暂时无法保存。请重试保存，无需再次登录。</string>
+
+    <!-- File download queue -->
+    <string name="files_preview">仅可试听</string>
+    <string name="files_storage">无法保存到此文件夹。请检查访问权限和剩余空间。</string>
+    <string name="files_full">请移除一项已结束的下载任务，为队列腾出空间。</string>
+    <string name="files_check">请先检查下载列表，再决定是否重试。</string>
+    <string name="files_saving">正在保存文件…</string>
+    <string name="files_copies">保留现有文件。系统可能会在新副本的文件名后加上编号。</string>
+    <string name="files_quality">下载音质</string>
+    <string name="files_numbered">编号和歌名</string>
+    <string name="files_detailed">艺人、专辑、编号和歌名</string>
+    <string name="files_default">艺人和歌名</string>
+    <string name="files_naming">文件名</string>
+    <string name="files_tags">获取更多标签</string>
+    <string name="files_lyrics">嵌入歌词</string>
+    <string name="files_empty">在歌曲、专辑或歌单上选择“下载”。</string>
+    <string name="files_failed">失败：%1$d</string>
+    <string name="files_unsaved">有 %1$d 个文件未能保存。请先重试，再移除任务。</string>
+    <string name="files_save_again">重新保存</string>
+    <string name="files_dismiss">移出列表</string>
+    <string name="files_prev">上一页</string>
+    <string name="files_next">下一页</string>
+
+    <!-- Album and song details -->
+    <string name="action_go_to_album">查看专辑</string>
+    <string name="album_open_failed">无法打开专辑</string>
+    <string name="song_without_album">这首歌曲不属于任何专辑。</string>
+    <string name="song_details">歌曲详情</string>
+    <string name="song_details_failed">无法加载详情。</string>
+    <string name="release_album">专辑</string>
+    <string name="release_ep">EP</string>
+    <string name="release_single">单曲</string>
+    <string name="release_compilation">合辑</string>
+    <string name="section_eps">EP</string>
+    <string name="section_singles">单曲</string>
+    <string name="section_compilations">合辑</string>
+    <string name="fact_artist">艺人</string>
+    <string name="fact_release_date">发行日期</string>
+    <string name="fact_track_number">曲目编号</string>
+    <string name="section_credits">制作人员</string>
+    <string name="credit_composer">作曲</string>
+    <string name="credit_lyricist">作词</string>
+    <string name="credit_producer">制作人</string>
+    <string name="credit_vocals">主唱</string>
+    <string name="credit_mixing">混音</string>
+    <string name="credit_mastering">母带处理</string>
+
+    <string name="explore_title">探索</string>
+    <string name="section_picked">Deezer 精选</string>
+    <string name="section_genres">流派</string>
+    <string name="section_radios">电台</string>
+    <string name="explore_empty">暂时没有可探索的内容。</string>
+    <string name="radio_failed">无法播放电台</string>
+    <string name="content_language">zh</string>
+
+    <!-- Settings: the pairing code for other apps -->
+    <string name="phone_remote_connect_code">其他设备的代码：%1$s</string>
+
+    <!-- Players of the user's tailnet -->
+    <string name="device_own_songs">此播放器自行选择歌曲</string>
+    <string name="connect_tailnet_unreachable">无法连接</string>
+    <string name="connect_tailnet_paired">已配对</string>
+    <string name="connect_tailnet_needs_code">需要配对码</string>
+    <string name="connect_tailnet_note">通过 Tailscale，你可以控制播放器正在播放的内容。能否选择歌曲取决于播放器的设置。</string>
+    <string name="connect_tailnet_add">添加 Tailscale 播放器</string>
+    <string name="connect_tailnet_add_body">此设备上也需要连接 Tailscale。</string>
+    <string name="connect_tailnet_address">播放器地址</string>
+    <string name="connect_tailnet_refused">请输入播放器显示的完整 HTTPS 地址。</string>
+    <string name="connect_tailnet_remove">移除 %1$s</string>
+    <string name="connect_tailnet_pairing_body">请在播放器上打开配对，并输入它的 6 位配对码：</string>
+    <string name="connect_tailnet_pairing_failed">该配对码未被接受。请在播放器上重新打开配对，并输入新的配对码。</string>
+
+    <!-- On the screen of a car -->
+    <string name="car_sign_in">请在手机上打开 OpenDeezer 并登录。</string>
 </resources>

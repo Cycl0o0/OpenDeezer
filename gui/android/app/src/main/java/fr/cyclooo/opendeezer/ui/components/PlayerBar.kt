@@ -30,15 +30,18 @@ import fr.cyclooo.opendeezer.R
 import fr.cyclooo.opendeezer.engine.Engine
 import fr.cyclooo.opendeezer.player.PlayerState
 
+// [onOpen] is null where there is no Now Playing screen to open (the
+// No-Internet screen): the bar then only carries the transport buttons.
 @Composable
 fun PlayerBar(
     state: PlayerState,
-    onOpen: () -> Unit,
+    onOpen: (() -> Unit)?,
     onToggle: () -> Unit,
     onNext: () -> Unit,
     onPrev: () -> Unit,
 ) {
     val track = state.current ?: return
+    val errored = state.state == Engine.ERROR
     val progress = if (state.durationMs > 0) {
         (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -49,16 +52,24 @@ fun PlayerBar(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.primary,
-            )
+            LeftToRight {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             Row(
                 Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .clickable(onClick = onOpen)
+                    .then(
+                        if (onOpen != null) {
+                            Modifier.clickable(onClickLabel = stringResource(R.string.cd_now_playing), onClick = onOpen)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -71,28 +82,46 @@ fun PlayerBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val sub = track.artistLine.ifBlank { track.albumName }
+                    val sub = if (errored) {
+                        stringResource(R.string.play_failed)
+                    } else {
+                        track.artistLine.ifBlank { track.albumName }
+                    }
                     if (sub.isNotBlank()) {
                         Text(
                             sub,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (errored) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                IconButton(onClick = onPrev, enabled = state.hasPrev) {
-                    Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.action_previous))
-                }
-                IconButton(onClick = onToggle) {
-                    Icon(
-                        if (state.state == Engine.PLAYING) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = stringResource(R.string.cd_play_pause),
-                    )
-                }
-                IconButton(onClick = onNext, enabled = state.hasNext) {
-                    Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.action_next))
+                LeftToRight {
+                    Row {
+                        IconButton(onClick = onPrev, enabled = state.hasPrev) {
+                            Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.action_previous))
+                        }
+                        IconButton(onClick = onToggle) {
+                            Icon(
+                                if (state.state == Engine.PLAYING) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = stringResource(
+                                    when {
+                                        errored -> R.string.action_retry
+                                        state.state == Engine.PLAYING -> R.string.action_pause
+                                        else -> R.string.action_play
+                                    },
+                                ),
+                            )
+                        }
+                        IconButton(onClick = onNext, enabled = state.hasNext) {
+                            Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.action_next))
+                        }
+                    }
                 }
             }
         }

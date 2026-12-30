@@ -6,6 +6,7 @@ import (
 	"github.com/charmbracelet/bubbles/list"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
 )
 
@@ -26,44 +27,86 @@ const (
 	rowSection // non-activatable section header (artist page)
 	rowHistory // a history entry on the stats screen (playable by track id)
 	rowInfo    // non-activatable info line (stats totals, top artists)
+	rowCached  // a track that plays from the stream cache alone (cached-tracks list)
 )
 
 // menuAction is the action a rowMenu triggers.
 type menuAction int
 
 const (
-	actLiked menuAction = iota
+	actNone menuAction = iota
+	actLiked
 	actPlaylists
+	actAlbums
+	actArtists
 	actSearch
 	actCharts
 	actResume
 	actFlow
+	actRecommendations
+	actContentFilter
 	actPodcasts
+	actPodcastSearch
+	actPodcastFeed
 	actRemote
-	actRemoteManual // enter a device address by hand
-	actWebRemote    // phone web remote (QR + pairing code)
-	actLanguage     // cycle the UI language
-	actProfiles     // Deezer Family profile picker
-	actNewPlaylist  // "New playlist…" entry in the add-to-playlist picker
-	actStats        // local listening stats (history + top tracks/artists)
+	actRemoteManual     // enter a device address by hand
+	actWebRemote        // phone web remote (QR + pairing code)
+	actLanguage         // cycle the UI language
+	actProfiles         // Deezer Family profile picker
+	actRetryProfileSave // store the choice of the active profile again
+	actNewPlaylist      // "New playlist…" entry in the add-to-playlist picker
+	actStats            // local listening stats (history + top tracks/artists)
+	actStatsPeriod      // stats screen: the next period
+	actStatsExport      // stats screen: save the history of that period
+	actSettings         // the settings page
+	actKey              // settings page: what the shortcut in row.key does
+	actEqualizer        // the ten bands of the equalizer
+	actEQBand           // one of them; ← and → change it
+	actCacheSize        // settings page: the next size of the stream cache
+	actDownloadDir      // settings page: type another download folder
+	actExplore
+	actGenre      // Explore: the charts of the genre in row.key
+	actStation    // Explore: start the radio in row.key
+	actSearchAll  // search results: a page with all of one type
+	actSearchMore // on that page: the next results
+	actForYou
+	actCached      // cached tracks: what plays without a connection
+	actReconnect   // offline home: try the login again
+	actExportLikes // home: write liked songs to a path
+	actBackupLibrary
+	actImportPlaylist // home: preview a playlist file, then save
+	actRestoreLibrary // home: preview a library file, then write
+	actSaved
+	actDownloads
 )
 
 // row is a single list entry. It implements bubbles/list.Item.
 type row struct {
+	exportID   uint64
+	savedIndex int // row in the offline shelf or the playable subset
+
 	kind     rowKind
 	title    string
 	desc     string
+	tuner    *deezer.FlowTuner
 	action   menuAction        // for rowMenu
-	track    deezer.Track      // for rowTrack
+	track    deezer.Track      // for rowTrack and rowCached
+	mix      bool              // for rowTrack: enter starts the mix of track
 	playlist deezer.Playlist   // for rowPlaylist
 	album    deezer.Album      // for rowAlbum
 	artist   deezer.ArtistInfo // for rowArtist
 	podcast  deezer.Podcast    // for rowPodcast
-	episode  deezer.Episode    // for rowEpisode
+	episode  deezer.Episode    // for rowEpisode, and rowHistory when it was one
 	deviceID string            // for rowDevice ("" = system default)
 	profile  deezer.Profile    // for rowProfile
 	peerAddr string            // for rowPeer (host:port)
-	histID   string            // for rowHistory (Deezer track id; may be "")
+	histID   string            // for rowHistory (Deezer track id; "" for an episode)
+	key      string            // for actKey, actGenre, actStation, actSearchAll, actSearchMore
+	query    string            // for actSearchAll, actSearchMore
+	next     int               // for the same: the index the next results start at
+	band     int               // for actEQBand (-1 = preamp)
+
+	fromLibrary bool // F removes a saved or followed item
 }
 
 func (r row) Title() string       { return r.title }
@@ -88,7 +131,7 @@ func sectionRow(title string) row {
 }
 
 // likedMark is appended to the title of a track that is in Liked Songs.
-const likedMark = " ❤"
+const likedMark = " ♥"
 
 // likedDelegate draws list rows with the default delegate, appending
 // likedMark to the rows of liked tracks. The liked set changes after rows are
@@ -112,7 +155,7 @@ func (d likedDelegate) Render(w io.Writer, m list.Model, index int, item list.It
 func trackRow(t deezer.Track) row {
 	title := t.Name
 	if t.Explicit {
-		title = "🅴 " + title // explicit-content badge
+		title += " [E]" // explicit; after the title, like likedMark
 	}
 	return row{kind: rowTrack, title: title, desc: t.ArtistLine() + " · " + t.AlbumName, track: t}
 }
@@ -126,19 +169,19 @@ func playlistRow(p deezer.Playlist) row {
 }
 
 func albumRow(a deezer.Album) row {
-	name := ""
+	desc := i18n.T("album")
 	if len(a.Artists) > 0 {
-		name = a.Artists[0].Name
+		desc += " · " + a.Artists[0].Name
 	}
-	return row{kind: rowAlbum, title: "💿 " + a.Name, desc: name, album: a}
+	return row{kind: rowAlbum, title: a.Name, desc: desc, album: a}
 }
 
 func artistRow(a deezer.ArtistInfo) row {
-	return row{kind: rowArtist, title: "♪ " + a.Name, desc: i18n.T("artist"), artist: a}
+	return row{kind: rowArtist, title: a.Name, desc: i18n.T("artist"), artist: a}
 }
 
 func podcastRow(p deezer.Podcast) row {
-	return row{kind: rowPodcast, title: "🎙 " + p.Name, desc: i18n.T("podcast"), podcast: p}
+	return row{kind: rowPodcast, title: p.Name, desc: i18n.T("podcast"), podcast: p}
 }
 
 func episodeRow(e deezer.Episode) row {
@@ -185,18 +228,14 @@ func profileRow(p deezer.Profile) row {
 	return row{kind: rowProfile, title: title, desc: desc, profile: p}
 }
 
-// peerRow renders a discovered Connect device, with its client/version and (if
-// known) what it's currently playing.
-func peerRow(p peerDevice) row {
-	desc := deviceTypeLabel(p.dev.Client)
-	if p.dev.Version != "" {
-		desc += " · v" + p.dev.Version
+// peerRow only displays public discovery metadata.
+func peerRow(d discovery.Device) row {
+	desc := deviceTypeLabel(d.Client)
+	if d.Version != "" {
+		desc += " · v" + d.Version
 	}
-	if p.nowPlaying != "" {
-		desc += " · ▶ " + p.nowPlaying
-	}
-	desc += " · " + p.dev.Addr
-	return row{kind: rowPeer, title: "🔊 " + p.dev.Name, desc: desc, peerAddr: p.dev.Addr}
+	desc += " · " + d.Addr
+	return row{kind: rowPeer, title: d.Name, desc: desc, peerAddr: d.Addr}
 }
 
 // deviceTypeLabel maps a client id to a friendly device type.

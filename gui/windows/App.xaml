@@ -13,8 +13,60 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
-            <!-- Deezer Electric Violet accent override (ARGB FF A238FF) -->
-            <SolidColorBrush x:Key="AccentBrush" Color="#FFA238FF" />
+            <!-- Deezer purple as the app's accent. WinUI picks from this ramp by theme:
+                 Dark1/Dark2 for fills and text in the light theme, Light2/Light3 in
+                 the dark one, and none of them in high contrast, which uses the
+                 system's own colors. -->
+            <Color x:Key="SystemAccentColor">#FFA238FF</Color>
+            <Color x:Key="SystemAccentColorLight1">#FFB265FF</Color>
+            <Color x:Key="SystemAccentColorLight2">#FFC08BFF</Color>
+            <Color x:Key="SystemAccentColorLight3">#FFD9B8FF</Color>
+            <Color x:Key="SystemAccentColorDark1">#FF8A1FE6</Color>
+            <Color x:Key="SystemAccentColorDark2">#FF7B1FD6</Color>
+            <Color x:Key="SystemAccentColorDark3">#FF4E0F8F</Color>
+
+            <!-- Colors for the code-built UI. A brush read from Resources in code keeps
+                 the theme it was read under; a style with ThemeResource setters follows
+                 a light, dark or high contrast switch while the app runs. Use these
+                 (MainWindow.Themed) instead of brushes or Opacity in code. -->
+            <Style x:Key="SecondaryText" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <Style x:Key="AccentText" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+            </Style>
+            <Style x:Key="AccentIcon" TargetType="FontIcon">
+                <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+            </Style>
+            <Style x:Key="SecondaryIcon" TargetType="FontIcon">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <Style x:Key="AccentBadge" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+            </Style>
+            <Style x:Key="AccentBadgeText" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+            </Style>
+            <Style x:Key="OutlineBadge" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+            </Style>
+            <Style x:Key="SubtleChip" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+            </Style>
+            <Style x:Key="SettingsCard" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="Padding" Value="16,12" />
+                <Setter Property="MinHeight" Value="60" />
+            </Style>
+            <Style x:Key="TransportBar" TargetType="Grid">
+                <Setter Property="Background" Value="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="0,1,0,0" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

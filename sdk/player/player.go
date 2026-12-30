@@ -89,7 +89,8 @@ func (pl *Player) TogglePause() { pl.p.TogglePause() }
 func (pl *Player) Stop() { pl.p.Stop() }
 
 // Close stops playback, releases sources, and closes the audio output device.
-// The Player must not be used after Close.
+// It is safe while another goroutine is in Play or Preload: that track never
+// starts, and Play returns an error, as it does on a Player already closed.
 func (pl *Player) Close() { pl.p.Close() }
 
 // SeekMS seeks to ms milliseconds from the start of the current track.
@@ -97,7 +98,13 @@ func (pl *Player) SeekMS(ms int64) { pl.p.SeekMS(ms) }
 
 // SetOnFinish registers a callback that is called when a track ends naturally
 // (not when stopped or skipped). Use this to advance the queue.
-func (pl *Player) SetOnFinish(fn func()) { pl.p.SetOnFinish(fn) }
+func (pl *Player) SetOnFinish(fn func()) {
+	if fn == nil {
+		pl.p.SetOnFinish(nil)
+		return
+	}
+	pl.p.SetOnFinish(func(internalaudio.Finish) { fn() })
+}
 
 // ---- state ----
 
@@ -110,8 +117,8 @@ func (pl *Player) PositionMS() int64 { return pl.p.PositionMS() }
 // DurationMS returns the current track's duration in milliseconds.
 func (pl *Player) DurationMS() int64 { return pl.p.DurationMS() }
 
-// LastError returns the most recent download or decode error message, or "" if
-// none.
+// LastError returns the download or decode error of the current track, or of the
+// last one once the player has stopped, or "" if there is none.
 func (pl *Player) LastError() string { return pl.p.LastError() }
 
 // Format returns the actual stream format of the current track (e.g. "FLAC",

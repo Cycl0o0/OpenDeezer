@@ -91,7 +91,8 @@ func TestTagFile_WritesID3v24AndCover(t *testing.T) {
 	fakeArt := makeTestJPEG()
 	fetch := func(context.Context, string) ([]byte, error) { return fakeArt, nil }
 
-	if err := tagFile(context.Background(), mp3Path, tr, "https://cdnt.dzcdn.net/cover/500x500.jpg", 12, "2026-03-04", fetch); err != nil {
+	tr.TrackNumber, tr.Year = 12, "2026-03-04"
+	if err := tagFile(context.Background(), mp3Path, fileTags{Track: tr}, "https://cdnt.dzcdn.net/cover/500x500.jpg", fetch); err != nil {
 		t.Fatalf("tagFile(mp3): %v", err)
 	}
 
@@ -152,7 +153,8 @@ func TestTagFile_WritesFLACVorbisAndPicture(t *testing.T) {
 	fakeArt := makeTestJPEG()
 	fetch := func(context.Context, string) ([]byte, error) { return fakeArt, nil }
 
-	if err := tagFile(context.Background(), flacPath, tr, "https://cdnt.dzcdn.net/p.jpg", 4, "2025", fetch); err != nil {
+	tr.TrackNumber, tr.Year = 4, "2025"
+	if err := tagFile(context.Background(), flacPath, fileTags{Track: tr}, "https://cdnt.dzcdn.net/p.jpg", fetch); err != nil {
 		t.Fatalf("tagFile(flac): %v", err)
 	}
 

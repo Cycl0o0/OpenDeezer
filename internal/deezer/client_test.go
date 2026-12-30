@@ -179,6 +179,9 @@ func TestPrepareStreamCached_FromMeta_NoHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := mc.Fill("cached42.MP3_320", strings.NewReader("ciphertext")); err != nil {
+		t.Fatal(err)
+	}
 	_ = mc.PutMeta("cached42.MP3_320", mediacache.StreamMeta{
 		Format:    "MP3_320",
 		Encrypted: true,
@@ -202,8 +205,10 @@ func TestPrepareStreamCached_FromMeta_NoHTTP(t *testing.T) {
 	if plan.TrackID != "cached42" || plan.Format != "MP3_320" || !plan.Encrypted || plan.GainDB != -7.5 || plan.Preview {
 		t.Errorf("plan fields wrong: %+v", plan)
 	}
-	if plan.Refresh != nil {
-		t.Error("cached plan must have nil Refresh")
+	// The way back online, for audio that is gone by the time it is opened.
+	// Making the plan must not have used it.
+	if plan.Refresh == nil {
+		t.Error("cached plan has no Refresh")
 	}
 
 	// Fallback path still works (and would hit the bad transport if no meta).
@@ -215,10 +220,144 @@ func TestPrepareStreamCached_MissFallsBack(t *testing.T) {
 	mc, _ := mediacache.New(dir, 1<<20)
 	// no meta for this id
 
+	// Metadata whose body is gone is a miss too: a cache-only plan for it could
+	// only fail in the player.
+	_ = mc.PutMeta("nobody7.FLAC", mediacache.StreamMeta{Format: "FLAC", Encrypted: true})
+
 	c := New("dummy")
-	// even without login we expect the fallback to reach "not logged in"
-	_, err := c.PrepareStreamCached("nope123", mc)
-	if err == nil || !strings.Contains(err.Error(), "not logged in") {
-		t.Fatalf("miss should fall to PrepareStream and require login: %v", err)
+	c.http = &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, errors.New("a client that never logged in must not go to the network")
+	})}
+	for _, id := range []string{"nope123", "nobody7"} {
+		_, err := c.PrepareStreamCached(id, mc)
+		if !IsNotOffline(err) {
+			t.Fatalf("%s: a miss without a session must say the track is not kept offline: %v", id, err)
+		}
+		if IsUnavailable(err) || IsNoNetwork(err) {
+			t.Fatalf("%s: ErrNotOffline must not read as unavailable or as a network error: %v", id, err)
+		}
+	}
+	if _, err := c.PrepareStreamCached("nope123", nil); !IsNotOffline(err) {
+		t.Fatalf("no cache: %v", err)
+	}
+}
+
+// With a session, a miss still resolves through Deezer.
+func TestPrepareStreamCached_MissResolvesWhenLoggedIn(t *testing.T) {
+	mc, _ := mediacache.New(t.TempDir(), 1<<20)
+	_ = mc.PutMeta("nobody7.FLAC", mediacache.StreamMeta{Format: "FLAC", Encrypted: true})
+	c := New("dummy")
+	c.setSession(session{apiToken: "tok", userID: "1", licenseToken: "lic"})
+	asked := false
+	c.http = &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		asked = true
+		return nil, errors.New("down")
+	})}
+	if _, err := c.PrepareStreamCached("nobody7", mc); err == nil || IsNotOffline(err) {
+		t.Fatalf("want the resolve error, got %v", err)
+	}
+	if !asked {
+		t.Fatal("a logged-in miss must ask Deezer")
+	}
+}
+
+func TestLibraryEditRejectsGatewayFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"HTTP failure", 502, `{"error":[],"results":true}`},
+		{"HTML", 200, "<html>service unavailable</html>"},
+		{"empty", 204, ""},
+		{"null", 200, "null"},
+		{"missing envelope", 200, `{"message":"failure"}`},
+		{"missing results", 200, `{"error":{}}`},
+		{"API error", 200, `{"error":{"PERMISSION":"denied"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := New("dummy")
+			loggedInPremium(c)
+			c.SetTransport(rtFunc(func(*http.Request) (*http.Response, error) {
+				resp := jsonResponse([]byte(tc.body))
+				resp.StatusCode = tc.status
+				return resp, nil
+			}))
+			if err := c.RemoveFromPlaylist("42", "7"); err == nil {
+				t.Fatal("gateway failure reported as a successful removal")
+			}
+		})
+	}
+}
+
+// TestGatewayErrorSurvivesFailedStatus: a gateway error sent with a failed HTTP
+// status is still that error. A song Deezer doesn't know must stay "unavailable"
+// (a queue skips it) and not turn into a plain HTTP failure (a queue stops).
+func TestGatewayErrorSurvivesFailedStatus(t *testing.T) {
+	c := New("dummy")
+	loggedInPremium(c)
+	c.restURLOverride = "http://rest.test"
+	c.SetTransport(rtFunc(func(r *http.Request) (*http.Response, error) {
+		if strings.HasPrefix(r.URL.Path, "/track/") {
+			return jsonResponse([]byte(`{"id":7,"preview":""}`)), nil
+		}
+		resp := jsonResponse([]byte(`{"error":{"DATA_ERROR":"unknown song"}}`))
+		resp.StatusCode = http.StatusNotFound
+		return resp, nil
+	}))
+	_, err := c.PrepareStream("7")
+	var apiErr *gwAPIError
+	if !errors.As(err, &apiErr) || !strings.Contains(apiErr.detail, "DATA_ERROR") {
+		t.Fatalf("err = %v, want the gateway error", err)
+	}
+	if !IsUnavailable(err) {
+		t.Errorf("err = %v, want it classified as an unavailable track", err)
+	}
+}
+
+func TestLibraryEditRetriesTokenErrorOnce(t *testing.T) {
+	c := New("dummy")
+	loggedInPremium(c)
+	edits := 0
+	c.SetTransport(rtFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Query().Get("method") == "deezer.getUserData" {
+			return loginResponseForTest(), nil
+		}
+		edits++
+		if edits == 1 {
+			resp := jsonResponse([]byte(`{"error":{"VALID_TOKEN_REQUIRED":"expired"}}`))
+			resp.StatusCode = http.StatusUnauthorized
+			return resp, nil
+		}
+		return jsonResponse([]byte(`{"error":[],"results":true}`)), nil
+	}))
+	if err := c.RenamePlaylist("42", "New"); err != nil || edits != 2 {
+		t.Fatalf("edits = %d, err = %v", edits, err)
+	}
+}
+
+func TestLibraryEditRejectsMalformedTokenRefresh(t *testing.T) {
+	c := New("dummy")
+	loggedInPremium(c)
+	if err := c.SetProfileID("2"); err != nil {
+		t.Fatal(err)
+	}
+	edits := 0
+	c.SetTransport(rtFunc(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Query().Get("method") {
+		case "deezer.getUserData":
+			return loginResponseForTest(), nil
+		case "user.loginMulti":
+			return jsonResponse([]byte("<html>bad gateway</html>")), nil
+		default:
+			edits++
+			if edits == 1 {
+				return jsonResponse([]byte(`{"error":{"VALID_TOKEN_REQUIRED":"expired"}}`)), nil
+			}
+			return jsonResponse([]byte(`{"error":[],"results":true}`)), nil
+		}
+	}))
+	if err := c.RemoveFavoriteTrack("7"); err == nil || edits != 1 {
+		t.Fatalf("edits = %d, err = %v", edits, err)
 	}
 }

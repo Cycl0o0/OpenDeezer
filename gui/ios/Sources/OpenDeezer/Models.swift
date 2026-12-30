@@ -77,12 +77,15 @@ struct Track: Decodable, Hashable, Identifiable {
     let albumName: String
     let artworkUrl: String
     let explicit: Bool
+    let kind: String
+
+    var isEpisode: Bool { kind == "episode" }
 
     /// Manual constructor (e.g. adapting a podcast `Episode` to a `Track` for
     /// the player queue) — the engine only ever adapts episodes client-side.
     init(id: String, name: String, durationMs: Int64, artists: [Artist] = [],
          artistLine: String? = nil, artistId: String? = nil, albumName: String = "",
-         artworkUrl: String = "", explicit: Bool = false) {
+         artworkUrl: String = "", explicit: Bool = false, kind: String = "") {
         self.id = id
         self.name = name
         self.durationMs = durationMs
@@ -92,6 +95,7 @@ struct Track: Decodable, Hashable, Identifiable {
         self.albumName = albumName
         self.artworkUrl = artworkUrl
         self.explicit = explicit
+        self.kind = kind
     }
 
     init(from decoder: Decoder) throws {
@@ -106,6 +110,7 @@ struct Track: Decodable, Hashable, Identifiable {
         albumName = c.first(["albumName", "AlbumName"])
         artworkUrl = c.first(["artworkUrl", "ArtworkURL"])
         explicit = c.first(["explicit", "Explicit"])
+        kind = c.firstOpt(["kind", "Kind"]) ?? ""
     }
 
     var durationText: String { Self.timeText(durationMs) }
@@ -122,6 +127,14 @@ struct Album: Decodable, Hashable, Identifiable {
     let artists: [Artist]
     let artworkUrl: String
     var artistLine: String { artists.map(\.name).joined(separator: ", ") }
+
+    /// A link only names the id. The title stays whatever name was passed in.
+    init(id: String, name: String, artists: [Artist] = [], artworkUrl: String = "") {
+        self.id = id
+        self.name = name
+        self.artists = artists
+        self.artworkUrl = artworkUrl
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyCodingKey.self)
@@ -151,6 +164,8 @@ struct Playlist: Decodable, Hashable, Identifiable {
     let id: String
     let name: String
     let owner: String
+    let ownerId: String?
+    let canEdit: Bool?
     let trackCount: Int
     let artworkUrl: String
 }
@@ -158,15 +173,42 @@ struct Playlist: Decodable, Hashable, Identifiable {
 // MARK: - Response wrappers
 
 struct TracksResponse: Decodable { let tracks: [Track] }
-struct PlaylistsResponse: Decodable { let playlists: [Playlist] }
+struct LibrarySnapshot: Decodable {
+    let listener: String
+    // A missing shelf failed to load. An empty array is a confirmed empty shelf.
+    let albums: [Album]?
+    let artists: [ArtistInfo]?
+    let playlists: [Playlist]?
+}
 struct ErrorResponse: Decodable { let error: String }
-struct CreatedPlaylist: Decodable { let id: String }
 
 struct SearchResponse: Decodable {
-    let tracks: [Track]
-    let albums: [Album]
-    let playlists: [Playlist]
-    let artists: [ArtistInfo]?
+    var tracks: [Track]
+    var albums: [Album]
+    var playlists: [Playlist]
+    var artists: [ArtistInfo]?
+    var podcasts: [Podcast]?
+    /// The types with more results, and the index where those begin.
+    var next: [String: Int]?
+
+    /// Adds a page of further results of one type. Pages repeat some results.
+    mutating func add(_ page: SearchResponse, of type: String) {
+        func joined<T: Identifiable>(_ old: [T], _ new: [T]) -> [T] {
+            var seen = Set<T.ID>()
+            return (old + new).filter { seen.insert($0.id).inserted }
+        }
+        tracks = joined(tracks, page.tracks)
+        albums = joined(albums, page.albums)
+        playlists = joined(playlists, page.playlists)
+        artists = joined(artists ?? [], page.artists ?? [])
+        podcasts = joined(podcasts ?? [], page.podcasts ?? [])
+        next?[type] = page.next?[type]
+    }
+}
+
+struct ResolvedLink: Decodable {
+    let kind: String
+    let id: String
 }
 
 struct HomeResponse: Decodable {
@@ -174,6 +216,24 @@ struct HomeResponse: Decodable {
     let topAlbums: [Album]
     let playlists: [Playlist]
 }
+
+/// Something to open or play on Home: the field of its kind is set.
+struct HomeCard: Decodable {
+    let track: Track?
+    /// The song stands for the mix that starts with it.
+    let mix: Bool?
+    let album: Album?
+    let artist: ArtistInfo?
+    let playlist: Playlist?
+    let podcast: Podcast?
+}
+
+/// A row of Home that Deezer puts together for the listener.
+struct HomeSection: Decodable {
+    let title: String
+    let cards: [HomeCard]
+}
+struct HomeSectionsResponse: Decodable { let sections: [HomeSection] }
 
 struct ChartsResponse: Decodable {
     let tracks: [Track]
@@ -228,6 +288,43 @@ struct Episode: Decodable, Hashable, Identifiable {
     let podcastName: String
     var durationText: String { Track.timeText(durationMs) }
 }
+// Identity ties an action in an open menu to the exact snapshot it came from.
+final class PodcastShelf: Decodable, Sendable {
+    struct Show: Codable {
+        let id: String
+        let name: String
+        let artworkUrl: String?
+
+        var podcast: Podcast {
+            Podcast(id: id, name: name, description: "", artworkUrl: artworkUrl ?? "", episodeCount: 0)
+        }
+    }
+
+    struct Progress: Decodable {
+        let positionMs: Int64?
+        let played: Bool?
+
+        func resume(_ duration: Int64) -> Int64 {
+            guard played != true, let ms = positionMs, ms > 0, duration <= 0 || ms < duration else { return 0 }
+            return ms
+        }
+    }
+
+    struct Request: Encodable {
+        let action: String
+        var show: Show?
+        var id: String?
+    }
+
+    let listener: String
+    let shows: [Show]
+    let episodes: [String: Progress]
+    let latest: [Episode]?
+    let missing: Int
+
+    func follows(_ id: String) -> Bool { shows.contains { $0.id == id } }
+}
+
 struct EpisodesResponse: Decodable { let episodes: [Episode] }
 
 // Account (DZAccountJSON — tagged lowerCamelCase).
@@ -247,9 +344,18 @@ struct Device: Decodable, Hashable, Identifiable {
     let addr: String
     let client: String
     let version: String
+    /// The engine sends these for a saved player of the user's tailnet only.
+    var provider: String?
+    var reachable: Bool?
+    var paired: Bool?
     var id: String { addr }
 
+    var isTailnet: Bool { provider == "tailnet" }
     var typeLabel: String {
+        if isTailnet {
+            if reachable != true { return String(localized: "Not reachable") }
+            return paired == true ? String(localized: "Paired") : String(localized: "Asks for a pairing code")
+        }
         switch client {
         case "tui": return String(localized: "Terminal")
         case "darwin", "macos": return String(localized: "Mac")
@@ -276,6 +382,7 @@ struct Device: Decodable, Hashable, Identifiable {
 // Phone remote / web remote pairing info.
 struct WebRemoteInfo: Decodable {
     let enabled: Bool
+    let connectCode: String?
     let code: String
     let url: String
     let port: Int

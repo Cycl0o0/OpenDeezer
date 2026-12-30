@@ -75,8 +75,11 @@ func (c *Client) AdCadenceInfo() AdCadence {
 // artist play-counts both depend on it. It also advances the local ad-cadence
 // counter. Fire-and-forget: the error is returned only for logging and must
 // never block playback. A no-op when the user has disabled ads/reporting.
-func (c *Client) NowPlaying(trackID string) error {
-	if c.adsDisabled.Load() {
+func (c *Client) NowPlaying(trackID string) error { return c.nowPlaying(c.current(), trackID) }
+
+func (c *Client) nowPlaying(listener session, trackID string) error {
+	if c.adsDisabled.Load() || !c.LoggedIn() {
+		// No session (an offline start): there is nobody to report the play as.
 		return nil
 	}
 	c.adOnce.Do(c.loadAdConfig)
@@ -84,7 +87,7 @@ func (c *Client) NowPlaying(trackID string) error {
 	c.adPlays++
 	c.adMu.Unlock()
 	body := fmt.Sprintf(`{"next_media":{"media":{"id":%s,"type":"song"}}}`, jsonEsc(trackID))
-	_, err := c.gw("log.listen", body)
+	_, err := c.gwFor(listener, "log.listen", body)
 	return err
 }
 

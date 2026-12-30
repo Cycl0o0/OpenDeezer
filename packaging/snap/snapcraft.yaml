@@ -1,12 +1,12 @@
 name: opendeezer
 title: OpenDeezer
-version: "4.0.0"
-summary: Open-source desktop client for Deezer
+version: "4.1.0"
+summary: Open-source terminal and desktop clients for Deezer
 description: |
   OpenDeezer is an unofficial, open-source client for browsing and streaming
-  music from a Deezer account. This package uses the native GTK4/libadwaita
-  desktop interface and stores its credentials in the snap's private data
-  directory.
+  music from a Deezer account. Run opendeezer for GNOME, opendeezer.kde
+  for KDE, or opendeezer.tui in a terminal. All three clients share the
+  snap's private configuration directory.
 
   OpenDeezer is not affiliated with or endorsed by Deezer.
 license: AGPL-3.0-only
@@ -23,16 +23,25 @@ platforms:
   amd64:
   arm64:
 
+environment:
+  XDG_CONFIG_HOME: $SNAP_USER_COMMON/.config
+  XDG_CACHE_HOME: $SNAP_USER_COMMON/.cache
+
 # WebKitGTK 6.0 launches its network and web processes from this absolute path.
 # The GNOME extension supplies equivalent layouts only for WebKit 4.0/4.1.
 layout:
   /usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/webkitgtk-6.0:
     bind: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/webkitgtk-6.0
+  # QtWebEngine looks up its process, translations and resources by prefix.
+  /usr/lib/qt6:
+    bind: $SNAP/usr/lib/qt6
+  /usr/share/qt6:
+    bind: $SNAP/usr/share/qt6
 
+# The default MPRIS name is the snap name, matching all three clients.
 slots:
   mpris:
     interface: mpris
-    name: opendeezer
 
 apps:
   opendeezer:
@@ -41,16 +50,29 @@ apps:
     desktop: usr/share/applications/org.opendeezer.OpenDeezer.desktop
     extensions:
       - gnome
+    plugs: [audio-playback, home, network, network-bind]
+    slots: [mpris]
+
+  kde:
+    command: usr/bin/opendeezer-kde
+    desktop: usr/share/applications/opendeezer-kde.desktop
+    # Reuse the desktop and GPU launchers. Qt itself is staged below.
+    extensions:
+      - gnome
     environment:
-      XDG_CONFIG_HOME: $SNAP_USER_COMMON/.config
-      XDG_CACHE_HOME: $SNAP_USER_COMMON/.cache
-    plugs:
-      - audio-playback
-      - home
-      - network
-      - network-bind
-    slots:
-      - mpris
+      # The Qt login dialog uses QDir::homePath()/.config directly.
+      HOME: $SNAP_USER_COMMON
+      QT_PLUGIN_PATH: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/qt6/plugins
+    plugs: [audio-playback, home, network, network-bind]
+    slots: [mpris]
+
+  tui:
+    command: usr/bin/opendeezer-tui
+    environment:
+      # malgo loads PulseAudio dynamically, without the desktop launcher.
+      LD_LIBRARY_PATH: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pulseaudio:$LD_LIBRARY_PATH
+    plugs: [audio-playback, home, network, network-bind]
+    slots: [mpris]
 
 parts:
   # Build snaps are unavailable inside Canonical's OCI image. Stage the exact
@@ -93,6 +115,8 @@ parts:
       - go-toolchain
     build-packages:
       - build-essential
+      - cmake
+      - desktop-file-utils
       - gettext
       - libadwaita-1-dev
       - libasound2-dev
@@ -103,6 +127,10 @@ parts:
       - meson
       - ninja-build
       - pkg-config
+      - qt6-base-dev
+      - qt6-l10n-tools
+      - qt6-tools-dev
+      - qt6-webengine-dev
     stage-packages:
       - ca-certificates
       - gstreamer1.0-plugins-base
@@ -111,21 +139,32 @@ parts:
       - libasound2-plugins
       - libasound2t64
       - libjson-glib-1.0-0
+      - libpulse0
+      - libqt6concurrent6t64
+      - libqt6webenginecore6-bin
+      - libqt6webenginewidgets6
       - libsoup-3.0-0
       - libwebkitgtk-6.0-4
+      - qt6-wayland
     override-build: |
       set -eux
       cd "$CRAFT_PART_SRC"
-      export PATH="$CRAFT_STAGE/go/bin:$PATH"
+      export PATH="$CRAFT_STAGE/go/bin:$PATH" CGO_ENABLED=1 GOFLAGS=-mod=readonly
       test "$(go env GOVERSION)" = go1.26.12
 
-      mkdir -p gui/gnome/lib
-      CGO_ENABLED=1 go build \
-        -mod=readonly \
+      # The root build target also builds the MCP server. Install only the TUI.
+      make build VERSION="$CRAFT_PROJECT_VERSION"
+      install -d "$CRAFT_PART_INSTALL/usr/bin"
+      install -m755 opendeezer "$CRAFT_PART_INSTALL/usr/bin/opendeezer-tui"
+      test "$("$CRAFT_PART_INSTALL/usr/bin/opendeezer-tui" --version)" = "opendeezer $CRAFT_PROJECT_VERSION"
+
+      mkdir -p gui/gnome/lib gui/kde/lib
+      go build \
         -trimpath \
         -buildmode=c-archive \
         -o gui/gnome/lib/libdeezercore.a \
         ./corelib
+      cp gui/gnome/lib/libdeezercore.a gui/gnome/lib/libdeezercore.h gui/kde/lib/
 
       meson setup \
         "$CRAFT_PART_BUILD/gnome-build" \
@@ -135,3 +174,16 @@ parts:
       meson compile -C "$CRAFT_PART_BUILD/gnome-build"
       DESTDIR="$CRAFT_PART_INSTALL" \
         meson install -C "$CRAFT_PART_BUILD/gnome-build"
+
+      cmake -S gui/kde -B "$CRAFT_PART_BUILD/kde-build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+      cmake --build "$CRAFT_PART_BUILD/kde-build" --target opendeezer-kde opendeezer-login
+      DESTDIR="$CRAFT_PART_INSTALL" cmake --install "$CRAFT_PART_BUILD/kde-build"
+
+      apps="$CRAFT_PART_INSTALL/usr/share/applications"
+      sed 's/^Name=.*/Name=OpenDeezer (KDE)/; s/^Icon=.*/Icon=org.opendeezer.OpenDeezer/' \
+        packaging/flatpak/org.opendeezer.OpenDeezer.kde.desktop > "$apps/opendeezer-kde.desktop"
+      desktop-file-validate "$apps/org.opendeezer.OpenDeezer.desktop" "$apps/opendeezer-kde.desktop"
+    # The standalone GNOME executable does not use the unified launcher's backend.
+    prime:
+      - "-usr/lib/*/libopendeezer-gtk.so"

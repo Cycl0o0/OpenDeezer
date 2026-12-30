@@ -19,7 +19,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -32,6 +35,7 @@ import fr.cyclooo.opendeezer.engine.HistoryEntry
 import fr.cyclooo.opendeezer.engine.HistoryStats
 import fr.cyclooo.opendeezer.engine.Track
 import fr.cyclooo.opendeezer.engine.TrackStat
+import fr.cyclooo.opendeezer.engine.asTrack
 import fr.cyclooo.opendeezer.player.PlayerController
 import fr.cyclooo.opendeezer.ui.components.CenteredMessage
 import fr.cyclooo.opendeezer.ui.components.SectionHeader
@@ -41,15 +45,16 @@ import fr.cyclooo.opendeezer.ui.components.TrackRow
 private data class HistoryLoad(val recent: List<HistoryEntry>, val stats: HistoryStats)
 
 /**
- * Recently played + a 30-day listening summary (top tracks / top artists / total
- * time). Every track row plays by id and can seed a song radio. Backed by the
+ * Recently played + a listening summary of a chosen period (top tracks / top
+ * artists / total time). Every track row plays by id and can seed a song radio. Backed by the
  * machine-local history the control API also serves.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(player: PlayerController, onBack: () -> Unit) {
-    val load by produceState<HistoryLoad?>(initialValue = null) {
-        value = HistoryLoad(Engine.historyRecent(50), Engine.historyStats(30))
+    var days by rememberSaveable { mutableIntStateOf(30) }
+    val load by produceState<HistoryLoad?>(initialValue = null, days) {
+        value = HistoryLoad(Engine.historyRecent(50), Engine.historyStats(days))
     }
 
     Scaffold(
@@ -61,6 +66,7 @@ fun HistoryScreen(player: PlayerController, onBack: () -> Unit) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
+                actions = { if (load?.recent?.isNotEmpty() == true) HistoryExportAction(days) },
             )
         },
     ) { padding ->
@@ -72,28 +78,25 @@ fun HistoryScreen(player: PlayerController, onBack: () -> Unit) {
                 }
                 data.recent.isEmpty() && data.stats.topTracks.isEmpty() ->
                     CenteredMessage(stringResource(R.string.history_empty))
-                else -> HistoryContent(data, player)
+                else -> HistoryContent(data, player, days) { days = it }
             }
         }
     }
 }
 
 @Composable
-private fun HistoryContent(data: HistoryLoad, player: PlayerController) {
+private fun HistoryContent(data: HistoryLoad, player: PlayerController, days: Int, onDays: (Int) -> Unit) {
     val stats = data.stats
     LazyColumn(Modifier.fillMaxSize()) {
-        if (stats.totalSeconds > 0 || stats.topTracks.isNotEmpty() || stats.topArtists.isNotEmpty()) {
-            item { SectionHeader(stringResource(R.string.history_stats_section)) }
-            if (stats.totalSeconds > 0) {
-                item {
-                    Text(
-                        stringResource(R.string.history_total, formatListened(stats.totalSeconds)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }
-            }
+        item { SectionHeader(stringResource(R.string.history_stats)) }
+        item { HistoryPeriodChips(days, onDays) }
+        item {
+            Text(
+                stringResource(R.string.history_total, formatListened(stats.totalSeconds)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
 
         if (stats.topTracks.isNotEmpty()) {
@@ -131,7 +134,7 @@ private fun HistoryContent(data: HistoryLoad, player: PlayerController) {
                     track = track,
                     player = player,
                     onClick = { player.playSingle(track) },
-                    onStartRadio = { player.startTrackRadio(track) },
+                    onStartRadio = if (track.isEpisode) null else { { player.startTrackRadio(track) } },
                 )
             }
         }
@@ -163,18 +166,6 @@ private fun ArtistStatRow(a: ArtistStat) {
 // engine resolves the full stream + metadata when it plays (durationMs unknown = 0).
 // B14: episode rows carry kind=="episode" so replay routes to the podcast play
 // path (Engine.playEpisode) instead of the track path.
-private fun HistoryEntry.asTrack(): Track = Track(
-    id = trackId,
-    name = title,
-    durationMs = 0L,
-    artists = emptyList(),
-    artistLine = artist,
-    albumName = album,
-    artworkUrl = "",
-    explicit = false,
-    isEpisode = kind == "episode",
-)
-
 private fun TrackStat.asTrack(): Track = Track(
     id = trackId,
     name = title,
@@ -187,7 +178,7 @@ private fun TrackStat.asTrack(): Track = Track(
 )
 
 @Composable
-private fun formatListened(totalSeconds: Long): String {
+internal fun formatListened(totalSeconds: Long): String {
     val minutes = totalSeconds / 60
     val h = minutes / 60
     val m = minutes % 60

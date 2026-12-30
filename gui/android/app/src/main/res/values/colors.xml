@@ -2,6 +2,7 @@
 <resources>
     <!-- Deezer brand purple -->
     <color name="deezer_purple">#A238FF</color>
-    <color name="black">#000000</color>
+    <!-- Behind the first frame. Same as background in ui/theme/Theme.kt. -->
+    <color name="window_background">#FAFAFC</color>
     <color name="ic_launcher_background">#121216</color>
 </resources>

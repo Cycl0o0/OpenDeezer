@@ -1,9 +1,18 @@
 package i18n
 
 import (
+	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"sort"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -271,5 +280,155 @@ func TestAvailable(t *testing.T) {
 	got[1].Name = "MUTATED"
 	if Available()[1].Name == "MUTATED" {
 		t.Fatal("Available returned a shared backing array")
+	}
+}
+
+// A key that exists but still holds the English text looks complete and is not.
+func TestNoEnglishLeftInCatalogs(t *testing.T) {
+	same := map[string]string{ // spelled like in English
+		"ar": "%s (%d)",
+		"es": "%d h %d min|%d min|%s (%d)|EP|Error|Error: %s|No|error|Playlist|Playlists|Playlists: %d|playlist|Podcasts|podcast|Radios|radio|Terminal|Token",
+		"hi": "%s (%d)",
+		"ru": "%s (%d)",
+		"zh": "EP",
+	}
+	en := catalogs["en"].strings
+	for _, code := range []string{"ar", "es", "hi", "ru", "zh"} {
+		ok := map[string]bool{}
+		for _, k := range strings.Split(same[code], "|") {
+			ok[k] = true
+		}
+		for k, v := range catalogs[code].strings {
+			if v == en[k] && !ok[k] {
+				t.Errorf("%s: %q is still in English", code, k)
+			}
+		}
+	}
+}
+
+// A text that no catalog has stays in English in every language, and nothing says so.
+func TestEveryTextInTheCodeIsInTheCatalogs(t *testing.T) {
+	en := catalogs["en"].strings
+	found := 0
+	for _, dir := range []string{"../ui", "../../cmd"} {
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			files := token.NewFileSet()
+			file, err := parser.ParseFile(files, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(file, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || len(call.Args) == 0 {
+					return true
+				}
+				f, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				pkg, ok := f.X.(*ast.Ident)
+				text, literal := call.Args[0].(*ast.BasicLit)
+				if !ok || !literal || pkg.Name != "i18n" {
+					return true
+				}
+				key, _ := strconv.Unquote(text.Value)
+				if f.Sel.Name == "Tn" {
+					key += "|other"
+				}
+				found++
+				if _, ok := en[key]; !ok {
+					t.Errorf("%s: %q is in no catalog", files.Position(text.Pos()), key)
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if found < 100 {
+		t.Errorf("only %d texts found in the code: this test looks in the wrong place", found)
+	}
+}
+
+// TestIOSQueueAndProfileCatalogKeysPresent guards the iOS half of BUG-G-25 /
+// BUG-G-23 in CI: every localized UI, destructive-action, and accessibility
+// string in UpNextView.swift and RootView.swift must exist with translations
+// for all 6 non-English locales in gui/ios/Resources/Localizable.xcstrings.
+func TestIOSQueueAndProfileCatalogKeysPresent(t *testing.T) {
+	catPath := filepath.Join("..", "..", "gui", "ios", "Resources", "Localizable.xcstrings")
+	raw, err := os.ReadFile(catPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			t.Skip("iOS catalog not present in this checkout")
+		}
+		t.Fatal(err)
+	}
+	type unit struct {
+		Value string `json:"value"`
+	}
+	type entry struct {
+		Localizations map[string]struct {
+			StringUnit unit `json:"stringUnit"`
+			Variations struct {
+				Plural map[string]struct {
+					StringUnit unit `json:"stringUnit"`
+				} `json:"plural"`
+			} `json:"variations"`
+		} `json:"localizations"`
+	}
+	var cat struct {
+		Strings map[string]entry `json:"strings"`
+	}
+	if err := json.Unmarshal(raw, &cat); err != nil {
+		t.Fatalf("parse %s: %v", catPath, err)
+	}
+	// The source does not say whether a value is a text (%@) or a number (%lld).
+	valueRe := regexp.MustCompile(`%(?:\d+\$)?(?:@|lld)`)
+	entries := map[string]entry{}
+	for key, e := range cat.Strings {
+		entries[valueRe.ReplaceAllString(key, "%@")] = e
+	}
+	locales := []string{"ar", "es", "fr", "hi", "ru", "zh-Hans"}
+	keyPatterns := []*regexp.Regexp{
+		regexp.MustCompile(`String\(localized:\s*"([^"]+)"`),
+		regexp.MustCompile(`\b(?:Text|Button|Label)\("([^"]+)"`),
+		regexp.MustCompile(`\.(?:navigationTitle|confirmationDialog|alert|accessibilityLabel|accessibilityHint)\(\s*"([^"]+)"`),
+		regexp.MustCompile(`title:\s*"([^"]+)"`),
+	}
+	interpRe := regexp.MustCompile(`\\\([^)]+\)`)
+
+	for _, name := range []string{"UpNextView.swift", "RootView.swift"} {
+		srcPath := filepath.Join("..", "..", "gui", "ios", "Sources", "OpenDeezer", name)
+		data, err := os.ReadFile(srcPath)
+		if err != nil {
+			t.Fatalf("read %s: %v", srcPath, err)
+		}
+		src := string(data)
+		seen := map[string]bool{}
+		for _, re := range keyPatterns {
+			for _, m := range re.FindAllStringSubmatch(src, -1) {
+				key := interpRe.ReplaceAllString(m[1], "%@")
+				if key == "" || seen[key] {
+					continue
+				}
+				seen[key] = true
+				text, ok := entries[key]
+				if !ok {
+					t.Errorf("%s: key %q missing from Localizable.xcstrings", name, key)
+					continue
+				}
+				for _, loc := range locales {
+					l := text.Localizations[loc]
+					if strings.TrimSpace(l.StringUnit.Value) == "" && strings.TrimSpace(l.Variations.Plural["other"].StringUnit.Value) == "" {
+						t.Errorf("%s: key %q missing %q translation in Localizable.xcstrings", name, key, loc)
+					}
+				}
+			}
+		}
 	}
 }

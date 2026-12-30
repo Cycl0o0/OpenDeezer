@@ -3,11 +3,12 @@
 // stdio (newline-delimited) and drives the running client through its control API
 // (see internal/control). Point it at the client with $OPENDEEZER_CONTROL_URL
 // (default http://127.0.0.1:7654); authenticate with $OPENDEEZER_CONTROL_TOKEN
-// or $OPENDEEZER_CONTROL_ACCOUNT.
+// or $OPENDEEZER_CONTROL_ACCOUNT. "opendeezer-mcp pair ORIGIN" pairs it with an
+// HTTPS player the user approved (see tailnet.go).
 //
 // Tools: get_status, play_pause, next, prev, stop, restart, cycle_repeat,
 // toggle_shuffle, set_repeat, set_shuffle, set_volume, seek, search,
-// list_playlists, play_track, play_playlist, play_album, play_mix_track,
+// list_albums, list_artists, list_liked_tracks, list_playlists, play_track, play_playlist, play_album, play_mix_track,
 // play_mix_artist, queue_add, queue_jump, queue_remove, queue_move,
 // history_recent, get_eq, set_eq, set_sleep_timer, cancel_sleep_timer, whoami,
 // list_devices, select_device.
@@ -17,11 +18,13 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
 	version_ "github.com/Cycl0o0/OpenDeezer/v4/internal/version"
 )
 
@@ -51,8 +54,16 @@ var compatibleProtocolVersions = map[string]bool{
 const annotationsMinVersion = "2025-03-26"
 
 func main() {
+	def := env("OPENDEEZER_CONTROL_URL", "http://127.0.0.1:7654")
+	if len(os.Args) == 3 && os.Args[1] == "pair" {
+		if err := pair(def, os.Args[2], os.Stdin, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "opendeezer-mcp:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	tgt := newTarget(
-		env("OPENDEEZER_CONTROL_URL", "http://127.0.0.1:7654"),
+		def,
 		os.Getenv("OPENDEEZER_CONTROL_TOKEN"),
 		os.Getenv("OPENDEEZER_CONTROL_ACCOUNT"),
 	)
@@ -207,6 +218,10 @@ func (s *server) handleCall(req rpcReq) {
 	for _, t := range s.tools {
 		if t.name == p.Name {
 			text, err := t.run(p.Arguments)
+			// select_device speaks of the device it was given, the others of this one.
+			if base := s.target.current(); t.name != "select_device" && isHTTPS(base) && errors.Is(err, control.ErrPairingRequired) {
+				err = needsPairing(base) // never paired, or the session ended
+			}
 			if err != nil {
 				s.reply(req.ID, toolResult("error: "+err.Error(), true))
 				return

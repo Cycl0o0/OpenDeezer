@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"testing"
+	"time"
 )
 
 type latencyMockOutput struct {
@@ -14,6 +15,13 @@ type latencyMockOutput struct {
 
 func (l *latencyMockOutput) latencyFrames() int {
 	return l.latency
+}
+
+func TestOutputLatencyBeforeClose(t *testing.T) {
+	p := &Player{out: &latencyMockOutput{latency: sampleRate / 2}}
+	if got := p.OutputLatency(); got != 500*time.Millisecond {
+		t.Fatal(got)
+	}
 }
 
 func TestPositionMSLatencyCompensation(t *testing.T) {
@@ -47,6 +55,7 @@ func TestPodcastBufferDiskSpill(t *testing.T) {
 	if err := sb.enableDiskSpill(); err != nil {
 		t.Fatalf("failed to enable disk spill: %v", err)
 	}
+	defer sb.close()
 
 	// Create 20MB of test data
 	data := make([]byte, 20*1024*1024)

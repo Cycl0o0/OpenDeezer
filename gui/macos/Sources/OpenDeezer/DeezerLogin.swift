@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 // DeezerWebView embeds a WKWebView pointing at the Deezer web login and watches
-// the shared cookie store. The moment a non-empty `arl` cookie appears (the
+// its cookie store. The moment a non-empty `arl` cookie appears (the
 // user has finished logging in) it reports the value back, so nobody has to copy
 // an ARL by hand. WebKit is a macOS system framework — no external dependency.
 struct DeezerWebView: NSViewRepresentable {
@@ -13,9 +13,11 @@ struct DeezerWebView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
-        // Use the default (persistent) data store so the Deezer session — and the
-        // arl cookie — behave like a normal browser login.
-        cfg.websiteDataStore = .default()
+        // A fresh in-memory store for every sheet, so the page always opens
+        // signed out. The persistent store kept the previous account's arl
+        // cookie: it was captured on the first load, and "Switch account"
+        // signed straight back into the account being left.
+        cfg.websiteDataStore = .nonPersistent()
         let web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = context.coordinator
         // Observe live cookie-store changes; the navigation delegate re-scans as a
@@ -29,6 +31,15 @@ struct DeezerWebView: NSViewRepresentable {
 
     static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) {
         nsView.configuration.websiteDataStore.httpCookieStore.remove(coordinator)
+    }
+
+    // Logins made before the web view stopped using the persistent store left
+    // their Deezer cookies on disk. Signing out removes them too.
+    @MainActor
+    static func forgetStoredSession() {
+        WKWebsiteDataStore.default().removeData(
+            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+            modifiedSince: .distantPast) {}
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKHTTPCookieStoreObserver {
@@ -79,6 +90,7 @@ struct DeezerLoginSheet: View {
                 Spacer()
                 Button(L("Cancel")) { app.showLoginWeb = false }
                     .buttonStyle(.plain).foregroundStyle(DZ.textSec)
+                    .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .overlay(Divider().overlay(DZ.hairline), alignment: .bottom)
@@ -88,11 +100,11 @@ struct DeezerLoginSheet: View {
                     // WebKit callbacks may arrive off the main actor; hop on.
                     Task { @MainActor in app.webLoginCaptured(arl: arl) }
                 }
-                if app.busy {
-                    Color.black.opacity(0.45)
-                    ProgressView(L("Signing in…")).tint(DZ.accent)
+                if app.busy && !app.waitsForSavedARL {
+                    DZ.windowBG.opacity(0.7)
+                    ProgressView(L("Signing in…")).tint(DZ.fill)
                         .padding(20)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
 

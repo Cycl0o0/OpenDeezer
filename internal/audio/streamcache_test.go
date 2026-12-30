@@ -183,6 +183,7 @@ func TestStreamCacheSkipsPreviewAndPassthrough(t *testing.T) {
 	body := makeCipher(120000)
 	cdn := newCountingCDN(t, body)
 	s := newSource(&deezer.StreamPlan{CDNURL: cdn.srv.URL, TrackID: "ep1", Format: "MP3", Encrypted: false}, 10000)
+	defer s.kill()
 	s.cache = mc
 	s.download()
 	if got := drainStreamBuffer(s.sb); !bytes.Equal(got, body) {
@@ -266,11 +267,11 @@ func TestSetStreamCacheNilSafe(t *testing.T) {
 	p.SetStreamCache(nil) // must not panic
 	mc := newTestCache(t)
 	p.SetStreamCache(mc)
-	if p.streamCache == nil {
+	if p.StreamCache() != StreamCache(mc) {
 		t.Fatal("SetStreamCache did not install the cache")
 	}
 	p.SetStreamCache(nil)
-	if p.streamCache != nil {
+	if p.StreamCache() != nil {
 		t.Fatal("SetStreamCache(nil) did not clear the cache")
 	}
 }
@@ -351,5 +352,104 @@ func TestStreamCacheOfflineMiss(t *testing.T) {
 	}
 	if !errors.Is(err, ErrOffline) {
 		t.Fatalf("expected streamBuffer error errors.Is(ErrOffline), got %v", err)
+	}
+}
+
+// TestCacheOnlyPlanFallsBackOnline: the cached audio was there when the plan was
+// made and is gone when the player opens it (evicted, or the cache cleared in
+// between). With a connection the track must still play: the plan's Refresh
+// resolves it online. Only the same stream is accepted, since the decryptor and
+// the decoder are already set up for it.
+func TestCacheOnlyPlanFallsBackOnline(t *testing.T) {
+	const trackID = "123456"
+	cipher := makeCipher(100000)
+	want, err := deezer.DecryptTrack(trackID, cipher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cdn := newCountingCDN(t, cipher)
+	cacheOnly := func(refresh func() (*deezer.StreamPlan, error)) *deezer.StreamPlan {
+		return &deezer.StreamPlan{TrackID: trackID, Format: "MP3_320", Encrypted: true, Refresh: refresh}
+	}
+
+	mc := newTestCache(t)
+	s := newSource(cacheOnly(func() (*deezer.StreamPlan, error) {
+		return &deezer.StreamPlan{CDNURL: cdn.srv.URL, TrackID: trackID, Format: "MP3_320", Encrypted: true}, nil
+	}), 10000)
+	s.cache = mc
+	s.download()
+	if got := drainStreamBuffer(s.sb); !bytes.Equal(got, want) {
+		t.Fatalf("online fallback: got %d bytes, want %d", len(got), len(want))
+	}
+	if e := s.lastErr(); e != "" {
+		t.Fatalf("online fallback: unexpected error %q", e)
+	}
+	if cdn.hits.Load() != 1 {
+		t.Fatalf("CDN requests = %d, want 1", cdn.hits.Load())
+	}
+	if rc, _, ok := mc.Get(trackID + ".MP3_320"); !ok {
+		t.Error("the stream fetched online was not stored in the cache again")
+	} else {
+		rc.Close()
+	}
+
+	// Another quality, or no way online: still an offline miss.
+	for name, refresh := range map[string]func() (*deezer.StreamPlan, error){
+		"other format": func() (*deezer.StreamPlan, error) {
+			return &deezer.StreamPlan{CDNURL: cdn.srv.URL, TrackID: trackID, Format: "FLAC", Encrypted: true}, nil
+		},
+		"no network": func() (*deezer.StreamPlan, error) { return nil, errors.New("dial tcp: no route to host") },
+	} {
+		before := cdn.hits.Load()
+		s := newSource(cacheOnly(refresh), 10000)
+		s.cache = newTestCache(t)
+		s.download()
+		if e := s.lastErr(); e != ErrOffline.Error() {
+			t.Errorf("%s: error = %q, want the offline miss", name, e)
+		}
+		if cdn.hits.Load() != before {
+			t.Errorf("%s: the CDN was asked for a stream that can't be used", name)
+		}
+	}
+}
+
+// TestResumedDownloadLeavesNoMeta is the stream that used to poison a track: the
+// first response is cut, the download resumes with a Range request and the track
+// plays to its end, yet the cache holds no body (a resumed stream is never
+// stored). Marking it as cached then must fail, so the next play still resolves
+// over the network instead of failing as offline.
+func TestResumedDownloadLeavesNoMeta(t *testing.T) {
+	const trackID = "3135556"
+	cipher := makeCipher(300000)
+	want, err := deezer.DecryptTrack(trackID, cipher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := flakyServer(t, cipher, 150000)
+	defer srv.Close()
+	mc := newTestCache(t)
+
+	s := newSource(&deezer.StreamPlan{CDNURL: srv.URL, TrackID: trackID, Format: "MP3_320", Encrypted: true}, 10000)
+	s.cache = mc
+	s.download()
+	if got := drainStreamBuffer(s.sb); !bytes.Equal(got, want) {
+		t.Fatalf("resumed play mismatch: got %d bytes, want %d", len(got), len(want))
+	}
+	if e := s.lastErr(); e != "" {
+		t.Fatalf("resumed play failed: %s", e)
+	}
+	key := trackID + ".MP3_320"
+	if rc, _, ok := mc.Get(key); ok {
+		rc.Close()
+		t.Fatal("a resumed download was stored in the cache")
+	}
+
+	// What the engine does when the track ends.
+	err = mc.PutMeta(key, mediacache.StreamMeta{Format: "MP3_320", Encrypted: true})
+	if !errors.Is(err, mediacache.ErrNoBody) {
+		t.Fatalf("PutMeta after a resumed play = %v, want ErrNoBody", err)
+	}
+	if m, ok := mc.GetMetaForTrack(trackID); ok {
+		t.Fatalf("the track is marked as cached (%+v) with no audio in the cache", m)
 	}
 }

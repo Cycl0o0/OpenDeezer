@@ -67,9 +67,6 @@
   <data name="Nav_Flow" xml:space="preserve">
     <value>Flow</value>
   </data>
-  <data name="Nav_Playlists" xml:space="preserve">
-    <value>قوائم التشغيل</value>
-  </data>
   <data name="Nav_Charts" xml:space="preserve">
     <value>الأكثر رواجًا</value>
   </data>
@@ -112,14 +109,11 @@
   <data name="Btn_OK" xml:space="preserve">
     <value>موافق</value>
   </data>
-  <data name="Btn_Save" xml:space="preserve">
-    <value>حفظ</value>
-  </data>
   <data name="Btn_Close" xml:space="preserve">
     <value>إغلاق</value>
   </data>
-  <data name="Btn_Quit" xml:space="preserve">
-    <value>إنهاء</value>
+  <data name="Btn_Dismiss" xml:space="preserve">
+    <value>تجاهل</value>
   </data>
   <data name="Btn_Delete" xml:space="preserve">
     <value>حذف</value>
@@ -153,9 +147,6 @@
   </data>
   <data name="Search_TracksHeader" xml:space="preserve">
     <value>الأغاني</value>
-  </data>
-  <data name="Search_AlbumsPlaylistsHeader" xml:space="preserve">
-    <value>الألبومات وقوائم التشغيل</value>
   </data>
   <data name="Podcast_SearchPlaceholder" xml:space="preserve">
     <value>البحث في البودكاست…</value>
@@ -214,11 +205,17 @@
   <data name="Menu_Like" xml:space="preserve">
     <value>إعجاب</value>
   </data>
+  <data name="Menu_Unlike" xml:space="preserve">
+    <value>إلغاء الإعجاب</value>
+  </data>
+  <data name="Row_NowPlaying" xml:space="preserve">
+    <value>قيد التشغيل</value>
+  </data>
+  <data name="Like_Fail" xml:space="preserve">
+    <value>تعذّر تحديث الأغاني المفضلة</value>
+  </data>
   <data name="Menu_AddToPlaylist" xml:space="preserve">
     <value>إضافة إلى قائمة تشغيل…</value>
-  </data>
-  <data name="Menu_Rename" xml:space="preserve">
-    <value>إعادة تسمية…</value>
   </data>
   <data name="Menu_Delete" xml:space="preserve">
     <value>حذف…</value>
@@ -228,9 +225,6 @@
   </data>
   <data name="Status_LoginFailed" xml:space="preserve">
     <value>فشل تسجيل الدخول</value>
-  </data>
-  <data name="Status_CheckingAccount" xml:space="preserve">
-    <value>جارٍ التحقق من الحساب…</value>
   </data>
   <data name="Status_NotPlaying" xml:space="preserve">
     <value>لا يوجد تشغيل</value>
@@ -328,32 +322,14 @@
   <data name="Dialog_PlaylistNamePlaceholder" xml:space="preserve">
     <value>اسم قائمة التشغيل</value>
   </data>
-  <data name="Dialog_RenamePlaylistTitle" xml:space="preserve">
-    <value>إعادة تسمية قائمة التشغيل</value>
-  </data>
   <data name="Dialog_DeletePlaylistTitle" xml:space="preserve">
     <value>حذف قائمة التشغيل</value>
   </data>
   <data name="Dialog_DeletePlaylistBodyFormat" xml:space="preserve">
     <value>هل تريد حذف ‏«{0}»؟ لا يمكن التراجع عن ذلك.</value>
   </data>
-  <data name="Dialog_CreateFailTitle" xml:space="preserve">
-    <value>تعذّر إنشاء قائمة التشغيل</value>
-  </data>
-  <data name="Dialog_CreateFailBody" xml:space="preserve">
-    <value>لم يتمكّن من إنشاء قائمة التشغيل.</value>
-  </data>
   <data name="Dialog_AddFailTitle" xml:space="preserve">
     <value>تعذّرت الإضافة إلى قائمة التشغيل</value>
-  </data>
-  <data name="Dialog_AddFailBody" xml:space="preserve">
-    <value>لم يتمكّن من إضافة الأغنية.</value>
-  </data>
-  <data name="Dialog_RenameFailTitle" xml:space="preserve">
-    <value>تعذّرت إعادة التسمية</value>
-  </data>
-  <data name="Dialog_RenameFailBody" xml:space="preserve">
-    <value>لم يتمكّن من إعادة تسمية قائمة التشغيل.</value>
   </data>
   <data name="Dialog_DeleteFailTitle" xml:space="preserve">
     <value>تعذّر الحذف</value>
@@ -379,6 +355,15 @@
   <data name="Action_Retry" xml:space="preserve">
     <value>إعادة المحاولة</value>
   </data>
+  <data name="Play_Failed" xml:space="preserve">
+    <value>تعذّر تشغيل هذه الأغنية</value>
+  </data>
+  <data name="Load_Failed" xml:space="preserve">
+    <value>تعذّر تحميل هذه القائمة</value>
+  </data>
+  <data name="Queue_UpdateFailed" xml:space="preserve">
+    <value>تعذّر تحديث قائمة الانتظار</value>
+  </data>
   <data name="Update_TitleFormat" xml:space="preserve">
     <value>يتوفّر OpenDeezer {0}</value>
   </data>
@@ -390,9 +375,6 @@
   </data>
   <data name="Tray_Quit" xml:space="preserve">
     <value>إنهاء</value>
-  </data>
-  <data name="Settings_Title" xml:space="preserve">
-    <value>الإعدادات</value>
   </data>
   <data name="Settings_AudioQuality" xml:space="preserve">
     <value>جودة الصوت</value>
@@ -439,9 +421,6 @@
   <data name="Settings_Equalizer" xml:space="preserve">
     <value>موازن الصوت</value>
   </data>
-  <data name="Settings_EqualizerBtn" xml:space="preserve">
-    <value>موازن الصوت…</value>
-  </data>
   <data name="Settings_EqualizerDesc" xml:space="preserve">
     <value>موازن صوت من 10 نطاقات، وتضخيم مسبق، وصوت أحادي.</value>
   </data>
@@ -474,12 +453,6 @@
   </data>
   <data name="Settings_RemoteDesc" xml:space="preserve">
     <value>تحكّم في التشغيل من جهاز آخر على شبكتك.</value>
-  </data>
-  <data name="Settings_RemoteOn" xml:space="preserve">
-    <value>التحكم عن بُعد مُفعّل</value>
-  </data>
-  <data name="Settings_RemoteOff" xml:space="preserve">
-    <value>التحكم عن بُعد مُعطّل</value>
   </data>
   <data name="Settings_RemoteLanOn" xml:space="preserve">
     <value>يمكن الوصول إليه على الشبكة المحلية</value>
@@ -670,18 +643,6 @@
   <data name="Btn_Browse" xml:space="preserve">
     <value>استعراض…</value>
   </data>
-  <data name="Dialog_DownloadDoneTitle" xml:space="preserve">
-    <value>اكتمل التنزيل</value>
-  </data>
-  <data name="Dialog_DownloadDoneBodyFormat" xml:space="preserve">
-    <value>تم الحفظ في {0}</value>
-  </data>
-  <data name="Dialog_DownloadFailTitle" xml:space="preserve">
-    <value>فشل التنزيل</value>
-  </data>
-  <data name="Dialog_DownloadFailBody" xml:space="preserve">
-    <value>تعذّر تنزيل المقطع.</value>
-  </data>
   <data name="Preview_Badge" xml:space="preserve">
     <value>معاينة</value>
   </data>
@@ -692,106 +653,112 @@
     <value>خدمة Deezer Free مدعومة بالإعلانات. الإبلاغ عن مرات تشغيلك — مثل التطبيق الرسمي — ينسب الفضل للفنانين ويشغّل الإعلانات. تعطيل هذا يزيل الإعلانات لكنه يوقف الإبلاغ عن مرات تشغيلك، مما يحرم الفنانين من عدد مرات تشغيلهم ويخالف شروط استخدام Deezer. استخدمه على مسؤوليتك الخاصة.</value>
   </data>
   <data name="Nav_Recent" xml:space="preserve">
-    <value>Recent</value>
+    <value>الأخيرة</value>
   </data>
   <data name="Menu_StartRadio" xml:space="preserve">
-    <value>Start radio</value>
+    <value>بدء الراديو</value>
   </data>
   <data name="Radio_SongHeader" xml:space="preserve">
-    <value>Song Radio</value>
+    <value>راديو الأغنية</value>
   </data>
   <data name="Radio_ArtistHeader" xml:space="preserve">
-    <value>Artist Radio</value>
+    <value>راديو الفنان</value>
   </data>
   <data name="Dialog_RadioFailTitle" xml:space="preserve">
-    <value>Couldn't start radio</value>
+    <value>تعذّر بدء الراديو</value>
   </data>
   <data name="Dialog_RadioFailBody" xml:space="preserve">
-    <value>No radio could be started from this.</value>
+    <value>لا يمكن بدء راديو من هذا العنصر.</value>
   </data>
   <data name="Section_RecentlyPlayed" xml:space="preserve">
-    <value>Recently played</value>
+    <value>شُغّل مؤخرًا</value>
   </data>
   <data name="Section_TopArtists" xml:space="preserve">
-    <value>Top Artists</value>
+    <value>أفضل الفنانين</value>
   </data>
   <data name="Recent_ListenTimeFormat" xml:space="preserve">
-    <value>Listening time (last 30 days): {0}h {1}m</value>
+    <value>مدة الاستماع: {0} س {1} د</value>
   </data>
   <data name="Recent_Empty" xml:space="preserve">
-    <value>Nothing here yet. Play something to build your history.</value>
+    <value>لا يوجد شيء بعد. شغّل شيئًا لبدء سجل الاستماع.</value>
+  </data>
+  <data name="Plays_Zero" xml:space="preserve">
+    <value>{0} مرة تشغيل</value>
   </data>
   <data name="Plays_One" xml:space="preserve">
-    <value>{0} play</value>
+    <value>مرة تشغيل واحدة</value>
+  </data>
+  <data name="Plays_Two" xml:space="preserve">
+    <value>مرتا تشغيل</value>
+  </data>
+  <data name="Plays_Few" xml:space="preserve">
+    <value>{0} مرات تشغيل</value>
+  </data>
+  <data name="Plays_Many" xml:space="preserve">
+    <value>{0} مرة تشغيل</value>
   </data>
   <data name="Plays_Other" xml:space="preserve">
-    <value>{0} plays</value>
+    <value>{0} مرة تشغيل</value>
   </data>
   <data name="Btn_DownloadAlbum" xml:space="preserve">
-    <value>Download album</value>
+    <value>تنزيل الألبوم</value>
   </data>
   <data name="Btn_DownloadPlaylist" xml:space="preserve">
-    <value>Download playlist</value>
+    <value>تنزيل قائمة التشغيل</value>
   </data>
   <data name="Status_Downloading" xml:space="preserve">
-    <value>Downloading…</value>
-  </data>
-  <data name="Dialog_DownloadBatchDoneFormat" xml:space="preserve">
-    <value>Saved {0}, failed {1}. Folder: {2}</value>
+    <value>جارٍ التنزيل…</value>
   </data>
   <data name="Settings_StreamCache" xml:space="preserve">
-    <value>Stream cache</value>
+    <value>التخزين المؤقت للتدفق</value>
   </data>
   <data name="Settings_StreamCacheDesc" xml:space="preserve">
-    <value>On-disk cache for streamed audio (MB, 0 = off). Applies next launch.</value>
+    <value>ذاكرة مؤقتة على القرص للصوت المتدفق (ميغابايت، 0 = إيقاف). يُطبَّق فورًا.</value>
   </data>
   <data name="Tooltip_Queue" xml:space="preserve">
-    <value>Up next</value>
+    <value>قائمة الانتظار</value>
   </data>
   <data name="Queue_Title" xml:space="preserve">
-    <value>Up next</value>
+    <value>قائمة الانتظار</value>
   </data>
   <data name="Queue_Empty" xml:space="preserve">
-    <value>The queue is empty.</value>
+    <value>قائمة الانتظار فارغة.</value>
   </data>
   <data name="Queue_Clear" xml:space="preserve">
-    <value>Clear</value>
+    <value>مسح</value>
   </data>
   <data name="Queue_MoveUp" xml:space="preserve">
-    <value>Move up</value>
+    <value>نقل لأعلى</value>
   </data>
   <data name="Queue_MoveDown" xml:space="preserve">
-    <value>Move down</value>
+    <value>نقل لأسفل</value>
   </data>
   <data name="Queue_Remove" xml:space="preserve">
-    <value>Remove from queue</value>
+    <value>إزالة من قائمة الانتظار</value>
   </data>
   <data name="Menu_PlayNext" xml:space="preserve">
-    <value>Play next</value>
+    <value>تشغيله تاليًا</value>
   </data>
   <data name="Menu_AddToQueue" xml:space="preserve">
-    <value>Add to queue</value>
+    <value>إضافة إلى قائمة الانتظار</value>
   </data>
   <data name="Menu_DownloadOffline" xml:space="preserve">
-    <value>Download for offline</value>
+    <value>تنزيل للاستماع دون اتصال</value>
   </data>
   <data name="Tooltip_DownloadOffline" xml:space="preserve">
-    <value>Download for offline</value>
+    <value>تنزيل للاستماع دون اتصال</value>
   </data>
   <data name="Tooltip_Downloaded" xml:space="preserve">
-    <value>Available offline</value>
+    <value>متوفّر دون اتصال</value>
   </data>
   <data name="Offline_DoneTitle" xml:space="preserve">
-    <value>Downloaded for offline</value>
+    <value>تم التنزيل</value>
   </data>
   <data name="Offline_DoneBody" xml:space="preserve">
-    <value>This track is now available offline.</value>
+    <value>هذه الأغنية متوفّرة الآن دون اتصال.</value>
   </data>
   <data name="Offline_FailTitle" xml:space="preserve">
-    <value>Download failed</value>
-  </data>
-  <data name="Offline_FailBody" xml:space="preserve">
-    <value>This track couldn't be downloaded for offline.</value>
+    <value>فشل التنزيل</value>
   </data>
   <data name="Dialog_ProfilesTitle" xml:space="preserve">
     <value>من يستمع؟</value>
@@ -829,6 +796,9 @@
   <data name="Home_ResumeFormat" xml:space="preserve">
     <value>استئناف {0}</value>
   </data>
+  <data name="Home_DismissFail" xml:space="preserve">
+    <value>تعذّر حذف الجلسة المحفوظة</value>
+  </data>
   <data name="Dialog_ResumeFailTitle" xml:space="preserve">
     <value>تعذّر الاستئناف</value>
   </data>
@@ -859,10 +829,833 @@
   <data name="Settings_CacheClear" xml:space="preserve">
     <value>مسح الذاكرة المؤقتة</value>
   </data>
+  <data name="Dialog_ClearCacheTitle" xml:space="preserve">
+    <value>هل تريد مسح الذاكرة المؤقتة؟</value>
+  </data>
+  <data name="Dialog_ClearCacheBody" xml:space="preserve">
+    <value>ستُحذف المقاطع المخزّنة مؤقتًا والمجموعات بلا اتصال لكل الملفات الشخصية على هذا الكمبيوتر.</value>
+  </data>
   <data name="Dialog_ConnectNeedsPairingTitle" xml:space="preserve">
     <value>الاقتران مطلوب</value>
   </data>
   <data name="Dialog_ConnectNeedsPairingBody" xml:space="preserve">
-    <value>يتطلب هذا الجهاز الاقتران. لا يستطيع هذا الحاسوب إدخال رمز الاقتران.</value>
+    <value>يتطلب هذا الجهاز الاقتران. فعّل التحكم من الهاتف عليه ثم أدخل رمزه المكوّن من 6 أرقام:</value>
+  </data>
+  <data name="Dialog_ConnectPairingRejected" xml:space="preserve">
+    <value>لم يُقبل هذا الرمز. تأكد من تفعيل التحكم من الهاتف على ذلك الجهاز ثم أدخل الرمز الظاهر عليه الآن.</value>
+  </data>
+  <data name="Settings_RequirePairing" xml:space="preserve">
+    <value>فرض الاقتران</value>
+  </data>
+  <data name="Settings_RequirePairingDesc" xml:space="preserve">
+    <value>تحتاج الأجهزة الأخرى إلى الرمز المكوّن من 6 أرقام الذي يعرضه التحكم من الهاتف قبل أن تتحكم في هذا الجهاز. يستمر الاقتران 12 ساعة وينتهي عند إعادة تشغيل التطبيق.</value>
+  </data>
+  <data name="NoInternet_CachedCaption" xml:space="preserve">
+    <value>هذه المقاطع محفوظة على هذا الجهاز وتعمل دون اتصال.</value>
+  </data>
+  <data name="Settings_Autoplay" xml:space="preserve">
+    <value>تشغيل تلقائي</value>
+  </data>
+  <data name="Settings_AutoplaySub" xml:space="preserve">
+    <value>واصِل التشغيل بمقاطع مشابهة عند انتهاء قائمة الانتظار.</value>
+  </data>
+  <data name="Autoplay_Ended" xml:space="preserve">
+    <value>انتهت قائمة الانتظار</value>
+  </data>
+  <data name="Autoplay_Question" xml:space="preserve">
+    <value>تشغيل مقاطع مشابهة؟</value>
+  </data>
+  <data name="Autoplay_NotNow" xml:space="preserve">
+    <value>ليس الآن</value>
+  </data>
+  <data name="Autoplay_Play" xml:space="preserve">
+    <value>تشغيل</value>
+  </data>
+  <data name="Autoplay_None" xml:space="preserve">
+    <value>لم يُعثر على مقاطع مشابهة</value>
+  </data>
+  <data name="Link_Copy" xml:space="preserve">
+    <value>نسخ الرابط</value>
+  </data>
+  <data name="Link_Copied" xml:space="preserve">
+    <value>تم نسخ الرابط</value>
+  </data>
+  <data name="Link_OpenFailed" xml:space="preserve">
+    <value>تعذّر فتح هذا الرابط</value>
+  </data>
+  <data name="Impex_LibraryFiles" xml:space="preserve">
+    <value>ملفات المكتبة</value>
+  </data>
+  <data name="Impex_ExportLikes" xml:space="preserve">
+    <value>تصدير الأغاني المفضلة</value>
+  </data>
+  <data name="Impex_ExportLikesDesc" xml:space="preserve">
+    <value>احفظها بصيغة CSV أو M3U أو JSON</value>
+  </data>
+  <data name="Impex_Backup" xml:space="preserve">
+    <value>نسخ المكتبة احتياطيًا</value>
+  </data>
+  <data name="Impex_BackupDesc" xml:space="preserve">
+    <value>الأغاني المفضلة وقوائم التشغيل في ملف واحد</value>
+  </data>
+  <data name="Impex_Import" xml:space="preserve">
+    <value>استيراد قائمة تشغيل</value>
+  </data>
+  <data name="Impex_ImportDesc" xml:space="preserve">
+    <value>اعرض الملف، ثم احفظه</value>
+  </data>
+  <data name="Impex_Restore" xml:space="preserve">
+    <value>استعادة نسخة احتياطية</value>
+  </data>
+  <data name="Impex_RestoreDesc" xml:space="preserve">
+    <value>اعرض الملف، ثم اكتبه</value>
+  </data>
+  <data name="Impex_Format" xml:space="preserve">
+    <value>صيغة التصدير</value>
+  </data>
+  <data name="Impex_Matching" xml:space="preserve">
+    <value>المطابقة {0} من {1}</value>
+  </data>
+  <data name="Impex_Matched" xml:space="preserve">
+    <value>متطابقة: {0}</value>
+  </data>
+  <data name="Impex_NotMatched" xml:space="preserve">
+    <value>غير متطابقة: {0}</value>
+  </data>
+  <data name="Impex_Playlists" xml:space="preserve">
+    <value>قوائم التشغيل: {0}</value>
+  </data>
+  <data name="Impex_LikedSongs" xml:space="preserve">
+    <value>الأغاني المفضلة: {0}</value>
+  </data>
+  <data name="Impex_ListTitle" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Impex_BadFile" xml:space="preserve">
+    <value>تعذرت قراءة هذا الملف.</value>
+  </data>
+  <data name="Impex_BadFormat" xml:space="preserve">
+    <value>هذه الصيغة ليست CSV أو M3U أو JSON.</value>
+  </data>
+  <data name="Impex_NoMatch" xml:space="preserve">
+    <value>لا يوجد تطابق.</value>
+  </data>
+  <data name="Impex_NotReady" xml:space="preserve">
+    <value>لم يتم تسجيل الدخول.</value>
+  </data>
+  <data name="Impex_Profile" xml:space="preserve">
+    <value>تغيّر الحساب. لم يُكتب شيء بعد ذلك.</value>
+  </data>
+  <data name="Impex_Canceled" xml:space="preserve">
+    <value>أُلغي.</value>
+  </data>
+  <data name="Impex_Failed" xml:space="preserve">
+    <value>تعذرت الكتابة.</value>
+  </data>
+  <data name="Impex_UntilConfirm" xml:space="preserve">
+    <value>لا يُكتب شيء حتى تؤكد.</value>
+  </data>
+  <data name="Impex_RetryStays" xml:space="preserve">
+    <value>ما كُتب سابقًا يبقى. تعيد المحاولة من العنصر الذي فشل.</value>
+  </data>
+  <data name="Impex_Saved" xml:space="preserve">
+    <value>حُفظت قائمة التشغيل.</value>
+  </data>
+  <data name="Impex_Restored" xml:space="preserve">
+    <value>استُعيدت الأغاني المفضلة وقوائم التشغيل.</value>
+  </data>
+  <data name="Impex_NothingToWrite" xml:space="preserve">
+    <value>لا شيء للكتابة.</value>
+  </data>
+  <data name="Impex_Exported" xml:space="preserve">
+    <value>تم تصدير {0} من الأغاني المفضلة.</value>
+  </data>
+  <data name="Impex_BackedUp" xml:space="preserve">
+    <value>نُسخت الأغاني المفضلة وقوائم التشغيل احتياطيًا.</value>
+  </data>
+  <data name="Impex_RestoreAction" xml:space="preserve">
+    <value>استعادة</value>
+  </data>
+  <data name="Impex_Writing" xml:space="preserve">
+    <value>جارٍ الكتابة…</value>
+  </data>
+  <data name="Impex_Reading" xml:space="preserve">
+    <value>جارٍ قراءة الملف.</value>
+  </data>
+  <data name="Impex_Unknown" xml:space="preserve">
+    <value>غير معروف</value>
+  </data>
+  <data name="Impex_Playlist" xml:space="preserve">
+    <value>قائمة تشغيل</value>
+  </data>
+  <data name="Nav_Library" xml:space="preserve">
+    <value>المكتبة</value>
+  </data>
+  <data name="SaveAlbum" xml:space="preserve">
+    <value>حفظ الألبوم</value>
+  </data>
+  <data name="UnsaveAlbum" xml:space="preserve">
+    <value>إزالة الألبوم من المكتبة</value>
+  </data>
+  <data name="FollowArtist" xml:space="preserve">
+    <value>متابعة الفنان</value>
+  </data>
+  <data name="UnfollowArtist" xml:space="preserve">
+    <value>إلغاء متابعة الفنان</value>
+  </data>
+  <data name="FollowPlaylist" xml:space="preserve">
+    <value>متابعة قائمة التشغيل</value>
+  </data>
+  <data name="UnfollowPlaylist" xml:space="preserve">
+    <value>إلغاء متابعة قائمة التشغيل</value>
+  </data>
+  <data name="Library_Unconfirmed" xml:space="preserve">
+    <value>تعذر تأكيد التغيير. تحقق من مكتبتك قبل إعادة المحاولة.</value>
+  </data>
+  <data name="Playlist_Edit" xml:space="preserve">
+    <value>تعديل قائمة التشغيل</value>
+  </data>
+  <data name="Playlist_Description" xml:space="preserve">
+    <value>الوصف</value>
+  </data>
+  <data name="Playlist_Visibility" xml:space="preserve">
+    <value>إمكانية الظهور</value>
+  </data>
+  <data name="Playlist_Private" xml:space="preserve">
+    <value>خاصة</value>
+  </data>
+  <data name="Playlist_Public" xml:space="preserve">
+    <value>عامة</value>
+  </data>
+  <data name="Playlist_Collaborative" xml:space="preserve">
+    <value>تعاونية</value>
+  </data>
+  <data name="Playlist_Reload" xml:space="preserve">
+    <value>إعادة التحميل</value>
+  </data>
+  <data name="Playlist_Saving" xml:space="preserve">
+    <value>جارٍ الحفظ…</value>
+  </data>
+  <data name="Playlist_LoadFailed" xml:space="preserve">
+    <value>تعذّر تحميل إعدادات قائمة التشغيل. حاول مجددًا.</value>
+  </data>
+  <data name="Playlist_ReadOnly" xml:space="preserve">
+    <value>لا يمكن تغيير هذه الإعدادات إلا لمن أنشأ قائمة التشغيل.</value>
+  </data>
+  <data name="Playlist_Conflict" xml:space="preserve">
+    <value>تغيّرت قائمة التشغيل. ستستبدل إعادة التحميل مسودتك بأحدث الإعدادات.</value>
+  </data>
+  <data name="Playlist_SaveQueue" xml:space="preserve">
+    <value>حفظ قائمة الانتظار</value>
+  </data>
+  <data name="Playlist_Album" xml:space="preserve">
+    <value>إضافة الألبوم إلى قائمة تشغيل</value>
+  </data>
+  <data name="Playlist_Repeats" xml:space="preserve">
+    <value>عدد التكرارات: {0}. هل تريد إضافة كل المقاطع بالترتيب مع التكرارات؟</value>
+  </data>
+  <data name="Playlist_Keep" xml:space="preserve">
+    <value>الاحتفاظ بالتكرارات</value>
+  </data>
+  <data name="Playlist_Added" xml:space="preserve">
+    <value>تمت إضافة المقاطع.</value>
+  </data>
+  <data name="Playlist_Partial" xml:space="preserve">
+    <value>تم إنشاء قائمة التشغيل. تحقّق من محتواها قبل إضافة المقاطع مجددًا.</value>
+  </data>
+  <data name="Playlist_SelectionChanged" xml:space="preserve">
+    <value>تغيّرت قائمة التشغيل. تحقّق من محتواها واختر مجددًا.</value>
+  </data>
+  <data name="Playlist_Destinations" xml:space="preserve">
+    <value>تعذّر تحميل قوائم التشغيل. افتح القائمة مجددًا لإعادة المحاولة.</value>
+  </data>
+  <data name="Playlist_CannotAdd" xml:space="preserve">
+    <value>لا يمكنك إضافة مقاطع إلى قائمة التشغيل هذه.</value>
+  </data>
+  <data name="Mix_Refresh" xml:space="preserve">
+    <value>تغيّر هذا المزيج. افتح مزيجًا جديدًا للمتابعة.</value>
+  </data>
+  <data name="Mix_Review" xml:space="preserve">
+    <value>مراجعة المجموعات</value>
+  </data>
+  <data name="Mix_New" xml:space="preserve">
+    <value>‏Flow جديد</value>
+  </data>
+  <data name="Mix_Loading" xml:space="preserve">
+    <value>جارٍ تحميل Flow…</value>
+  </data>
+  <data name="Mix_Failed" xml:space="preserve">
+    <value>تعذّر تحميل المزيج. حاول مجددًا.</value>
+  </data>
+  <data name="Mix_Local" xml:space="preserve">
+    <value>شغّل الموسيقى محليًا وانتظر حتى يكتمل تبديل الأغنية.</value>
+  </data>
+  <data name="Mix_Considered" xml:space="preserve">
+    <value>المجموعات المضمّنة</value>
+  </data>
+  <data name="Mix_Excluded" xml:space="preserve">
+    <value>المجموعات المستبعدة</value>
+  </data>
+  <data name="Mix_Reset" xml:space="preserve">
+    <value>إعادة ضبط المجموعات</value>
+  </data>
+  <data name="Mix_ConfirmReset" xml:space="preserve">
+    <value>هل تريد استعادة المجموعات الأصلية لهذا المزيج؟</value>
+  </data>
+  <data name="Mix_Uncertain" xml:space="preserve">
+    <value>لم يتأكد التغيير. راجع توصياتك قبل إعادة المحاولة.</value>
+  </data>
+  <data name="Mix_Ban" xml:space="preserve">
+    <value>حظر من التوصيات</value>
+  </data>
+  <data name="Mix_Allow" xml:space="preserve">
+    <value>السماح في التوصيات</value>
+  </data>
+  <data name="Mix_Saved" xml:space="preserve">
+    <value>تم حفظ تفضيل التوصيات.</value>
+  </data>
+  <data name="Mix_Edited" xml:space="preserve">
+    <value>معدّلة</value>
+  </data>
+  <data name="Mix_Preview" xml:space="preserve">
+    <value>اختر أغنية لتشغيل المزيج. انقر بزر الفأرة الأيمن لتعديل التوصيات.</value>
+  </data>
+  <data name="Tooltip_Seek" xml:space="preserve">
+    <value>موضع التشغيل</value>
+  </data>
+  <data name="Tooltip_Volume" xml:space="preserve">
+    <value>مستوى الصوت</value>
+  </data>
+  <data name="Key_Shift" xml:space="preserve">
+    <value>Shift</value>
+  </data>
+  <data name="Key_Space" xml:space="preserve">
+    <value>المسافة</value>
+  </data>
+  <data name="Settings_Playback" xml:space="preserve">
+    <value>التشغيل</value>
+  </data>
+  <data name="Settings_DownloadsAndCache" xml:space="preserve">
+    <value>التنزيلات والتخزين المؤقت</value>
+  </data>
+  <data name="Settings_General" xml:space="preserve">
+    <value>عام</value>
+  </data>
+  <data name="Settings_SleepDesc" xml:space="preserve">
+    <value>إيقاف التشغيل مؤقتًا بعد مدة أو عند انتهاء الأغنية</value>
+  </data>
+  <data name="Settings_SleepLeftFormat" xml:space="preserve">
+    <value>يتوقف مؤقتًا خلال {0}</value>
+  </data>
+  <data name="Settings_RemoteLan" xml:space="preserve">
+    <value>السماح على الشبكة المحلية (LAN)</value>
+  </data>
+  <data name="Settings_DownloadFolderFail" xml:space="preserve">
+    <value>تعذّر استخدام مجلد التنزيلات هذا</value>
+  </data>
+  <data name="EQ_Reset" xml:space="preserve">
+    <value>إعادة تعيين</value>
+  </data>
+  <data name="EQ_DbFormat" xml:space="preserve">
+    <value>{0} dB</value>
+  </data>
+  <data name="Tooltip_More" xml:space="preserve">
+    <value>المزيد</value>
+  </data>
+  <data name="Period_7Days" xml:space="preserve">
+    <value>آخر 7 أيام</value>
+  </data>
+  <data name="Period_30Days" xml:space="preserve">
+    <value>آخر 30 يومًا</value>
+  </data>
+  <data name="Period_All" xml:space="preserve">
+    <value>كل الوقت</value>
+  </data>
+  <data name="Period_Name" xml:space="preserve">
+    <value>الفترة</value>
+  </data>
+  <data name="Btn_Export" xml:space="preserve">
+    <value>تصدير…</value>
+  </data>
+  <data name="Dialog_ExportFailTitle" xml:space="preserve">
+    <value>فشل التصدير</value>
+  </data>
+  <data name="Dialog_ExportFailBody" xml:space="preserve">
+    <value>تعذّر الحفظ في {0}</value>
+  </data>
+  <data name="Section_EPs" xml:space="preserve">
+    <value>الأسطوانات المطوّلة</value>
+  </data>
+  <data name="Section_Singles" xml:space="preserve">
+    <value>الأغاني المنفردة</value>
+  </data>
+  <data name="Section_Compilations" xml:space="preserve">
+    <value>المجموعات المختارة</value>
+  </data>
+  <data name="Menu_GoToAlbum" xml:space="preserve">
+    <value>الانتقال إلى الألبوم</value>
+  </data>
+  <data name="Menu_SongDetails" xml:space="preserve">
+    <value>تفاصيل الأغنية</value>
+  </data>
+  <data name="Album_OpenFail" xml:space="preserve">
+    <value>تعذّر فتح الألبوم</value>
+  </data>
+  <data name="Release_album" xml:space="preserve">
+    <value>ألبوم</value>
+  </data>
+  <data name="Release_ep" xml:space="preserve">
+    <value>أسطوانة مطوّلة</value>
+  </data>
+  <data name="Release_single" xml:space="preserve">
+    <value>أغنية منفردة</value>
+  </data>
+  <data name="Release_compile" xml:space="preserve">
+    <value>مجموعة مختارة</value>
+  </data>
+  <data name="Length_Minutes" xml:space="preserve">
+    <value>{0} د</value>
+  </data>
+  <data name="Length_HoursMinutes" xml:space="preserve">
+    <value>{0} س {1} د</value>
+  </data>
+  <data name="Date_Format" xml:space="preserve">
+    <value>d MMMM yyyy</value>
+    <comment>How a date such as "March 7, 2001" is written (.NET date format)</comment>
+  </data>
+  <data name="Details_LoadFail" xml:space="preserve">
+    <value>تعذّر تحميل التفاصيل</value>
+  </data>
+  <data name="Details_Album" xml:space="preserve">
+    <value>الألبوم</value>
+  </data>
+  <data name="Details_ReleaseDate" xml:space="preserve">
+    <value>تاريخ الإصدار</value>
+  </data>
+  <data name="Details_TrackNumber" xml:space="preserve">
+    <value>رقم الأغنية في الألبوم</value>
+  </data>
+  <data name="Role_composer" xml:space="preserve">
+    <value>التلحين</value>
+  </data>
+  <data name="Role_author" xml:space="preserve">
+    <value>كتابة الكلمات</value>
+  </data>
+  <data name="Role_producer" xml:space="preserve">
+    <value>الإنتاج</value>
+  </data>
+  <data name="Role_vocals" xml:space="preserve">
+    <value>الغناء الرئيسي</value>
+  </data>
+  <data name="Role_mixing" xml:space="preserve">
+    <value>المزج الصوتي</value>
+  </data>
+  <data name="Role_mastering" xml:space="preserve">
+    <value>الماسترينغ</value>
+  </data>
+  <data name="Nav_Explore" xml:space="preserve">
+    <value>استكشاف</value>
+  </data>
+  <data name="Explore_Picked" xml:space="preserve">
+    <value>اختيارات Deezer</value>
+  </data>
+  <data name="Explore_Genres" xml:space="preserve">
+    <value>الأنواع الموسيقية</value>
+  </data>
+  <data name="Explore_Radios" xml:space="preserve">
+    <value>الإذاعات</value>
+  </data>
+  <data name="Results_LoadFail" xml:space="preserve">
+    <value>تعذّر تحميل النتائج</value>
+  </data>
+  <data name="Search_Nothing" xml:space="preserve">
+    <value>لا توجد نتائج.</value>
+  </data>
+  <data name="Search_Recent" xml:space="preserve">
+    <value>عمليات البحث الأخيرة</value>
+  </data>
+  <data name="Search_ClearRecent" xml:space="preserve">
+    <value>مسح عمليات البحث الأخيرة</value>
+  </data>
+  <data name="Search_More" xml:space="preserve">
+    <value>المزيد من النتائج</value>
+  </data>
+  <data name="Settings_PrivateListening" xml:space="preserve">
+    <value>الاستماع الخاص</value>
+  </data>
+  <data name="Settings_PrivateListeningDesc" xml:space="preserve">
+    <value>يوقف الاستماع الخاص المشاركة مع Last.fm وListenBrainz وDiscord مؤقتًا. يستمر حفظ السجل على هذا الجهاز.</value>
+  </data>
+  <data name="Settings_ServiceSetUpFormat" xml:space="preserve">
+    <value>قم أولاً بإعداد {0} في تطبيق الطرفية.</value>
+  </data>
+  <data name="PhoneRemote_ConnectCodeFormat" xml:space="preserve">
+    <value>رمز الأجهزة الأخرى: {0}</value>
+  </data>
+  <data name="Btn_Save" xml:space="preserve">
+    <value>حفظ</value>
+  </data>
+  <data name="Connect_NotReachable" xml:space="preserve">
+    <value>يتعذّر الوصول إليه</value>
+  </data>
+  <data name="Connect_Paired" xml:space="preserve">
+    <value>مقترن</value>
+  </data>
+  <data name="Connect_AsksForCode" xml:space="preserve">
+    <value>يطلب رمز اقتران</value>
+  </data>
+  <data name="Connect_NoPlayers" xml:space="preserve">
+    <value>لا توجد مشغّلات بعد. أضف واحدًا من الإعدادات، ضمن «التحكم عن بُعد».</value>
+  </data>
+  <data name="Connect_OwnMusic" xml:space="preserve">
+    <value>عبر Tailscale تتحكّم فيما يشغّله المشغّل. اختر الأغاني على المشغّل نفسه.</value>
+  </data>
+  <data name="Connect_TailnetNote" xml:space="preserve">
+    <value>عبر Tailscale تتحكّم فيما يشغّله المشغّل. إعداداته تحدّد ما إذا كان بإمكانك اختيار الأغاني أيضًا.</value>
+  </data>
+  <data name="Dialog_OwnMusicTitle" xml:space="preserve">
+    <value>هذا المشغّل يختار أغانيه بنفسه</value>
+  </data>
+  <data name="Dialog_ConnectPlayerBody" xml:space="preserve">
+    <value>افتح الاقتران على المشغّل وأدخل رمزه المكوّن من 6 أرقام:</value>
+  </data>
+  <data name="Dialog_ConnectPlayerRejected" xml:space="preserve">
+    <value>لم يُقبل هذا الرمز. افتح الاقتران على المشغّل مرة أخرى وأدخل الرمز الجديد.</value>
+  </data>
+  <data name="Settings_FindDevices" xml:space="preserve">
+    <value>البحث عن الأجهزة</value>
+  </data>
+  <data name="Settings_FindOnNetwork" xml:space="preserve">
+    <value>على هذه الشبكة</value>
+  </data>
+  <data name="Settings_FindDevicesDesc" xml:space="preserve">
+    <value>مع Tailscale، يعرض Connect المشغّلات أدناه بدلًا من البحث في شبكتك.</value>
+  </data>
+  <data name="Settings_TailnetPlayers" xml:space="preserve">
+    <value>المشغّلات في شبكة tailnet الخاصة بك</value>
+  </data>
+  <data name="Settings_PlayerAddress" xml:space="preserve">
+    <value>عنوان مشغّل</value>
+  </data>
+  <data name="Settings_PlayerRefused" xml:space="preserve">
+    <value>أدخل عنوان HTTPS الكامل الذي يعرضه المشغّل.</value>
+  </data>
+  <data name="Settings_SaveFail" xml:space="preserve">
+    <value>تعذّر حفظ الإعداد</value>
+  </data>
+  <data name="Settings_TailnetManaged" xml:space="preserve">
+    <value>محدّد جزئيًا بمتغيرات البيئة.</value>
+  </data>
+  <data name="Saved_Title" xml:space="preserve">
+    <value>मجموعات بلا اتصال</value>
+  </data>
+  <data name="Saved_Save" xml:space="preserve">
+    <value>حفظ للاستماع بلا اتصال…</value>
+  </data>
+  <data name="Saved_Checking" xml:space="preserve">
+    <value>جارٍ التحقق من حجم التنزيل…</value>
+  </data>
+  <data name="Saved_Counts" xml:space="preserve">
+    <value>المقاطع: {0} · المخزّنة مؤقتًا: {1} · الناقصة: {2}</value>
+  </data>
+  <data name="Saved_Space" xml:space="preserve">
+    <value>المطلوب {0} · المتاح {1}</value>
+  </data>
+  <data name="Saved_Skipped" xml:space="preserve">
+    <value>تم التخطي: {0}</value>
+  </data>
+  <data name="Saved_Progress" xml:space="preserve">
+    <value>{0} من {1} مقاطع · {2}</value>
+  </data>
+  <data name="Saved_Full" xml:space="preserve">
+    <value>لا توجد مساحة كافية في ذاكرة التخزين المؤقت.</value>
+  </data>
+  <data name="Saved_Pending" xml:space="preserve">
+    <value>{0} · قيد الانتظار</value>
+  </data>
+  <data name="Saved_Available" xml:space="preserve">
+    <value>متاح بلا اتصال: {0} من {1} مقاطع</value>
+  </data>
+  <data name="Saved_Tracks" xml:space="preserve">
+    <value>المقاطع المحفوظة</value>
+  </data>
+  <data name="Saved_Done" xml:space="preserve">
+    <value>اكتمل التنزيل</value>
+  </data>
+  <data name="Saved_Cancelled" xml:space="preserve">
+    <value>أُلغي التنزيل</value>
+  </data>
+  <data name="Saved_Busy" xml:space="preserve">
+    <value>يجري تنزيل مجموعة أخرى. افتح المجموعات بلا اتصال لإدارة التنزيل.</value>
+  </data>
+  <data name="Saved_Disabled" xml:space="preserve">
+    <value>فعّل التخزين المؤقت للوسائط في الإعدادات.</value>
+  </data>
+  <data name="Saved_Changed" xml:space="preserve">
+    <value>تغيّرت القائمة أو قائمة الانتظار. راجعها وحاول مجددًا.</value>
+  </data>
+  <data name="Saved_Local" xml:space="preserve">
+    <value>حوّل التشغيل إلى هذا الكمبيوتر وانتظر حتى يكتمل تحديث قائمة الانتظار.</value>
+  </data>
+  <data name="Saved_Error" xml:space="preserve">
+    <value>تعذّر إكمال العملية. راجع القائمة المحفوظة قبل إعادة المحاولة.</value>
+  </data>
+  <data name="Saved_Profile" xml:space="preserve">
+    <value>سجّل الدخول للوصول إلى مجموعاتك المحفوظة.</value>
+  </data>
+  <data name="Saved_Empty" xml:space="preserve">
+    <value>لا توجد مجموعات محفوظة. اختر الحفظ بلا اتصال من ألبوم أو قائمة تشغيل أو الأغاني المفضلة.</value>
+  </data>
+  <data name="Saved_Forget" xml:space="preserve">
+    <value>حذف النسخة المحلية</value>
+  </data>
+  <data name="Saved_RemoveQuestion" xml:space="preserve">
+    <value>هل تريد إزالة «{0}» من هذا الكمبيوتر؟ ستبقى الأغاني المشتركة متاحة.</value>
+  </data>
+  <data name="Saved_Refresh" xml:space="preserve">
+    <value>تحديث النسخة المحفوظة…</value>
+  </data>
+  <data name="Saved_Reload" xml:space="preserve">
+    <value>إعادة تحميل المجموعات</value>
+  </data>
+  <data name="Tune_Title" xml:space="preserve">
+    <value>ضبط توصياتي</value>
+  </data>
+  <data name="Tune_Included" xml:space="preserve">
+    <value>الفنانون المشمولون</value>
+  </data>
+  <data name="Tune_Artists" xml:space="preserve">
+    <value>الفنانون المستبعدون</value>
+  </data>
+  <data name="Tune_Tracks" xml:space="preserve">
+    <value>المقاطع المستبعدة</value>
+  </data>
+  <data name="Tune_ArtistQuestion" xml:space="preserve">
+    <value>هل تريد السماح بهذا الفنان في التوصيات مجددًا؟</value>
+  </data>
+  <data name="Tune_TrackQuestion" xml:space="preserve">
+    <value>هل تريد السماح باقتراح هذا المقطع مجددًا؟</value>
+  </data>
+  <data name="Tune_BlockQuestion" xml:space="preserve">
+    <value>هل تريد استبعاد هذا الفنان من التوصيات؟</value>
+  </data>
+  <data name="Tune_AllowArtist" xml:space="preserve">
+    <value>السماح بالفنان</value>
+  </data>
+  <data name="Tune_AllowTrack" xml:space="preserve">
+    <value>السماح بالأغنية</value>
+  </data>
+  <data name="Tune_Block" xml:space="preserve">
+    <value>حظر الفنان</value>
+  </data>
+  <data name="Tune_Empty" xml:space="preserve">
+    <value>بدون</value>
+  </data>
+  <data name="Tune_Failed" xml:space="preserve">
+    <value>تعذّر تحميل التوصيات.</value>
+  </data>
+  <data name="Tune_Saved" xml:space="preserve">
+    <value>حُفظت إعدادات التوصيات.</value>
+  </data>
+  <data name="Tune_Uncertain" xml:space="preserve">
+    <value>لم يتأكد التغيير. تحقّق من القائمة مجددًا.</value>
+  </data>
+  <data name="Tune_Next" xml:space="preserve">
+    <value>التالي</value>
+  </data>
+  <data name="Tune_Refresh" xml:space="preserve">
+    <value>تحديث</value>
+  </data>
+  <data name="Tune_Id" xml:space="preserve">
+    <value>المعرّف: {0}</value>
+  </data>
+  <data name="Tune_Row" xml:space="preserve">
+    <value>الصف {0}</value>
+  </data>
+  <data name="Tune_Ban" xml:space="preserve">
+    <value>حظر من التوصيات…</value>
+  </data>
+  <data name="Tune_Allow" xml:space="preserve">
+    <value>السماح في التوصيات…</value>
+  </data>
+  <data name="Filter_Title" xml:space="preserve">
+    <value>تصفية المحتوى المُنشأ بالذكاء الاصطناعي</value>
+  </data>
+  <data name="Filter_Account" xml:space="preserve">
+    <value>يسري التغيير فورًا على حسابك في Deezer.</value>
+  </data>
+  <data name="Filter_Saving" xml:space="preserve">
+    <value>جارٍ الحفظ…</value>
+  </data>
+  <data name="Filter_Unavailable" xml:space="preserve">
+    <value>تعذّر تحميل الإعداد.</value>
+  </data>
+  <data name="Filter_Unconfirmed" xml:space="preserve">
+    <value>لم يؤكد Deezer التغيير. حدّث الصفحة للتحقق من الإعداد الحالي.</value>
+  </data>
+  <data name="Filter_Rejected" xml:space="preserve">
+    <value>رفض Deezer التغيير.</value>
+  </data>
+  <data name="Filter_Different" xml:space="preserve">
+    <value>أعاد Deezer قيمة مختلفة. يعرض المفتاح القيمة المستلمة.</value>
+  </data>
+  <data name="Pod_Mine" xml:space="preserve">
+    <value>بودكاستاتي</value>
+  </data>
+  <data name="Pod_Latest" xml:space="preserve">
+    <value>أحدث الحلقات</value>
+  </data>
+  <data name="Pod_Follow" xml:space="preserve">
+    <value>متابعة</value>
+  </data>
+  <data name="Pod_Unfollow" xml:space="preserve">
+    <value>إلغاء المتابعة</value>
+  </data>
+  <data name="Pod_Empty" xml:space="preserve">
+    <value>ابحث عن برنامج وتابعه لعرض حلقاته هنا على هذا الكمبيوتر.</value>
+  </data>
+  <data name="Pod_NoShows" xml:space="preserve">
+    <value>لم يتم العثور على برامج.</value>
+  </data>
+  <data name="Pod_NoEpisodes" xml:space="preserve">
+    <value>لا توجد حلقات بعد.</value>
+  </data>
+  <data name="Pod_Played" xml:space="preserve">
+    <value>تم الاستماع</value>
+  </data>
+  <data name="Pod_PlayedAction" xml:space="preserve">
+    <value>تحديد كحلقة تم الاستماع إليها</value>
+  </data>
+  <data name="Pod_UnplayedAction" xml:space="preserve">
+    <value>تحديد كحلقة لم تُسمع</value>
+  </data>
+  <data name="Pod_Partial" xml:space="preserve">
+    <value>تعذّر تحميل بعض البرامج. حدّث القائمة للمحاولة مجددًا.</value>
+  </data>
+  <data name="Pod_EditFailed" xml:space="preserve">
+    <value>تعذّر تأكيد التغيير. حدّث القائمة للتحقق قبل إعادة المحاولة.</value>
+  </data>
+  <data name="Pod_Back" xml:space="preserve">
+    <value>الرجوع 15 ثانية</value>
+  </data>
+  <data name="Pod_Forward" xml:space="preserve">
+    <value>التقدّم 30 ثانية</value>
+  </data>
+  <data name="Files_Title" xml:space="preserve">
+    <value>التنزيلات</value>
+  </data>
+  <data name="Files_Group" xml:space="preserve">
+    <value>مجلدات حسب الفنان والألبوم</value>
+  </data>
+  <data name="Files_Tags" xml:space="preserve">
+    <value>جلب وسوم إضافية</value>
+  </data>
+  <data name="Files_TagHelp" xml:space="preserve">
+    <value>فنان الألبوم ورقم القرص والنوع ورمز ISRC عند توفرها.</value>
+  </data>
+  <data name="Files_Cancel" xml:space="preserve">
+    <value>إلغاء التنزيل</value>
+  </data>
+  <data name="Files_Check" xml:space="preserve">
+    <value>تحقق من التنزيلات قبل إعادة المحاولة.</value>
+  </data>
+  <data name="Files_Empty" xml:space="preserve">
+    <value>اختر «تنزيل» لأغنية أو ألبوم أو قائمة تشغيل.</value>
+  </data>
+  <data name="Files_Permission" xml:space="preserve">
+    <value>اختر مجلد تنزيلات يمكنك الكتابة فيه.</value>
+  </data>
+  <data name="Files_Error" xml:space="preserve">
+    <value>تعذّر تحديث التنزيلات.</value>
+  </data>
+  <data name="Files_Full" xml:space="preserve">
+    <value>أزل التنزيلات المكتملة من القائمة لإفساح المجال.</value>
+  </data>
+  <data name="Files_Canceled" xml:space="preserve">
+    <value>أُلغي التنزيل</value>
+  </data>
+  <data name="Files_Done" xml:space="preserve">
+    <value>اكتمل التنزيل</value>
+  </data>
+  <data name="Files_Failed" xml:space="preserve">
+    <value>فشل التنزيل.</value>
+  </data>
+  <data name="Files_Quality" xml:space="preserve">
+    <value>جودة التنزيل</value>
+  </data>
+  <data name="Files_Lyrics" xml:space="preserve">
+    <value>تضمين كلمات الأغنية</value>
+  </data>
+  <data name="Files_Running" xml:space="preserve">
+    <value>جارٍ التنزيل…</value>
+  </data>
+  <data name="Files_Flac" xml:space="preserve">
+    <value>HiFi (FLAC)</value>
+  </data>
+  <data name="Files_High" xml:space="preserve">
+    <value>عالية (MP3 320)</value>
+  </data>
+  <data name="Files_Next" xml:space="preserve">
+    <value>الصفحة التالية</value>
+  </data>
+  <data name="Files_Normal" xml:space="preserve">
+    <value>عادية (MP3 128)</value>
+  </data>
+  <data name="Files_Keep" xml:space="preserve">
+    <value>عند التعطيل، تحتفظ الملفات الموجودة بجودتها ووسومها.</value>
+  </data>
+  <data name="Files_Pending" xml:space="preserve">
+    <value>قيد الانتظار</value>
+  </data>
+  <data name="Files_Playlist" xml:space="preserve">
+    <value>قائمة تشغيل</value>
+  </data>
+  <data name="Files_Preview" xml:space="preserve">
+    <value>معاينة فقط</value>
+  </data>
+  <data name="Files_Previous" xml:space="preserve">
+    <value>الصفحة السابقة</value>
+  </data>
+  <data name="Files_Replace" xml:space="preserve">
+    <value>استبدال الملفات الموجودة</value>
+  </data>
+  <data name="Files_Changed" xml:space="preserve">
+    <value>تغيّرت حالة التنزيل. راجع تقدّمه.</value>
+  </data>
+  <data name="Files_Track" xml:space="preserve">
+    <value>أغنية</value>
+  </data>
+  <data name="Files_Album" xml:space="preserve">
+    <value>ألبوم</value>
+  </data>
+  <data name="Files_Open" xml:space="preserve">
+    <value>فتح المجلد</value>
+  </data>
+  <data name="Files_OpenError" xml:space="preserve">
+    <value>تعذّر فتح مجلد التنزيلات.</value>
+  </data>
+  <data name="Move_Action" xml:space="preserve">
+    <value>نقل الأغنية…</value>
+  </data>
+  <data name="Move_Title" xml:space="preserve">
+    <value>نقل الأغنية</value>
+  </data>
+  <data name="Move_Position" xml:space="preserve">
+    <value>الموضع الجديد</value>
+  </data>
+  <data name="Move_Preview" xml:space="preserve">
+    <value>معاينة قائمة التشغيل</value>
+  </data>
+  <data name="Move_Row" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Move_Repeated" xml:space="preserve">
+    <value>تتكرر أغنية في هذه القائمة. لا يحدد Deezer أي نسخة ستُنقل.</value>
+  </data>
+  <data name="Move_Changed" xml:space="preserve">
+    <value>تغيّرت قائمة التشغيل بعد الحفظ. أعد تحميلها للتحقق من الترتيب الحالي.</value>
+  </data>
+  <data name="Move_Unconfirmed" xml:space="preserve">
+    <value>تعذّر تأكيد نقل الأغنية. أعد تحميل قائمة التشغيل للتحقق من الترتيب قبل المحاولة مجددًا.</value>
   </data>
 </root>

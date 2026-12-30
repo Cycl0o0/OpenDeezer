@@ -10,11 +10,7 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color.black, Color(red: 0.12, green: 0.02, blue: 0.2), Color.black],
-                startPoint: .top, endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            Color(.systemBackground).ignoresSafeArea()
 
             GeometryReader { geo in
                 ScrollView(showsIndicators: false) {
@@ -22,21 +18,15 @@ struct LoginView: View {
                         Spacer(minLength: 24)
 
                         VStack(spacing: 12) {
-                            ZStack {
-                                Circle()
-                                    .fill(Palette.accent.opacity(0.25))
-                                    .frame(width: 96, height: 96)
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 40, weight: .bold))
-                                    .foregroundStyle(Palette.accent)
-                                    .accessibilityHidden(true)
-                            }
+                            Image(systemName: "music.note")
+                                .font(.largeTitle.bold())
+                                .foregroundStyle(Palette.accent)
+                                .accessibilityHidden(true)
                             Text("OpenDeezer")
                                 .font(.largeTitle.bold())
-                                .foregroundStyle(.white)
                             Text("Sign in with your Deezer account to stream your library, playlists and Flow.")
                                 .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.65))
+                                .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 40)
                         }
@@ -45,12 +35,12 @@ struct LoginView: View {
 
                         VStack(spacing: 14) {
                             if isLoggingIn {
-                                ProgressView().tint(.white)
+                                ProgressView()
                             }
                             if let error = session.lastError {
-                                Text(error)
+                                Label(error, systemImage: "exclamationmark.triangle.fill")
                                     .font(.footnote)
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(Palette.error)
                                     .multilineTextAlignment(.center)
                                     .padding(.horizontal, 32)
                             }
@@ -64,15 +54,15 @@ struct LoginView: View {
                                     .padding(.vertical, 14)
                             }
                             .glassButton(prominent: true)
-                            .tint(Palette.accent)
+                            .tint(Palette.fill)
                             .padding(.horizontal, 32)
                             .disabled(isLoggingIn)
 
-                            Button("Paste ARL cookie manually") {
+                            Button {
                                 showManualEntry = true
+                            } label: {
+                                Text("Paste ARL cookie manually").font(.subheadline).tapTarget()
                             }
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.75))
                             .disabled(isLoggingIn)
                         }
                         .padding(.bottom, 48)
@@ -153,7 +143,7 @@ final class WebLoginViewController: UIViewController {
         let closeButton = UIButton(type: .system)
         closeButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
         closeButton.tintColor = .secondaryLabel
-        closeButton.accessibilityLabel = String(localized: "Done")
+        closeButton.accessibilityLabel = String(localized: "Cancel")
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(closeButton)

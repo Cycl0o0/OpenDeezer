@@ -3,10 +3,13 @@ package odmobile
 import (
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
@@ -19,6 +22,12 @@ import (
 type mobileRTFunc func(*http.Request) (*http.Response, error)
 
 func (f mobileRTFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// refusedProfile is the one Family profile that can't be entered.
+const refusedProfile = "999"
+
+// onUserData, when set, runs before Deezer answers whose session it is.
+var onUserData atomic.Pointer[func(userID string)]
 
 func fakeMobileClient(t *testing.T, rootID string) *deezer.Client {
 	t.Helper()
@@ -46,6 +55,9 @@ func fakeMobileClient(t *testing.T, rootID string) *deezer.Client {
 				h.Add("Set-Cookie", "sid="+sid+"; Path=/")
 			}
 			uid := sidUser[sid]
+			if f := onUserData.Load(); f != nil {
+				(*f)(uid)
+			}
 			return &http.Response{
 				StatusCode: 200, Status: "200 OK", Header: h,
 				Body: io.NopCloser(strings.NewReader(`{"error":{},"results":{"checkForm":"tok-` + uid +
@@ -64,6 +76,12 @@ func fakeMobileClient(t *testing.T, rootID string) *deezer.Client {
 				AccountID json.Number `json:"account_id"`
 			}
 			_ = json.Unmarshal(body, &in)
+			if in.AccountID.String() == refusedProfile {
+				return &http.Response{
+					StatusCode: 200, Status: "200 OK", Header: h,
+					Body: io.NopCloser(strings.NewReader(`{"error":{"PERMISSION":"denied"},"results":{}}`)),
+				}, nil
+			}
 			sidUser[sid] = in.AccountID.String()
 			return &http.Response{
 				StatusCode: 200, Status: "200 OK", Header: h,
@@ -135,6 +153,10 @@ func TestMobileProfilesAndSessionIsolation(t *testing.T) {
 	engineQ.Set([]deezer.Track{{ID: "10", Name: "Song 10"}, {ID: "11", Name: "Song 11"}}, 1)
 	queueMu.Unlock()
 	setCurrentTrack(deezer.Track{ID: "11", Name: "Song 11"})
+	ownerKey := LibraryListener()
+	if ownerKey == "" {
+		t.Fatal("missing library listener")
+	}
 	if rc := SwitchProfile("5001"); rc != 1 {
 		t.Fatalf("SwitchProfile(5001) = %d, want 1", rc)
 	}
@@ -148,7 +170,16 @@ func TestMobileProfilesAndSessionIsolation(t *testing.T) {
 		t.Fatalf("kid profile saw owner's session: %s", got)
 	}
 
+	for _, action := range []string{"add", "remove", "rename", "delete", "create"} {
+		if EditLibraryPlaylist(ownerKey, action, "42", "73") || EditLibraryPlaylist("", action, "42", "73") {
+			t.Fatalf("queued %s accepted after profile switch", action)
+		}
+	}
+
 	// Switch back to owner: session still there, and ClearSession removes it.
+	if key := LibraryListener(); key == "" || key == ownerKey || SetLibraryFavorite(ownerKey, "album", "42", true) {
+		t.Fatal("library grant survived profile switch")
+	}
 	if rc := SwitchProfile("500"); rc != 1 {
 		t.Fatalf("SwitchProfile(500) = %d, want 1", rc)
 	}
@@ -282,4 +313,243 @@ func TestMobileSessionIsNotReplacedByWhatWasNotPlayed(t *testing.T) {
 	check("casting")
 	DisconnectDevice()
 	check("after disconnecting")
+}
+
+// noNetworkClient is a client whose every request fails the way a machine
+// without a network fails it.
+func noNetworkClient(t *testing.T) *deezer.Client {
+	t.Helper()
+	c := deezer.New("arl-offline")
+	c.SetTransport(mobileRTFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+	}))
+	return c
+}
+
+// A launch with no network must leave an engine that plays what is complete on
+// disk, refuses the rest, and knows nobody is logged in.
+func TestMobileOfflineStart(t *testing.T) {
+	config.SetBaseDir(filepath.Join(t.TempDir(), "opendeezer"))
+	mc, err := mediacache.New(filepath.Join(t.TempDir(), "mc"), 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mc.Fill("7.FLAC", strings.NewReader("ciphertext")); err != nil {
+		t.Fatal(err)
+	}
+	_ = mc.PutMeta("7.FLAC", mediacache.StreamMeta{Format: "FLAC", Encrypted: true, GainDB: -1, Title: "Seven", Artist: "Band", DurationMS: 123000})
+	_ = mc.PutMeta("8.FLAC", mediacache.StreamMeta{Format: "FLAC", Encrypted: true}) // body evicted
+
+	mu.Lock()
+	oldC, oldMC := client, mediaCache
+	client, mediaCache = nil, mc
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		client, mediaCache = oldC, oldMC
+		mu.Unlock()
+		setCurrentTrack(deezer.Track{})
+		config.SetBaseDir("")
+	})
+
+	if OfflineMode() {
+		t.Fatal("no client yet: not offline mode, not anything")
+	}
+	c := noNetworkClient(t)
+	lerr := c.Login()
+	if loginKind(lerr) != 2 {
+		t.Fatalf("login without a network = %v, want kind 2", lerr)
+	}
+	startOffline(c)
+	if !OfflineMode() || curClient() != c || c.LoggedIn() {
+		t.Fatal("the engine must run on the client that could not log in")
+	}
+
+	plan, err := preparePlan(c, "7")
+	if err != nil || plan.CDNURL != "" || plan.Format != "FLAC" || !plan.Encrypted || plan.GainDB != -1 {
+		t.Fatalf("cached track: plan=%+v err=%v", plan, err)
+	}
+	for _, id := range []string{"8", "9"} {
+		if _, err := preparePlan(c, id); !deezer.IsNotOffline(err) {
+			t.Fatalf("track %s is not on disk: err=%v, want ErrNotOffline", id, err)
+		}
+	}
+
+	// Now-playing gets the title recorded with the body, since Deezer can't say.
+	fetchTrackMeta(c, "7", setCurrentTrack(deezer.Track{ID: "7"}))
+	if cur := currentTrack(); cur.Name != "Seven" || cur.ArtistLine() != "Band" || cur.DurationMS != 123000 {
+		t.Fatalf("now playing = %+v", cur)
+	}
+
+	// Nobody is logged in: there is no listener to save a session for.
+	if session.OwnerOf(c).Key() != "" {
+		t.Fatal("an offline client must have no listener identity")
+	}
+	if err := saveSession(c); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(mustConfigDir(t), "session-*.json")); len(files) != 0 {
+		t.Fatalf("a session was saved for nobody: %v", files)
+	}
+
+	// A failed retry keeps the engine as it is; going online replaces the client.
+	startOffline(noNetworkClient(t))
+	if curClient() != c {
+		t.Fatal("a second failed login replaced the client")
+	}
+	online := fakeMobileClient(t, "100")
+	mu.Lock()
+	client = online
+	mu.Unlock()
+	if OfflineMode() {
+		t.Fatal("still offline mode after a login")
+	}
+	startOffline(noNetworkClient(t)) // the network drops again later
+	if curClient() != online || OfflineMode() {
+		t.Fatal("a failed re-login must not log the listener out")
+	}
+}
+
+func mustConfigDir(t *testing.T) string {
+	t.Helper()
+	dir, err := config.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// Logging out while casting must keep the local resume point that ConnectDevice
+// saved before stopping the local player, rather than disconnecting first and
+// overwriting it with position 0.
+func TestMobileLogoutWhileCastingPreservesLocalSession(t *testing.T) {
+	config.SetBaseDir(filepath.Join(t.TempDir(), "opendeezer"))
+	c := fakeMobileClient(t, "101")
+	oldC := curClient()
+	setClient(c)
+	t.Cleanup(func() {
+		setClient(oldC)
+		mu.Lock()
+		remoteCli = nil
+		mu.Unlock()
+		resetEngineQueue()
+		setCurrentTrack(deezer.Track{})
+		config.SetBaseDir("")
+	})
+
+	mine := []deezer.Track{{ID: "1", Name: "One"}, {ID: "2", Name: "Two"}}
+	// Simulate the saved local session written by ConnectDevice before stopping
+	// the local player.
+	if err := session.Save(session.OwnerOf(c), session.New(mine, 1, 90_000)); err != nil {
+		t.Fatal(err)
+	}
+	queueMu.Lock()
+	engineQ.Set(mine, 1)
+	queueMu.Unlock()
+	// Remote either stayed idle or played the same track id as engineQ.Current(),
+	// so forgetRemoteTrack leaves curTrack intact after DisconnectDevice.
+	setCurrentTrack(mine[1])
+	mu.Lock()
+	remoteCli = control.NewClient("http://127.0.0.1:1", "", "")
+	mu.Unlock()
+
+	Logout()
+
+	got := session.Load(session.OwnerOf(c))
+	if got == nil || len(got.Tracks) != 2 || got.Index != 1 || got.PositionMS != 90_000 {
+		t.Fatalf("session after Logout while casting = %+v, want 2 tracks at index 1 pos 90000", got)
+	}
+	if curClient() != nil || currentTrackID() != "" {
+		t.Fatalf("Logout left client=%v cur=%q", curClient(), currentTrackID())
+	}
+}
+
+func TestMobileLogoutSavesLocalSessionAndDropsPlayback(t *testing.T) {
+	config.SetBaseDir(filepath.Join(t.TempDir(), "opendeezer"))
+	c := fakeMobileClient(t, "102")
+	oldC := curClient()
+	setClient(c)
+	t.Cleanup(func() {
+		setClient(oldC)
+		mu.Lock()
+		remoteCli = nil
+		mu.Unlock()
+		resetEngineQueue()
+		setCurrentTrack(deezer.Track{})
+		config.SetBaseDir("")
+	})
+
+	mine := []deezer.Track{{ID: "10", Name: "A"}, {ID: "20", Name: "B"}, {ID: "30", Name: "C"}}
+	queueMu.Lock()
+	engineQ.Set(mine, 1)
+	queueMu.Unlock()
+	setCurrentTrack(mine[1])
+
+	Logout()
+
+	got := session.Load(session.OwnerOf(c))
+	if got == nil || len(got.Tracks) != 3 || got.Index != 1 || got.Current().ID != "20" {
+		t.Fatalf("session after Logout = %+v, want 3 tracks at index 1", got)
+	}
+	var qSnap struct {
+		Tracks []json.RawMessage `json:"tracks"`
+	}
+	if err := json.Unmarshal([]byte(QueueJSON()), &qSnap); err != nil || len(qSnap.Tracks) != 0 {
+		t.Fatalf("engine queue not emptied on Logout: %s (%v)", QueueJSON(), err)
+	}
+	if currentTrackID() != "" || curClient() != nil {
+		t.Fatalf("Logout left state: cur=%q client=%v", currentTrackID(), curClient())
+	}
+}
+
+func TestSwitchProfilePersistenceFailureAndLocalRetry(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "opendeezer")
+	config.SetBaseDir(dir)
+	t.Cleanup(func() { config.SetBaseDir("") })
+
+	// Placing a directory at profile.txt makes SaveProfileID fail deterministically.
+	blocker := filepath.Join(dir, "profile.txt")
+	if err := os.MkdirAll(blocker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	c := fakeMobileClient(t, "600")
+	oldC := curClient()
+	setClient(c)
+	t.Cleanup(func() {
+		setClient(oldC)
+		resetEngineQueue()
+		setCurrentTrack(deezer.Track{})
+	})
+
+	// Switch succeeds live, but saving profile.txt fails -> return code 2.
+	if rc := SwitchProfile("6001"); rc != 2 {
+		t.Fatalf("SwitchProfile(6001) with unwritable profile.txt = %d, want 2", rc)
+	}
+	if c.UserID() != "6001" || c.ProfileID() != "6001" {
+		t.Fatalf("live switch not retained: uid=%q profile=%q", c.UserID(), c.ProfileID())
+	}
+
+	// Cut off network access and capture the active download context to prove
+	// retrying persistence on the active profile runs purely locally.
+	c.SetTransport(mobileRTFunc(func(*http.Request) (*http.Response, error) {
+		return nil, io.ErrUnexpectedEOF
+	}))
+	_, dlCtx := downloadSession()
+
+	if rc := SwitchProfile("6001"); rc != 2 {
+		t.Fatalf("retry while still unwritable = %d, want 2", rc)
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if rc := SwitchProfile("6001"); rc != 1 {
+		t.Fatalf("retry after unblocking = %d, want 1", rc)
+	}
+	if dlCtx.Err() != nil {
+		t.Fatalf("local save retry cancelled active downloads: %v", dlCtx.Err())
+	}
+	if got := config.LoadProfileID(); got != "6001" {
+		t.Fatalf("saved profile id = %q, want 6001", got)
+	}
 }

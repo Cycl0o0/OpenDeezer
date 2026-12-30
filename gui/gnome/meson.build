@@ -7,7 +7,7 @@
 # -lasound -lpthread -ldl -lm AFTER the archive (left-to-right resolution).
 
 project('opendeezer-gnome', 'c',
-  version: '4.0.0',
+  version: '4.1.0',
   meson_version: '>=0.59.0',
   default_options: ['c_std=c11', 'warning_level=1'])
 
@@ -53,13 +53,13 @@ dzcore = declare_dependency(
 )
 
 executable('opendeezer-gnome',
-  'src/main.c', 'src/standalone.c', resources,
+  'src/main.c', 'src/details.c', 'src/explore.c', 'src/home.c', 'src/recent.c', 'src/rowmarks.c', 'src/standalone.c', resources,
   dependencies: deps + [dzcore],
   install: true)
 
 # GTK backend for the unified Linux client (gui/linux launcher dlopen's this).
 shared_library('opendeezer-gtk',
-  'src/main.c', resources,
+  'src/main.c', 'src/details.c', 'src/explore.c', 'src/home.c', 'src/recent.c', 'src/rowmarks.c', resources,
   dependencies: deps + [dzcore],
   install: true)
 

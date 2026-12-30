@@ -56,11 +56,11 @@ func (c *Client) Charts(genreID string) (*Chart, error) {
 		Artists   struct{ Data []restArtistDTO } `json:"artists"`
 		Playlists struct {
 			Data []struct {
-				ID            json.Number           `json:"id"`
-				Title         string                `json:"title"`
-				User          struct{ Name string } `json:"user"`
-				NbTracks      int                   `json:"nb_tracks"`
-				PictureMedium string                `json:"picture_medium"`
+				ID            json.Number      `json:"id"`
+				Title         string           `json:"title"`
+				User          restPlaylistUser `json:"user"`
+				NbTracks      int              `json:"nb_tracks"`
+				PictureMedium string           `json:"picture_medium"`
 			}
 		} `json:"playlists"`
 	}
@@ -80,6 +80,7 @@ func (c *Client) Charts(genreID string) (*Chart, error) {
 	for _, p := range r.Playlists.Data {
 		ch.Playlists = append(ch.Playlists, Playlist{
 			ID: p.ID.String(), Name: p.Title, Owner: p.User.Name,
+			OwnerID:    p.User.ID.String(),
 			TrackCount: p.NbTracks, ArtworkURL: p.PictureMedium,
 		})
 	}
@@ -151,6 +152,10 @@ func (c *Client) Lyrics(trackID string) (*Lyrics, error) {
 	if err != nil {
 		return nil, err
 	}
+	return decodeLyrics(b)
+}
+
+func decodeLyrics(b []byte) (*Lyrics, error) {
 	var r struct {
 		Results struct {
 			LyricsText string `json:"LYRICS_TEXT"`

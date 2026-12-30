@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"sync"
@@ -174,7 +175,9 @@ func TestB20RebindFailureRetried(t *testing.T) {
 
 	ips = []string{"127.0.0.1"}
 
-	r, err := Advertise(func() Info { return Info{Name: "Retry Test", Client: "tui"} }, 7654)
+	// Use a dedicated port. The production port can be shared by other
+	// players, so closing our socket there does not free it for exclusive use.
+	r, err := advertise(func() Info { return Info{Name: "Retry Test", Client: "tui"} }, 7654, 0)
 	if err != nil {
 		t.Skipf("cannot bind discovery port: %v", err)
 	}
@@ -182,9 +185,9 @@ func TestB20RebindFailureRetried(t *testing.T) {
 
 	_ = r.conn.Close()
 
-	blockConn, err := net.ListenPacket("udp4", ":7655")
+	blockConn, err := net.ListenPacket("udp4", r.conn.LocalAddr().String())
 	if err != nil {
-		t.Fatalf("Failed to block port 7655: %v", err)
+		t.Fatalf("Failed to block test port: %v", err)
 	}
 
 	getIPsMutex.Lock()
@@ -193,9 +196,7 @@ func TestB20RebindFailureRetried(t *testing.T) {
 
 	time.Sleep(50 * time.Millisecond)
 
-	if blockConn != nil {
-		_ = blockConn.Close()
-	}
+	_ = blockConn.Close()
 
 	// The supervisor must rebind onto the freed port. Poll for it — send a probe
 	// and briefly wait for a reply, retrying until the responder answers or a
@@ -208,7 +209,7 @@ func TestB20RebindFailureRetried(t *testing.T) {
 	gotReply := false
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		conn, derr := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: Port})
+		conn, derr := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: r.listenPort})
 		if derr != nil {
 			lastErr = derr
 			time.Sleep(25 * time.Millisecond)
@@ -235,5 +236,24 @@ func TestB20RebindFailureRetried(t *testing.T) {
 	}
 	if rep.Name != "Retry Test" {
 		t.Errorf("expected responder name 'Retry Test', got %q", rep.Name)
+	}
+}
+
+func TestCancelActiveDiscovery(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := DiscoverContext(ctx, time.Minute, 0)
+		done <- err
+	}()
+	time.AfterFunc(50*time.Millisecond, cancel)
+	select {
+	case err := <-done:
+		if err != context.Canceled {
+			t.Fatalf("discovery returned %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("UDP read survived cancellation")
 	}
 }

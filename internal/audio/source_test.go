@@ -12,6 +12,7 @@ import (
 // exits instead of leaking).
 func TestSourceWaitSeekWakesOnSeek(t *testing.T) {
 	s := newSource(&deezer.StreamPlan{Format: "MP3"}, 1000)
+	defer s.kill()
 	done := make(chan bool, 1)
 	go func() { done <- s.waitSeekOrDead() }()
 	s.requestSeek(4096)

@@ -9,7 +9,7 @@
 # the runner and the user's box) drives the whole .NET build.
 #
 # Usage:  gui\windows\build.ps1
-# Prereqs: Go 1.24+, MinGW-w64 gcc (x86_64-w64-mingw32-gcc) on PATH, .NET 8 SDK.
+# Prereqs: Go 1.26+, MinGW-w64 gcc (x86_64-w64-mingw32-gcc) on PATH, .NET 8 SDK.
 [CmdletBinding()]
 param([string]$Configuration = 'Release')
 $ErrorActionPreference = 'Stop'

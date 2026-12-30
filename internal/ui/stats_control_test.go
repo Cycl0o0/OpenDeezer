@@ -1,11 +1,15 @@
 package ui
 
 import (
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
 	"github.com/charmbracelet/bubbles/list"
@@ -186,9 +190,9 @@ func TestTrackChangeRecordsOutgoingAndStartsNewSession(t *testing.T) {
 		t.Fatalf("recorded = %+v", es)
 	}
 
-	// A natural finish records the full duration.
+	// A finish records where the track ended, not the last position the tick saw.
 	m.histPosMS = 55000
-	m.histMarkFull()
+	m.histMarkEnd(100000)
 	cmd = m.historyFlushCmd()
 	if cmd == nil {
 		t.Fatal("expected a flush for the finished track")
@@ -197,6 +201,27 @@ func TestTrackChangeRecordsOutgoingAndStartsNewSession(t *testing.T) {
 	es, _ = m.hist.Recent(1)
 	if es[0].TrackID != "b" || es[0].DurationPlayedSec != 100 {
 		t.Fatalf("full-play entry = %+v", es[0])
+	}
+}
+
+// TestBrokenTrackIsAPartialListen: the finish says where the track broke off. The
+// whole length used to be recorded.
+func TestBrokenTrackIsAPartialListen(t *testing.T) {
+	m := interactionModel(screenList)
+	m.player = &audio.Player{} // stopped
+	m.hist = history.New(filepath.Join(t.TempDir(), "history.jsonl"))
+	m.histStartSession(deezer.Track{ID: "a", Name: "A", DurationMS: 200000})
+	m.histPosMS = 59000 // the last tick
+
+	_, cmd := m.Update(trackFinishedMsg{Finish: audio.Finish{Err: "bad frame", PlayedMS: 61000}})
+	batch, ok := cmd().(tea.BatchMsg)
+	if !ok || len(batch) != 2 {
+		t.Fatalf("got %T, want the history write and the wait for the next finish", cmd())
+	}
+	_ = batch[0]()
+	es, err := m.hist.Recent(5)
+	if err != nil || len(es) != 1 || es[0].TrackID != "a" || es[0].DurationPlayedSec != 61 {
+		t.Fatalf("history = %+v, %v, want 61 s of a", es, err)
 	}
 }
 
@@ -270,6 +295,94 @@ func TestStatsScreenEmptyHistory(t *testing.T) {
 	items := m.list.Items()
 	if len(items) != 1 || items[0].(row).kind != rowInfo {
 		t.Fatalf("empty stats should show a single info row, got %d items", len(items))
+	}
+}
+
+// The apps on a computer share one history: an episode heard in another one is
+// in it too, and its id is not that of a song.
+func TestHistoryPlaysAnEpisodeAsOne(t *testing.T) {
+	m := pagesModel()
+	_, _ = m.Update(statsMsg{recent: []history.Entry{{TrackID: "5", Title: "Ep 1", Artist: "The Show", Kind: history.KindEpisode}}})
+	selectRow(t, m, func(r row) bool { return r.title == "Ep 1" })
+	for _, k := range []string{"o", "m"} {
+		if _, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}); cmd != nil {
+			t.Errorf("%s takes the episode for a song", k)
+		}
+	}
+	press(m, tea.KeyEnter)
+	if cur, _ := m.q.Current(); cur.ID != "5" || cur.Name != "Ep 1" || !m.episodeMode {
+		t.Errorf("enter plays %q (%s), episode: %v", cur.Name, cur.ID, m.episodeMode)
+	}
+}
+
+func TestStatsPeriodAndExport(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	dir := filepath.Join(t.TempDir(), "music")
+	if err := config.SaveDownloadDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	m := interactionModel(screenMenu)
+	m.hist = history.New(filepath.Join(t.TempDir(), "history.jsonl"))
+	for i, days := range []int{0, 10, 60} {
+		if err := m.hist.Record(history.Entry{TrackID: string(rune('a' + i)), Title: "Song", Artist: "Artist",
+			StartedAt: time.Now().AddDate(0, 0, -days).Unix() - 60, DurationPlayedSec: 60}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enter := func(title string) {
+		t.Helper()
+		i := slices.IndexFunc(m.list.Items(), func(it list.Item) bool { return strings.HasPrefix(it.(row).title, title) })
+		if i < 0 {
+			t.Fatalf("no row %q", title)
+		}
+		m.list.Select(i)
+		_, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+		if cmd == nil {
+			t.Fatalf("enter on %q does nothing", title)
+		}
+		_, _ = m.Update(cmd())
+	}
+	tops := func() (n int) {
+		for _, it := range m.list.Items() {
+			if r := it.(row); r.kind == rowHistory && strings.Contains(r.title, ". ") {
+				n++
+			}
+		}
+		return n
+	}
+
+	_, _ = m.Update(m.statsCmd()())
+	for _, want := range []struct {
+		period string
+		tops   int
+	}{{"Last 30 days", 2}, {"All time", 3}, {"Last 7 days", 1}} {
+		r := m.list.Items()[1].(row)
+		if r.title != "Period: "+want.period || tops() != want.tops {
+			t.Fatalf("%q with %d top tracks, want %q with %d", r.title, tops(), want.period, want.tops)
+		}
+		if want.period == "Last 7 days" {
+			break
+		}
+		enter("Period")
+		if m.list.Index() != 1 || len(m.trail) != 0 {
+			t.Fatalf("cursor on row %d with %d pages under it, want to stay on the period", m.list.Index(), len(m.trail))
+		}
+	}
+
+	for _, name := range []string{".csv", "-2.csv"} { // the second does not replace the first
+		enter("Export")
+		path := filepath.Join(dir, "opendeezer-history-"+time.Now().Format("2006-01-02")+name)
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(b), "Song"); n != 1 {
+			t.Errorf("%d songs in the export of the last 7 days, want 1", n)
+		}
+		if m.status != "Saved to "+path {
+			t.Errorf("status = %q", m.status)
+		}
 	}
 }
 

@@ -3,7 +3,7 @@
 # the dlopen launcher, assembled into dist/. Run dist/opendeezer — it picks the
 # Qt backend on KDE-family desktops and the GTK backend elsewhere.
 #
-# Deps: Go 1.24+, gcc, meson+ninja, GTK4/libadwaita/json-glib dev, Qt6 dev,
+# Deps: Go 1.26+, gcc, meson+ninja, GTK4/libadwaita/json-glib dev, Qt6 dev,
 #       libasound2-dev. (Same as the two standalone GUIs combined.)
 set -euo pipefail
 

@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/peers/endpoint"
 )
 
 var (
@@ -46,6 +48,10 @@ func Dir() (string, error) {
 	}
 	return filepath.Join(base, "opendeezer"), nil
 }
+
+// ReadFile returns the trimmed contents of a small settings file, "" if there is
+// none. It is for the settings a client keeps for itself.
+func ReadFile(name string) string { return readFile(name) }
 
 func readFile(name string) string {
 	// Primary: the platform config dir (macOS: ~/Library/Application Support).
@@ -122,6 +128,37 @@ func LoadControl() Control {
 
 const requirePairingFile = "control-require-pairing.txt"
 
+const (
+	autoplayFile        = "autoplay.txt"
+	autoplayOfferedFile = "autoplay-offered.txt"
+)
+
+// LoadAutoplay reads the shared autoplay preference. A missing file is off,
+// and a missing offered file means the question has not been asked. Every
+// client reads this instead of keeping a second copy.
+func LoadAutoplay() (enabled, offered bool) {
+	return isOn(readFile(autoplayFile)), readFile(autoplayOfferedFile) != ""
+}
+
+// SaveAutoplay stores the switch and marks the question answered, so it is
+// not asked again after the listener used the setting.
+func SaveAutoplay(enabled bool) error {
+	v := "0"
+	if enabled {
+		v = "1"
+	}
+	if err := writeFile(autoplayFile, v); err != nil {
+		return err
+	}
+	return writeFile(autoplayOfferedFile, "1")
+}
+
+// MarkAutoplayOffered records that the question was declined. The switch
+// stays off.
+func MarkAutoplayOffered() error {
+	return writeFile(autoplayOfferedFile, "1")
+}
+
 func isOn(v string) bool {
 	return v == "1" || strings.EqualFold(v, "on") || strings.EqualFold(v, "true")
 }
@@ -138,6 +175,10 @@ func SaveRequirePairing(on bool) error {
 // needed. Unlike readFile it only ever targets the primary (platform) config
 // dir — there's exactly one place a setting should be written to.
 func writeFile(name, contents string) error {
+	return writePrepared(name, contents, protectListeningFile)
+}
+
+func writePrepared(name, contents string, protect func(string) error) error {
 	dir, err := Dir()
 	if err != nil {
 		return err
@@ -149,7 +190,17 @@ func writeFile(name, contents string) error {
 	// another client never sees a truncated/torn file — an emptied
 	// control-token.txt would silently downgrade the LAN control API from bearer
 	// auth to same-account auth.
-	tmp, err := os.CreateTemp(dir, name+".tmp*")
+	// Android backup rules match exact paths, not a random suffix left by
+	// a killed writer. Stage sharing files in an excluded sibling directory.
+	stage := dir
+	switch name {
+	case lastfmFile, "lastfm-session.json", "lastfm-queue.json", listenBrainzFile, "listenbrainz-queue.json", "listening.json":
+		stage = filepath.Join(dir, sharingStage)
+		if err := os.MkdirAll(stage, 0700); err != nil {
+			return err
+		}
+	}
+	tmp, err := os.CreateTemp(stage, name+".tmp*")
 	if err != nil {
 		return err
 	}
@@ -158,6 +209,14 @@ func writeFile(name, contents string) error {
 	if err := tmp.Chmod(0600); err != nil {
 		_ = tmp.Close()
 		return err
+	}
+	// A rename replaces the previous file's backup metadata as well as
+	// its contents. Protect the new inode before writing even one byte.
+	if stage != dir {
+		if err := protect(tmpName); err != nil {
+			_ = tmp.Close()
+			return err
+		}
 	}
 	if _, err := tmp.WriteString(contents); err != nil {
 		_ = tmp.Close()
@@ -242,33 +301,21 @@ func LoadPeers() []string {
 func PeerHostPorts() []string {
 	var out []string
 	for _, p := range LoadPeers() {
-		if _, hp := NormalizePeer(p); hp != "" {
-			out = append(out, hp)
+		if e, err := endpoint.Parse(p); err == nil && e.Scheme == "http" {
+			out = append(out, e.Authority())
 		}
 	}
 	return out
 }
 
-// NormalizePeer turns user input ("host", "host:port", "http://host:port") into
-// a base URL + host:port, defaulting the port to 7654. Returns ("","") if empty.
-func NormalizePeer(addr string) (base, hostport string) {
-	addr = strings.TrimSpace(addr)
-	addr = strings.TrimPrefix(addr, "http://")
-	addr = strings.TrimPrefix(addr, "https://")
-	addr = strings.TrimRight(addr, "/")
-	if addr == "" {
+// NormalizePeer returns the canonical origin and a picker address. HTTPS
+// addresses retain their scheme even when passed through a string-only bridge.
+func NormalizePeer(addr string) (base, address string) {
+	e, err := endpoint.Parse(addr)
+	if err != nil {
 		return "", ""
 	}
-	if _, _, err := net.SplitHostPort(addr); err != nil {
-		// No port present. Bracket bare IPv6 literals (which themselves contain
-		// colons) before appending the default port so the result stays a valid
-		// host:port — Tailscale/VPN peers are commonly IPv6.
-		if ip := net.ParseIP(addr); ip != nil && ip.To4() == nil {
-			addr = "[" + addr + "]"
-		}
-		addr += ":7654"
-	}
-	return "http://" + addr, addr
+	return e.Origin(), e.Address()
 }
 
 // EQ is the persisted equalizer + mono-downmix state. It is loaded and saved by
@@ -497,13 +544,22 @@ func SaveDownloadDir(path string) error {
 // folder on this machine, such as a URI.
 var ErrNotLocalDir = errors.New("the download folder must be a folder path on this device")
 
+// ResolveDownloadDir interprets an explicit command-line folder with the
+// same home expansion and working directory as the environment override.
+// The shell has already parsed the argument. Spaces belong to the folder name.
+func ResolveDownloadDir(path string) (string, bool) {
+	if strings.ContainsRune(path, 0) {
+		return "", false
+	}
+	return localDir(path, "")
+}
+
 // localDir turns a folder typed by the user into an absolute local path: "~"
 // and "~/..." expand to the home folder, and a relative path is resolved
 // against base (or the working directory when base is ""). It reports false for
 // anything that can't name a local folder: a URI (content://, file://, ...) or
 // a "~" with no known home folder.
 func localDir(p, base string) (string, bool) {
-	p = strings.TrimSpace(p)
 	if p == "" || strings.Contains(p, "://") {
 		return "", false
 	}

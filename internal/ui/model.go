@@ -9,20 +9,30 @@ import (
 	"image"
 	"net"
 	"strconv"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/controlhost"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/discord"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/impex"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/lastfm"
 	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/mpris"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/offline"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/podcasts"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/queue"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/scrobble"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/update"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -53,22 +63,19 @@ const (
 	screenWebRemote      // phone web remote: QR + pairing code
 	screenNoInternet     // transport-level connectivity loss — offer retry, don't log out
 	screenPlaylistPick   // add-to-playlist picker (borrows m.list like the device picker)
-	screenPlaylistPrompt // playlist title input (create / rename)
+	screenPlaylistPrompt // playlist settings (create / edit)
 	screenProfiles       // Deezer Family profile picker (borrows m.list)
-)
-
-// plPromptKind says what the playlist-title prompt (screenPlaylistPrompt) is for.
-type plPromptKind int
-
-const (
-	plNone            plPromptKind = iota
-	plCreateWithTrack              // "New playlist…" from the add-to-playlist picker
-	plCreateEmpty                  // 'N' on the playlists screen
-	plRename                       // 'R' on the playlists screen
+	screenLogin          // type an ARL: there is none, or Deezer refuses it
+	screenDownloadDir    // type the download folder, on the settings page
+	screenLibraryPath    // path for an export, a backup, an import, or a restore
+	screenLibraryPreview // import or restore preview; nothing is written yet
+	screenDownloads
+	screenSaved // locally saved collections and the active transfer
 )
 
 // Model is the root Bubble Tea model.
 type Model struct {
+	saved  *savedMusic
 	client *deezer.Client
 	player *audio.Player
 
@@ -76,6 +83,8 @@ type Model struct {
 	prevScreen screen // to restore after now-playing / credits
 	list       list.Model
 	search     textinput.Model
+	arl        textinput.Model // screenLogin; apart from search, which cuts long text
+	loggedOut  bool            // there is no ARL that Deezer accepts
 	spinner    spinner.Model
 	status     string // transient status / error line
 	helpOffset int    // first keybinding shown on the scrollable help screen
@@ -94,10 +103,25 @@ type Model struct {
 	playing bool // a track is loaded/playing
 	played  bool // something of the queue has played, so it is worth resuming
 
+	recommendations *recommendationPanel
+	contentFilter   *contentFilterPanel
+	filterJobs      filterRequests
+
 	// browse holds the tracks of the list currently being browsed (album, liked
 	// songs, search results, episodes). It is committed to the play queue only on
 	// an explicit play (see activate), so browsing never clobbers the live queue.
-	browse []deezer.Track
+	browse     []deezer.Track
+	flowPanel  *flowPanel
+	browseFlow *deezer.FlowSession // browsing a new mix does not replace the playing one
+	flow       *flowQueue
+	mixAsked   uint64 // counts the mixes asked for and what is played instead: only the last one plays
+
+	// The pages of the shared list (see pages.go).
+	pageKey        string     // see page.key
+	pageScreen     screen     // which page the list holds: screenList, screenRemote, else the home menu
+	trail          []page     // the pages below it, nearest last; empty when only the home menu is
+	homeAction     menuAction // the home row that was opened last
+	playlistsStale bool       // a playlist was created, renamed or deleted since the list was loaded
 
 	// device-picker snapshot: the list the picker temporarily replaced, restored
 	// when the picker closes (the picker reuses m.list).
@@ -108,25 +132,56 @@ type Model struct {
 	// lyrics for the current track (lazily fetched on the lyrics screen)
 	lyrics      *deezer.Lyrics
 	lyricsTrack string
+	lyricsGen   uint64      // bumps on every request and every track change
+	lyricsPhase lyricsPhase // loading, ready, empty, or failed — nil lyrics is not "still loading"
 
 	acct          deezer.Account // logged-in plan + entitlements
-	pendingSeek   int64          // ms to seek to once the next stream is ready (resume)
+	playSeq       uint64         // identifies the current stream request, even for repeated track IDs
 	searchPodcast bool           // search screen is in podcast mode
+	recents       []string       // search screen: what the listener searched for before
+	recentSel     int            // the one the cursor is on, -1 = the text field, len = "Clear"
 	searchReturn  screen         // screen restored when search is cancelled
 	episodeMode   bool           // current queue is podcast episodes (plain streams)
+	openLink      string         // a Deezer link to open once login succeeds
 	sleepStep     int            // sleep-timer cycle position (see cycleSleepTimer)
-	downloading   bool           // a track download (D key) is in flight
-	skippedInRow  int            // unavailable tracks stepped over since the last one that played
+	exports       *exportPanel
+	skippedInRow  int // unavailable tracks stepped over since the last one that played
 
 	// library write-ops state (like toggle, add-to-playlist, playlist CRUD)
-	likedIDs     map[string]bool // liked-track ids: seeded at login, refreshed by Liked Songs, toggled optimistically
-	ownPlaylists bool            // current screenList shows the user's own playlists (enables N/R/X)
-	openPlaylist deezer.Playlist // non-empty when screenList shows tracks of an owned playlist (enables track removal)
-	pickTrack    deezer.Track    // track pending add-to-playlist
-	plPrompt     plPromptKind    // what the playlist-title prompt is for
-	plTarget     deezer.Playlist // rename/delete target
-	plConfirm    bool            // 'X' delete confirmation pending (y/n)
-	plReturn     screen          // screen restored when the title prompt closes
+	shelfBusy      bool            // serialize save and follow commands
+	likedIDs       map[string]bool // liked-track ids: seeded at login, refreshed by Liked Songs, toggled optimistically
+	listenerGen    int             // bumped when the listener changes; see forListener
+	unsavedProfile *deezer.Profile // active Family profile whose choice could not be stored; Home offers a retry
+	profileMu      sync.Mutex      // held while the listener changes and their choice is stored, as one step
+	ownPlaylists   bool            // current screenList shows the user's own playlists (enables N/R/X)
+	orderPage      *playlistPage   // identity of this opening of an editable playlist
+	orderAsked     *playlistPage   // the opening that is still loading: an answer for another one is late
+	move           *songMove
+	openPlaylist   deezer.Playlist // non-empty when screenList shows tracks of an owned playlist (enables track removal)
+	pickIDs        []string        // ordered snapshot selected before opening the picker
+	pickEditor     deezer.PlaylistEditor
+	addition       *playlistAddition
+	form           *playlistForm
+	plTarget       deezer.Playlist // deletion target
+	plConfirm      bool            // playlist deletion or track removal pending (y/n)
+	autoplayAsk    bool            // end-of-queue question pending (y/n)
+	autoplaySeed   deezer.Track    // track that ended when the question was asked
+	plRemove       *deezer.Track   // track to remove, nil when deleting the playlist
+
+	// Library file prompt on the home screen. The typed path is the confirm
+	// for an export or a backup. An import or a restore keeps libGen until
+	// the listener confirms, closes it, or a new file parses.
+	libKind   libKind
+	libJob    *impex.Job
+	libGen    int64
+	libSeq    uint64
+	libStatus impex.Status
+
+	// Stream cache + offline start (see offline.go).
+	cache        *mediacache.Cache // nil = the stream cache is off
+	pending      *pendingMetas     // resolved plans to record once their body is cached
+	offline      bool              // started without a network: nobody is logged in
+	cacheConfirm bool              // 'C' clear-cache confirmation pending (y/n)
 
 	queueSel     int // queue-view cursor (row navigation on the 'u' screen)
 	lyricsOffset int // manual wheel-scroll offset for plain (unsynced) lyrics
@@ -139,6 +194,7 @@ type Model struct {
 	// Local listening history (stats screen + control /history/recent). See
 	// internal/ui/history.go for the session fields' lifecycle.
 	hist        *history.Store // nil = recording disabled (e.g. no config dir)
+	statsPeriod int            // index in statsPeriods
 	histTrack   deezer.Track   // active session's track ("" ID = none)
 	histPosMS   int64          // last observed playback position of histTrack
 	histStart   time.Time      // when the session started
@@ -160,13 +216,19 @@ type Model struct {
 	media   mpris.Controller // OS media controls (MPRIS on Linux, no-op elsewhere)
 	discord discord.Presence // Discord Rich Presence (no-op if no app id)
 
+	privateListening bool
+	listenBrainz     *scrobble.Player
+	scrobbler        *lastfm.Scrobbler // Last.fm scrobbling; nil unless the user set it up (lastfm.go)
+
+	tail      tailnetState
+	hosts     controlhost.Manager
 	ctrl      *control.Server                 // control API (remote + MCP); nil if disabled
 	ctrlState atomic.Pointer[control.State]   // playback snapshot read by the control HTTP goroutine
 	acctSnap  atomic.Pointer[control.Account] // identity snapshot read by the control HTTP goroutine
 	ctrlSend  func(tea.Msg)                   // saved from StartControl; used to wire a web-remote server
 
 	// phone web remote: LAN-bound server + current pairing state.
-	webRemoteSrv    *control.Server // server used for web remote (may equal ctrl)
+	webRemoteSrv    *control.Server // independent phone listener
 	webRemoteActive bool
 	webRemoteCode   string // 6-digit pairing code
 	webRemoteURL    string
@@ -176,24 +238,30 @@ type Model struct {
 	// remote control: drive another OpenDeezer client over its control API.
 	remote        *control.Client
 	remoteState   control.State
-	remoteName    string               // peer's account name (from /whoami)
-	pairTrusted   bool                 // screenRemotePair: remoteAddr was typed by hand
-	remoteAddr    string               // peer host:port currently connected/connecting
-	remoteClient  string               // peer device type/client (from /whoami)
-	remoteVersion string               // peer OpenDeezer version (from /whoami)
+	remoteName    string // peer's account name (from /whoami)
+	pairTrusted   bool   // screenRemotePair: remoteAddr was typed by hand
+	remoteAddr    string // peer host:port currently connected/connecting
+	remoteClient  string // peer device type/client (from /whoami)
+	remoteVersion string // peer OpenDeezer version (from /whoami)
+	scanCancel    context.CancelFunc
+	scanID        uint64
 	advertiser    *discovery.Responder // LAN advertisement (when our control API is LAN-bound)
 
-	finished chan bool // signalled by player onFinish; true = gapless swap, false = stop
+	finished chan trackFinishedMsg // natural edge captured on the audio callback
+
+	podcastOwner    podcasts.Store
+	episodeSession  *podcasts.Playback
+	episodeFinished bool
+	episodeSavedMS  int64
 }
 
-// peerDevice is a discovered Connect device + what it's currently playing.
-type peerDevice struct {
-	dev        discovery.Device
-	nowPlaying string
+// devicesDiscoveredMsg carries the result of a device scan. err says why the
+// tailnet was not searched; the saved devices are listed all the same.
+type devicesDiscoveredMsg struct {
+	id    uint64
+	peers []discovery.Device
+	err   error
 }
-
-// devicesDiscoveredMsg carries the result of a LAN device scan.
-type devicesDiscoveredMsg struct{ peers []peerDevice }
 
 // remoteConnMsg is the result of connecting to a peer (whoami + initial status).
 type remoteConnMsg struct {
@@ -247,6 +315,7 @@ func parseRepeatMode(mode string) queue.Repeat {
 type playNowMsg struct {
 	tracks   []deezer.Track
 	episodes bool
+	mix      uint64 // of a mix: the mixAsked it answers
 }
 
 // mediaCmdMsg is a media-key/overlay command received from the desktop.
@@ -366,7 +435,11 @@ func (m *Model) StartControl(send func(tea.Msg)) error {
 		}
 		return nil
 	}, audio.EQPresetNames))
-	if err := m.ctrl.Start(); err != nil {
+	feature := controlhost.Loopback
+	if !config.IsLoopbackAddr(cfg.Addr) {
+		feature = controlhost.LAN
+	}
+	if err := m.hosts.Start(feature, m.ctrl); err != nil {
 		m.ctrl = nil
 		return err
 	}
@@ -397,7 +470,7 @@ func (m *Model) StartControl(send func(tea.Msg)) error {
 // position tick), the SSE event loop is nudged so subscribers see the change
 // immediately instead of on the next fallback tick.
 func (m *Model) publishControl() {
-	if m.ctrl == nil {
+	if m.ctrl == nil && m.webRemoteSrv == nil && m.tail.host == nil {
 		return
 	}
 	prev := m.ctrlState.Load()
@@ -437,10 +510,7 @@ func (m *Model) publishControl() {
 	st.Queue = m.ctrlQueueSnapshot()
 	m.ctrlState.Store(&st)
 	if m.ctrlQueueVer != prevQueueVer || controlStateChanged(prev, &st) {
-		m.ctrl.NotifyStateChanged()
-		if m.webRemoteSrv != nil && m.webRemoteSrv != m.ctrl {
-			m.webRemoteSrv.NotifyStateChanged()
-		}
+		m.hosts.NotifyStateChanged()
 	}
 }
 
@@ -583,6 +653,11 @@ func newBrowseList() list.Model {
 
 // New builds the root model.
 func New(client *deezer.Client, player *audio.Player) *Model {
+	return NewWithPrivacy(client, player, false)
+}
+
+// NewWithPrivacy applies session privacy before any presence client starts.
+func NewWithPrivacy(client *deezer.Client, player *audio.Player, private bool) *Model {
 	ti := textinput.New()
 	ti.Placeholder = i18n.T("Search Deezer…")
 	ti.CharLimit = 120
@@ -599,10 +674,10 @@ func New(client *deezer.Client, player *audio.Player) *Model {
 		list:     l,
 		search:   ti,
 		spinner:  sp,
-		status:   "Logging in…",
+		status:   i18n.T("Logging in…"),
 		loading:  true,
 		q:        queue.New(),
-		finished: make(chan bool, 1),
+		finished: make(chan trackFinishedMsg, 1),
 	}
 	// Local listening history (stats screen + control /history/recent).
 	// Best-effort: without a config dir, recording is simply disabled.
@@ -612,17 +687,15 @@ func New(client *deezer.Client, player *audio.Player) *Model {
 	if m.hist != nil {
 		m.hist.SetOwner("")
 	}
-	player.SetOnFinish(func() {
-		// Capture whether this is a gapless swap (still Playing) or a stop, at the
-		// instant of the signal — the UI must not re-sample the live state later,
-		// which user input racing the finish could have changed.
-		swapped := player.State() == audio.Playing
+	player.SetOnFinish(func(f audio.Finish) {
+		edge := m.finishSnapshot(f.Swapped)
+		edge.Finish = f
 		select {
-		case m.finished <- swapped:
+		case m.finished <- edge:
 		default:
 		}
 	})
-	m.discord = discord.New(LoadDiscordAppID())
+	m.privateListening = private || scrobble.PrivateListening()
 	m.applyThemeByName(LoadTheme())
 	player.SetReplayGain(LoadReplayGain())
 	player.SetGapless(LoadGapless())
@@ -635,20 +708,52 @@ func New(client *deezer.Client, player *audio.Player) *Model {
 
 // ---- messages ----
 
-type loginDoneMsg struct{ err error }
+type loginDoneMsg struct {
+	err  error
+	note string // about keeping an ARL that was typed
+}
+type openLinkMsg struct {
+	link deezer.Link
+	err  error
+}
+type episodeOpenMsg struct{ track deezer.Track }
+
+// listenerMsg is a reply that belongs to the listener it was asked for.
+type listenerMsg struct {
+	gen int
+	msg tea.Msg
+}
+
+// forListener makes Update drop cmd's reply if the Family profile changes before
+// it arrives. Without it a slow reply puts the previous listener's list, likes or
+// radio in front of the next one, or theirs on the pages that are still open.
+func (m *Model) forListener(cmd tea.Cmd) tea.Cmd {
+	gen := m.listenerGen
+	return func() tea.Msg { return listenerMsg{gen: gen, msg: cmd()} }
+}
+
 type tracksMsg struct {
+	orderPage *playlistPage
+	flow      *deezer.FlowSession
 	title     string
+	key       string // see page.key
 	tracks    []deezer.Track
 	favorites bool            // this is the Liked Songs list — refresh the liked-ids cache
 	playlist  deezer.Playlist // non-empty when opened from the user's own playlists
 }
 type playlistsMsg struct {
-	title     string
-	playlists []deezer.Playlist
+	status        string // post-save confirmation kept through a background refresh
+	refreshFailed bool
+	reload        bool // the same list again after an edit, not one the user opened
+	title         string
+	playlists     []deezer.Playlist
 }
 
 // artistPageMsg carries a full artist profile (top tracks + albums + related).
-type artistPageMsg struct{ page *deezer.ArtistPage }
+type artistPageMsg struct {
+	page     *deezer.ArtistPage
+	releases []deezer.Release // every release with its type; page.Albums when empty
+}
 
 // likedIDsMsg seeds/refreshes the liked-track id cache behind the 'f' toggle.
 type likedIDsMsg struct{ ids map[string]bool }
@@ -664,11 +769,12 @@ type favToggleMsg struct {
 
 // playlistPickMsg opens the add-to-playlist picker with the user's playlists.
 type playlistPickMsg struct {
+	editor    deezer.PlaylistEditor
 	playlists []deezer.Playlist
-	track     deezer.Track
+	ids       []string
 }
 
-// playlistOpMsg reports a playlist write op (add/create/rename/delete).
+// playlistOpMsg reports a playlist write op (add/delete).
 type playlistOpMsg struct {
 	status  string
 	refresh bool // reload the playlists list when it is on screen
@@ -693,29 +799,60 @@ type profilesMsg struct {
 type profileSwitchedMsg struct {
 	profile deezer.Profile
 	err     error
+	saveErr error // non-nil when the live switch succeeded but SaveProfileID failed
 }
-type searchMsg struct{ results *deezer.SearchResults }
+
+// profileSaveRetryMsg reports retrying SaveProfileID for the active Family profile.
+type profileSaveRetryMsg struct {
+	profile deezer.Profile
+	err     error
+}
+type searchMsg struct {
+	title   string
+	results *deezer.SearchResults
+}
 type podcastsMsg struct {
+	owner    podcasts.Store
+	library  bool
 	title    string
+	key      string
 	podcasts []deezer.Podcast
 }
 type episodesMsg struct {
+	owner    podcasts.Store
+	missing  int
 	title    string
+	key      string // see page.key
 	episodes []deezer.Episode
 }
+type lyricsPhase int
+
+const (
+	lyricsNone lyricsPhase = iota
+	lyricsLoading
+	lyricsReady
+	lyricsEmpty
+	lyricsFailed
+)
+
 type lyricsMsg struct {
 	trackID string
+	gen     uint64
 	lyrics  *deezer.Lyrics
 	err     error
 }
 type streamReadyMsg struct {
-	plan  *deezer.StreamPlan
-	track deezer.Track
+	episodeOwner podcasts.Store
+	plan         *deezer.StreamPlan
+	track        deezer.Track
+	seq          uint64
+	seekMS       int64
 }
 type errMsg struct{ err error }
 
 // streamFailedMsg reports that a queue track's stream couldn't be resolved.
 type streamFailedMsg struct {
+	seq   uint64
 	track deezer.Track
 	err   error
 }
@@ -731,23 +868,34 @@ type tickMsg time.Time
 // trackFinishedMsg reports a track finishing. swapped is captured at the finish
 // signal: true when the player gaplessly swapped in the preloaded next track,
 // false when it stopped.
-type trackFinishedMsg struct{ swapped bool }
+type trackFinishedMsg struct {
+	audio.Finish
+	trackID string
+}
+
+// finishSnapshot reads the published track, never the UI-owned queue on
+// the audio callback. A selection can change before Update receives the edge.
+func (m *Model) finishSnapshot(swapped bool) trackFinishedMsg {
+	msg := trackFinishedMsg{Finish: audio.Finish{Swapped: swapped}}
+	if st := m.ctrlState.Load(); st != nil && st.Track != nil {
+		msg.trackID = st.Track.ID
+	}
+	return msg
+}
+
 type artMsg struct {
 	trackID string
 	img     image.Image
 }
 
-// downloadDoneMsg reports the result of a track download (D key).
-type downloadDoneMsg struct {
-	name string
-	path string
-	err  error
-}
-
 // Init kicks off login + the UI tick. The update check runs alongside them in
 // the background (see updatecheck.go) and never delays startup.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.loginCmd(), tickCmd(), m.waitFinish(), m.spinner.Tick, m.updateCheckCmd())
+	cmds := []tea.Cmd{tickCmd(), m.waitFinish(), m.spinner.Tick, m.updateCheckCmd()}
+	if !m.loggedOut {
+		cmds = append(cmds, m.loginCmd(""))
+	}
+	return tea.Batch(cmds...)
 }
 
 func tickCmd() tea.Cmd {
@@ -757,44 +905,57 @@ func tickCmd() tea.Cmd {
 // waitFinish blocks on the player's finish channel.
 func (m *Model) waitFinish() tea.Cmd {
 	return func() tea.Msg {
-		return trackFinishedMsg{swapped: <-m.finished}
+		return <-m.finished
 	}
 }
 
 // ---- commands ----
 
-func (m *Model) loginCmd() tea.Cmd {
+// loginCmd logs in with a new ARL and keeps it, or with the one in use if arl is "".
+func (m *Model) loginCmd(arl string) tea.Cmd {
+	m.resetFilter(true)
+	m.closeExports()
+	m.closeSaved()
 	return func() tea.Msg {
-		err := m.client.Login()
+		m.profileMu.Lock()
+		defer m.profileMu.Unlock()
+		err := m.client.LoginWith(arl)
 		if errors.Is(err, deezer.ErrProfileUnavailable) {
 			_ = config.SaveProfileID("")
 			err = nil
 		}
-		return loginDoneMsg{err: err}
+		var note string
+		if err == nil {
+			if saveErr := offline.Remember(m.client); saveErr != nil {
+				_ = offline.Remember(nil)
+			}
+			if arl != "" {
+				note = keepLogin(arl)
+			}
+		}
+		return loginDoneMsg{err: err, note: note}
 	}
 }
 
 func (m *Model) favoritesCmd() tea.Cmd {
-	return func() tea.Msg {
-		ts, err := m.client.Favorites()
+	return m.readShelf(func(reader deezer.LibraryReader) tea.Msg {
+		ts, err := reader.Tracks()
 		if err != nil {
 			return errMsg{err}
 		}
-		return tracksMsg{title: "❤  " + i18n.T("Liked Songs"), tracks: ts, favorites: true}
-	}
+		return tracksMsg{title: i18n.T("Liked Songs"), tracks: ts, favorites: true}
+	})
 }
 
-// likedIDsCmd silently seeds the liked-track id cache behind the 'f' toggle
-// (run once after login). Failures are ignored — the cache just stays empty
-// until the Liked Songs view is opened.
+// likedIDsCmd seeds the like toggle after login. Ignore incomplete reads.
 func (m *Model) likedIDsCmd() tea.Cmd {
-	return func() tea.Msg {
-		ts, err := m.client.Favorites()
+	return m.readShelf(func(reader deezer.LibraryReader) tea.Msg {
+		ts, err := reader.Tracks()
 		if err != nil {
 			return nil
 		}
 		return likedIDsMsg{ids: likedSet(ts)}
-	}
+	})
 }
 
 // isLiked reports whether track id is in the cached liked set.
@@ -818,238 +979,371 @@ func likedSet(ts []deezer.Track) map[string]bool {
 }
 
 func (m *Model) playlistsCmd() tea.Cmd {
-	return func() tea.Msg {
-		ps, err := m.client.Playlists()
+	return m.refreshPlaylists("")
+}
+
+func (m *Model) refreshPlaylists(status string) tea.Cmd {
+	return m.readShelf(func(reader deezer.LibraryReader) tea.Msg {
+		ps, err := reader.Playlists()
 		if err != nil {
+			if status != "" {
+				return playlistsMsg{refreshFailed: true, status: status}
+			}
 			return errMsg{err}
 		}
-		return playlistsMsg{title: "≡  " + i18n.T("My Playlists"), playlists: ps}
-	}
+		return playlistsMsg{status: status, reload: status != "", title: i18n.T("My Playlists"), playlists: ps}
+	})
 }
 
 func (m *Model) playlistTracksCmd(p deezer.Playlist, own bool) tea.Cmd {
-	return func() tea.Msg {
-		ts, err := m.client.PlaylistTracks(p.ID)
+	client := m.client
+	var page *playlistPage
+	if own && p.EditableBy(m.acct.UserID) {
+		page = &playlistPage{editor: client.PlaylistEditor(), id: p.ID}
+	}
+	m.orderAsked = page
+	return m.forListener(func() tea.Msg {
+		tracks, err := client.PlaylistTracks(p.ID)
 		if err != nil {
 			return errMsg{err}
 		}
-		var owned deezer.Playlist
-		if own {
-			owned = p
+		var editable deezer.Playlist
+		if page != nil {
+			editable = p
 		}
-		return tracksMsg{title: p.Name, tracks: ts, playlist: owned}
-	}
+		return tracksMsg{title: p.Name, key: "playlist " + p.ID, tracks: tracks, playlist: editable, orderPage: page}
+	})
 }
 
-func (m *Model) removeFromPlaylistCmd(p deezer.Playlist, t deezer.Track) tea.Cmd {
-	return func() tea.Msg {
-		err := m.client.RemoveFromPlaylist(p.ID, t.ID)
+func (m *Model) removeFromPlaylistCmd(w deezer.LibraryWriter, p deezer.Playlist, t deezer.Track) tea.Cmd {
+	return m.forListener(func() tea.Msg {
+		err := w.RemoveFromPlaylist(p.ID, t.ID)
 		return removeTrackMsg{playlist: p, trackID: t.ID, trackName: t.Name, err: err}
-	}
+	})
 }
 
 func (m *Model) profilesCmd() tea.Cmd {
-	return func() tea.Msg {
+	return m.forListener(func() tea.Msg {
 		ps, err := m.client.Profiles()
 		return profilesMsg{profiles: ps, err: err}
-	}
+	})
 }
 
 func (m *Model) switchProfileCmd(p deezer.Profile) tea.Cmd {
+	m.forgetOrder()
+	m.closeExports()
+	m.resetFilter(true)
+	m.closeSaved()
+	hosts := &m.hosts
 	return func() tea.Msg {
-		if err := m.client.SwitchProfile(p.UserID); err != nil {
+		m.profileMu.Lock()
+		defer m.profileMu.Unlock()
+		err := m.client.SwitchProfileIn(p.UserID, func(_, _ string, enter func()) error {
+			hosts.RevokeGrants() // a paired remote reads nothing of the next listener's
+			enter()
+			return nil
+		})
+		if err != nil {
 			return profileSwitchedMsg{profile: p, err: err}
 		}
-		_ = config.SaveProfileID(p.UserID)
-		return profileSwitchedMsg{profile: p}
+		saveErr := config.SaveProfileID(p.UserID)
+		if err := offline.Remember(m.client); err != nil {
+			_ = offline.Remember(nil)
+		}
+		return profileSwitchedMsg{profile: p, saveErr: saveErr}
 	}
 }
 
+// retrySaveProfileCmd stores the profile on screen for the next launch once more.
+// When it runs only after the listener has changed, it leaves their choice alone.
+func (m *Model) retrySaveProfileCmd(p deezer.Profile) tea.Cmd {
+	owner := m.owner()
+	if m.filterJobs.switching || !m.onScreen(p.UserID) || owner == (session.Owner{}) {
+		return nil
+	}
+	m.loading = true
+	return m.forListener(func() tea.Msg {
+		m.profileMu.Lock()
+		defer m.profileMu.Unlock()
+		if session.OwnerOf(m.client) != owner {
+			return nil
+		}
+		return profileSaveRetryMsg{profile: p, err: config.SaveProfileID(p.UserID)}
+	})
+}
+
 func (m *Model) albumTracksCmd(a deezer.Album) tea.Cmd {
-	return func() tea.Msg {
+	return m.forListener(func() tea.Msg {
 		ts, err := m.client.AlbumTracks(a.ID)
 		if err != nil {
 			return errMsg{err}
 		}
-		return tracksMsg{title: a.Name, tracks: ts}
+		return tracksMsg{title: a.Name, key: albumKey + a.ID, tracks: ts}
+	})
+}
+
+// SetOpenLink asks the terminal client to open a Deezer link after login.
+func (m *Model) SetOpenLink(raw string) {
+	if m != nil {
+		m.openLink = strings.TrimSpace(raw)
 	}
 }
 
-func (m *Model) searchCmd(q string) tea.Cmd {
-	return func() tea.Msg {
-		r, err := m.client.Search(q)
+func (m *Model) openLinkCmd(raw string) tea.Cmd {
+	return m.forListener(func() tea.Msg {
+		link, err := deezer.ResolveLink(context.Background(), raw)
+		return openLinkMsg{link: link, err: err}
+	})
+}
+
+func (m *Model) openEpisodeCmd(id string) tea.Cmd {
+	return m.forListener(func() tea.Msg {
+		ep, err := m.client.EpisodeMeta(id)
 		if err != nil {
 			return errMsg{err}
 		}
-		return searchMsg{results: r}
-	}
+		return episodeOpenMsg{track: ep.AsTrack()}
+	})
+}
+
+func (m *Model) searchCmd(q string) tea.Cmd {
+	m.rememberSearch(q)
+	return m.forListener(func() tea.Msg {
+		p, err := m.client.SearchAll(q)
+		if err != nil {
+			return errMsg{err}
+		}
+		return searchPageMsg{query: q, page: p}
+	})
 }
 
 func (m *Model) chartsCmd() tea.Cmd {
-	return func() tea.Msg {
+	return m.forListener(func() tea.Msg {
 		ch, err := m.client.Charts("0")
 		if err != nil {
 			return errMsg{err}
 		}
-		return searchMsg{results: &deezer.SearchResults{
+		return searchMsg{title: i18n.T("Charts"), results: &deezer.SearchResults{
 			Tracks: ch.Tracks, Albums: ch.Albums, Artists: ch.Artists, Playlists: ch.Playlists,
 		}}
-	}
+	})
 }
 
 // artistPageCmd fetches the full artist profile (top tracks + albums + related
 // artists) rendered as a sectioned list. Sub-list failures are tolerated by
 // the client, so a partial page still opens.
 func (m *Model) artistPageCmd(a deezer.ArtistInfo) tea.Cmd {
-	return func() tea.Msg {
+	return m.forListener(func() tea.Msg {
+		releases := make(chan []deezer.Release, 1)
+		go func() {
+			rs, _ := m.client.Discography(a.ID)
+			releases <- rs
+		}()
 		p, err := m.client.ArtistProfile(a.ID)
 		if err != nil {
 			return errMsg{err}
 		}
-		return artistPageMsg{page: p}
-	}
+		return artistPageMsg{page: p, releases: <-releases}
+	})
 }
 
 func (m *Model) lyricsCmd(t deezer.Track) tea.Cmd {
+	gen := m.lyricsGen
+	id := t.ID
+	client := m.client
 	return func() tea.Msg {
-		l, err := m.client.Lyrics(t.ID)
-		return lyricsMsg{trackID: t.ID, lyrics: l, err: err}
+		if client == nil {
+			return lyricsMsg{trackID: id, gen: gen, err: fmt.Errorf("not ready")}
+		}
+		l, err := client.Lyrics(id)
+		return lyricsMsg{trackID: id, gen: gen, lyrics: l, err: err}
+	}
+}
+
+// beginLyrics drops whatever is on screen and fetches id. A reply from an
+// older gen is ignored, so a skip cannot paint the previous track's lyrics
+// or leave the loading line up after a failure.
+func (m *Model) beginLyrics(t deezer.Track) tea.Cmd {
+	m.lyricsGen++
+	m.lyrics = nil
+	m.lyricsOffset = 0
+	m.lyricsTrack = t.ID
+	if t.ID == "" {
+		m.lyricsPhase = lyricsNone
+		return nil
+	}
+	m.lyricsPhase = lyricsLoading
+	return m.lyricsCmd(t)
+}
+
+// noteLyricsTrack clears lyrics when the audible track changes. A fetch starts
+// only while the lyrics screen is open; otherwise the next open loads them.
+func (m *Model) noteLyricsTrack(id string) tea.Cmd {
+	if id == m.lyricsTrack && m.lyricsPhase != lyricsNone {
+		return nil
+	}
+	if m.screen == screenLyrics && id != "" {
+		return m.beginLyrics(deezer.Track{ID: id})
+	}
+	m.lyricsGen++
+	m.lyrics = nil
+	m.lyricsOffset = 0
+	m.lyricsTrack = id
+	m.lyricsPhase = lyricsNone
+	return nil
+}
+
+// openLyrics toggles the lyrics screen and loads the track when the screen has
+// nothing usable for it. A failed load is retried; a load already in flight is not.
+func (m *Model) openLyrics(t deezer.Track) tea.Cmd {
+	m.toggleScreen(screenLyrics)
+	if m.screen != screenLyrics || t.ID == "" {
+		return nil
+	}
+	if m.lyricsTrack == t.ID && (m.lyricsPhase == lyricsReady || m.lyricsPhase == lyricsEmpty || m.lyricsPhase == lyricsLoading) {
+		return nil
+	}
+	return m.beginLyrics(t)
+}
+
+func (m *Model) lyricsStatusLine() string {
+	switch m.lyricsPhase {
+	case lyricsFailed:
+		return i18n.T("(couldn't load lyrics)")
+	case lyricsEmpty:
+		return i18n.T("(no lyrics available)")
+	default:
+		return i18n.T("(loading lyrics…)")
 	}
 }
 
 func (m *Model) flowCmd() tea.Cmd {
+	return m.forListener(flowTracksCmd(m.client.NewFlowSession(), "Flow"))
+}
+
+func flowTracksCmd(mix *deezer.FlowSession, title string) tea.Cmd {
 	return func() tea.Msg {
-		ts, err := m.client.Flow()
+		ts, err := mix.Next()
 		if err != nil {
 			return errMsg{err}
 		}
-		return tracksMsg{title: "⚡ Flow", tracks: ts}
+		return tracksMsg{title: title, tracks: ts, flow: mix}
 	}
 }
 
 // trackMixCmd starts a "song radio" seeded from a track: the mix replaces the
 // queue and starts playing, exactly like Flow feeding playNowMsg.
 func (m *Model) trackMixCmd(id string) tea.Cmd {
-	return func() tea.Msg {
-		ts, err := m.client.TrackMix(id)
-		if err != nil {
-			return errMsg{err}
-		}
-		if len(ts) == 0 {
-			return statusMsg{text: i18n.T("No mix available")}
-		}
-		return playNowMsg{tracks: ts}
-	}
+	return m.mixCmd(func() ([]deezer.Track, error) { return m.client.TrackMix(id) })
 }
 
 // artistMixCmd starts an "artist radio" (smart radio) seeded from an artist.
 func (m *Model) artistMixCmd(id string) tea.Cmd {
-	return func() tea.Msg {
-		ts, err := m.client.ArtistMix(id)
+	return m.mixCmd(func() ([]deezer.Track, error) { return m.client.ArtistMix(id) })
+}
+
+// mixCmd plays a mix, unless something else was played or asked for before its
+// songs were here.
+func (m *Model) mixCmd(fetch func() ([]deezer.Track, error)) tea.Cmd {
+	m.mixAsked++
+	asked := m.mixAsked
+	return m.forListener(func() tea.Msg {
+		ts, err := fetch()
 		if err != nil {
 			return errMsg{err}
 		}
 		if len(ts) == 0 {
 			return statusMsg{text: i18n.T("No mix available")}
 		}
-		return playNowMsg{tracks: ts}
-	}
+		return playNowMsg{tracks: ts, mix: asked}
+	})
 }
 
 func (m *Model) podcastSearchCmd(q string) tea.Cmd {
-	return func() tea.Msg {
+	owner := podcasts.For(m.client)
+	return m.forListener(func() tea.Msg {
 		ps, err := m.client.SearchPodcasts(q)
 		if err != nil {
 			return errMsg{err}
 		}
-		return podcastsMsg{title: "🎙 " + i18n.T("Podcasts"), podcasts: ps}
-	}
+		return podcastsMsg{owner: owner, title: i18n.T("Podcasts"), podcasts: ps}
+	})
 }
 
 func (m *Model) episodesCmd(p deezer.Podcast) tea.Cmd {
-	return func() tea.Msg {
+	owner := podcasts.For(m.client)
+	return m.forListener(func() tea.Msg {
 		es, err := m.client.PodcastEpisodes(p.ID)
 		if err != nil {
 			return errMsg{err}
 		}
-		return episodesMsg{title: p.Name, episodes: es}
-	}
+		for i := range es {
+			es[i].PodcastName = p.Name
+			if es[i].ArtworkURL == "" {
+				es[i].ArtworkURL = p.ArtworkURL
+			}
+		}
+		return episodesMsg{owner: owner, title: p.Name, key: "podcast " + p.ID, episodes: es}
+	})
 }
 
 // episodeStreamCmd resolves + plays a podcast episode (plain stream).
 func (m *Model) episodeStreamCmd(t deezer.Track) tea.Cmd {
-	return func() tea.Msg {
+	owner := podcasts.For(m.client)
+	seq := m.playSeq
+	return m.forListener(func() tea.Msg {
 		plan, err := m.client.PodcastEpisodeStream(t.ID)
 		if err != nil {
 			return errMsg{fmt.Errorf("resolve episode %q: %w", t.Name, err)}
 		}
-		return streamReadyMsg{plan: plan, track: t}
-	}
+		library, _ := owner.Read()
+		return streamReadyMsg{plan: plan, track: t, seq: seq, episodeOwner: owner, seekMS: library.Episodes[t.ID].Resume(t.DurationMS)}
+	})
 }
 
 // favToggleCmd likes or unlikes a track. The caller already flipped the cached
 // liked set optimistically; favToggleMsg carries enough to roll that back.
-func (m *Model) favToggleCmd(t deezer.Track, like bool) tea.Cmd {
-	return func() tea.Msg {
+func (m *Model) favToggleCmd(w deezer.LibraryWriter, t deezer.Track, like bool) tea.Cmd {
+	return m.forListener(func() tea.Msg {
 		var err error
 		if like {
-			err = m.client.AddFavoriteTrack(t.ID)
+			err = w.AddFavoriteTrack(t.ID)
 		} else {
-			err = m.client.RemoveFavoriteTrack(t.ID)
+			err = w.RemoveFavoriteTrack(t.ID)
 		}
 		return favToggleMsg{id: t.ID, name: t.Name, liked: like, err: err}
-	}
+	})
 }
 
-// playlistPickCmd fetches the user's playlists for the add-to-playlist picker.
-func (m *Model) playlistPickCmd(t deezer.Track) tea.Cmd {
-	return func() tea.Msg {
-		ps, err := m.client.Playlists()
+// Read the entire album before opening the picker. Browse pages tolerate a
+// partial response, which would silently shorten an album offered for writing.
+func (m *Model) playlistPickCmd(item row) tea.Cmd {
+	editor := m.client.PlaylistEditor()
+	return m.readShelf(func(reader deezer.LibraryReader) tea.Msg {
+		ids := []string{item.track.ID}
+		if item.kind == rowAlbum {
+			var err error
+			ids, err = editor.AlbumTrackIDs(item.album.ID)
+			if err != nil {
+				return errMsg{err}
+			}
+		}
+		ps, err := reader.Playlists()
 		if err != nil {
 			return errMsg{err}
 		}
-		return playlistPickMsg{playlists: ps, track: t}
-	}
-}
-
-// addToPlaylistCmd appends a track to one of the user's playlists.
-func (m *Model) addToPlaylistCmd(p deezer.Playlist, t deezer.Track) tea.Cmd {
-	return func() tea.Msg {
-		if err := m.client.AddToPlaylist(p.ID, t.ID); err != nil {
-			return playlistOpMsg{err: err}
-		}
-		return playlistOpMsg{status: i18n.Tf("Added to %s", p.Name)}
-	}
-}
-
-// createPlaylistCmd creates a playlist, optionally seeded with tracks.
-func (m *Model) createPlaylistCmd(title string, seed []string) tea.Cmd {
-	return func() tea.Msg {
-		if _, err := m.client.CreatePlaylist(title, seed); err != nil {
-			return playlistOpMsg{err: err}
-		}
-		return playlistOpMsg{status: i18n.Tf("Created playlist %s", title), refresh: true}
-	}
-}
-
-// renamePlaylistCmd retitles a playlist the user owns.
-func (m *Model) renamePlaylistCmd(p deezer.Playlist, title string) tea.Cmd {
-	return func() tea.Msg {
-		if err := m.client.RenamePlaylist(p.ID, title); err != nil {
-			return playlistOpMsg{err: err}
-		}
-		return playlistOpMsg{status: i18n.Tf("Renamed to %s", title), refresh: true}
-	}
+		return playlistPickMsg{editor: editor, playlists: ps, ids: ids}
+	})
 }
 
 // deletePlaylistCmd deletes a playlist the user owns (after the y/n confirm).
-func (m *Model) deletePlaylistCmd(p deezer.Playlist) tea.Cmd {
-	return func() tea.Msg {
-		if err := m.client.DeletePlaylist(p.ID); err != nil {
+func (m *Model) deletePlaylistCmd(w deezer.LibraryWriter, p deezer.Playlist) tea.Cmd {
+	return m.forListener(func() tea.Msg {
+		if err := w.DeletePlaylist(p.ID); err != nil {
 			return playlistOpMsg{err: err}
 		}
 		return playlistOpMsg{status: i18n.T("Playlist deleted"), refresh: true}
-	}
+	})
 }
 
 // preloadNextCmd resolves the deterministic next track and hands it to the
@@ -1062,13 +1356,14 @@ func (m *Model) preloadNextCmd() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	return func() tea.Msg {
-		plan, err := m.client.PrepareStream(t.ID)
+	cache := m.cache
+	return m.forListener(func() tea.Msg {
+		plan, err := m.client.PrepareStreamCached(t.ID, cache)
 		if err != nil {
 			return nil
 		}
 		return preloadMsg{plan: plan, dur: t.DurationMS, trackID: t.ID}
-	}
+	})
 }
 
 func (m *Model) devicesCmd() tea.Cmd {
@@ -1081,13 +1376,17 @@ func (m *Model) devicesCmd() tea.Cmd {
 	}
 }
 
-func (m *Model) streamCmd(t deezer.Track) tea.Cmd {
+// streamCmd resolves a track: from the stream cache alone when it is complete
+// there (no network, no login), through Deezer otherwise. seekMS is where to
+// start once it plays (0 = the beginning).
+func (m *Model) streamCmd(t deezer.Track, seekMS int64) tea.Cmd {
+	seq, cache := m.playSeq, m.cache
 	return func() tea.Msg {
-		plan, err := m.client.PrepareStream(t.ID)
+		plan, err := m.client.PrepareStreamCached(t.ID, cache)
 		if err != nil {
-			return streamFailedMsg{track: t, err: fmt.Errorf("resolve %q: %w", t.Name, err)}
+			return streamFailedMsg{seq: seq, track: t, err: fmt.Errorf("resolve %q: %w", t.Name, err)}
 		}
-		return streamReadyMsg{plan: plan, track: t}
+		return streamReadyMsg{plan: plan, track: t, seq: seq, seekMS: seekMS}
 	}
 }
 
@@ -1095,20 +1394,16 @@ func (m *Model) streamCmd(t deezer.Track) tea.Cmd {
 // loop, so the free tier's ad accounting and artist play-counts work like the
 // official client. A no-op when the user has disabled ads/reporting.
 func (m *Model) nowPlayingCmd(id string) tea.Cmd {
-	return func() tea.Msg {
-		_ = m.client.NowPlaying(id)
+	if m.client == nil {
 		return nil
 	}
-}
-
-// downloadCmd saves a full track to the shared download folder off the update
-// loop (D key). Downloads are premium-only; the client enforces the gate
-// (deezer.ErrPremiumRequired), so a free account gets a clear failure message.
-func (m *Model) downloadCmd(t deezer.Track) tea.Cmd {
-	id, name := t.ID, t.Name
+	w := m.client.LibraryWriter()
+	if !m.onScreen(w.Profile()) {
+		return nil
+	}
 	return func() tea.Msg {
-		path, err := m.client.SaveTrack(context.Background(), id, config.LoadDownloadDir())
-		return downloadDoneMsg{name: name, path: path, err: err}
+		_ = w.NowPlaying(id)
+		return nil
 	}
 }
 

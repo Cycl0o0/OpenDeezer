@@ -109,6 +109,7 @@ func TestDownloadResumePassthrough(t *testing.T) {
 	defer srv.Close()
 
 	s := newSource(&deezer.StreamPlan{CDNURL: srv.URL, TrackID: "ep1", Format: "MP3", Encrypted: false}, 10000)
+	defer s.kill()
 	s.download()
 	got := drainStreamBuffer(s.sb)
 
@@ -144,6 +145,7 @@ func TestDownloadRefreshOnExpiry(t *testing.T) {
 	}
 
 	s := newSource(plan, 10000)
+	defer s.kill()
 	s.download()
 	got := drainStreamBuffer(s.sb)
 
@@ -184,6 +186,7 @@ func TestDownloadRefreshRejectsChangedPlan(t *testing.T) {
 	}
 
 	s := newSource(plan, 10000)
+	defer s.kill()
 	s.download()
 	got := drainStreamBuffer(s.sb)
 
@@ -224,6 +227,7 @@ func TestDownloadRefreshRejectsChangedMediaID(t *testing.T) {
 	}
 
 	s := newSource(plan, 10000)
+	defer s.kill()
 	s.download()
 	got := drainStreamBuffer(s.sb)
 
@@ -293,6 +297,7 @@ func TestDownloadResumeRejectsWrongRangeStart(t *testing.T) {
 	defer srv.Close()
 
 	s := newSource(&deezer.StreamPlan{CDNURL: srv.URL, TrackID: "ep-misrange", Format: "MP3", Encrypted: false}, 10000)
+	defer s.kill()
 	s.download()
 	got := drainStreamBuffer(s.sb)
 
@@ -334,6 +339,7 @@ func TestDownloadResumeEntityChanged(t *testing.T) {
 	defer srv.Close()
 
 	s := newSource(&deezer.StreamPlan{CDNURL: srv.URL, TrackID: "ep-mutated", Format: "MP3", Encrypted: false}, 10000)
+	defer s.kill()
 	s.download()
 	got := drainStreamBuffer(s.sb)
 
@@ -373,6 +379,7 @@ func TestDownloadTrickleServerTerminates(t *testing.T) {
 	defer srv.Close()
 
 	s := newSource(&deezer.StreamPlan{CDNURL: srv.URL, TrackID: "drip", Format: "MP3", Encrypted: false}, 10000)
+	defer s.kill()
 	done := make(chan struct{})
 	go func() {
 		s.download()
@@ -421,6 +428,7 @@ func TestDownloadResumeShortEOF(t *testing.T) {
 	defer srv.Close()
 
 	s := newSource(&deezer.StreamPlan{CDNURL: srv.URL, TrackID: "short1", Format: "MP3", Encrypted: false}, 10000)
+	defer s.kill()
 	s.download()
 	got := drainStreamBuffer(s.sb)
 

@@ -27,7 +27,9 @@ final class TrayController: NSObject, NSWindowDelegate {
 
     private func bindWindow() {
         guard window == nil else { return }
-        guard let w = NSApp.windows.first(where: { $0.canBecomeMain }) ?? NSApp.windows.first else {
+        // Not the Settings window, should the system open it again at launch.
+        let windows = NSApp.windows.filter { $0.identifier?.rawValue.contains("Settings") != true }
+        guard let w = windows.first(where: { $0.canBecomeMain }) ?? windows.first else {
             // The window may not exist yet at first launch — retry shortly.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 self?.bindWindow()

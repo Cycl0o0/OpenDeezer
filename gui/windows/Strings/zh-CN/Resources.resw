@@ -67,9 +67,6 @@
   <data name="Nav_Flow" xml:space="preserve">
     <value>Flow</value>
   </data>
-  <data name="Nav_Playlists" xml:space="preserve">
-    <value>歌单</value>
-  </data>
   <data name="Nav_Charts" xml:space="preserve">
     <value>排行榜</value>
   </data>
@@ -112,14 +109,11 @@
   <data name="Btn_OK" xml:space="preserve">
     <value>确定</value>
   </data>
-  <data name="Btn_Save" xml:space="preserve">
-    <value>保存</value>
-  </data>
   <data name="Btn_Close" xml:space="preserve">
     <value>关闭</value>
   </data>
-  <data name="Btn_Quit" xml:space="preserve">
-    <value>退出</value>
+  <data name="Btn_Dismiss" xml:space="preserve">
+    <value>忽略</value>
   </data>
   <data name="Btn_Delete" xml:space="preserve">
     <value>删除</value>
@@ -153,9 +147,6 @@
   </data>
   <data name="Search_TracksHeader" xml:space="preserve">
     <value>歌曲</value>
-  </data>
-  <data name="Search_AlbumsPlaylistsHeader" xml:space="preserve">
-    <value>专辑和歌单</value>
   </data>
   <data name="Podcast_SearchPlaceholder" xml:space="preserve">
     <value>搜索播客…</value>
@@ -214,11 +205,17 @@
   <data name="Menu_Like" xml:space="preserve">
     <value>喜欢</value>
   </data>
+  <data name="Menu_Unlike" xml:space="preserve">
+    <value>取消喜欢</value>
+  </data>
+  <data name="Row_NowPlaying" xml:space="preserve">
+    <value>正在播放</value>
+  </data>
+  <data name="Like_Fail" xml:space="preserve">
+    <value>无法更新喜欢的歌曲</value>
+  </data>
   <data name="Menu_AddToPlaylist" xml:space="preserve">
     <value>添加到歌单…</value>
-  </data>
-  <data name="Menu_Rename" xml:space="preserve">
-    <value>重命名…</value>
   </data>
   <data name="Menu_Delete" xml:space="preserve">
     <value>删除…</value>
@@ -228,9 +225,6 @@
   </data>
   <data name="Status_LoginFailed" xml:space="preserve">
     <value>登录失败</value>
-  </data>
-  <data name="Status_CheckingAccount" xml:space="preserve">
-    <value>正在检查账户…</value>
   </data>
   <data name="Status_NotPlaying" xml:space="preserve">
     <value>未在播放</value>
@@ -328,32 +322,14 @@
   <data name="Dialog_PlaylistNamePlaceholder" xml:space="preserve">
     <value>歌单名称</value>
   </data>
-  <data name="Dialog_RenamePlaylistTitle" xml:space="preserve">
-    <value>重命名歌单</value>
-  </data>
   <data name="Dialog_DeletePlaylistTitle" xml:space="preserve">
     <value>删除歌单</value>
   </data>
   <data name="Dialog_DeletePlaylistBodyFormat" xml:space="preserve">
     <value>确定删除“{0}”吗？此操作无法撤销。</value>
   </data>
-  <data name="Dialog_CreateFailTitle" xml:space="preserve">
-    <value>无法创建歌单</value>
-  </data>
-  <data name="Dialog_CreateFailBody" xml:space="preserve">
-    <value>无法创建该歌单。</value>
-  </data>
   <data name="Dialog_AddFailTitle" xml:space="preserve">
     <value>无法添加到歌单</value>
-  </data>
-  <data name="Dialog_AddFailBody" xml:space="preserve">
-    <value>无法添加该歌曲。</value>
-  </data>
-  <data name="Dialog_RenameFailTitle" xml:space="preserve">
-    <value>无法重命名</value>
-  </data>
-  <data name="Dialog_RenameFailBody" xml:space="preserve">
-    <value>无法重命名该歌单。</value>
   </data>
   <data name="Dialog_DeleteFailTitle" xml:space="preserve">
     <value>无法删除</value>
@@ -379,6 +355,15 @@
   <data name="Action_Retry" xml:space="preserve">
     <value>重试</value>
   </data>
+  <data name="Play_Failed" xml:space="preserve">
+    <value>无法播放这首歌曲</value>
+  </data>
+  <data name="Load_Failed" xml:space="preserve">
+    <value>无法加载此列表</value>
+  </data>
+  <data name="Queue_UpdateFailed" xml:space="preserve">
+    <value>无法更新播放队列</value>
+  </data>
   <data name="Update_TitleFormat" xml:space="preserve">
     <value>OpenDeezer {0} 可用</value>
   </data>
@@ -390,9 +375,6 @@
   </data>
   <data name="Tray_Quit" xml:space="preserve">
     <value>退出</value>
-  </data>
-  <data name="Settings_Title" xml:space="preserve">
-    <value>设置</value>
   </data>
   <data name="Settings_AudioQuality" xml:space="preserve">
     <value>音质</value>
@@ -439,9 +421,6 @@
   <data name="Settings_Equalizer" xml:space="preserve">
     <value>均衡器</value>
   </data>
-  <data name="Settings_EqualizerBtn" xml:space="preserve">
-    <value>均衡器…</value>
-  </data>
   <data name="Settings_EqualizerDesc" xml:space="preserve">
     <value>10 段均衡器、前置放大和单声道。</value>
   </data>
@@ -474,12 +453,6 @@
   </data>
   <data name="Settings_RemoteDesc" xml:space="preserve">
     <value>从网络中的另一台设备控制播放。</value>
-  </data>
-  <data name="Settings_RemoteOn" xml:space="preserve">
-    <value>远程控制已开启</value>
-  </data>
-  <data name="Settings_RemoteOff" xml:space="preserve">
-    <value>远程控制已关闭</value>
   </data>
   <data name="Settings_RemoteLanOn" xml:space="preserve">
     <value>可在局域网中访问</value>
@@ -568,17 +541,32 @@
   <data name="About_Credits" xml:space="preserve">
     <value>由 Cycl0o0 开发。基于 AGPL-3.0 许可。</value>
   </data>
+  <data name="Tracks_One" xml:space="preserve">
+    <value>{0} 首歌曲</value>
+  </data>
   <data name="Tracks_Other" xml:space="preserve">
     <value>{0} 首歌曲</value>
+  </data>
+  <data name="Episodes_One" xml:space="preserve">
+    <value>{0} 集</value>
   </data>
   <data name="Episodes_Other" xml:space="preserve">
     <value>{0} 集</value>
   </data>
+  <data name="Fans_One" xml:space="preserve">
+    <value>{0} 粉丝</value>
+  </data>
   <data name="Fans_Other" xml:space="preserve">
     <value>{0} 粉丝</value>
   </data>
+  <data name="Minutes_One" xml:space="preserve">
+    <value>{0} 分钟</value>
+  </data>
   <data name="Minutes_Other" xml:space="preserve">
     <value>{0} 分钟</value>
+  </data>
+  <data name="Seconds_One" xml:space="preserve">
+    <value>{0} 秒</value>
   </data>
   <data name="Seconds_Other" xml:space="preserve">
     <value>{0} 秒</value>
@@ -595,18 +583,6 @@
   <data name="Btn_Browse" xml:space="preserve">
     <value>浏览…</value>
   </data>
-  <data name="Dialog_DownloadDoneTitle" xml:space="preserve">
-    <value>下载完成</value>
-  </data>
-  <data name="Dialog_DownloadDoneBodyFormat" xml:space="preserve">
-    <value>已保存到 {0}</value>
-  </data>
-  <data name="Dialog_DownloadFailTitle" xml:space="preserve">
-    <value>下载失败</value>
-  </data>
-  <data name="Dialog_DownloadFailBody" xml:space="preserve">
-    <value>无法下载该曲目。</value>
-  </data>
   <data name="Preview_Badge" xml:space="preserve">
     <value>试听</value>
   </data>
@@ -617,106 +593,100 @@
     <value>Deezer Free 依靠广告支持。像官方应用一样上报你的播放记录会为艺人计入播放量并支撑广告。关闭此项会去除广告，但也会停止上报你的播放记录，从而使艺人失去应得的播放量，并违反 Deezer 的使用条款。使用风险自负。</value>
   </data>
   <data name="Nav_Recent" xml:space="preserve">
-    <value>Recent</value>
+    <value>最近播放</value>
   </data>
   <data name="Menu_StartRadio" xml:space="preserve">
-    <value>Start radio</value>
+    <value>启动电台</value>
   </data>
   <data name="Radio_SongHeader" xml:space="preserve">
-    <value>Song Radio</value>
+    <value>歌曲电台</value>
   </data>
   <data name="Radio_ArtistHeader" xml:space="preserve">
-    <value>Artist Radio</value>
+    <value>艺人电台</value>
   </data>
   <data name="Dialog_RadioFailTitle" xml:space="preserve">
-    <value>Couldn't start radio</value>
+    <value>无法启动电台</value>
   </data>
   <data name="Dialog_RadioFailBody" xml:space="preserve">
-    <value>No radio could be started from this.</value>
+    <value>无法根据此内容启动电台。</value>
   </data>
   <data name="Section_RecentlyPlayed" xml:space="preserve">
-    <value>Recently played</value>
+    <value>最近播放</value>
   </data>
   <data name="Section_TopArtists" xml:space="preserve">
-    <value>Top Artists</value>
+    <value>常听艺人</value>
   </data>
   <data name="Recent_ListenTimeFormat" xml:space="preserve">
-    <value>Listening time (last 30 days): {0}h {1}m</value>
+    <value>收听时长：{0} 小时 {1} 分钟</value>
   </data>
   <data name="Recent_Empty" xml:space="preserve">
-    <value>Nothing here yet. Play something to build your history.</value>
+    <value>暂无内容。播放音乐后，这里会显示收听历史。</value>
   </data>
   <data name="Plays_One" xml:space="preserve">
-    <value>{0} play</value>
+    <value>播放 {0} 次</value>
   </data>
   <data name="Plays_Other" xml:space="preserve">
-    <value>{0} plays</value>
+    <value>播放 {0} 次</value>
   </data>
   <data name="Btn_DownloadAlbum" xml:space="preserve">
-    <value>Download album</value>
+    <value>下载专辑</value>
   </data>
   <data name="Btn_DownloadPlaylist" xml:space="preserve">
-    <value>Download playlist</value>
+    <value>下载播放列表</value>
   </data>
   <data name="Status_Downloading" xml:space="preserve">
-    <value>Downloading…</value>
-  </data>
-  <data name="Dialog_DownloadBatchDoneFormat" xml:space="preserve">
-    <value>Saved {0}, failed {1}. Folder: {2}</value>
+    <value>正在下载…</value>
   </data>
   <data name="Settings_StreamCache" xml:space="preserve">
-    <value>Stream cache</value>
+    <value>流媒体缓存</value>
   </data>
   <data name="Settings_StreamCacheDesc" xml:space="preserve">
-    <value>On-disk cache for streamed audio (MB, 0 = off). Applies next launch.</value>
+    <value>流媒体音频的磁盘缓存（MB，0 = 关闭）。立即生效。</value>
   </data>
   <data name="Tooltip_Queue" xml:space="preserve">
-    <value>Up next</value>
+    <value>接下来播放</value>
   </data>
   <data name="Queue_Title" xml:space="preserve">
-    <value>Up next</value>
+    <value>接下来播放</value>
   </data>
   <data name="Queue_Empty" xml:space="preserve">
-    <value>The queue is empty.</value>
+    <value>播放队列为空。</value>
   </data>
   <data name="Queue_Clear" xml:space="preserve">
-    <value>Clear</value>
+    <value>清空</value>
   </data>
   <data name="Queue_MoveUp" xml:space="preserve">
-    <value>Move up</value>
+    <value>上移</value>
   </data>
   <data name="Queue_MoveDown" xml:space="preserve">
-    <value>Move down</value>
+    <value>下移</value>
   </data>
   <data name="Queue_Remove" xml:space="preserve">
-    <value>Remove from queue</value>
+    <value>从队列中移除</value>
   </data>
   <data name="Menu_PlayNext" xml:space="preserve">
-    <value>Play next</value>
+    <value>下一首播放</value>
   </data>
   <data name="Menu_AddToQueue" xml:space="preserve">
-    <value>Add to queue</value>
+    <value>添加到队列</value>
   </data>
   <data name="Menu_DownloadOffline" xml:space="preserve">
-    <value>Download for offline</value>
+    <value>下载以离线播放</value>
   </data>
   <data name="Tooltip_DownloadOffline" xml:space="preserve">
-    <value>Download for offline</value>
+    <value>下载以离线播放</value>
   </data>
   <data name="Tooltip_Downloaded" xml:space="preserve">
-    <value>Available offline</value>
+    <value>可离线播放</value>
   </data>
   <data name="Offline_DoneTitle" xml:space="preserve">
-    <value>Downloaded for offline</value>
+    <value>下载完成</value>
   </data>
   <data name="Offline_DoneBody" xml:space="preserve">
-    <value>This track is now available offline.</value>
+    <value>这首歌曲现在可以离线播放。</value>
   </data>
   <data name="Offline_FailTitle" xml:space="preserve">
-    <value>Download failed</value>
-  </data>
-  <data name="Offline_FailBody" xml:space="preserve">
-    <value>This track couldn't be downloaded for offline.</value>
+    <value>下载失败</value>
   </data>
   <data name="Dialog_ProfilesTitle" xml:space="preserve">
     <value>谁在听？</value>
@@ -754,6 +724,9 @@
   <data name="Home_ResumeFormat" xml:space="preserve">
     <value>继续播放 {0}</value>
   </data>
+  <data name="Home_DismissFail" xml:space="preserve">
+    <value>无法删除已保存的会话</value>
+  </data>
   <data name="Dialog_ResumeFailTitle" xml:space="preserve">
     <value>无法继续播放</value>
   </data>
@@ -784,10 +757,833 @@
   <data name="Settings_CacheClear" xml:space="preserve">
     <value>清除缓存</value>
   </data>
+  <data name="Dialog_ClearCacheTitle" xml:space="preserve">
+    <value>清除缓存？</value>
+  </data>
+  <data name="Dialog_ClearCacheBody" xml:space="preserve">
+    <value>此电脑上所有个人资料的已缓存歌曲和离线收藏都将被删除。</value>
+  </data>
   <data name="Dialog_ConnectNeedsPairingTitle" xml:space="preserve">
     <value>需要配对</value>
   </data>
   <data name="Dialog_ConnectNeedsPairingBody" xml:space="preserve">
-    <value>此设备需要配对。这台电脑无法输入配对码。</value>
+    <value>此设备需要配对。请在该设备上开启手机遥控，然后输入其 6 位代码：</value>
+  </data>
+  <data name="Dialog_ConnectPairingRejected" xml:space="preserve">
+    <value>此代码未被接受。请确认该设备已开启手机遥控，然后输入它当前显示的代码。</value>
+  </data>
+  <data name="Settings_RequirePairing" xml:space="preserve">
+    <value>要求配对</value>
+  </data>
+  <data name="Settings_RequirePairingDesc" xml:space="preserve">
+    <value>其他设备需要输入手机遥控显示的 6 位代码，才能控制此设备。配对有效期为 12 小时，应用重启后失效。</value>
+  </data>
+  <data name="NoInternet_CachedCaption" xml:space="preserve">
+    <value>这些歌曲保存在此设备上，无需联网即可播放。</value>
+  </data>
+  <data name="Settings_Autoplay" xml:space="preserve">
+    <value>自动播放</value>
+  </data>
+  <data name="Settings_AutoplaySub" xml:space="preserve">
+    <value>队列结束后继续播放相似的曲目。</value>
+  </data>
+  <data name="Autoplay_Ended" xml:space="preserve">
+    <value>队列已结束</value>
+  </data>
+  <data name="Autoplay_Question" xml:space="preserve">
+    <value>播放相似的曲目？</value>
+  </data>
+  <data name="Autoplay_NotNow" xml:space="preserve">
+    <value>暂时不要</value>
+  </data>
+  <data name="Autoplay_Play" xml:space="preserve">
+    <value>播放</value>
+  </data>
+  <data name="Autoplay_None" xml:space="preserve">
+    <value>没有找到相似的曲目</value>
+  </data>
+  <data name="Link_Copy" xml:space="preserve">
+    <value>复制链接</value>
+  </data>
+  <data name="Link_Copied" xml:space="preserve">
+    <value>链接已复制</value>
+  </data>
+  <data name="Link_OpenFailed" xml:space="preserve">
+    <value>无法打开该链接</value>
+  </data>
+  <data name="Impex_LibraryFiles" xml:space="preserve">
+    <value>音乐库文件</value>
+  </data>
+  <data name="Impex_ExportLikes" xml:space="preserve">
+    <value>导出喜欢的歌曲</value>
+  </data>
+  <data name="Impex_ExportLikesDesc" xml:space="preserve">
+    <value>将它们保存为 CSV、M3U 或 JSON</value>
+  </data>
+  <data name="Impex_Backup" xml:space="preserve">
+    <value>备份音乐库</value>
+  </data>
+  <data name="Impex_BackupDesc" xml:space="preserve">
+    <value>喜欢的歌曲和歌单保存在一个文件里</value>
+  </data>
+  <data name="Impex_Import" xml:space="preserve">
+    <value>导入歌单</value>
+  </data>
+  <data name="Impex_ImportDesc" xml:space="preserve">
+    <value>先查看文件，再保存</value>
+  </data>
+  <data name="Impex_Restore" xml:space="preserve">
+    <value>恢复备份</value>
+  </data>
+  <data name="Impex_RestoreDesc" xml:space="preserve">
+    <value>先查看文件，再写入</value>
+  </data>
+  <data name="Impex_Format" xml:space="preserve">
+    <value>导出格式</value>
+  </data>
+  <data name="Impex_Matching" xml:space="preserve">
+    <value>正在匹配 {0} / {1}</value>
+  </data>
+  <data name="Impex_Matched" xml:space="preserve">
+    <value>已匹配：{0}</value>
+  </data>
+  <data name="Impex_NotMatched" xml:space="preserve">
+    <value>未匹配：{0}</value>
+  </data>
+  <data name="Impex_Playlists" xml:space="preserve">
+    <value>歌单：{0}</value>
+  </data>
+  <data name="Impex_LikedSongs" xml:space="preserve">
+    <value>喜欢的歌曲：{0}</value>
+  </data>
+  <data name="Impex_ListTitle" xml:space="preserve">
+    <value>{0}（{1}）</value>
+  </data>
+  <data name="Impex_BadFile" xml:space="preserve">
+    <value>无法读取该文件。</value>
+  </data>
+  <data name="Impex_BadFormat" xml:space="preserve">
+    <value>该格式不是 CSV、M3U 或 JSON。</value>
+  </data>
+  <data name="Impex_NoMatch" xml:space="preserve">
+    <value>没有匹配。</value>
+  </data>
+  <data name="Impex_NotReady" xml:space="preserve">
+    <value>未登录。</value>
+  </data>
+  <data name="Impex_Profile" xml:space="preserve">
+    <value>账户已更改。此后没有再写入。</value>
+  </data>
+  <data name="Impex_Canceled" xml:space="preserve">
+    <value>已取消。</value>
+  </data>
+  <data name="Impex_Failed" xml:space="preserve">
+    <value>无法写入。</value>
+  </data>
+  <data name="Impex_UntilConfirm" xml:space="preserve">
+    <value>确认之前不会写入。</value>
+  </data>
+  <data name="Impex_RetryStays" xml:space="preserve">
+    <value>已经写入的内容会保留。重试会从失败的那一项继续。</value>
+  </data>
+  <data name="Impex_Saved" xml:space="preserve">
+    <value>歌单已保存。</value>
+  </data>
+  <data name="Impex_Restored" xml:space="preserve">
+    <value>已恢复喜欢的歌曲和歌单。</value>
+  </data>
+  <data name="Impex_NothingToWrite" xml:space="preserve">
+    <value>没有要写入的内容。</value>
+  </data>
+  <data name="Impex_Exported" xml:space="preserve">
+    <value>已导出 {0} 首喜欢的歌曲。</value>
+  </data>
+  <data name="Impex_BackedUp" xml:space="preserve">
+    <value>已备份喜欢的歌曲和歌单。</value>
+  </data>
+  <data name="Impex_RestoreAction" xml:space="preserve">
+    <value>恢复</value>
+  </data>
+  <data name="Impex_Writing" xml:space="preserve">
+    <value>正在写入…</value>
+  </data>
+  <data name="Impex_Reading" xml:space="preserve">
+    <value>正在读取文件。</value>
+  </data>
+  <data name="Impex_Unknown" xml:space="preserve">
+    <value>未知</value>
+  </data>
+  <data name="Impex_Playlist" xml:space="preserve">
+    <value>歌单</value>
+  </data>
+  <data name="Nav_Library" xml:space="preserve">
+    <value>音乐库</value>
+  </data>
+  <data name="SaveAlbum" xml:space="preserve">
+    <value>收藏专辑</value>
+  </data>
+  <data name="UnsaveAlbum" xml:space="preserve">
+    <value>从音乐库移除专辑</value>
+  </data>
+  <data name="FollowArtist" xml:space="preserve">
+    <value>关注艺人</value>
+  </data>
+  <data name="UnfollowArtist" xml:space="preserve">
+    <value>取消关注艺人</value>
+  </data>
+  <data name="FollowPlaylist" xml:space="preserve">
+    <value>收藏歌单</value>
+  </data>
+  <data name="UnfollowPlaylist" xml:space="preserve">
+    <value>取消收藏歌单</value>
+  </data>
+  <data name="Library_Unconfirmed" xml:space="preserve">
+    <value>无法确认更改是否成功。请先检查音乐库，再重试。</value>
+  </data>
+  <data name="Playlist_Edit" xml:space="preserve">
+    <value>编辑歌单</value>
+  </data>
+  <data name="Playlist_Description" xml:space="preserve">
+    <value>简介</value>
+  </data>
+  <data name="Playlist_Visibility" xml:space="preserve">
+    <value>可见范围</value>
+  </data>
+  <data name="Playlist_Private" xml:space="preserve">
+    <value>私密</value>
+  </data>
+  <data name="Playlist_Public" xml:space="preserve">
+    <value>公开</value>
+  </data>
+  <data name="Playlist_Collaborative" xml:space="preserve">
+    <value>协作</value>
+  </data>
+  <data name="Playlist_Reload" xml:space="preserve">
+    <value>重新加载</value>
+  </data>
+  <data name="Playlist_Saving" xml:space="preserve">
+    <value>正在保存…</value>
+  </data>
+  <data name="Playlist_LoadFailed" xml:space="preserve">
+    <value>无法加载歌单设置，请重试。</value>
+  </data>
+  <data name="Playlist_ReadOnly" xml:space="preserve">
+    <value>只有歌单创建者可以更改这些设置。</value>
+  </data>
+  <data name="Playlist_Conflict" xml:space="preserve">
+    <value>歌单已更改。重新加载将用最新设置替换你的草稿。</value>
+  </data>
+  <data name="Playlist_SaveQueue" xml:space="preserve">
+    <value>保存队列</value>
+  </data>
+  <data name="Playlist_Album" xml:space="preserve">
+    <value>将专辑添加到歌单</value>
+  </data>
+  <data name="Playlist_Repeats" xml:space="preserve">
+    <value>重复次数：{0}。要按顺序添加所有歌曲并保留重复项吗？</value>
+  </data>
+  <data name="Playlist_Keep" xml:space="preserve">
+    <value>保留重复项</value>
+  </data>
+  <data name="Playlist_Added" xml:space="preserve">
+    <value>已添加歌曲。</value>
+  </data>
+  <data name="Playlist_Partial" xml:space="preserve">
+    <value>歌单已创建。请先检查其中的歌曲，再决定是否重新添加。</value>
+  </data>
+  <data name="Playlist_SelectionChanged" xml:space="preserve">
+    <value>歌单已更改。请检查其中的歌曲并重新选择。</value>
+  </data>
+  <data name="Playlist_Destinations" xml:space="preserve">
+    <value>无法加载歌单。请重新打开歌单列表再试。</value>
+  </data>
+  <data name="Playlist_CannotAdd" xml:space="preserve">
+    <value>你无法向此歌单添加歌曲。</value>
+  </data>
+  <data name="Mix_Refresh" xml:space="preserve">
+    <value>此混音已更改。请打开新混音以继续。</value>
+  </data>
+  <data name="Mix_Review" xml:space="preserve">
+    <value>查看分组</value>
+  </data>
+  <data name="Mix_New" xml:space="preserve">
+    <value>新建 Flow</value>
+  </data>
+  <data name="Mix_Loading" xml:space="preserve">
+    <value>正在加载 Flow…</value>
+  </data>
+  <data name="Mix_Failed" xml:space="preserve">
+    <value>无法加载此混音，请重试。</value>
+  </data>
+  <data name="Mix_Local" xml:space="preserve">
+    <value>请使用本地播放并等待歌曲切换完成。</value>
+  </data>
+  <data name="Mix_Considered" xml:space="preserve">
+    <value>已包含的分组</value>
+  </data>
+  <data name="Mix_Excluded" xml:space="preserve">
+    <value>已排除的分组</value>
+  </data>
+  <data name="Mix_Reset" xml:space="preserve">
+    <value>重置分组</value>
+  </data>
+  <data name="Mix_ConfirmReset" xml:space="preserve">
+    <value>要恢复此混音的原始分组吗？</value>
+  </data>
+  <data name="Mix_Uncertain" xml:space="preserve">
+    <value>未确认更改。请先检查推荐设置再重试。</value>
+  </data>
+  <data name="Mix_Ban" xml:space="preserve">
+    <value>从推荐中屏蔽</value>
+  </data>
+  <data name="Mix_Allow" xml:space="preserve">
+    <value>允许推荐</value>
+  </data>
+  <data name="Mix_Saved" xml:space="preserve">
+    <value>推荐偏好已保存。</value>
+  </data>
+  <data name="Mix_Edited" xml:space="preserve">
+    <value>已编辑</value>
+  </data>
+  <data name="Mix_Preview" xml:space="preserve">
+    <value>选择歌曲播放此混音。右键单击歌曲可调整推荐。</value>
+  </data>
+  <data name="Tooltip_Seek" xml:space="preserve">
+    <value>播放位置</value>
+  </data>
+  <data name="Tooltip_Volume" xml:space="preserve">
+    <value>音量</value>
+  </data>
+  <data name="Key_Shift" xml:space="preserve">
+    <value>Shift</value>
+  </data>
+  <data name="Key_Space" xml:space="preserve">
+    <value>空格</value>
+  </data>
+  <data name="Settings_Playback" xml:space="preserve">
+    <value>播放控制</value>
+  </data>
+  <data name="Settings_DownloadsAndCache" xml:space="preserve">
+    <value>下载与缓存</value>
+  </data>
+  <data name="Settings_General" xml:space="preserve">
+    <value>常规</value>
+  </data>
+  <data name="Settings_SleepDesc" xml:space="preserve">
+    <value>延时后或歌曲结束时暂停播放</value>
+  </data>
+  <data name="Settings_SleepLeftFormat" xml:space="preserve">
+    <value>将在 {0} 后暂停</value>
+  </data>
+  <data name="Settings_RemoteLan" xml:space="preserve">
+    <value>允许在局域网 (LAN) 上使用</value>
+  </data>
+  <data name="Settings_DownloadFolderFail" xml:space="preserve">
+    <value>无法使用该下载文件夹</value>
+  </data>
+  <data name="EQ_Reset" xml:space="preserve">
+    <value>重置</value>
+  </data>
+  <data name="EQ_DbFormat" xml:space="preserve">
+    <value>{0} dB</value>
+  </data>
+  <data name="Tooltip_More" xml:space="preserve">
+    <value>更多</value>
+  </data>
+  <data name="Period_7Days" xml:space="preserve">
+    <value>最近 7 天</value>
+  </data>
+  <data name="Period_30Days" xml:space="preserve">
+    <value>最近 30 天</value>
+  </data>
+  <data name="Period_All" xml:space="preserve">
+    <value>全部时间</value>
+  </data>
+  <data name="Period_Name" xml:space="preserve">
+    <value>时间段</value>
+  </data>
+  <data name="Btn_Export" xml:space="preserve">
+    <value>导出…</value>
+  </data>
+  <data name="Dialog_ExportFailTitle" xml:space="preserve">
+    <value>导出失败</value>
+  </data>
+  <data name="Dialog_ExportFailBody" xml:space="preserve">
+    <value>无法保存到 {0}</value>
+  </data>
+  <data name="Section_EPs" xml:space="preserve">
+    <value>EP</value>
+  </data>
+  <data name="Section_Singles" xml:space="preserve">
+    <value>单曲</value>
+  </data>
+  <data name="Section_Compilations" xml:space="preserve">
+    <value>合辑</value>
+  </data>
+  <data name="Menu_GoToAlbum" xml:space="preserve">
+    <value>查看专辑</value>
+  </data>
+  <data name="Menu_SongDetails" xml:space="preserve">
+    <value>歌曲详情</value>
+  </data>
+  <data name="Album_OpenFail" xml:space="preserve">
+    <value>无法打开专辑</value>
+  </data>
+  <data name="Release_album" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="Release_ep" xml:space="preserve">
+    <value>EP</value>
+  </data>
+  <data name="Release_single" xml:space="preserve">
+    <value>单曲</value>
+  </data>
+  <data name="Release_compile" xml:space="preserve">
+    <value>合辑</value>
+  </data>
+  <data name="Length_Minutes" xml:space="preserve">
+    <value>{0} 分钟</value>
+  </data>
+  <data name="Length_HoursMinutes" xml:space="preserve">
+    <value>{0} 小时 {1} 分钟</value>
+  </data>
+  <data name="Date_Format" xml:space="preserve">
+    <value>yyyy年M月d日</value>
+    <comment>How a date such as "March 7, 2001" is written (.NET date format)</comment>
+  </data>
+  <data name="Details_LoadFail" xml:space="preserve">
+    <value>无法加载详情</value>
+  </data>
+  <data name="Details_Album" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="Details_ReleaseDate" xml:space="preserve">
+    <value>发行日期</value>
+  </data>
+  <data name="Details_TrackNumber" xml:space="preserve">
+    <value>曲目编号</value>
+  </data>
+  <data name="Role_composer" xml:space="preserve">
+    <value>作曲</value>
+  </data>
+  <data name="Role_author" xml:space="preserve">
+    <value>作词</value>
+  </data>
+  <data name="Role_producer" xml:space="preserve">
+    <value>制作人</value>
+  </data>
+  <data name="Role_vocals" xml:space="preserve">
+    <value>主唱</value>
+  </data>
+  <data name="Role_mixing" xml:space="preserve">
+    <value>混音</value>
+  </data>
+  <data name="Role_mastering" xml:space="preserve">
+    <value>母带处理</value>
+  </data>
+  <data name="Nav_Explore" xml:space="preserve">
+    <value>探索</value>
+  </data>
+  <data name="Explore_Picked" xml:space="preserve">
+    <value>Deezer 精选</value>
+  </data>
+  <data name="Explore_Genres" xml:space="preserve">
+    <value>流派</value>
+  </data>
+  <data name="Explore_Radios" xml:space="preserve">
+    <value>电台</value>
+  </data>
+  <data name="Results_LoadFail" xml:space="preserve">
+    <value>无法加载结果</value>
+  </data>
+  <data name="Search_Nothing" xml:space="preserve">
+    <value>未找到结果。</value>
+  </data>
+  <data name="Search_Recent" xml:space="preserve">
+    <value>最近搜索</value>
+  </data>
+  <data name="Search_ClearRecent" xml:space="preserve">
+    <value>清除最近搜索</value>
+  </data>
+  <data name="Search_More" xml:space="preserve">
+    <value>更多结果</value>
+  </data>
+  <data name="Settings_PrivateListening" xml:space="preserve">
+    <value>私密收听</value>
+  </data>
+  <data name="Settings_PrivateListeningDesc" xml:space="preserve">
+    <value>私密收听时，系统会暂停向 Last.fm、ListenBrainz 和 Discord 分享听歌信息。本地仍会记录播放历史。</value>
+  </data>
+  <data name="Settings_ServiceSetUpFormat" xml:space="preserve">
+    <value>请先在终端应用中设置 {0}。</value>
+  </data>
+  <data name="PhoneRemote_ConnectCodeFormat" xml:space="preserve">
+    <value>其他设备的代码：{0}</value>
+  </data>
+  <data name="Btn_Save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="Connect_NotReachable" xml:space="preserve">
+    <value>无法连接</value>
+  </data>
+  <data name="Connect_Paired" xml:space="preserve">
+    <value>已配对</value>
+  </data>
+  <data name="Connect_AsksForCode" xml:space="preserve">
+    <value>需要配对码</value>
+  </data>
+  <data name="Connect_NoPlayers" xml:space="preserve">
+    <value>还没有播放器。请在设置的“远程控制”中添加。</value>
+  </data>
+  <data name="Connect_OwnMusic" xml:space="preserve">
+    <value>通过 Tailscale，你可以控制播放器正在播放的内容。请在播放器上选择歌曲。</value>
+  </data>
+  <data name="Connect_TailnetNote" xml:space="preserve">
+    <value>通过 Tailscale，你可以控制播放器正在播放的内容。能否选择歌曲取决于播放器的设置。</value>
+  </data>
+  <data name="Dialog_OwnMusicTitle" xml:space="preserve">
+    <value>此播放器自行选择歌曲</value>
+  </data>
+  <data name="Dialog_ConnectPlayerBody" xml:space="preserve">
+    <value>请在播放器上打开配对，并输入它的 6 位配对码：</value>
+  </data>
+  <data name="Dialog_ConnectPlayerRejected" xml:space="preserve">
+    <value>该配对码未被接受。请在播放器上重新打开配对，并输入新的配对码。</value>
+  </data>
+  <data name="Settings_FindDevices" xml:space="preserve">
+    <value>查找设备</value>
+  </data>
+  <data name="Settings_FindOnNetwork" xml:space="preserve">
+    <value>在此网络中</value>
+  </data>
+  <data name="Settings_FindDevicesDesc" xml:space="preserve">
+    <value>使用 Tailscale 时，Connect 会列出下方的播放器，而不搜索你的网络。</value>
+  </data>
+  <data name="Settings_TailnetPlayers" xml:space="preserve">
+    <value>你的 tailnet 中的播放器</value>
+  </data>
+  <data name="Settings_PlayerAddress" xml:space="preserve">
+    <value>播放器地址</value>
+  </data>
+  <data name="Settings_PlayerRefused" xml:space="preserve">
+    <value>请输入播放器显示的完整 HTTPS 地址。</value>
+  </data>
+  <data name="Settings_SaveFail" xml:space="preserve">
+    <value>无法保存设置</value>
+  </data>
+  <data name="Settings_TailnetManaged" xml:space="preserve">
+    <value>部分由环境变量设定。</value>
+  </data>
+  <data name="Saved_Title" xml:space="preserve">
+    <value>离线合集</value>
+  </data>
+  <data name="Saved_Save" xml:space="preserve">
+    <value>离线保存…</value>
+  </data>
+  <data name="Saved_Checking" xml:space="preserve">
+    <value>正在检查下载大小…</value>
+  </data>
+  <data name="Saved_Counts" xml:space="preserve">
+    <value>共 {0} 首 · 已缓存 {1} 首 · 缺少 {2} 首</value>
+  </data>
+  <data name="Saved_Space" xml:space="preserve">
+    <value>需要 {0} · 可用 {1}</value>
+  </data>
+  <data name="Saved_Skipped" xml:space="preserve">
+    <value>已跳过：{0}</value>
+  </data>
+  <data name="Saved_Progress" xml:space="preserve">
+    <value>{0} / {1} 首 · {2}</value>
+  </data>
+  <data name="Saved_Full" xml:space="preserve">
+    <value>缓存空间不足。</value>
+  </data>
+  <data name="Saved_Pending" xml:space="preserve">
+    <value>{0} · 待下载</value>
+  </data>
+  <data name="Saved_Available" xml:space="preserve">
+    <value>可离线播放 {0} / {1} 首</value>
+  </data>
+  <data name="Saved_Tracks" xml:space="preserve">
+    <value>已保存的歌曲</value>
+  </data>
+  <data name="Saved_Done" xml:space="preserve">
+    <value>下载完成</value>
+  </data>
+  <data name="Saved_Cancelled" xml:space="preserve">
+    <value>下载已取消</value>
+  </data>
+  <data name="Saved_Busy" xml:space="preserve">
+    <value>另一个合集正在下载。请打开「离线合集」管理下载。</value>
+  </data>
+  <data name="Saved_Disabled" xml:space="preserve">
+    <value>请在设置中启用媒体缓存。</value>
+  </data>
+  <data name="Saved_Changed" xml:space="preserve">
+    <value>列表或队列已更改。请检查后重试。</value>
+  </data>
+  <data name="Saved_Local" xml:space="preserve">
+    <value>请切换到在本机播放，并等待队列更新完毕。</value>
+  </data>
+  <data name="Saved_Error" xml:space="preserve">
+    <value>操作未完成。请检查已保存的列表，然后重试。</value>
+  </data>
+  <data name="Saved_Profile" xml:space="preserve">
+    <value>登录后即可查看已保存的合集。</value>
+  </data>
+  <data name="Saved_Empty" xml:space="preserve">
+    <value>暂无合集。请在专辑、歌单或喜欢的歌曲中选择「离线保存」。</value>
+  </data>
+  <data name="Saved_Forget" xml:space="preserve">
+    <value>移除离线副本</value>
+  </data>
+  <data name="Saved_RemoveQuestion" xml:space="preserve">
+    <value>要从此电脑移除「{0}」吗？其他合集共用的歌曲仍会保留。</value>
+  </data>
+  <data name="Saved_Refresh" xml:space="preserve">
+    <value>更新已保存的副本…</value>
+  </data>
+  <data name="Saved_Reload" xml:space="preserve">
+    <value>重新加载合集</value>
+  </data>
+  <data name="Tune_Title" xml:space="preserve">
+    <value>调整我的推荐</value>
+  </data>
+  <data name="Tune_Included" xml:space="preserve">
+    <value>已包含的艺人</value>
+  </data>
+  <data name="Tune_Artists" xml:space="preserve">
+    <value>已排除的艺人</value>
+  </data>
+  <data name="Tune_Tracks" xml:space="preserve">
+    <value>已排除的歌曲</value>
+  </data>
+  <data name="Tune_ArtistQuestion" xml:space="preserve">
+    <value>允许再次推荐此艺人？</value>
+  </data>
+  <data name="Tune_TrackQuestion" xml:space="preserve">
+    <value>要重新允许推荐这首歌吗？</value>
+  </data>
+  <data name="Tune_BlockQuestion" xml:space="preserve">
+    <value>从推荐中排除此艺人？</value>
+  </data>
+  <data name="Tune_AllowArtist" xml:space="preserve">
+    <value>允许该艺人</value>
+  </data>
+  <data name="Tune_AllowTrack" xml:space="preserve">
+    <value>允许该歌曲</value>
+  </data>
+  <data name="Tune_Block" xml:space="preserve">
+    <value>屏蔽该艺人</value>
+  </data>
+  <data name="Tune_Empty" xml:space="preserve">
+    <value>无</value>
+  </data>
+  <data name="Tune_Failed" xml:space="preserve">
+    <value>无法加载推荐。</value>
+  </data>
+  <data name="Tune_Saved" xml:space="preserve">
+    <value>推荐设置已保存。</value>
+  </data>
+  <data name="Tune_Uncertain" xml:space="preserve">
+    <value>未能确认更改，请再次查看列表。</value>
+  </data>
+  <data name="Tune_Next" xml:space="preserve">
+    <value>下一页</value>
+  </data>
+  <data name="Tune_Refresh" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="Tune_Id" xml:space="preserve">
+    <value>编号：{0}</value>
+  </data>
+  <data name="Tune_Row" xml:space="preserve">
+    <value>第 {0} 行</value>
+  </data>
+  <data name="Tune_Ban" xml:space="preserve">
+    <value>从推荐中屏蔽…</value>
+  </data>
+  <data name="Tune_Allow" xml:space="preserve">
+    <value>允许再次推荐…</value>
+  </data>
+  <data name="Filter_Title" xml:space="preserve">
+    <value>过滤由人工智能生成的内容</value>
+  </data>
+  <data name="Filter_Account" xml:space="preserve">
+    <value>更改会立即应用到你的 Deezer 帐户。</value>
+  </data>
+  <data name="Filter_Saving" xml:space="preserve">
+    <value>正在保存…</value>
+  </data>
+  <data name="Filter_Unavailable" xml:space="preserve">
+    <value>无法加载设置。</value>
+  </data>
+  <data name="Filter_Unconfirmed" xml:space="preserve">
+    <value>Deezer 未确认更改。请刷新以查看当前设置。</value>
+  </data>
+  <data name="Filter_Rejected" xml:space="preserve">
+    <value>Deezer 拒绝了更改。</value>
+  </data>
+  <data name="Filter_Different" xml:space="preserve">
+    <value>Deezer 返回了不同的设置。开关显示返回的状态。</value>
+  </data>
+  <data name="Pod_Mine" xml:space="preserve">
+    <value>我的播客</value>
+  </data>
+  <data name="Pod_Latest" xml:space="preserve">
+    <value>最新单集</value>
+  </data>
+  <data name="Pod_Follow" xml:space="preserve">
+    <value>关注</value>
+  </data>
+  <data name="Pod_Unfollow" xml:space="preserve">
+    <value>取消关注</value>
+  </data>
+  <data name="Pod_Empty" xml:space="preserve">
+    <value>搜索并关注节目，即可在这台电脑上查看节目单集。</value>
+  </data>
+  <data name="Pod_NoShows" xml:space="preserve">
+    <value>未找到节目。</value>
+  </data>
+  <data name="Pod_NoEpisodes" xml:space="preserve">
+    <value>暂无单集。</value>
+  </data>
+  <data name="Pod_Played" xml:space="preserve">
+    <value>已听</value>
+  </data>
+  <data name="Pod_PlayedAction" xml:space="preserve">
+    <value>标为已听</value>
+  </data>
+  <data name="Pod_UnplayedAction" xml:space="preserve">
+    <value>标为未听</value>
+  </data>
+  <data name="Pod_Partial" xml:space="preserve">
+    <value>部分节目未能加载，请刷新重试。</value>
+  </data>
+  <data name="Pod_EditFailed" xml:space="preserve">
+    <value>无法确认更改。请先刷新查看结果，再决定是否重试。</value>
+  </data>
+  <data name="Pod_Back" xml:space="preserve">
+    <value>后退 15 秒</value>
+  </data>
+  <data name="Pod_Forward" xml:space="preserve">
+    <value>前进 30 秒</value>
+  </data>
+  <data name="Files_Title" xml:space="preserve">
+    <value>下载</value>
+  </data>
+  <data name="Files_Group" xml:space="preserve">
+    <value>按艺人和专辑分文件夹</value>
+  </data>
+  <data name="Files_Tags" xml:space="preserve">
+    <value>获取更多标签</value>
+  </data>
+  <data name="Files_TagHelp" xml:space="preserve">
+    <value>包括专辑艺人、碟号、流派和 ISRC（如有）。</value>
+  </data>
+  <data name="Files_Cancel" xml:space="preserve">
+    <value>取消下载</value>
+  </data>
+  <data name="Files_Check" xml:space="preserve">
+    <value>请先检查下载列表，再决定是否重试。</value>
+  </data>
+  <data name="Files_Empty" xml:space="preserve">
+    <value>在歌曲、专辑或歌单上选择“下载”。</value>
+  </data>
+  <data name="Files_Permission" xml:space="preserve">
+    <value>请选择可写入的下载文件夹。</value>
+  </data>
+  <data name="Files_Error" xml:space="preserve">
+    <value>无法刷新下载列表。</value>
+  </data>
+  <data name="Files_Full" xml:space="preserve">
+    <value>请从列表中移除已完成的下载，为新任务腾出位置。</value>
+  </data>
+  <data name="Files_Canceled" xml:space="preserve">
+    <value>下载已取消</value>
+  </data>
+  <data name="Files_Done" xml:space="preserve">
+    <value>下载完成</value>
+  </data>
+  <data name="Files_Failed" xml:space="preserve">
+    <value>下载失败。</value>
+  </data>
+  <data name="Files_Quality" xml:space="preserve">
+    <value>下载音质</value>
+  </data>
+  <data name="Files_Lyrics" xml:space="preserve">
+    <value>嵌入歌词</value>
+  </data>
+  <data name="Files_Running" xml:space="preserve">
+    <value>正在下载…</value>
+  </data>
+  <data name="Files_Flac" xml:space="preserve">
+    <value>HiFi (FLAC)</value>
+  </data>
+  <data name="Files_High" xml:space="preserve">
+    <value>高 (MP3 320)</value>
+  </data>
+  <data name="Files_Next" xml:space="preserve">
+    <value>下一页</value>
+  </data>
+  <data name="Files_Normal" xml:space="preserve">
+    <value>普通 (MP3 128)</value>
+  </data>
+  <data name="Files_Keep" xml:space="preserve">
+    <value>关闭时保留现有文件及其音质和标签。</value>
+  </data>
+  <data name="Files_Pending" xml:space="preserve">
+    <value>待下载</value>
+  </data>
+  <data name="Files_Playlist" xml:space="preserve">
+    <value>歌单</value>
+  </data>
+  <data name="Files_Preview" xml:space="preserve">
+    <value>仅可试听</value>
+  </data>
+  <data name="Files_Previous" xml:space="preserve">
+    <value>上一页</value>
+  </data>
+  <data name="Files_Replace" xml:space="preserve">
+    <value>替换已有文件</value>
+  </data>
+  <data name="Files_Changed" xml:space="preserve">
+    <value>下载状态已更改，请查看进度。</value>
+  </data>
+  <data name="Files_Track" xml:space="preserve">
+    <value>歌曲</value>
+  </data>
+  <data name="Files_Album" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="Files_Open" xml:space="preserve">
+    <value>打开文件夹</value>
+  </data>
+  <data name="Files_OpenError" xml:space="preserve">
+    <value>无法打开下载文件夹。</value>
+  </data>
+  <data name="Move_Action" xml:space="preserve">
+    <value>移动歌曲…</value>
+  </data>
+  <data name="Move_Title" xml:space="preserve">
+    <value>移动歌曲</value>
+  </data>
+  <data name="Move_Position" xml:space="preserve">
+    <value>新位置</value>
+  </data>
+  <data name="Move_Preview" xml:space="preserve">
+    <value>歌单预览</value>
+  </data>
+  <data name="Move_Row" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Move_Repeated" xml:space="preserve">
+    <value>歌单中有重复歌曲，无法确定 Deezer 会移动其中的哪一首。</value>
+  </data>
+  <data name="Move_Changed" xml:space="preserve">
+    <value>保存后歌单已更改。请重新加载以查看最新顺序。</value>
+  </data>
+  <data name="Move_Unconfirmed" xml:space="preserve">
+    <value>无法确认歌曲是否已移动。请重新加载歌单，检查顺序后再试。</value>
   </data>
 </root>

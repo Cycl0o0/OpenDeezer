@@ -1,47 +1,69 @@
-# Snap package
+# OpenDeezer Snap
 
-This directory contains a strict-confinement Snapcraft recipe for the native
-GTK4/libadwaita client. It deliberately packages one complete frontend rather
-than the unified launcher: the latter requires both the GNOME and KDE runtime
-stacks in a single snap.
+The strictly confined `opendeezer` snap targets `core24` on amd64 and arm64.
+Run `opendeezer` for GNOME (GTK4/libadwaita), `opendeezer.kde` for KDE (Qt6)
+or `opendeezer.tui` in a terminal. The desktop clients share one Go core
+archive. The recipe uses `make build` for the TUI and leaves the MCP server
+out of the snap.
 
-## Build
+## Build from the repository root
 
-From the repository root:
+For a local test before a release tag exists, run
 
 ```sh
-packaging/snap/build.sh
+packaging/snap/build.sh --local
 ```
 
-The build uses a pinned Canonical Snapcraft 8/core24 OCI image and writes the
-result to `packaging/snap/dist/`. Docker (with its daemon running) and `curl`
-must be available. The recipe downloads a checksum-pinned Go 1.26.12 toolchain
-for `amd64` or `arm64` and removes it from the final snap. This local OCI build
-produces an `amd64` snap; use native Snapcraft or Launchpad remote builds for
-`arm64`. Application source is archived from the `v<version>` tag named in
-`snapcraft.yaml`; the build fails if that tag does not exist, so the store
-version cannot accidentally package a different checkout.
+This archives committed `HEAD`, overlays the working recipe and writes to
+`packaging/snap/dist/local/`. Uncommitted application changes are excluded.
+The snap and TUI use the recipe version. Desktop version strings come from
+the source commit, so they can differ before the release bump.
 
-For a native Snapcraft installation, copy `snapcraft.yaml` to
-`snap/snapcraft.yaml` at the repository root and run `snapcraft pack`.
+For a release build, run `packaging/snap/build.sh` without arguments. It
+requires the local tag matching the recipe version (for example
+`v4.1.0`) and writes to `packaging/snap/dist/`. Both modes need Docker and
+`curl` and use the pinned Canonical Snapcraft 8/core24 amd64 image.
 
-## Test before publishing
-
-On an Ubuntu host with snapd:
+For native Snapcraft on Ubuntu, use a temporary project directory so that
+the source root contains the Makefile and the recipe is under `snap/`.
+Choose `HEAD` for testing or the matching tag for a release.
 
 ```sh
-sudo snap install --dangerous packaging/snap/dist/opendeezer_*.snap
+project=$(mktemp -d)
+git archive HEAD | tar -xf - -C "$project"
+mkdir -p "$project/snap"
+cp packaging/snap/snapcraft.yaml "$project/snap/snapcraft.yaml"
+(cd "$project" && snapcraft pack)
+review-tools.snap-review "$project"/opendeezer_*.snap
+```
+
+The recipe verifies the Go 1.26.12 toolchain checksum, checks the installed
+TUI version and validates both desktop entries. Run the final command with
+the `review-tools` snap installed to check the built package.
+
+## Test on Ubuntu with snapd
+
+For a local Docker build, run
+
+```sh
+sudo snap install --dangerous packaging/snap/dist/local/opendeezer_*.snap
 snap connections opendeezer
+opendeezer.tui --version
 opendeezer
+opendeezer.kde
+opendeezer.tui
 ```
 
-Verify login, audio playback, a download to a user-selected home directory,
-Wayland and X11 startup, and media-key/MPRIS control. Configuration and the ARL
-credential are kept in
-`$SNAP_USER_COMMON/.config/opendeezer`, which is private to the snap and
-survives revisions.
+Run one client at a time. Test desktop login, playback, media keys, the
+local control API, downloads and both Wayland and X11. Check that the TUI
+uses the same login. Configuration and the ARL credential live under
+`$SNAP_USER_COMMON/.config/opendeezer` across revisions.
 
-Publishing requires the project maintainer to register the `opendeezer` name,
-upload the built snap, and complete the Snap Store review. The `mpris` slot is
-not auto-connected by default, so request an auto-connection from the store if
-media-key integration should work without a manual connection.
+All three apps declare `audio-playback` for output, `network` for streaming,
+`network-bind` for the control API and `home` for user-selected files.
+They provide the `mpris` slot for media controls. The desktop apps use the
+GNOME extension for `desktop`, `desktop-legacy`, `gsettings`, `opengl`,
+`wayland`, `x11` and the runtime, GPU and theme content plugs.
+
+Snap Store registration, review and any requested MPRIS auto-connection
+are separate maintainer steps.

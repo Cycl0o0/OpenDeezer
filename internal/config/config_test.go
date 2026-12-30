@@ -42,8 +42,12 @@ func TestIsLoopbackAddr(t *testing.T) {
 }
 
 func TestLoadControlEnv(t *testing.T) {
+	useTempConfigDir(t)
+	t.Setenv("OPENDEEZER_CONTROL_SAMEACCOUNT", "")
 	t.Setenv("OPENDEEZER_CONTROL", ":7654")
 	t.Setenv("OPENDEEZER_CONTROL_TOKEN", "")
+	t.Setenv("OPENDEEZER_CONTROL_SAMEACCOUNT", "")
+	t.Setenv("OPENDEEZER_CONTROL_REQUIRE_PAIRING", "")
 	c := LoadControl()
 	if !c.Enabled || c.Addr != ":7654" {
 		t.Fatalf("LoadControl = %+v", c)
@@ -60,6 +64,7 @@ func TestLoadControlEnv(t *testing.T) {
 }
 
 func TestLoadControlDisableValues(t *testing.T) {
+	useTempConfigDir(t)
 	t.Setenv("OPENDEEZER_CONTROL_TOKEN", "")
 	for _, v := range []string{"0", "off", "false", "no", "FALSE", "No"} {
 		t.Setenv("OPENDEEZER_CONTROL", v)
@@ -315,5 +320,37 @@ func TestDownloadDirNormalization(t *testing.T) {
 	}
 	if got, want := LoadDownloadDir(), filepath.Join(wd, "out"); got != want {
 		t.Fatalf("LoadDownloadDir with OPENDEEZER_DOWNLOAD_DIR=out = %q, want %q", got, want)
+	}
+}
+
+func TestAutoplayDefaultsOffUntilSaved(t *testing.T) {
+	useTempConfigDir(t)
+	SetBaseDir(t.TempDir())
+	t.Cleanup(func() { SetBaseDir("") })
+
+	enabled, offered := LoadAutoplay()
+	if enabled || offered {
+		t.Fatalf("missing files = enabled %v offered %v, want both false", enabled, offered)
+	}
+	if err := MarkAutoplayOffered(); err != nil {
+		t.Fatal(err)
+	}
+	enabled, offered = LoadAutoplay()
+	if enabled || !offered {
+		t.Fatalf("after declining = enabled %v offered %v", enabled, offered)
+	}
+	if err := SaveAutoplay(true); err != nil {
+		t.Fatal(err)
+	}
+	enabled, offered = LoadAutoplay()
+	if !enabled || !offered {
+		t.Fatalf("after enabling = enabled %v offered %v", enabled, offered)
+	}
+	if err := SaveAutoplay(false); err != nil {
+		t.Fatal(err)
+	}
+	enabled, offered = LoadAutoplay()
+	if enabled || !offered {
+		t.Fatalf("after turning the switch off = enabled %v offered %v", enabled, offered)
 	}
 }

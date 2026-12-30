@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/controlhost"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/i18n"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -17,27 +19,24 @@ import (
 
 // webRemoteMsg is the result of enabling or disabling the phone web remote.
 type webRemoteMsg struct {
-	srv          *control.Server // new/active server; nil when disabling
-	replacedCtrl bool            // true when srv replaced the old m.ctrl (loopback rebind)
-	enabled      bool
-	code         string // 6-digit pairing code
-	url          string // http://<lan-ip>:<port>/remote
-	qr           string // terminal QR block from qrcode.ToSmallString
-	errStr       string
+	srv     *control.Server // new/active server; nil when disabling
+	enabled bool
+	code    string // 6-digit pairing code
+	url     string // http://<lan-ip>:<port>/remote
+	qr      string // terminal QR block from qrcode.ToSmallString
+	errStr  string
 }
 
 // webRemoteEnableCmd starts the phone web remote, binding LAN-reachably if
-// needed and enabling pairing. Mirrors corelib/webremote.go ensureWebRemoteServer.
+// needed and enabling pairing. It owns a dedicated pairing-only socket.
 func (m *Model) webRemoteEnableCmd() tea.Cmd {
 	// Capture everything we need before the closure runs off the update loop.
-	existingCtrl := m.ctrl
-	existingWR := m.webRemoteSrv
+	hosts := &m.hosts
 	send := m.ctrlSend
 	statusFn := m.ctrlState.Load
 	acctFn := m.acctSnap.Load
 	client := m.client
 	pl := m.player
-	ctrlCfg := LoadControl() // carry the configured token/same-account to the new server
 
 	hist := m.hist
 	buildCmds := func() control.Commands {
@@ -63,27 +62,10 @@ func (m *Model) webRemoteEnableCmd() tea.Cmd {
 	}
 
 	return func() tea.Msg {
-		// Case 1: dedicated web-remote server already LAN-reachable.
-		if existingWR != nil && !isLoopbackAddr(existingWR.Addr()) {
-			existingWR.EnablePairing()
-			return buildWebRemoteMsg(existingWR, false)
-		}
-		// Case 2: existing control server is already on a LAN address.
-		if existingCtrl != nil && !isLoopbackAddr(existingCtrl.Addr()) {
-			existingCtrl.EnablePairing()
-			return buildWebRemoteMsg(existingCtrl, false)
-		}
-
-		startNew := func(addr string) *control.Server {
-			// Carry the persisted credentials so token/same-account clients (MCP,
-			// other OpenDeezer clients) keep working after the loopback rebind —
-			// auth() checks the token branch before the web-remote branch.
-			s := control.New(
-				control.Config{
-					Addr: addr, Token: ctrlCfg.Token,
-					SameAccountOnly: ctrlCfg.SameAccount, WebRemote: true,
-					RequirePairing: ctrlCfg.RequirePairing,
-				},
+		// A phone pairing window must never widen the MCP bind or inherit
+		// Connect credentials. Use the actual bound port for the QR.
+		startNew := func(addr string) (*control.Server, error) {
+			s := control.New(control.Config{Addr: addr, WebRemote: true},
 				statusSnap, acctSnap, buildCmds(), client,
 			)
 			s.SetVersion(Version)
@@ -94,59 +76,40 @@ func (m *Model) webRemoteEnableCmd() tea.Cmd {
 				}
 				return nil
 			}, audio.EQPresetNames))
-			if err := s.Start(); err != nil {
-				return nil
-			}
-			return s
+			return s, hosts.Start(controlhost.WebRemote, s)
 		}
 
-		// Case 3: existing control server is loopback — close and rebind LAN.
-		if existingCtrl != nil {
-			_, portStr, _ := net.SplitHostPort(existingCtrl.Addr())
-			existingCtrl.Close()
-			newSrv := startNew("0.0.0.0:" + portStr)
-			if newSrv == nil {
-				newSrv = startNew("0.0.0.0:0")
-			}
-			if newSrv == nil {
-				return webRemoteMsg{errStr: i18n.T("failed to bind web remote server")}
-			}
-			newSrv.EnablePairing()
-			return buildWebRemoteMsg(newSrv, true) // replaced ctrl
+		newSrv, err := startNew("0.0.0.0:7654")
+		if err != nil && !errors.Is(err, controlhost.ErrIngressConflict) {
+			newSrv, err = startNew("0.0.0.0:0")
 		}
-
-		// Case 4: no server yet — start one.
-		newSrv := startNew("0.0.0.0:7654")
-		if newSrv == nil {
-			newSrv = startNew("0.0.0.0:0")
+		if errors.Is(err, controlhost.ErrIngressConflict) {
+			return webRemoteMsg{errStr: i18n.T("Disable direct tailnet hosting before enabling the LAN web remote.")}
 		}
-		if newSrv == nil {
+		if err != nil {
 			return webRemoteMsg{errStr: i18n.T("failed to bind web remote server")}
 		}
-		newSrv.EnablePairing()
-		return buildWebRemoteMsg(newSrv, true)
+		if newSrv.EnablePairing() == "" {
+			hosts.Stop(controlhost.WebRemote)
+			return webRemoteMsg{errStr: i18n.T("failed to generate pairing code")}
+		}
+		return buildWebRemoteMsg(newSrv)
 	}
 }
 
-// webRemoteDisableCmd disables pairing on the active web remote server without
-// closing it (existing session tokens remain valid for their TTL).
+// Closing the dedicated socket also ends active browser streams.
 func (m *Model) webRemoteDisableCmd() tea.Cmd {
-	srv := m.webRemoteSrv
-	if srv == nil {
-		srv = m.ctrl
-	}
+	hosts := &m.hosts
 	return func() tea.Msg {
-		if srv != nil {
-			srv.DisablePairing()
-		}
-		return webRemoteMsg{enabled: false}
+		hosts.Stop(controlhost.WebRemote)
+		return webRemoteMsg{}
 	}
 }
 
 // buildWebRemoteMsg constructs a webRemoteMsg from a running, pairing-active server.
-func buildWebRemoteMsg(srv *control.Server, replacedCtrl bool) webRemoteMsg {
+func buildWebRemoteMsg(srv *control.Server) webRemoteMsg {
 	if srv == nil || !srv.PairingActive() {
-		return webRemoteMsg{enabled: false, replacedCtrl: replacedCtrl}
+		return webRemoteMsg{enabled: false}
 	}
 	_, portStr, _ := net.SplitHostPort(srv.Addr())
 	port, _ := strconv.Atoi(portStr)
@@ -157,7 +120,7 @@ func buildWebRemoteMsg(srv *control.Server, replacedCtrl bool) webRemoteMsg {
 		qr = q.ToSmallString(false)
 	}
 	return webRemoteMsg{
-		srv: srv, replacedCtrl: replacedCtrl,
+		srv:     srv,
 		enabled: true, code: code, url: url, qr: qr,
 	}
 }
@@ -216,6 +179,12 @@ func (m *Model) handleWebRemoteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 
+	if m.tail.cfg.Hosting() {
+		switch msg.String() {
+		case "g", "y", "x", "v":
+			return m, m.tailnetKey(msg.String())
+		}
+	}
 	switch msg.String() {
 	case "a":
 		cfg := LoadControl()
@@ -235,6 +204,15 @@ func (m *Model) handleWebRemoteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.search.Focus()
 		m.ctrlEditToken = true
 		m.status = ""
+		return m, nil
+	case "c":
+		if m.ctrl == nil || isLoopbackAddr(m.ctrl.Addr()) {
+			m.status = i18n.T("Enable LAN Connect first")
+		} else if m.ctrl.EnableConnectPairing() == "" {
+			m.status = i18n.T("failed to generate pairing code")
+		} else {
+			m.status = ""
+		}
 		return m, nil
 	case "p":
 		cfg := LoadControl()
@@ -256,23 +234,22 @@ func (m *Model) handleWebRemoteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "esc", "backspace":
-		m.screen = screenMenu
-		m.list.Title = "OpenDeezer"
-		m.list.SetItems(m.menuRows())
-		m.list.ResetSelected()
+		m.returnToMenu()
 		m.status = ""
 		return m, nil
 	case "ctrl+c", "q":
 		m.shutdown()
 		return m, tea.Quit
 	case "enter", " ":
+		if m.loading {
+			return m, nil
+		}
 		if m.webRemoteActive {
+			m.loading = true
 			m.status = i18n.T("Disabling web remote…")
 			return m, m.webRemoteDisableCmd()
 		}
-		if m.loading {
-			return m, nil // an enable is already in flight — don't leak a second server
-		}
+
 		m.loading = true
 		m.status = i18n.T("Starting web remote…")
 		return m, m.webRemoteEnableCmd()
@@ -282,11 +259,24 @@ func (m *Model) handleWebRemoteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // webRemoteView renders the Web Remote screen.
 func (m *Model) webRemoteView(rows int) string {
+	if pairing := m.tailnetPairingView(rows); pairing != "" {
+		return pairing
+	}
 	lines := []string{
-		accent.Render("📱 "+i18n.T("Web Remote")) + dim.Render("  — "+i18n.T("control from your phone")),
+		accent.Render(i18n.T("Web Remote")) + dim.Render("  — "+i18n.T("control from your phone")),
 		"",
 	}
-	if !m.webRemoteActive {
+	lines = append(lines, m.tailnetLines()...)
+	if m.ctrl != nil && !isLoopbackAddr(m.ctrl.Addr()) {
+		code := m.ctrl.PairingCode()
+		if code == "" {
+			code = i18n.T("Press c to pair a controller")
+		}
+		lines = append(lines, i18n.Tf("Code for other devices: %s", accent.Render(code)), "")
+	}
+	if m.tail.cfg.Hosting() && (m.tail.host != nil || m.tail.starting) {
+		lines = append(lines, dim.Render(i18n.T("LAN Web Remote unavailable while Tailscale is hosting.")), "")
+	} else if !m.webRemoteActive {
 		lines = append(lines,
 			i18n.T("Web remote is off."),
 			"",
@@ -308,7 +298,7 @@ func (m *Model) webRemoteView(rows int) string {
 	}
 
 	// Control API: the persisted setting used for the remote-control feature and
-	// MCP, separate from (but shareable with) the ad-hoc pairing above.
+	// MCP, independent of the phone listener.
 	cfg := LoadControl()
 	apiStatus := i18n.T("off")
 	if cfg.Enabled {

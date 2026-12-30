@@ -3,7 +3,11 @@ package audio
 import (
 	"io"
 	"os"
+	"path/filepath"
 	"sync"
+	"time"
+
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 )
 
 // streamBuffer is an in-memory, growing, seekable byte buffer fed by a
@@ -38,14 +42,43 @@ func newStreamBuffer() *streamBuffer {
 	return b
 }
 
+// spillPattern names the temporary file that holds an episode while it plays.
+const spillPattern = "opdeezer-podcast-*.tmp"
+
+// removeOldSpills deletes the episodes that earlier runs left in the temporary folder:
+// a source deletes its file when it is closed, but a program that quits closes none.
+// Another program may be playing from its file, which is locked then. A new file is
+// locked just after it was created, so the youngest ones stay as well.
+func removeOldSpills() {
+	dir := os.TempDir()
+	files, _ := os.ReadDir(dir)
+	for _, f := range files {
+		if ok, _ := filepath.Match(spillPattern, f.Name()); !ok || !f.Type().IsRegular() {
+			continue
+		}
+		info, err := f.Info()
+		if err != nil || time.Since(info.ModTime()) < time.Minute {
+			continue
+		}
+		if path := filepath.Join(dir, f.Name()); !config.FileHeld(path) {
+			_ = os.Remove(path)
+		}
+	}
+}
+
+// enableDiskSpill keeps only a window of the stream in memory and the rest in a
+// temporary file. When the file can't be created the buffer stays a plain
+// in-memory one: spilling without a file would drop audio that is not played
+// yet, and a long episode held in memory still plays.
 func (b *streamBuffer) enableDiskSpill() error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.useDiskSpill = true
-	f, err := os.CreateTemp("", "opdeezer-podcast-*.tmp")
+	f, err := os.CreateTemp("", spillPattern)
 	if err != nil {
 		return err
 	}
+	config.HoldFile(f) // see removeOldSpills
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.useDiskSpill = true
 	b.file = f
 	return nil
 }
@@ -54,9 +87,19 @@ func (b *streamBuffer) append(p []byte) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.useDiskSpill {
+		if b.done {
+			return // the spill file failed: the stream ended at writePos
+		}
 		if b.file != nil {
-			if _, err := b.file.Write(p); err != nil {
+			// WriteAt, not Write: Read fetches older audio from this same file, and
+			// a shared cursor left behind by a read would make the next chunk land
+			// on unread audio. The end only moves over bytes that reached the file;
+			// a failed write ends the stream there instead of leaving a hole.
+			n, err := b.file.WriteAt(p, b.writePos)
+			if err != nil {
+				p = p[:n]
 				b.err = err
+				b.done = true
 			}
 		}
 		b.writePos += int64(len(p))
@@ -153,7 +196,9 @@ func (b *streamBuffer) waitWatermark(n int) {
 func (b *streamBuffer) finish(err error) {
 	b.mu.Lock()
 	b.done = true
-	b.err = err
+	if b.err == nil { // keep a spill-file write error: it is why the stream is short
+		b.err = err
+	}
 	b.cond.Broadcast()
 	b.mu.Unlock()
 }
@@ -170,6 +215,18 @@ func (b *streamBuffer) close() {
 		b.file = nil
 	}
 	b.mu.Unlock()
+}
+
+// nearEnd reports whether the reader has reached the last bytes of a stream that
+// arrived whole.
+func (b *streamBuffer) nearEnd() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	size := int64(len(b.buf))
+	if b.useDiskSpill {
+		size = b.writePos
+	}
+	return b.done && b.err == nil && size-b.pos <= min(size/10, tailBytes)
 }
 
 // waitDone blocks until the producer has finished downloading the whole stream
@@ -211,11 +268,11 @@ func (b *streamBuffer) Read(p []byte) (int, error) {
 		if b.file == nil {
 			return 0, io.ErrUnexpectedEOF
 		}
-		_, err := b.file.Seek(b.pos, io.SeekStart)
-		if err != nil {
-			return 0, err
+		if left := b.writePos - b.pos; int64(len(p)) > left {
+			p = p[:left]
 		}
-		n, err := b.file.Read(p)
+		// ReadAt leaves the file's cursor alone, so appends are never disturbed.
+		n, err := b.file.ReadAt(p, b.pos)
 		b.pos += int64(n)
 		return n, err
 	} else {

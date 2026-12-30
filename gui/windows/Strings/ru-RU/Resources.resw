@@ -67,9 +67,6 @@
   <data name="Nav_Flow" xml:space="preserve">
     <value>Flow</value>
   </data>
-  <data name="Nav_Playlists" xml:space="preserve">
-    <value>Плейлисты</value>
-  </data>
   <data name="Nav_Charts" xml:space="preserve">
     <value>Чарты</value>
   </data>
@@ -112,14 +109,11 @@
   <data name="Btn_OK" xml:space="preserve">
     <value>ОК</value>
   </data>
-  <data name="Btn_Save" xml:space="preserve">
-    <value>Сохранить</value>
-  </data>
   <data name="Btn_Close" xml:space="preserve">
     <value>Закрыть</value>
   </data>
-  <data name="Btn_Quit" xml:space="preserve">
-    <value>Выход</value>
+  <data name="Btn_Dismiss" xml:space="preserve">
+    <value>Скрыть</value>
   </data>
   <data name="Btn_Delete" xml:space="preserve">
     <value>Удалить</value>
@@ -153,9 +147,6 @@
   </data>
   <data name="Search_TracksHeader" xml:space="preserve">
     <value>Треки</value>
-  </data>
-  <data name="Search_AlbumsPlaylistsHeader" xml:space="preserve">
-    <value>Альбомы и плейлисты</value>
   </data>
   <data name="Podcast_SearchPlaceholder" xml:space="preserve">
     <value>Поиск подкастов…</value>
@@ -214,11 +205,17 @@
   <data name="Menu_Like" xml:space="preserve">
     <value>Нравится</value>
   </data>
+  <data name="Menu_Unlike" xml:space="preserve">
+    <value>Убрать из любимых</value>
+  </data>
+  <data name="Row_NowPlaying" xml:space="preserve">
+    <value>Сейчас играет</value>
+  </data>
+  <data name="Like_Fail" xml:space="preserve">
+    <value>Не удалось обновить Любимые треки</value>
+  </data>
   <data name="Menu_AddToPlaylist" xml:space="preserve">
     <value>Добавить в плейлист…</value>
-  </data>
-  <data name="Menu_Rename" xml:space="preserve">
-    <value>Переименовать…</value>
   </data>
   <data name="Menu_Delete" xml:space="preserve">
     <value>Удалить…</value>
@@ -228,9 +225,6 @@
   </data>
   <data name="Status_LoginFailed" xml:space="preserve">
     <value>Не удалось войти</value>
-  </data>
-  <data name="Status_CheckingAccount" xml:space="preserve">
-    <value>Проверка аккаунта…</value>
   </data>
   <data name="Status_NotPlaying" xml:space="preserve">
     <value>Ничего не играет</value>
@@ -328,32 +322,14 @@
   <data name="Dialog_PlaylistNamePlaceholder" xml:space="preserve">
     <value>Название плейлиста</value>
   </data>
-  <data name="Dialog_RenamePlaylistTitle" xml:space="preserve">
-    <value>Переименовать плейлист</value>
-  </data>
   <data name="Dialog_DeletePlaylistTitle" xml:space="preserve">
     <value>Удалить плейлист</value>
   </data>
   <data name="Dialog_DeletePlaylistBodyFormat" xml:space="preserve">
     <value>Удалить «{0}»? Это действие нельзя отменить.</value>
   </data>
-  <data name="Dialog_CreateFailTitle" xml:space="preserve">
-    <value>Не удалось создать плейлист</value>
-  </data>
-  <data name="Dialog_CreateFailBody" xml:space="preserve">
-    <value>Не удалось создать плейлист.</value>
-  </data>
   <data name="Dialog_AddFailTitle" xml:space="preserve">
     <value>Не удалось добавить в плейлист</value>
-  </data>
-  <data name="Dialog_AddFailBody" xml:space="preserve">
-    <value>Не удалось добавить трек.</value>
-  </data>
-  <data name="Dialog_RenameFailTitle" xml:space="preserve">
-    <value>Не удалось переименовать</value>
-  </data>
-  <data name="Dialog_RenameFailBody" xml:space="preserve">
-    <value>Не удалось переименовать плейлист.</value>
   </data>
   <data name="Dialog_DeleteFailTitle" xml:space="preserve">
     <value>Не удалось удалить</value>
@@ -379,6 +355,15 @@
   <data name="Action_Retry" xml:space="preserve">
     <value>Повторить</value>
   </data>
+  <data name="Play_Failed" xml:space="preserve">
+    <value>Не удалось воспроизвести этот трек</value>
+  </data>
+  <data name="Load_Failed" xml:space="preserve">
+    <value>Не удалось загрузить этот список</value>
+  </data>
+  <data name="Queue_UpdateFailed" xml:space="preserve">
+    <value>Не удалось обновить очередь</value>
+  </data>
   <data name="Update_TitleFormat" xml:space="preserve">
     <value>Доступен OpenDeezer {0}</value>
   </data>
@@ -390,9 +375,6 @@
   </data>
   <data name="Tray_Quit" xml:space="preserve">
     <value>Выход</value>
-  </data>
-  <data name="Settings_Title" xml:space="preserve">
-    <value>Настройки</value>
   </data>
   <data name="Settings_AudioQuality" xml:space="preserve">
     <value>Качество звука</value>
@@ -439,9 +421,6 @@
   <data name="Settings_Equalizer" xml:space="preserve">
     <value>Эквалайзер</value>
   </data>
-  <data name="Settings_EqualizerBtn" xml:space="preserve">
-    <value>Эквалайзер…</value>
-  </data>
   <data name="Settings_EqualizerDesc" xml:space="preserve">
     <value>10-полосный эквалайзер, предусиление и монозвук.</value>
   </data>
@@ -474,12 +453,6 @@
   </data>
   <data name="Settings_RemoteDesc" xml:space="preserve">
     <value>Управляйте воспроизведением с другого устройства в вашей сети.</value>
-  </data>
-  <data name="Settings_RemoteOn" xml:space="preserve">
-    <value>Удалённое управление включено</value>
-  </data>
-  <data name="Settings_RemoteOff" xml:space="preserve">
-    <value>Удалённое управление выключено</value>
   </data>
   <data name="Settings_RemoteLanOn" xml:space="preserve">
     <value>Доступно в локальной сети</value>
@@ -640,18 +613,6 @@
   <data name="Btn_Browse" xml:space="preserve">
     <value>Обзор…</value>
   </data>
-  <data name="Dialog_DownloadDoneTitle" xml:space="preserve">
-    <value>Загрузка завершена</value>
-  </data>
-  <data name="Dialog_DownloadDoneBodyFormat" xml:space="preserve">
-    <value>Сохранено в {0}</value>
-  </data>
-  <data name="Dialog_DownloadFailTitle" xml:space="preserve">
-    <value>Ошибка загрузки</value>
-  </data>
-  <data name="Dialog_DownloadFailBody" xml:space="preserve">
-    <value>Не удалось скачать трек.</value>
-  </data>
   <data name="Preview_Badge" xml:space="preserve">
     <value>Фрагмент</value>
   </data>
@@ -662,106 +623,106 @@
     <value>Deezer Free существует за счёт рекламы. Передача данных о ваших прослушиваниях — как в официальном приложении — засчитывается артистам и обеспечивает показ рекламы. Отключение убирает рекламу, но прекращает передачу данных о прослушиваниях, из-за чего артисты лишаются засчитанных прослушиваний, а также нарушаются условия использования Deezer. Используйте на свой страх и риск.</value>
   </data>
   <data name="Nav_Recent" xml:space="preserve">
-    <value>Recent</value>
+    <value>Недавние</value>
   </data>
   <data name="Menu_StartRadio" xml:space="preserve">
-    <value>Start radio</value>
+    <value>Запустить радио</value>
   </data>
   <data name="Radio_SongHeader" xml:space="preserve">
-    <value>Song Radio</value>
+    <value>Радио по треку</value>
   </data>
   <data name="Radio_ArtistHeader" xml:space="preserve">
-    <value>Artist Radio</value>
+    <value>Радио по исполнителю</value>
   </data>
   <data name="Dialog_RadioFailTitle" xml:space="preserve">
-    <value>Couldn't start radio</value>
+    <value>Не удалось запустить радио</value>
   </data>
   <data name="Dialog_RadioFailBody" xml:space="preserve">
-    <value>No radio could be started from this.</value>
+    <value>Для этого элемента не удалось запустить радио.</value>
   </data>
   <data name="Section_RecentlyPlayed" xml:space="preserve">
-    <value>Recently played</value>
+    <value>Недавно прослушанные</value>
   </data>
   <data name="Section_TopArtists" xml:space="preserve">
-    <value>Top Artists</value>
+    <value>Топ исполнителей</value>
   </data>
   <data name="Recent_ListenTimeFormat" xml:space="preserve">
-    <value>Listening time (last 30 days): {0}h {1}m</value>
+    <value>Время прослушивания: {0} ч {1} мин</value>
   </data>
   <data name="Recent_Empty" xml:space="preserve">
-    <value>Nothing here yet. Play something to build your history.</value>
+    <value>Пока пусто. Включите что-нибудь, чтобы появилась история.</value>
   </data>
   <data name="Plays_One" xml:space="preserve">
-    <value>{0} play</value>
+    <value>{0} прослушивание</value>
+  </data>
+  <data name="Plays_Few" xml:space="preserve">
+    <value>{0} прослушивания</value>
+  </data>
+  <data name="Plays_Many" xml:space="preserve">
+    <value>{0} прослушиваний</value>
   </data>
   <data name="Plays_Other" xml:space="preserve">
-    <value>{0} plays</value>
+    <value>{0} прослушивания</value>
   </data>
   <data name="Btn_DownloadAlbum" xml:space="preserve">
-    <value>Download album</value>
+    <value>Скачать альбом</value>
   </data>
   <data name="Btn_DownloadPlaylist" xml:space="preserve">
-    <value>Download playlist</value>
+    <value>Скачать плейлист</value>
   </data>
   <data name="Status_Downloading" xml:space="preserve">
-    <value>Downloading…</value>
-  </data>
-  <data name="Dialog_DownloadBatchDoneFormat" xml:space="preserve">
-    <value>Saved {0}, failed {1}. Folder: {2}</value>
+    <value>Скачивание…</value>
   </data>
   <data name="Settings_StreamCache" xml:space="preserve">
-    <value>Stream cache</value>
+    <value>Кэш потока</value>
   </data>
   <data name="Settings_StreamCacheDesc" xml:space="preserve">
-    <value>On-disk cache for streamed audio (MB, 0 = off). Applies next launch.</value>
+    <value>Дисковый кэш потокового аудио (МБ, 0 — выкл.). Применяется сразу.</value>
   </data>
   <data name="Tooltip_Queue" xml:space="preserve">
-    <value>Up next</value>
+    <value>Далее</value>
   </data>
   <data name="Queue_Title" xml:space="preserve">
-    <value>Up next</value>
+    <value>Далее</value>
   </data>
   <data name="Queue_Empty" xml:space="preserve">
-    <value>The queue is empty.</value>
+    <value>Очередь пуста.</value>
   </data>
   <data name="Queue_Clear" xml:space="preserve">
-    <value>Clear</value>
+    <value>Очистить</value>
   </data>
   <data name="Queue_MoveUp" xml:space="preserve">
-    <value>Move up</value>
+    <value>Переместить вверх</value>
   </data>
   <data name="Queue_MoveDown" xml:space="preserve">
-    <value>Move down</value>
+    <value>Переместить вниз</value>
   </data>
   <data name="Queue_Remove" xml:space="preserve">
-    <value>Remove from queue</value>
+    <value>Удалить из очереди</value>
   </data>
   <data name="Menu_PlayNext" xml:space="preserve">
-    <value>Play next</value>
+    <value>Воспроизвести следующим</value>
   </data>
   <data name="Menu_AddToQueue" xml:space="preserve">
-    <value>Add to queue</value>
+    <value>Добавить в очередь</value>
   </data>
   <data name="Menu_DownloadOffline" xml:space="preserve">
-    <value>Download for offline</value>
+    <value>Скачать для офлайна</value>
   </data>
   <data name="Tooltip_DownloadOffline" xml:space="preserve">
-    <value>Download for offline</value>
+    <value>Скачать для офлайна</value>
   </data>
   <data name="Tooltip_Downloaded" xml:space="preserve">
-    <value>Available offline</value>
+    <value>Доступно офлайн</value>
   </data>
   <data name="Offline_DoneTitle" xml:space="preserve">
-    <value>Downloaded for offline</value>
+    <value>Скачано</value>
   </data>
   <data name="Offline_DoneBody" xml:space="preserve">
-    <value>This track is now available offline.</value>
+    <value>Этот трек теперь доступен офлайн.</value>
   </data>
   <data name="Offline_FailTitle" xml:space="preserve">
-    <value>Download failed</value>
-  </data>
-  <data name="Offline_FailBody" xml:space="preserve">
-    <value>This track couldn't be downloaded for offline.</value>
+    <value>Не удалось скачать</value>
   </data>
   <data name="Dialog_ProfilesTitle" xml:space="preserve">
     <value>Кто слушает?</value>
@@ -799,6 +760,9 @@
   <data name="Home_ResumeFormat" xml:space="preserve">
     <value>Продолжить {0}</value>
   </data>
+  <data name="Home_DismissFail" xml:space="preserve">
+    <value>Не удалось удалить сохранённый сеанс</value>
+  </data>
   <data name="Dialog_ResumeFailTitle" xml:space="preserve">
     <value>Не удалось продолжить</value>
   </data>
@@ -829,10 +793,833 @@
   <data name="Settings_CacheClear" xml:space="preserve">
     <value>Очистить кэш</value>
   </data>
+  <data name="Dialog_ClearCacheTitle" xml:space="preserve">
+    <value>Очистить кэш?</value>
+  </data>
+  <data name="Dialog_ClearCacheBody" xml:space="preserve">
+    <value>Треки в кэше и офлайн-коллекции будут удалены для всех профилей на этом компьютере.</value>
+  </data>
   <data name="Dialog_ConnectNeedsPairingTitle" xml:space="preserve">
     <value>Требуется сопряжение</value>
   </data>
   <data name="Dialog_ConnectNeedsPairingBody" xml:space="preserve">
-    <value>Это устройство требует сопряжения. Этот компьютер не может ввести код сопряжения.</value>
+    <value>Это устройство требует сопряжения. Включите на нём пульт для телефона и введите его 6-значный код:</value>
+  </data>
+  <data name="Dialog_ConnectPairingRejected" xml:space="preserve">
+    <value>Этот код не принят. Убедитесь, что на том устройстве включён пульт для телефона, и введите код, который он показывает сейчас.</value>
+  </data>
+  <data name="Settings_RequirePairing" xml:space="preserve">
+    <value>Требовать сопряжение</value>
+  </data>
+  <data name="Settings_RequirePairingDesc" xml:space="preserve">
+    <value>Другим устройствам нужен 6-значный код пульта для телефона, прежде чем они смогут управлять этим. Сопряжение действует 12 часов и прекращается при перезапуске приложения.</value>
+  </data>
+  <data name="NoInternet_CachedCaption" xml:space="preserve">
+    <value>Эти треки сохранены на этом устройстве и воспроизводятся без подключения.</value>
+  </data>
+  <data name="Settings_Autoplay" xml:space="preserve">
+    <value>Автовоспроизведение</value>
+  </data>
+  <data name="Settings_AutoplaySub" xml:space="preserve">
+    <value>Продолжать похожими треками, когда очередь закончится.</value>
+  </data>
+  <data name="Autoplay_Ended" xml:space="preserve">
+    <value>Очередь закончилась</value>
+  </data>
+  <data name="Autoplay_Question" xml:space="preserve">
+    <value>Воспроизвести похожие треки?</value>
+  </data>
+  <data name="Autoplay_NotNow" xml:space="preserve">
+    <value>Не сейчас</value>
+  </data>
+  <data name="Autoplay_Play" xml:space="preserve">
+    <value>Воспроизвести</value>
+  </data>
+  <data name="Autoplay_None" xml:space="preserve">
+    <value>Похожие треки не найдены</value>
+  </data>
+  <data name="Link_Copy" xml:space="preserve">
+    <value>Копировать ссылку</value>
+  </data>
+  <data name="Link_Copied" xml:space="preserve">
+    <value>Ссылка скопирована</value>
+  </data>
+  <data name="Link_OpenFailed" xml:space="preserve">
+    <value>Не удалось открыть ссылку</value>
+  </data>
+  <data name="Impex_LibraryFiles" xml:space="preserve">
+    <value>Файлы медиатеки</value>
+  </data>
+  <data name="Impex_ExportLikes" xml:space="preserve">
+    <value>Экспорт любимых треков</value>
+  </data>
+  <data name="Impex_ExportLikesDesc" xml:space="preserve">
+    <value>Сохранить как CSV, M3U или JSON</value>
+  </data>
+  <data name="Impex_Backup" xml:space="preserve">
+    <value>Резервная копия медиатеки</value>
+  </data>
+  <data name="Impex_BackupDesc" xml:space="preserve">
+    <value>Любимые треки и плейлисты в одном файле</value>
+  </data>
+  <data name="Impex_Import" xml:space="preserve">
+    <value>Импорт плейлиста</value>
+  </data>
+  <data name="Impex_ImportDesc" xml:space="preserve">
+    <value>Сначала показать файл, затем сохранить</value>
+  </data>
+  <data name="Impex_Restore" xml:space="preserve">
+    <value>Восстановить копию</value>
+  </data>
+  <data name="Impex_RestoreDesc" xml:space="preserve">
+    <value>Сначала показать файл, затем записать</value>
+  </data>
+  <data name="Impex_Format" xml:space="preserve">
+    <value>Формат экспорта</value>
+  </data>
+  <data name="Impex_Matching" xml:space="preserve">
+    <value>Сопоставление: {0} из {1}</value>
+  </data>
+  <data name="Impex_Matched" xml:space="preserve">
+    <value>Совпало: {0}</value>
+  </data>
+  <data name="Impex_NotMatched" xml:space="preserve">
+    <value>Не совпало: {0}</value>
+  </data>
+  <data name="Impex_Playlists" xml:space="preserve">
+    <value>Плейлисты: {0}</value>
+  </data>
+  <data name="Impex_LikedSongs" xml:space="preserve">
+    <value>Любимые треки: {0}</value>
+  </data>
+  <data name="Impex_ListTitle" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Impex_BadFile" xml:space="preserve">
+    <value>Не удалось прочитать этот файл.</value>
+  </data>
+  <data name="Impex_BadFormat" xml:space="preserve">
+    <value>Этот формат не CSV, не M3U и не JSON.</value>
+  </data>
+  <data name="Impex_NoMatch" xml:space="preserve">
+    <value>Ничего не совпало.</value>
+  </data>
+  <data name="Impex_NotReady" xml:space="preserve">
+    <value>Вход не выполнен.</value>
+  </data>
+  <data name="Impex_Profile" xml:space="preserve">
+    <value>Аккаунт сменился. Дальше ничего не записано.</value>
+  </data>
+  <data name="Impex_Canceled" xml:space="preserve">
+    <value>Отменено.</value>
+  </data>
+  <data name="Impex_Failed" xml:space="preserve">
+    <value>Не удалось записать.</value>
+  </data>
+  <data name="Impex_UntilConfirm" xml:space="preserve">
+    <value>Ничего не записывается, пока вы не подтвердите.</value>
+  </data>
+  <data name="Impex_RetryStays" xml:space="preserve">
+    <value>Уже записанное остаётся. Повтор продолжается с элемента, на котором произошёл сбой.</value>
+  </data>
+  <data name="Impex_Saved" xml:space="preserve">
+    <value>Плейлист сохранён.</value>
+  </data>
+  <data name="Impex_Restored" xml:space="preserve">
+    <value>Любимые треки и плейлисты восстановлены.</value>
+  </data>
+  <data name="Impex_NothingToWrite" xml:space="preserve">
+    <value>Нечего записывать.</value>
+  </data>
+  <data name="Impex_Exported" xml:space="preserve">
+    <value>Экспортировано любимых треков: {0}.</value>
+  </data>
+  <data name="Impex_BackedUp" xml:space="preserve">
+    <value>Любимые треки и плейлисты сохранены в копию.</value>
+  </data>
+  <data name="Impex_RestoreAction" xml:space="preserve">
+    <value>Восстановить</value>
+  </data>
+  <data name="Impex_Writing" xml:space="preserve">
+    <value>Запись…</value>
+  </data>
+  <data name="Impex_Reading" xml:space="preserve">
+    <value>Чтение файла.</value>
+  </data>
+  <data name="Impex_Unknown" xml:space="preserve">
+    <value>Неизвестно</value>
+  </data>
+  <data name="Impex_Playlist" xml:space="preserve">
+    <value>Плейлист</value>
+  </data>
+  <data name="Nav_Library" xml:space="preserve">
+    <value>Медиатека</value>
+  </data>
+  <data name="SaveAlbum" xml:space="preserve">
+    <value>Сохранить альбом</value>
+  </data>
+  <data name="UnsaveAlbum" xml:space="preserve">
+    <value>Убрать альбом из медиатеки</value>
+  </data>
+  <data name="FollowArtist" xml:space="preserve">
+    <value>Подписаться на исполнителя</value>
+  </data>
+  <data name="UnfollowArtist" xml:space="preserve">
+    <value>Отписаться от исполнителя</value>
+  </data>
+  <data name="FollowPlaylist" xml:space="preserve">
+    <value>Подписаться на плейлист</value>
+  </data>
+  <data name="UnfollowPlaylist" xml:space="preserve">
+    <value>Отписаться от плейлиста</value>
+  </data>
+  <data name="Library_Unconfirmed" xml:space="preserve">
+    <value>Не удалось подтвердить изменение. Проверьте медиатеку перед повторной попыткой.</value>
+  </data>
+  <data name="Playlist_Edit" xml:space="preserve">
+    <value>Изменить плейлист</value>
+  </data>
+  <data name="Playlist_Description" xml:space="preserve">
+    <value>Описание</value>
+  </data>
+  <data name="Playlist_Visibility" xml:space="preserve">
+    <value>Видимость</value>
+  </data>
+  <data name="Playlist_Private" xml:space="preserve">
+    <value>Приватный</value>
+  </data>
+  <data name="Playlist_Public" xml:space="preserve">
+    <value>Публичный</value>
+  </data>
+  <data name="Playlist_Collaborative" xml:space="preserve">
+    <value>Совместный</value>
+  </data>
+  <data name="Playlist_Reload" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="Playlist_Saving" xml:space="preserve">
+    <value>Сохранение…</value>
+  </data>
+  <data name="Playlist_LoadFailed" xml:space="preserve">
+    <value>Не удалось загрузить настройки плейлиста. Повторите попытку.</value>
+  </data>
+  <data name="Playlist_ReadOnly" xml:space="preserve">
+    <value>Изменять эти настройки может только создатель плейлиста.</value>
+  </data>
+  <data name="Playlist_Conflict" xml:space="preserve">
+    <value>Плейлист изменился. При обновлении черновик будет заменён актуальными настройками.</value>
+  </data>
+  <data name="Playlist_SaveQueue" xml:space="preserve">
+    <value>Сохранить очередь</value>
+  </data>
+  <data name="Playlist_Album" xml:space="preserve">
+    <value>Добавить альбом в плейлист</value>
+  </data>
+  <data name="Playlist_Repeats" xml:space="preserve">
+    <value>Повторов: {0}. Добавить все треки по порядку, включая повторы?</value>
+  </data>
+  <data name="Playlist_Keep" xml:space="preserve">
+    <value>Оставить повторы</value>
+  </data>
+  <data name="Playlist_Added" xml:space="preserve">
+    <value>Треки добавлены.</value>
+  </data>
+  <data name="Playlist_Partial" xml:space="preserve">
+    <value>Плейлист создан. Проверьте его содержимое перед повторным добавлением треков.</value>
+  </data>
+  <data name="Playlist_SelectionChanged" xml:space="preserve">
+    <value>Плейлист изменился. Проверьте его содержимое и выберите снова.</value>
+  </data>
+  <data name="Playlist_Destinations" xml:space="preserve">
+    <value>Не удалось загрузить плейлисты. Откройте список ещё раз.</value>
+  </data>
+  <data name="Playlist_CannotAdd" xml:space="preserve">
+    <value>В этот плейлист нельзя добавлять треки.</value>
+  </data>
+  <data name="Mix_Refresh" xml:space="preserve">
+    <value>Микс изменился. Откройте новый микс, чтобы продолжить.</value>
+  </data>
+  <data name="Mix_Review" xml:space="preserve">
+    <value>Просмотр групп</value>
+  </data>
+  <data name="Mix_New" xml:space="preserve">
+    <value>Новый Flow</value>
+  </data>
+  <data name="Mix_Loading" xml:space="preserve">
+    <value>Загрузка Flow…</value>
+  </data>
+  <data name="Mix_Failed" xml:space="preserve">
+    <value>Не удалось загрузить микс. Повторите попытку.</value>
+  </data>
+  <data name="Mix_Local" xml:space="preserve">
+    <value>Включите локальное воспроизведение и дождитесь смены трека.</value>
+  </data>
+  <data name="Mix_Considered" xml:space="preserve">
+    <value>Включённые группы</value>
+  </data>
+  <data name="Mix_Excluded" xml:space="preserve">
+    <value>Исключённые группы</value>
+  </data>
+  <data name="Mix_Reset" xml:space="preserve">
+    <value>Сбросить группы</value>
+  </data>
+  <data name="Mix_ConfirmReset" xml:space="preserve">
+    <value>Восстановить исходные группы микса?</value>
+  </data>
+  <data name="Mix_Uncertain" xml:space="preserve">
+    <value>Изменение не подтверждено. Проверьте рекомендации перед повторной попыткой.</value>
+  </data>
+  <data name="Mix_Ban" xml:space="preserve">
+    <value>Убрать из рекомендаций</value>
+  </data>
+  <data name="Mix_Allow" xml:space="preserve">
+    <value>Разрешить в рекомендациях</value>
+  </data>
+  <data name="Mix_Saved" xml:space="preserve">
+    <value>Настройка рекомендаций сохранена.</value>
+  </data>
+  <data name="Mix_Edited" xml:space="preserve">
+    <value>Изменено</value>
+  </data>
+  <data name="Mix_Preview" xml:space="preserve">
+    <value>Выберите трек, чтобы запустить микс. Щёлкните правой кнопкой мыши, чтобы изменить рекомендации.</value>
+  </data>
+  <data name="Tooltip_Seek" xml:space="preserve">
+    <value>Позиция воспроизведения</value>
+  </data>
+  <data name="Tooltip_Volume" xml:space="preserve">
+    <value>Громкость</value>
+  </data>
+  <data name="Key_Shift" xml:space="preserve">
+    <value>Shift</value>
+  </data>
+  <data name="Key_Space" xml:space="preserve">
+    <value>Пробел</value>
+  </data>
+  <data name="Settings_Playback" xml:space="preserve">
+    <value>Воспроизведение</value>
+  </data>
+  <data name="Settings_DownloadsAndCache" xml:space="preserve">
+    <value>Загрузки и кэш</value>
+  </data>
+  <data name="Settings_General" xml:space="preserve">
+    <value>Общие</value>
+  </data>
+  <data name="Settings_SleepDesc" xml:space="preserve">
+    <value>Приостанавливает воспроизведение по таймеру или в конце трека</value>
+  </data>
+  <data name="Settings_SleepLeftFormat" xml:space="preserve">
+    <value>Пауза через {0}</value>
+  </data>
+  <data name="Settings_RemoteLan" xml:space="preserve">
+    <value>Разрешить в локальной сети (LAN)</value>
+  </data>
+  <data name="Settings_DownloadFolderFail" xml:space="preserve">
+    <value>Не удалось использовать эту папку загрузок</value>
+  </data>
+  <data name="EQ_Reset" xml:space="preserve">
+    <value>Сбросить</value>
+  </data>
+  <data name="EQ_DbFormat" xml:space="preserve">
+    <value>{0} дБ</value>
+  </data>
+  <data name="Tooltip_More" xml:space="preserve">
+    <value>Ещё</value>
+  </data>
+  <data name="Period_7Days" xml:space="preserve">
+    <value>Последние 7 дней</value>
+  </data>
+  <data name="Period_30Days" xml:space="preserve">
+    <value>Последние 30 дней</value>
+  </data>
+  <data name="Period_All" xml:space="preserve">
+    <value>За всё время</value>
+  </data>
+  <data name="Period_Name" xml:space="preserve">
+    <value>Период</value>
+  </data>
+  <data name="Btn_Export" xml:space="preserve">
+    <value>Экспорт…</value>
+  </data>
+  <data name="Dialog_ExportFailTitle" xml:space="preserve">
+    <value>Не удалось экспортировать</value>
+  </data>
+  <data name="Dialog_ExportFailBody" xml:space="preserve">
+    <value>Не удалось сохранить в {0}</value>
+  </data>
+  <data name="Section_EPs" xml:space="preserve">
+    <value>Мини-альбомы</value>
+  </data>
+  <data name="Section_Singles" xml:space="preserve">
+    <value>Синглы</value>
+  </data>
+  <data name="Section_Compilations" xml:space="preserve">
+    <value>Сборники</value>
+  </data>
+  <data name="Menu_GoToAlbum" xml:space="preserve">
+    <value>Перейти к альбому</value>
+  </data>
+  <data name="Menu_SongDetails" xml:space="preserve">
+    <value>Сведения о треке</value>
+  </data>
+  <data name="Album_OpenFail" xml:space="preserve">
+    <value>Не удалось открыть альбом</value>
+  </data>
+  <data name="Release_album" xml:space="preserve">
+    <value>Альбом</value>
+  </data>
+  <data name="Release_ep" xml:space="preserve">
+    <value>Мини-альбом</value>
+  </data>
+  <data name="Release_single" xml:space="preserve">
+    <value>Сингл</value>
+  </data>
+  <data name="Release_compile" xml:space="preserve">
+    <value>Сборник</value>
+  </data>
+  <data name="Length_Minutes" xml:space="preserve">
+    <value>{0} мин</value>
+  </data>
+  <data name="Length_HoursMinutes" xml:space="preserve">
+    <value>{0} ч {1} мин</value>
+  </data>
+  <data name="Date_Format" xml:space="preserve">
+    <value>d MMMM yyyy 'г.'</value>
+    <comment>How a date such as "March 7, 2001" is written (.NET date format)</comment>
+  </data>
+  <data name="Details_LoadFail" xml:space="preserve">
+    <value>Не удалось загрузить сведения</value>
+  </data>
+  <data name="Details_Album" xml:space="preserve">
+    <value>Альбом</value>
+  </data>
+  <data name="Details_ReleaseDate" xml:space="preserve">
+    <value>Дата выхода</value>
+  </data>
+  <data name="Details_TrackNumber" xml:space="preserve">
+    <value>Номер трека</value>
+  </data>
+  <data name="Role_composer" xml:space="preserve">
+    <value>Композитор</value>
+  </data>
+  <data name="Role_author" xml:space="preserve">
+    <value>Автор текста</value>
+  </data>
+  <data name="Role_producer" xml:space="preserve">
+    <value>Продюсер</value>
+  </data>
+  <data name="Role_vocals" xml:space="preserve">
+    <value>Основной вокал</value>
+  </data>
+  <data name="Role_mixing" xml:space="preserve">
+    <value>Сведение</value>
+  </data>
+  <data name="Role_mastering" xml:space="preserve">
+    <value>Мастеринг</value>
+  </data>
+  <data name="Nav_Explore" xml:space="preserve">
+    <value>Обзор</value>
+  </data>
+  <data name="Explore_Picked" xml:space="preserve">
+    <value>Выбор Deezer</value>
+  </data>
+  <data name="Explore_Genres" xml:space="preserve">
+    <value>Жанры</value>
+  </data>
+  <data name="Explore_Radios" xml:space="preserve">
+    <value>Радио</value>
+  </data>
+  <data name="Results_LoadFail" xml:space="preserve">
+    <value>Не удалось загрузить результаты</value>
+  </data>
+  <data name="Search_Nothing" xml:space="preserve">
+    <value>Ничего не найдено.</value>
+  </data>
+  <data name="Search_Recent" xml:space="preserve">
+    <value>Недавние запросы</value>
+  </data>
+  <data name="Search_ClearRecent" xml:space="preserve">
+    <value>Очистить недавние запросы</value>
+  </data>
+  <data name="Search_More" xml:space="preserve">
+    <value>Ещё результаты</value>
+  </data>
+  <data name="Settings_PrivateListening" xml:space="preserve">
+    <value>Приватное прослушивание</value>
+  </data>
+  <data name="Settings_PrivateListeningDesc" xml:space="preserve">
+    <value>В приватном режиме отправка данных в Last.fm, ListenBrainz и Discord приостанавливается. История на устройстве сохраняется.</value>
+  </data>
+  <data name="Settings_ServiceSetUpFormat" xml:space="preserve">
+    <value>Сначала настройте {0} в терминальном приложении.</value>
+  </data>
+  <data name="PhoneRemote_ConnectCodeFormat" xml:space="preserve">
+    <value>Код для других устройств: {0}</value>
+  </data>
+  <data name="Btn_Save" xml:space="preserve">
+    <value>Сохранить</value>
+  </data>
+  <data name="Connect_NotReachable" xml:space="preserve">
+    <value>Недоступен</value>
+  </data>
+  <data name="Connect_Paired" xml:space="preserve">
+    <value>Сопряжено</value>
+  </data>
+  <data name="Connect_AsksForCode" xml:space="preserve">
+    <value>Запрашивает код сопряжения</value>
+  </data>
+  <data name="Connect_NoPlayers" xml:space="preserve">
+    <value>Плееров пока нет. Добавьте плеер в настройках, в разделе «Удалённое управление».</value>
+  </data>
+  <data name="Connect_OwnMusic" xml:space="preserve">
+    <value>Через Tailscale вы управляете тем, что играет на плеере. Песни выбирайте на самом плеере.</value>
+  </data>
+  <data name="Connect_TailnetNote" xml:space="preserve">
+    <value>Через Tailscale вы управляете тем, что играет на плеере. Можно ли также выбирать песни, зависит от его настроек.</value>
+  </data>
+  <data name="Dialog_OwnMusicTitle" xml:space="preserve">
+    <value>Этот плеер сам выбирает песни</value>
+  </data>
+  <data name="Dialog_ConnectPlayerBody" xml:space="preserve">
+    <value>Откройте сопряжение на плеере и введите его 6-значный код:</value>
+  </data>
+  <data name="Dialog_ConnectPlayerRejected" xml:space="preserve">
+    <value>Код не принят. Снова откройте сопряжение на плеере и введите новый код.</value>
+  </data>
+  <data name="Settings_FindDevices" xml:space="preserve">
+    <value>Поиск устройств</value>
+  </data>
+  <data name="Settings_FindOnNetwork" xml:space="preserve">
+    <value>В этой сети</value>
+  </data>
+  <data name="Settings_FindDevicesDesc" xml:space="preserve">
+    <value>С Tailscale Connect показывает плееры из списка ниже и не ищет в вашей сети.</value>
+  </data>
+  <data name="Settings_TailnetPlayers" xml:space="preserve">
+    <value>Плееры в вашей сети tailnet</value>
+  </data>
+  <data name="Settings_PlayerAddress" xml:space="preserve">
+    <value>Адрес плеера</value>
+  </data>
+  <data name="Settings_PlayerRefused" xml:space="preserve">
+    <value>Введите полный адрес HTTPS, который показывает плеер.</value>
+  </data>
+  <data name="Settings_SaveFail" xml:space="preserve">
+    <value>Не удалось сохранить настройку</value>
+  </data>
+  <data name="Settings_TailnetManaged" xml:space="preserve">
+    <value>Частично задано переменными окружения.</value>
+  </data>
+  <data name="Saved_Title" xml:space="preserve">
+    <value>Коллекции офлайн</value>
+  </data>
+  <data name="Saved_Save" xml:space="preserve">
+    <value>Сохранить офлайн…</value>
+  </data>
+  <data name="Saved_Checking" xml:space="preserve">
+    <value>Проверка размера загрузки…</value>
+  </data>
+  <data name="Saved_Counts" xml:space="preserve">
+    <value>Всего: {0} · В кеше: {1} · Не хватает: {2}</value>
+  </data>
+  <data name="Saved_Space" xml:space="preserve">
+    <value>Нужно {0} · Доступно {1}</value>
+  </data>
+  <data name="Saved_Skipped" xml:space="preserve">
+    <value>Пропущено: {0}</value>
+  </data>
+  <data name="Saved_Progress" xml:space="preserve">
+    <value>{0} из {1} треков · {2}</value>
+  </data>
+  <data name="Saved_Full" xml:space="preserve">
+    <value>Недостаточно места в кеше.</value>
+  </data>
+  <data name="Saved_Pending" xml:space="preserve">
+    <value>{0} · В ожидании</value>
+  </data>
+  <data name="Saved_Available" xml:space="preserve">
+    <value>Доступно офлайн: {0} из {1} треков</value>
+  </data>
+  <data name="Saved_Tracks" xml:space="preserve">
+    <value>Сохранённые треки</value>
+  </data>
+  <data name="Saved_Done" xml:space="preserve">
+    <value>Загрузка завершена</value>
+  </data>
+  <data name="Saved_Cancelled" xml:space="preserve">
+    <value>Загрузка отменена</value>
+  </data>
+  <data name="Saved_Busy" xml:space="preserve">
+    <value>Идёт другая загрузка. Откройте «Коллекции офлайн», чтобы управлять ею.</value>
+  </data>
+  <data name="Saved_Disabled" xml:space="preserve">
+    <value>Включите кеш мультимедиа в настройках.</value>
+  </data>
+  <data name="Saved_Changed" xml:space="preserve">
+    <value>Список или очередь изменились. Проверьте их и повторите попытку.</value>
+  </data>
+  <data name="Saved_Local" xml:space="preserve">
+    <value>Переключите воспроизведение на этот ПК и дождитесь обновления очереди.</value>
+  </data>
+  <data name="Saved_Error" xml:space="preserve">
+    <value>Не удалось завершить. Перед повторной попыткой проверьте список.</value>
+  </data>
+  <data name="Saved_Profile" xml:space="preserve">
+    <value>Войдите, чтобы открыть сохранённые коллекции.</value>
+  </data>
+  <data name="Saved_Empty" xml:space="preserve">
+    <value>Нет коллекций. Выберите «Сохранить офлайн» в альбоме, плейлисте или любимых треках.</value>
+  </data>
+  <data name="Saved_Forget" xml:space="preserve">
+    <value>Удалить локальную копию</value>
+  </data>
+  <data name="Saved_RemoveQuestion" xml:space="preserve">
+    <value>Удалить «{0}» с этого ПК? Общие треки останутся доступны.</value>
+  </data>
+  <data name="Saved_Refresh" xml:space="preserve">
+    <value>Обновить копию…</value>
+  </data>
+  <data name="Saved_Reload" xml:space="preserve">
+    <value>Перечитать коллекции</value>
+  </data>
+  <data name="Tune_Title" xml:space="preserve">
+    <value>Настроить рекомендации</value>
+  </data>
+  <data name="Tune_Included" xml:space="preserve">
+    <value>Включённые исполнители</value>
+  </data>
+  <data name="Tune_Artists" xml:space="preserve">
+    <value>Исключённые исполнители</value>
+  </data>
+  <data name="Tune_Tracks" xml:space="preserve">
+    <value>Исключённые треки</value>
+  </data>
+  <data name="Tune_ArtistQuestion" xml:space="preserve">
+    <value>Снова разрешить этого исполнителя в рекомендациях?</value>
+  </data>
+  <data name="Tune_TrackQuestion" xml:space="preserve">
+    <value>Снова разрешить этот трек в рекомендациях?</value>
+  </data>
+  <data name="Tune_BlockQuestion" xml:space="preserve">
+    <value>Исключить исполнителя из рекомендаций?</value>
+  </data>
+  <data name="Tune_AllowArtist" xml:space="preserve">
+    <value>Снова разрешить исполнителя</value>
+  </data>
+  <data name="Tune_AllowTrack" xml:space="preserve">
+    <value>Снова разрешить трек</value>
+  </data>
+  <data name="Tune_Block" xml:space="preserve">
+    <value>Заблокировать исполнителя</value>
+  </data>
+  <data name="Tune_Empty" xml:space="preserve">
+    <value>Нет</value>
+  </data>
+  <data name="Tune_Failed" xml:space="preserve">
+    <value>Не удалось загрузить рекомендации.</value>
+  </data>
+  <data name="Tune_Saved" xml:space="preserve">
+    <value>Настройки рекомендаций сохранены.</value>
+  </data>
+  <data name="Tune_Uncertain" xml:space="preserve">
+    <value>Изменение не подтверждено. Проверьте список ещё раз.</value>
+  </data>
+  <data name="Tune_Next" xml:space="preserve">
+    <value>Далее</value>
+  </data>
+  <data name="Tune_Refresh" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="Tune_Id" xml:space="preserve">
+    <value>Идентификатор: {0}</value>
+  </data>
+  <data name="Tune_Row" xml:space="preserve">
+    <value>Строка {0}</value>
+  </data>
+  <data name="Tune_Ban" xml:space="preserve">
+    <value>Исключить из рекомендаций…</value>
+  </data>
+  <data name="Tune_Allow" xml:space="preserve">
+    <value>Разрешить в рекомендациях…</value>
+  </data>
+  <data name="Filter_Title" xml:space="preserve">
+    <value>Фильтровать контент, созданный ИИ</value>
+  </data>
+  <data name="Filter_Account" xml:space="preserve">
+    <value>Изменения сразу применяются к аккаунту Deezer.</value>
+  </data>
+  <data name="Filter_Saving" xml:space="preserve">
+    <value>Сохранение…</value>
+  </data>
+  <data name="Filter_Unavailable" xml:space="preserve">
+    <value>Не удалось загрузить настройку.</value>
+  </data>
+  <data name="Filter_Unconfirmed" xml:space="preserve">
+    <value>Deezer не подтвердил изменение. Обновите данные, чтобы проверить настройку.</value>
+  </data>
+  <data name="Filter_Rejected" xml:space="preserve">
+    <value>Deezer отклонил изменение.</value>
+  </data>
+  <data name="Filter_Different" xml:space="preserve">
+    <value>Deezer вернул другое значение. Переключатель показывает полученное значение.</value>
+  </data>
+  <data name="Pod_Mine" xml:space="preserve">
+    <value>Мои подкасты</value>
+  </data>
+  <data name="Pod_Latest" xml:space="preserve">
+    <value>Новые выпуски</value>
+  </data>
+  <data name="Pod_Follow" xml:space="preserve">
+    <value>Подписаться</value>
+  </data>
+  <data name="Pod_Unfollow" xml:space="preserve">
+    <value>Отписаться</value>
+  </data>
+  <data name="Pod_Empty" xml:space="preserve">
+    <value>Найдите подкаст и подпишитесь на него, чтобы видеть его выпуски на этом компьютере.</value>
+  </data>
+  <data name="Pod_NoShows" xml:space="preserve">
+    <value>Подкастов не найдено.</value>
+  </data>
+  <data name="Pod_NoEpisodes" xml:space="preserve">
+    <value>Пока нет выпусков.</value>
+  </data>
+  <data name="Pod_Played" xml:space="preserve">
+    <value>Прослушано</value>
+  </data>
+  <data name="Pod_PlayedAction" xml:space="preserve">
+    <value>Отметить как прослушанное</value>
+  </data>
+  <data name="Pod_UnplayedAction" xml:space="preserve">
+    <value>Отметить как непрослушанное</value>
+  </data>
+  <data name="Pod_Partial" xml:space="preserve">
+    <value>Не удалось загрузить некоторые подкасты. Обновите список, чтобы повторить попытку.</value>
+  </data>
+  <data name="Pod_EditFailed" xml:space="preserve">
+    <value>Изменение не подтверждено. Обновите список и проверьте результат перед повторной попыткой.</value>
+  </data>
+  <data name="Pod_Back" xml:space="preserve">
+    <value>Назад на 15 секунд</value>
+  </data>
+  <data name="Pod_Forward" xml:space="preserve">
+    <value>Вперёд на 30 секунд</value>
+  </data>
+  <data name="Files_Title" xml:space="preserve">
+    <value>Загрузки</value>
+  </data>
+  <data name="Files_Group" xml:space="preserve">
+    <value>Папки по исполнителям и альбомам</value>
+  </data>
+  <data name="Files_Tags" xml:space="preserve">
+    <value>Загрузить дополнительные теги</value>
+  </data>
+  <data name="Files_TagHelp" xml:space="preserve">
+    <value>Исполнитель альбома, номер диска, жанр и ISRC при наличии.</value>
+  </data>
+  <data name="Files_Cancel" xml:space="preserve">
+    <value>Отменить загрузку</value>
+  </data>
+  <data name="Files_Check" xml:space="preserve">
+    <value>Проверьте раздел «Загрузки» перед повторной попыткой.</value>
+  </data>
+  <data name="Files_Empty" xml:space="preserve">
+    <value>Выберите «Скачать» для трека, альбома или плейлиста.</value>
+  </data>
+  <data name="Files_Permission" xml:space="preserve">
+    <value>Выберите папку загрузок с правом записи.</value>
+  </data>
+  <data name="Files_Error" xml:space="preserve">
+    <value>Не удалось обновить список загрузок.</value>
+  </data>
+  <data name="Files_Full" xml:space="preserve">
+    <value>Уберите завершённые загрузки из списка, чтобы освободить место.</value>
+  </data>
+  <data name="Files_Canceled" xml:space="preserve">
+    <value>Загрузка отменена</value>
+  </data>
+  <data name="Files_Done" xml:space="preserve">
+    <value>Скачивание завершено</value>
+  </data>
+  <data name="Files_Failed" xml:space="preserve">
+    <value>Не удалось загрузить.</value>
+  </data>
+  <data name="Files_Quality" xml:space="preserve">
+    <value>Качество загрузки</value>
+  </data>
+  <data name="Files_Lyrics" xml:space="preserve">
+    <value>Встроить текст песни</value>
+  </data>
+  <data name="Files_Running" xml:space="preserve">
+    <value>Скачивание…</value>
+  </data>
+  <data name="Files_Flac" xml:space="preserve">
+    <value>HiFi (FLAC)</value>
+  </data>
+  <data name="Files_High" xml:space="preserve">
+    <value>Высокое (MP3 320)</value>
+  </data>
+  <data name="Files_Next" xml:space="preserve">
+    <value>Следующая страница</value>
+  </data>
+  <data name="Files_Normal" xml:space="preserve">
+    <value>Обычное (MP3 128)</value>
+  </data>
+  <data name="Files_Keep" xml:space="preserve">
+    <value>Если выключено, файлы сохранят исходное качество и теги.</value>
+  </data>
+  <data name="Files_Pending" xml:space="preserve">
+    <value>В ожидании</value>
+  </data>
+  <data name="Files_Playlist" xml:space="preserve">
+    <value>Плейлист</value>
+  </data>
+  <data name="Files_Preview" xml:space="preserve">
+    <value>Только фрагмент</value>
+  </data>
+  <data name="Files_Previous" xml:space="preserve">
+    <value>Предыдущая страница</value>
+  </data>
+  <data name="Files_Replace" xml:space="preserve">
+    <value>Заменить существующие файлы</value>
+  </data>
+  <data name="Files_Changed" xml:space="preserve">
+    <value>Состояние загрузки изменилось. Проверьте ход загрузки.</value>
+  </data>
+  <data name="Files_Track" xml:space="preserve">
+    <value>Трек</value>
+  </data>
+  <data name="Files_Album" xml:space="preserve">
+    <value>Альбом</value>
+  </data>
+  <data name="Files_Open" xml:space="preserve">
+    <value>Открыть папку</value>
+  </data>
+  <data name="Files_OpenError" xml:space="preserve">
+    <value>Не удалось открыть папку загрузок.</value>
+  </data>
+  <data name="Move_Action" xml:space="preserve">
+    <value>Переместить трек…</value>
+  </data>
+  <data name="Move_Title" xml:space="preserve">
+    <value>Переместить трек</value>
+  </data>
+  <data name="Move_Position" xml:space="preserve">
+    <value>Новая позиция</value>
+  </data>
+  <data name="Move_Preview" xml:space="preserve">
+    <value>Предпросмотр плейлиста</value>
+  </data>
+  <data name="Move_Row" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Move_Repeated" xml:space="preserve">
+    <value>В плейлисте есть повторяющиеся треки. Deezer не указывает, какой экземпляр будет перемещён.</value>
+  </data>
+  <data name="Move_Changed" xml:space="preserve">
+    <value>После сохранения плейлист изменился. Обновите его, чтобы проверить порядок треков.</value>
+  </data>
+  <data name="Move_Unconfirmed" xml:space="preserve">
+    <value>Не удалось подтвердить перемещение. Обновите плейлист и проверьте порядок треков перед следующей попыткой.</value>
   </data>
 </root>

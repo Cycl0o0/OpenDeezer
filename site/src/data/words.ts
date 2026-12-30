@@ -6,5 +6,8 @@ const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').rep
 export const words = (command: string) =>
   command
     .split('\n')
-    .map((line) => line.split(' ').map((w) => `<span class="w">${escape(w)}</span>`).join(' '))
+    .map((line) => `<span class="line">${line.split(' ').map((w) => `<span class="w">${escape(w)}</span>`).join(' ')}</span>`)
     .join('\n');
+
+// Text with `backticks` around code, as HTML.
+export const prose = (s: string) => escape(s).replace(/`([^`]+)`/g, '<code>$1</code>');

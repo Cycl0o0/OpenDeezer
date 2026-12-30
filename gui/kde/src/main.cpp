@@ -1,6 +1,5 @@
-// OpenDeezer (KDE) entry point. Qt6 Widgets follows the system Breeze QStyle on
-// Plasma with zero effort, so the window looks native; only the accent widgets
-// are restyled Deezer-purple (see MainWindow::buildTransport).
+// OpenDeezer (KDE) entry point. Qt6 Widgets follows the system Breeze QStyle and
+// colors on Plasma; the app only changes the accent color (see theme.h).
 #include <QApplication>
 #include <QIcon>
 #include <QLibraryInfo>
@@ -8,6 +7,7 @@
 #include <QTranslator>
 
 #include "mainwindow.h"
+#include "theme.h"
 
 // Exported so the unified Linux launcher (gui/linux) can dlopen this backend as
 // libopendeezer-qt.so and call opendeezer_run; the standalone opendeezer-kde
@@ -50,11 +50,12 @@ int opendeezer_run(int argc, char **argv) {
 
     // Localization: install the embedded catalog for the current system locale
     // (RESOURCE_PREFIX /i18n, filenames opendeezer_<lang>.qm). With no matching
-    // .qm the English source strings are used unchanged. Qt Widgets mirror their
+    // .qm the window is in English, whose catalog has the plurals. Qt Widgets mirror their
     // layouts for right-to-left locales once the layout direction is set.
     auto *translator = new QTranslator(&app);
     if (translator->load(QLocale(), QStringLiteral("opendeezer"),
-                         QStringLiteral("_"), QStringLiteral(":/i18n")))
+                         QStringLiteral("_"), QStringLiteral(":/i18n"))
+        || translator->load(QStringLiteral(":/i18n/opendeezer_en")))
         app.installTranslator(translator);
     // Stock dialog buttons (OK/Cancel/…) come from Qt's own catalog; best-effort.
     auto *qtBase = new QTranslator(&app);
@@ -63,8 +64,9 @@ int opendeezer_run(int argc, char **argv) {
         app.installTranslator(qtBase);
     QApplication::setLayoutDirection(QLocale().textDirection());
 
+    theme::install(app);
+
     MainWindow w;
-    w.resize(1100, 720);
     w.show();
     return app.exec();
 }

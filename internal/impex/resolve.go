@@ -39,48 +39,112 @@ type ImportResult struct {
 	Unmatched  []Row          // rows that resolved to nothing
 }
 
-// ImportPlaylist resolves rows against Deezer (ISRC first, then a fuzzy
-// artist+title search) and creates a playlist with everything that matched.
-// progress, when non-nil, is called after each row with i = rows processed so
-// far (1..total). Unmatched rows are collected, not fatal; only zero matches
-// (or a creation failure) is an error — the partial result is still returned
-// so the caller can show what went wrong.
-func ImportPlaylist(ctx context.Context, r Resolver, pc PlaylistCreator, title string,
-	rows []Row, progress func(i, total int, matched bool)) (*ImportResult, error) {
-	res := &ImportResult{}
+// Preview is a resolve with no write. Matched tracks are in input order.
+type Preview struct {
+	Matched   []deezer.Track
+	Unmatched []Row
+}
+
+// ResolveRows resolves rows and does not create a playlist. A stored track id
+// is kept as itself and is not searched. progress, when non-nil, is called
+// after each row with i = rows processed so far (1..total).
+func ResolveRows(ctx context.Context, r Resolver, rows []Row, progress func(i, total int, matched bool)) (Preview, error) {
+	var prev Preview
 	total := len(rows)
 	for i, row := range rows {
 		if err := ctx.Err(); err != nil {
-			return res, err
+			return prev, err
 		}
 		t, ok := resolveRow(r, row)
 		if ok {
-			res.Matched = append(res.Matched, t)
+			prev.Matched = append(prev.Matched, t)
 		} else {
-			res.Unmatched = append(res.Unmatched, row)
+			prev.Unmatched = append(prev.Unmatched, row)
 		}
 		if progress != nil {
 			progress(i+1, total, ok)
 		}
 	}
+	return prev, nil
+}
+
+// CommitPlaylist creates the playlist from ids that were already resolved.
+// It does not look anything up. An empty id list is no_match.
+func CommitPlaylist(pc PlaylistCreator, title string, ids []string) (string, error) {
+	if pc == nil || len(ids) == 0 {
+		return "", &Error{Code: "no_match"}
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = "Playlist"
+	}
+	id, err := pc.CreatePlaylist(title, ids)
+	if err != nil {
+		return "", fmt.Errorf("create playlist: %w", err)
+	}
+	if strings.TrimSpace(id) == "" {
+		return "", &Error{Code: "failed"}
+	}
+	return id, nil
+}
+
+// ImportPlaylist resolves rows against Deezer (ISRC first, then a fuzzy
+// artist+title search) and creates a playlist with everything that matched.
+// progress, when non-nil, is called after each row with i = rows processed so
+// far (1..total). Unmatched rows are collected, not fatal; only zero matches
+// (or a creation failure) is an error — the partial result is still returned
+// so the caller can show what went wrong. The command line uses this. A screen
+// uses ResolveRows, shows the rows, then CommitPlaylist.
+func ImportPlaylist(ctx context.Context, r Resolver, pc PlaylistCreator, title string,
+	rows []Row, progress func(i, total int, matched bool)) (*ImportResult, error) {
+	prev, err := ResolveRows(ctx, r, rows, progress)
+	res := &ImportResult{Matched: prev.Matched, Unmatched: prev.Unmatched}
+	if err != nil {
+		return res, err
+	}
 	if len(res.Matched) == 0 {
-		return res, fmt.Errorf("no rows matched a Deezer track (%d tried)", total)
+		return res, fmt.Errorf("no rows matched a Deezer track (%d tried)", len(rows))
 	}
 	ids := make([]string, len(res.Matched))
 	for i, t := range res.Matched {
 		ids[i] = t.ID
 	}
-	id, err := pc.CreatePlaylist(title, ids)
+	id, err := CommitPlaylist(pc, title, ids)
 	if err != nil {
-		return res, fmt.Errorf("create playlist: %w", err)
+		return res, err
 	}
 	res.PlaylistID = id
 	return res, nil
 }
 
-// resolveRow tries ISRC first (exact, catalog-level id), then a fuzzy
-// artist+title search.
+// knownTrackID reports whether id is a Deezer track id. It does not use the
+// network. A title, a path, or an album id is not a track id.
+func knownTrackID(id string) bool {
+	id = strings.TrimSpace(id)
+	if id == "" || strings.ContainsAny(id, " \t\r\n/") {
+		return false
+	}
+	link, err := deezer.ParseLink("https://www.deezer.com/track/" + id)
+	return err == nil && link.Kind == "track" && link.ID == id
+}
+
+// resolveRow keeps a stored Deezer track id without a lookup. Otherwise it
+// tries ISRC first, then a fuzzy artist+title search. NoSearch skips that
+// lookup: a JSON row without an id is unmatched.
 func resolveRow(r Resolver, row Row) (deezer.Track, bool) {
+	if id := strings.TrimSpace(row.ID); id != "" {
+		if !knownTrackID(id) {
+			return deezer.Track{}, false
+		}
+		t := deezer.Track{ID: id, Name: row.Title, AlbumName: row.Album}
+		if a := strings.TrimSpace(row.Artist); a != "" {
+			t.Artists = []deezer.Artist{{Name: a}}
+		}
+		return t, true
+	}
+	if row.NoSearch {
+		return deezer.Track{}, false
+	}
 	if isrc := strings.TrimSpace(row.ISRC); isrc != "" {
 		if t, err := r.ByISRC(isrc); err == nil && t.ID != "" {
 			return t, true

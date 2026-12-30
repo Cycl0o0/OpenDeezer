@@ -1,18 +1,32 @@
 #include "mainwindow.h"
+#include "ask.h"
+#include "details.h"
+#include "flowpage.h"
+#include "historyperiod.h"
+#include "layout.h"
+#include "recommendations.h"
+#include "offlineshelf.h"
+#include "downloads.h"
 #include "logindialog.h"
 #include "mpris.h"
 #include "settingsdialog.h"
+#include "theme.h"
 
 #include <QAction>
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QBrush>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QColor>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QSpinBox>
+#include <atomic>
+#include <memory>
 #include <QDir>
 #include <QDockWidget>
 #include <QFile>
@@ -24,6 +38,12 @@
 #include <QIcon>
 #include <QImage>
 #include <QInputDialog>
+#include <QComboBox>
+#include <QFormLayout>
+#include <QFutureWatcher>
+#include <QPersistentModelIndex>
+#include <QPlainTextEdit>
+#include <QScopedValueRollback>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -37,6 +57,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPalette>
 #include <QPixmap>
 #include <QProxyStyle>
 #include <QPushButton>
@@ -58,6 +79,8 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QtConcurrent>
+
+#include <utility> // std::exchange
 
 // The Go engine's C API. Built by build.sh into lib/libdeezercore.{a,h}.
 extern "C" {
@@ -85,13 +108,6 @@ extern "C" int   DZReplayGain(void);            // 1=on, 0=off
 // builds against an older generated header; identical redeclarations are
 // harmless. *JSON results are malloc'd C strings — free with DZFree. Mutations
 // return int (1 = ok, 0 = fail).
-extern "C" int   DZAddFavorite(char *trackID);
-extern "C" int   DZRemoveFavorite(char *trackID);
-extern "C" int   DZAddToPlaylist(char *playlistID, char *trackID);
-extern "C" int   DZRemoveFromPlaylist(char *playlistID, char *trackID);
-extern "C" char *DZCreatePlaylist(char *title);            // {"id":"..."}
-extern "C" int   DZRenamePlaylist(char *playlistID, char *title);
-extern "C" int   DZDeletePlaylist(char *playlistID);
 extern "C" char *DZFlowJSON(void);                         // {tracks:[...]}
 extern "C" char *DZSearchPodcastsJSON(char *q);            // {podcasts:[...]}
 extern "C" char *DZPodcastEpisodesJSON(char *podcastID);   // {episodes:[...]}
@@ -105,15 +121,9 @@ extern "C" void  DZSetCrossfadeMS(int ms);
 extern "C" int   DZCrossfadeMS(void);
 extern "C" void  DZPreload(char *trackID, long long durationMs);
 
-// Track downloads (premium-only). Redeclared here (like the blocks above) so
-// the GUI still builds against an older generated header; identical
-// redeclarations are harmless. DZDownloadTrack returns a malloc'd JSON string —
-// {"path":"..."} on success, {"error":"..."} on failure — free with DZFree;
-// pass "" for destDir to save into the shared default download folder.
-// DZDownloadDir returns that folder (malloc'd — free with DZFree);
+// DZDownloadDir returns the configured download folder (malloc'd — free with DZFree);
 // DZSetDownloadDir sets it (1 = ok, 0 = fail). DZIsPreview reports whether the
 // engine is currently streaming a 30-second preview (1 = yes, 0 = no).
-extern "C" char *DZDownloadTrack(char *trackID, char *destDir);
 extern "C" char *DZDownloadDir(void);
 extern "C" int   DZSetDownloadDir(char *path);
 extern "C" int   DZIsPreview(void);
@@ -121,7 +131,9 @@ extern "C" int   DZIsPreview(void);
 // OpenDeezer Connect (LAN device transfer). Redeclared here (like the blocks
 // above) so the GUI still builds against an older generated header; identical
 // redeclarations are harmless. char* results are malloc'd — free with DZFree.
-extern "C" char *DZDiscoverDevices(int timeoutMS); // JSON [{name,addr,client,version}]
+extern "C" int DZNewDeviceScan();
+extern "C" void DZCancelDeviceScan(int id);
+extern "C" char *DZRunDeviceScan(int id, int timeoutMS); // JSON [{name,addr,client,version}]
 extern "C" int   DZConnectDevice(char *addr);      // 1 ok, 0 fail; addr = host:port
 extern "C" void  DZDisconnectDevice(void);         // return playback to this computer
 extern "C" char *DZConnectedDevice(void);          // host:port ("" if local)
@@ -168,16 +180,13 @@ extern "C" int DZLoginErrorKind(void);
 // builds against an older generated header; identical redeclarations are
 // harmless. *JSON results are malloc'd C strings — free with DZFree.
 //   DZTrackMixJSON / DZArtistMixJSON: "Start radio" mixes — {"tracks":[...]},
-//     the exact wire shape DZFlowJSON returns, so the Flow parse+play path is
+//     the same wire shape as a Flow page, so the track parser is
 //     reused. Seeded from a track / an artist respectively.
 //   DZHistoryRecentJSON(n): the newest n local listening-history entries as a
 //     JSON array [{trackId,title,artist,album,startedAt,durationPlayedSec}]
 //     (newest first; n<=0 = all; "[]" when unavailable).
 //   DZHistoryStatsJSON(sinceDays): {"topTracks":[{trackId,title,artist,plays,
 //     totalSec}],"topArtists":[{artist,plays,totalSec}],"totalSeconds":N}.
-//   DZDownloadAlbum / DZDownloadPlaylist: batch download of a whole album /
-//     playlist to the shared download folder — {"saved":N,"failed":N,"dir":
-//     "...","error":""} — blocking + premium-only, like DZDownloadTrack.
 //   DZQueueSet(js): replace the engine-side queue with the GUI's (js = JSON
 //     array in the shared wire shape); 1 = ok, 0 = parse error. Once its cursor
 //     is aligned (DZQueueSetIndex) the engine owns natural-finish auto-advance.
@@ -188,11 +197,25 @@ extern "C" char *DZTrackMixJSON(char *id);
 extern "C" char *DZArtistMixJSON(char *id);
 extern "C" char *DZHistoryRecentJSON(int n);
 extern "C" char *DZHistoryStatsJSON(int sinceDays);
-extern "C" char *DZDownloadAlbum(char *id);
-extern "C" char *DZDownloadPlaylist(char *id);
 extern "C" int   DZQueueSet(char *js);
 extern "C" void  DZQueueSetIndex(int i);
 extern "C" int   DZQueueIndex(void);
+extern "C" int   DZAutoplay(void);
+extern "C" void  DZSetAutoplay(int on);
+extern "C" int   DZAutoplayOffered(void);
+extern "C" char *DZAutoplayOffer(void);
+extern "C" void  DZAnswerAutoplay(int yes);
+extern "C" int   DZAutoplayMissCount(void);
+extern "C" int   DZSleepTimerEndOfTrack(void);
+
+// Deezer links. Redeclared here (like the blocks above) so the GUI still
+// builds against an older generated header; identical redeclarations are
+// harmless. DZResolveLinkJSON and DZShareURL are malloc'd — free with DZFree.
+// DZLooksLikeLink is 1 for one Deezer link and 0 for a search. This app does
+// not register as a handler for these links.
+extern "C" int   DZLooksLikeLink(char *raw);
+extern "C" char *DZResolveLinkJSON(char *raw);
+extern "C" char *DZShareURL(char *kind, char *id);
 
 // v3.0.0 additions. Redeclared here (like the blocks above) so the GUI still
 // builds against an older generated header; identical redeclarations are
@@ -223,9 +246,12 @@ extern "C" char *DZFavoriteIDsJSON(void); // ["<trackId>", ...]
 //     premium-only, like DZDownloadTrack. Returns {"key":"<id>","path":"...",
 //     "error":""}; the "key" identifies the stored track (feeds the offline mirror).
 extern "C" char *DZQueueJSON(void);
-extern "C" void  DZQueueRemove(int i);
-extern "C" void  DZQueueMove(int from, int to);
-extern "C" void  DZQueueInsertNext(char *js);
+extern "C" long long DZQueueVersion(void);
+extern "C" int   DZQueueRemove(int i);
+extern "C" int   DZQueueMove(int from, int to);
+extern "C" int   DZQueueInsertNext(char *js);
+extern "C" int   DZQueueAdd(char *id, int next);
+extern "C" int   DZQueueJump(int i);
 extern "C" char *DZDownloadForOffline(char *trackID);
 
 // v4.0.0 additions — session restore, Family profiles, cache inspection,
@@ -234,14 +260,44 @@ extern "C" char *DZDownloadForOffline(char *trackID);
 extern "C" void  DZTightenConfig(void);
 extern "C" int   DZSessionSave(void);
 extern "C" char *DZSessionJSON(void);
-extern "C" int   DZSessionResume(void);
-extern "C" int   DZSessionClear(void);
+// For the listener with this DZListenerKey, taken when they asked: 0, and nothing is
+// done, when somebody else is logged in by the time a worker calls.
+extern "C" int   DZSessionResumeFor(char *listener);
+extern "C" int   DZSessionClearFor(char *listener);
 extern "C" char *DZProfilesJSON(void);
 extern "C" int   DZSwitchProfile(char *userID);
 extern "C" char *DZCacheJSON(void);
 extern "C" int   DZCacheRemove(char *trackID);
 extern "C" int   DZCacheClear(void);
 extern "C" int   DZConnectNeedsPairing(void);
+
+// v4.1 addition — collaborative playlists. Redeclared here so the GUI still
+// compiles against an older generated header.
+extern "C" char *DZPlaylistInfoJSON(char *id); // {playlist:{...,ownerId,collaborative,canEdit}}
+
+// v4.1 additions. Redeclared here (like the blocks above) so the GUI still
+// builds against an older generated header; identical redeclarations are
+// harmless.
+//   DZOfflineMode: 1 while the engine runs without a Deezer session because the
+//     launch login found no network. DZPlay and the engine queue then play the
+//     tracks DZCacheJSON lists and refuse every other one.
+//   DZPairDevice(addr, code): trade the 6-digit code shown on the device at addr
+//     (host:port) for a session kept for later DZConnectDevice calls. 1 = paired.
+//     Blocking (network). It only says yes or no, never why.
+extern "C" int   DZOfflineMode(void);
+extern "C" char *DZOfflineListenerKey(void);
+extern "C" int   DZPairDevice(char *addr, char *code);
+// Tailscale: Connect can list the players of the user's tailnet instead of searching this
+// network. DZTailnetStatusJSON says which; free with DZFree. DZConnectedOwnMusic is 1 while
+// the connected device plays its own queue and takes no songs from here, as those players
+// do. DZDeviceNext and DZDevicePrev move it through that queue; they block.
+extern "C" char *DZTailnetStatusJSON(void);
+extern "C" int   DZConnectedOwnMusic(void);
+extern "C" void  DZDeviceNext(void);
+extern "C" void  DZDevicePrev(void);
+// Moves when a track becomes playable offline, is evicted or removed, or the
+// cache is switched on or off. Cheap; tick() reloads DZCacheJSON only then.
+extern "C" long long DZCacheVersion(void);
 
 namespace {
 
@@ -259,8 +315,6 @@ public:
         return QProxyStyle::styleHint(hint, opt, w, ret);
     }
 };
-
-const char *kAccent = "#A238FF"; // Deezer "Electric Violet"
 
 // --- small helpers ---------------------------------------------------------
 
@@ -280,16 +334,22 @@ QByteArray takeJson(char *s) {
     return b;
 }
 
+// For a worker that starts something: with a full thread pool its turn may only come
+// once somebody else is listening. owner is empty offline, where there is nobody to
+// mix up.
+bool stillFor(const QByteArray &owner) {
+    return owner.isEmpty() || takeJson(DZListenerKey()) == owner;
+}
+
+// Upper end of the seek slider, which counts in seconds.
+int seekSeconds(qint64 ms) { return static_cast<int>(qMax<qint64>(1, ms / 1000)); }
+
 QString timeText(qint64 ms) {
     const qint64 s = qMax<qint64>(0, ms) / 1000;
     return QString::asprintf("%lld:%02lld", s / 60, s % 60);
 }
 
-QPixmap placeholderPix(int size) {
-    QPixmap pm(size, size);
-    pm.fill(QColor("#2A1840")); // deep purple placeholder until art arrives
-    return pm;
-}
+QPixmap placeholderPix(int size) { return theme::artPlaceholder(size); }
 QIcon placeholderIcon() { return QIcon(placeholderPix(40)); }
 
 Track parseTrack(const QJsonObject &o) {
@@ -301,6 +361,7 @@ Track parseTrack(const QJsonObject &o) {
     t.albumName  = o.value("albumName").toString();
     t.artworkUrl = o.value("artworkUrl").toString();
     t.isExplicit = o.value("explicit").toBool();
+    t.isEpisode  = o.value("kind").toString() == QLatin1String("episode");
     // First artist's id — used to open the artist view from a track.
     // DZNowPlayingJSON now exposes "artistId" directly (covers both local and
     // remote/Connect tracks); fall back to artists[0].id for full track objects
@@ -312,6 +373,66 @@ Track parseTrack(const QJsonObject &o) {
             t.artistId = as.first().toObject().value("id").toString();
     }
     return t;
+}
+
+// Highlights the active row of a list: bold as well as colored, so it does not
+// depend on color alone.
+void markActive(QListWidgetItem *it, bool active) {
+    QFont f = it->font();
+    f.setBold(active);
+    it->setFont(f);
+    it->setForeground(active ? QBrush(theme::accentText()) : QBrush());
+}
+
+// A small outlined tag of the transport bar. It takes the text color and a
+// size relative to the font, so it follows the theme and the text scale.
+QLabel *makeBadge(const QString &text) {
+    auto *l = new QLabel(text);
+    QFont f = l->font();
+    f.setPointSizeF(qMax(1.0, f.pointSizeF() * 0.8));
+    f.setBold(true);
+    l->setFont(f);
+    l->setAlignment(Qt::AlignCenter);
+    l->setFrameStyle(QFrame::Box | QFrame::Plain);
+    l->setContentsMargins(3, 0, 3, 0);
+    l->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    l->setVisible(false);
+    return l;
+}
+
+// An icon-only button. text is spoken by screen readers and shown as the tooltip,
+// and stands in for the icon when the icon theme does not have it.
+QToolButton *iconButton(const QIcon &icon, const QString &text) {
+    auto *b = new QToolButton;
+    b->setIcon(icon);
+    if (icon.isNull())
+        b->setText(text);
+    b->setIconSize(QSize(22, 22));
+    b->setAutoRaise(true);
+    b->setAccessibleName(text);
+    b->setToolTip(text);
+    return b;
+}
+
+// A row for playback controls or a timeline. Both run left to right in every
+// language: their icons are not mirrored, so in a mirrored row "next" would
+// point back at the play button.
+QWidget *leftToRightRow() {
+    auto *w = new QWidget;
+    w->setLayoutDirection(Qt::LeftToRight);
+    auto *row = new QHBoxLayout(w);
+    row->setContentsMargins(0, 0, 0, 0);
+    return w;
+}
+
+QToolButton *backButton() {
+    auto *b = new QToolButton;
+    // SP_ArrowBack points the right way in right-to-left languages.
+    b->setIcon(b->style()->standardIcon(QStyle::SP_ArrowBack));
+    b->setText(QCoreApplication::translate("MainWindow", "Back"));
+    b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    b->setAutoRaise(true);
+    return b;
 }
 
 // Track title with a leading explicit-content "E" badge (the 🅴 glyph, matching
@@ -355,9 +476,13 @@ Playlist parsePlaylist(const QJsonObject &o) {
     Playlist p;
     p.id         = o.value("id").toString();
     p.name       = o.value("name").toString();
+    p.ownerId    = o.value("ownerId").toString();
     p.owner      = o.value("owner").toString();
     p.trackCount = o.value("trackCount").toInt();
     p.artworkUrl = o.value("artworkUrl").toString();
+    // Absent unless set: only the library listing and DZPlaylistInfoJSON say.
+    p.collaborative = o.value("collaborative").toBool();
+    p.canEdit       = o.value("canEdit").toBool();
     return p;
 }
 Podcast parsePodcast(const QJsonObject &o) {
@@ -377,6 +502,7 @@ Episode parseEpisode(const QJsonObject &o) {
     e.artworkUrl  = o.value("artworkUrl").toString();
     e.durationMs  = static_cast<qint64>(o.value("durationMs").toDouble());
     e.releaseDate = o.value("releaseDate").toString();
+    e.podcastName = o.value("podcastName").toString();
     return e;
 }
 
@@ -386,6 +512,15 @@ QVector<Track> parseTracks(const QByteArray &json) {
     for (const QJsonValue &v : obj.value("tracks").toArray())
         out.push_back(parseTrack(v.toObject()));
     return out;
+}
+
+// Blank, unparseable, or an object with a non-empty "error" string. A
+// successful empty list is {"tracks":[]} and is not a failure.
+bool jsonFailed(const QByteArray &json) {
+    const QJsonDocument doc = QJsonDocument::fromJson(json);
+    if (!doc.isObject())
+        return true;
+    return !doc.object().value(QStringLiteral("error")).toString().isEmpty();
 }
 
 // Serialize one Track to the shared wire shape consumed by DZQueueSet /
@@ -429,6 +564,17 @@ QVector<Track> parseQueue(const QByteArray &json, int *outIndex = nullptr) {
     return out;
 }
 
+// Id sequence of a queue snapshot. A refused edit leaves this unchanged.
+static QString trackIdSeq(const QVector<Track> &rows) {
+    QString out;
+    for (int i = 0; i < rows.size(); ++i) {
+        if (i)
+            out += QLatin1Char('\n');
+        out += rows[i].id;
+    }
+    return out;
+}
+
 // DZProfilesJSON returns a bare JSON array of Family member records
 // [{userId,name,pictureUrl,isKid,isAdmin,current}] (or an error object).
 QVector<FamilyProfile> parseProfiles(const QByteArray &json) {
@@ -461,6 +607,8 @@ QVector<ConnectDevice> parseDevices(const QByteArray &json) {
         d.addr    = o.value("addr").toString();
         d.client  = o.value("client").toString();
         d.version = o.value("version").toString();
+        d.reachable = o.value("reachable").toBool(true);
+        d.paired  = o.value("paired").toBool();
         out.push_back(d);
     }
     return out;
@@ -479,29 +627,6 @@ QString deviceTypeLabel(const QString &client) {
     return client;
 }
 
-// ARL: $DEEZER_ARL first, then ~/.config/opendeezer/arl.txt (legacy deezertui).
-QString loadARL() {
-    const QByteArray env = qgetenv("DEEZER_ARL");
-    if (!env.isEmpty())
-        return QString::fromUtf8(env).trimmed();
-    const QString home = QDir::homePath();
-    for (const QString &sub : {QStringLiteral("opendeezer"), QStringLiteral("deezertui")}) {
-        QFile f(home + "/.config/" + sub + "/arl.txt");
-        if (f.open(QIODevice::ReadOnly)) {
-            const QString s = QString::fromUtf8(f.readAll()).trimmed();
-            if (!s.isEmpty())
-                return s;
-        }
-    }
-    return QString();
-}
-
-// Where a captured/entered ARL is written so the next launch auto-logs-in. Must
-// match the path loadARL() reads (~/.config/opendeezer/arl.txt).
-QString arlConfigPath() {
-    return QDir::homePath() + "/.config/opendeezer/arl.txt";
-}
-
 // The app icon: prefer the embedded official logo (Qt resource), then the
 // installed theme icon, then a drawn Deezer-purple disc as a last resort.
 QIcon appIcon() {
@@ -515,7 +640,7 @@ QIcon appIcon() {
     pm.fill(Qt::transparent);
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
-    p.setBrush(QColor(kAccent));
+    p.setBrush(QColor(0xA2, 0x38, 0xFF)); // the logo color, on any theme
     p.setPen(Qt::NoPen);
     p.drawEllipse(2, 2, 60, 60);
     QFont f = p.font();
@@ -528,14 +653,6 @@ QIcon appIcon() {
     return QIcon(pm);
 }
 
-QToolButton *mediaButton(QStyle *style, QStyle::StandardPixmap icon) {
-    auto *b = new QToolButton;
-    b->setIcon(style->standardIcon(icon));
-    b->setAutoRaise(true);
-    b->setIconSize(QSize(22, 22));
-    return b;
-}
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -543,7 +660,7 @@ QToolButton *mediaButton(QStyle *style, QStyle::StandardPixmap icon) {
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     setWindowTitle("OpenDeezer");
     setWindowIcon(appIcon());
-    setMinimumSize(900, 600);
+    setMinimumSize(680, 500); // half of a small screen
 
     // Identify this front-end on the LAN for OpenDeezer Connect (discovery +
     // /whoami). Must run before DZInit; "kde" maps to a "Linux" device type.
@@ -581,18 +698,29 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     m_stack->addWidget(buildPodcastsPage());        // index 7
     m_stack->addWidget(buildPodcastEpisodesPage()); // index 8
     m_stack->addWidget(buildHistoryPage());         // index 9
+    m_stack->addWidget(buildExplorePage());         // index 10
+    m_flowPage = new FlowPage(*this);
+    m_stack->addWidget(m_flowPage);                 // index 11
+    connect(m_stack, &QStackedWidget::currentChanged, this, &MainWindow::leaveFlow);
+    // An open move and an open menu are about the songs that were shown.
+    connect(this, &MainWindow::listenerChanging, this, &MainWindow::retirePlaylistOrder);
+    connect(m_stack, &QStackedWidget::currentChanged, this, [this](int page) {
+        if (page != 1)
+            retirePlaylistOrder();
+    });
 
-    auto *split = new QSplitter(Qt::Horizontal);
-    split->addWidget(m_sidebar);
-    split->addWidget(m_stack);
-    split->setStretchFactor(1, 1);
-    split->setSizes({200, 800});
+    m_splitter = new QSplitter(Qt::Horizontal);
+    m_splitter->addWidget(m_sidebar);
+    m_splitter->addWidget(m_stack);
+    m_splitter->setStretchFactor(1, 1);
+    m_splitter->setCollapsible(1, false);
+    m_splitter->setSizes({200, 800});
 
     auto *central = new QWidget;
     auto *v = new QVBoxLayout(central);
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(0);
-    v->addWidget(split, 1);
+    v->addWidget(m_splitter, 1);
     v->addWidget(buildTransport());
     m_centralLayout = v; // update banner inserts itself at row 0, above the splitter
 
@@ -602,6 +730,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     m_rootStack = new QStackedWidget;
     m_rootStack->addWidget(central);   // index 0: the app
     setCentralWidget(m_rootStack);
+    restoreWindow();
 
     // One GUI-thread poll timer drives the seek bar, the play/pause icon and
     // auto-advance. Only cheap, non-blocking DZ* state reads happen here.
@@ -627,6 +756,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 // before the memory (and, in the dlopen'd launcher case, the code) goes away.
 // Results already queued to the dead event loop are purged by ~QObject.
 MainWindow::~MainWindow() {
+    retirePlaylistOrder();
+    DZCancelDeviceScan(m_connectScan);
     m_artPool.waitForDone();
     QThreadPool::globalInstance()->waitForDone();
 }
@@ -657,7 +788,7 @@ void MainWindow::setupMpris() {
     connect(m_mpris, &MprisController::pauseRequested, this,
             [] { QtConcurrent::run([] { DZPause(); }); });
     connect(m_mpris, &MprisController::stopRequested,  this,
-            [] { QtConcurrent::run([] { DZStop(); }); });
+            [this] { m_flowPage->retire(); QtConcurrent::run([] { DZStop(); }); });
     connect(m_mpris, &MprisController::seekRequested, this, [this](qlonglong offUs) {
         // MPRIS Seek is relative (µs); the engine seeks to an absolute ms.
         const qint64 target = qMax<qint64>(0, DZPositionMS() + offUs / 1000);
@@ -716,6 +847,16 @@ void MainWindow::setupTray() {
     m_tray->show();
 }
 
+void MainWindow::openRecommendations(QWidget *parent) {
+    if (!m_loggedIn || m_profileSwitching || m_listenerKey.isEmpty()) return;
+    const auto listener = m_listenerKey;
+    const int generation = m_listenerGen;
+    Recommendations dialog(listener, [this, listener, generation] {
+        return m_loggedIn && !m_profileSwitching && listener == m_listenerKey && generation == m_listenerGen;
+    }, parent);
+    dialog.exec();
+}
+
 void MainWindow::openSettings() {
     // Enumerate output devices (local hardware enumeration — not network) and the
     // engine's currently selected device, then hand both to the dialog.
@@ -738,7 +879,9 @@ void MainWindow::openSettings() {
         }
     }
 
-    SettingsDialog dlg(settingsPath(), devices, curDevice, m_premium, this);
+    SettingsDialog dlg(settingsPath(), devices, curDevice, m_premium, m_listenerKey, this);
+    connect(this, &MainWindow::listenerChanging, &dlg, &SettingsDialog::listenerChanging);
+    if (m_profileSwitching) emit dlg.listenerChanging();
     connect(&dlg, &SettingsDialog::qualityChanged, this, &MainWindow::applyQuality);
     connect(&dlg, &SettingsDialog::replayGainChanged, this, &MainWindow::applyReplayGain);
     connect(&dlg, &SettingsDialog::closeToTrayChanged, this,
@@ -747,6 +890,11 @@ void MainWindow::openSettings() {
     connect(&dlg, &SettingsDialog::gaplessChanged, this, &MainWindow::applyGapless);
     connect(&dlg, &SettingsDialog::crossfadeChanged, this, &MainWindow::applyCrossfade);
     connect(&dlg, &SettingsDialog::cacheChanged, this, &MainWindow::reloadOfflineIds);
+    // A removal also has to leave the No-Internet page's list (no-op elsewhere).
+    connect(&dlg, &SettingsDialog::cacheChanged, this, &MainWindow::refreshOfflineList);
+    connect(&dlg, &SettingsDialog::recommendationsRequested, this, [this, &dlg] {
+        openRecommendations(&dlg);
+    });
     dlg.exec();
 }
 
@@ -776,6 +924,7 @@ void MainWindow::openPhoneRemote() {
     auto *qrLabel = new QLabel;
     qrLabel->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
     qrLabel->setFixedSize(200, 200);
+    qrLabel->setAccessibleName(tr("QR code with the address of the remote"));
     rv->addWidget(qrLabel, 0, Qt::AlignHCenter);
 
     // Six-digit pairing code: large, monospace, Deezer accent.
@@ -790,13 +939,14 @@ void MainWindow::openPhoneRemote() {
         f.setBold(true);
         codeLabel->setFont(f);
     }
-    codeLabel->setStyleSheet(QString("color:%1;").arg(kAccent));
+    codeLabel->setForegroundRole(QPalette::Link);
+    codeLabel->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     rv->addWidget(codeLabel, 0, Qt::AlignHCenter);
 
     // URL text: selectable so the user can copy it manually.
     auto *urlLabel = new QLabel;
     urlLabel->setAlignment(Qt::AlignHCenter);
-    urlLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    urlLabel->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     urlLabel->setWordWrap(true);
     rv->addWidget(urlLabel, 0, Qt::AlignHCenter);
 
@@ -820,7 +970,11 @@ void MainWindow::openPhoneRemote() {
         const bool on = info.value("enabled").toBool();
         remoteBox->setVisible(on);
         if (on) {
-            codeLabel->setText(info.value("code").toString());
+            const auto connectCode = info.value("connectCode").toString();
+            QString code = info.value("code").toString();
+            if (!connectCode.isEmpty())
+                code += QStringLiteral("\nConnect: ") + connectCode;
+            codeLabel->setText(code);
             urlLabel->setText(info.value("url").toString());
             // Load the QR PNG directly from raw bytes — same path as cover-art
             // loading (DZFetch → QImage::fromData), just without the network fetch.
@@ -850,6 +1004,15 @@ void MainWindow::openPhoneRemote() {
         refreshInfo();
     });
     refreshInfo(); // initial render (seeds QR/code/URL or hides the box)
+    // The engine refuses it while this computer is a player of the tailnet.
+    const QString tailnet = QJsonDocument::fromJson(takeJson(DZTailnetStatusJSON()))
+                                .object().value("state").toString();
+    if (tailnet == QLatin1String("ready") || tailnet == QLatin1String("starting")) {
+        toggle->setEnabled(false);
+        auto *why = new QLabel(tr("Not while this computer is controlled through Tailscale."));
+        why->setWordWrap(true);
+        v->insertWidget(1, why);
+    }
 
     dlg.exec();
 }
@@ -884,15 +1047,14 @@ void MainWindow::showUpdateBanner(const QString &latest, const QString &url,
         return; // already showing, or the window isn't built yet
 
     auto *bar = new QFrame;
-    bar->setStyleSheet(QString(
-        "QFrame{background:%1;} QLabel{color:white;} "
-        "QPushButton{background:white;color:%1;border-radius:3px;padding:3px 12px;} "
-        "QToolButton{color:white;border:none;font-weight:bold;padding:0 4px;}")
-        .arg(kAccent));
+    bar->setFrameShape(QFrame::StyledPanel);
+    bar->setAutoFillBackground(true);
+    bar->setBackgroundRole(QPalette::AlternateBase);
     auto *h = new QHBoxLayout(bar);
     h->setContentsMargins(14, 6, 8, 6);
 
     auto *label = new QLabel(tr("OpenDeezer %1 available").arg(latest));
+    label->setForegroundRole(QPalette::Text); // the pair of AlternateBase
     h->addWidget(label);
     h->addStretch(1);
 
@@ -909,9 +1071,8 @@ void MainWindow::showUpdateBanner(const QString &latest, const QString &url,
             [url] { QDesktopServices::openUrl(QUrl(url)); });
     h->addWidget(download);
 
-    auto *dismiss = new QToolButton;
-    dismiss->setText(QString::fromUtf8("\xE2\x9C\x95")); // ✕
-    dismiss->setAutoRaise(true);
+    auto *dismiss = iconButton(style()->standardIcon(QStyle::SP_TitleBarCloseButton),
+                               tr("Dismiss"));
     connect(dismiss, &QToolButton::clicked, this, [this] {
         if (m_updateBanner) {
             m_updateBanner->deleteLater();
@@ -1000,9 +1161,25 @@ void MainWindow::quitApp() {
     close();
 }
 
+// List items hold a fixed color, unlike widgets, so the highlighted ones are
+// painted again when the system switches between light and dark.
+void MainWindow::changeEvent(QEvent *event) {
+    QMainWindow::changeEvent(event);
+    if (event->type() != QEvent::PaletteChange || !m_lyricsList)
+        return;
+    if (m_lyricsActiveRow >= 0 && m_lyricsActiveRow < m_lyricsList->count())
+        markActive(m_lyricsList->item(m_lyricsActiveRow), true);
+    refreshRowMarks();
+    refreshQueuePanel();
+    if (!m_hasCurrent)
+        m_cover->setPixmap(placeholderPix(56));
+}
+
 // Honour the close-to-tray setting: hide to the tray and keep the engine
 // playing, unless the user explicitly chose Quit.
 void MainWindow::closeEvent(QCloseEvent *event) {
+    saveWindow();
+    retirePlaylistOrder();
     if (!m_forceQuit && m_closeToTray && m_tray) {
         if (m_loggedIn && m_hasPlayed)
             QtConcurrent::run([] { DZSessionSave(); });
@@ -1041,7 +1218,9 @@ void MainWindow::buildMenu() {
     connect(m_switchProfileAction, &QAction::triggered, this, &MainWindow::openProfilePicker);
     file->addSeparator();
     auto *settings = file->addAction(tr("&Settings…"));
-    settings->setShortcut(QKeySequence::Preferences);
+    // QKeySequence::Preferences is empty on Linux. The first one is Plasma's own.
+    settings->setShortcuts({QKeySequence(QStringLiteral("Ctrl+Shift+,")),
+                            QKeySequence(QStringLiteral("Ctrl+,"))});
     connect(settings, &QAction::triggered, this, &MainWindow::openSettings);
     auto *phoneRemote = file->addAction(tr("Phone &Remote…"));
     connect(phoneRemote, &QAction::triggered, this, &MainWindow::openPhoneRemote);
@@ -1050,17 +1229,32 @@ void MainWindow::buildMenu() {
     quit->setShortcut(QKeySequence::Quit);
     connect(quit, &QAction::triggered, this, &MainWindow::quitApp);
 
-    auto *edit = menuBar()->addMenu(tr("Edit"));
-    auto *search = edit->addAction(tr("Search"));
+    auto *edit = menuBar()->addMenu(tr("&Edit"));
+    auto *search = edit->addAction(tr("&Search"));
     search->setShortcut(QKeySequence::Find);
     connect(search, &QAction::triggered, this, [this] {
         // Selecting the sidebar row performs the normal page transition and
-        // focuses the search field in onSidebarChanged().
-        if (m_sidebar)
+        // focuses the search field in onSidebarChanged(). It says nothing when
+        // the row is selected already, with an album open over the results.
+        if (m_sidebar->currentRow() == 4)
+            onSidebarChanged(4);
+        else
             m_sidebar->setCurrentRow(4);
     });
 
     auto *view = menuBar()->addMenu(tr("&View"));
+    m_backAction = view->addAction(style()->standardIcon(QStyle::SP_ArrowBack), tr("Back"));
+    m_backAction->setShortcuts(QKeySequence::Back);
+    m_backAction->setEnabled(false);
+    connect(m_backAction, &QAction::triggered, this, &MainWindow::goBack);
+    auto *refresh = view->addAction(theme::icon({"view-refresh"}), tr("Refresh"));
+    refresh->setShortcuts(QKeySequence::Refresh);
+    connect(refresh, &QAction::triggered, this, &MainWindow::refreshPage);
+    view->addSeparator();
+    connect(view->addAction(theme::icon({"folder-download", "folder-downloads"}), tr("Downloads")),
+            &QAction::triggered, this, [this] { openDownloads(); });
+    connect(view->addAction(theme::icon({"cloud-download", "folder-download"}), tr("Offline collections")),
+            &QAction::triggered, this, [this] { openOfflineShelf(); });
     if (m_queueDock) {
         // QDockWidget's own toggle action: checked mirrors visibility, and it
         // shows/hides the dock. Give it a friendlier label + shortcut.
@@ -1069,12 +1263,15 @@ void MainWindow::buildMenu() {
         q->setShortcut(QKeySequence(QStringLiteral("Ctrl+U")));
         view->addAction(q);
     }
+    connect(view, &QMenu::aboutToShow, this, [view] { addMnemonics(view); });
+
+    buildPlaybackMenu();
 
     auto *help = menuBar()->addMenu(tr("&Help"));
     auto *about = help->addAction(tr("&About OpenDeezer"));
     connect(about, &QAction::triggered, this, [this] {
         QString text =
-            QStringLiteral("<h3>OpenDeezer 4.0.0</h3><p>") +
+            QStringLiteral("<h3>OpenDeezer 4.1.0</h3><p>") +
             tr("A Deezer client for the desktop.") + QStringLiteral("</p>");
         // Show the signed-in account tier (from DZAccountJSON) when available.
         if (m_haveAccount && !m_accountName.isEmpty())
@@ -1091,50 +1288,73 @@ void MainWindow::buildMenu() {
 void MainWindow::buildSidebar() {
     m_sidebar = new QListWidget;
     m_sidebar->setMaximumWidth(240);
-    m_sidebar->addItem(QStringLiteral("⌂  ") + tr("Home"));         // 0
-    m_sidebar->addItem(QStringLiteral("♥  ") + tr("Liked Songs")); // 1
-    m_sidebar->addItem(QStringLiteral("⚡  Flow"));         // 2
-    m_sidebar->addItem(QStringLiteral("☰  ") + tr("Playlists"));    // 3
-    m_sidebar->addItem(QStringLiteral("⌕  ") + tr("Search"));       // 4
-    m_sidebar->addItem(QStringLiteral("★  ") + tr("Charts"));       // 5
-    m_sidebar->addItem(QStringLiteral("◉  ") + tr("Podcasts"));     // 6
-    m_sidebar->addItem(QStringLiteral("↺  ") + tr("Recently played")); // 7
+    m_sidebar->setAccessibleName(tr("Navigation"));
+    m_sidebar->setIconSize(QSize(22, 22));
+    auto add = [this](std::initializer_list<const char *> icons, const QString &label) {
+        m_sidebar->addItem(new QListWidgetItem(theme::icon(icons), label));
+    };
+    add({"go-home"}, tr("Home"));                                        // 0
+    add({"love", "emblem-favorite"}, tr("Liked Songs"));                 // 1
+    add({"media-playback-playing", "media-playback-start"}, QStringLiteral("Flow")); // 2
+    add({"view-media-playlist"}, tr("Library"));                         // 3
+    add({"edit-find", "search"}, tr("Search"));                          // 4
+    add({"office-chart-bar", "rating"}, tr("Charts"));                   // 5
+    add({"compass", "applications-internet"}, tr("Explore"));            // 6
+    add({"audio-input-microphone", "podcast"}, tr("Podcasts"));          // 7
+    add({"document-open-recent", "view-history"}, tr("Recently played")); // 8
+    m_sidebar->setMinimumWidth(qMin(240, m_sidebar->sizeHintForColumn(0) + 2 * m_sidebar->frameWidth()));
     connect(m_sidebar, &QListWidget::currentRowChanged, this, &MainWindow::onSidebarChanged);
+    // The row of the section one is already in closes the pages opened from it.
+    auto choose = [this] {
+        if (!m_back.isEmpty())
+            onSidebarChanged(m_sidebar->currentRow());
+    };
+    connect(m_sidebar, &QListWidget::itemClicked, this, choose);
+    connect(m_sidebar, &QListWidget::itemActivated, this, choose);
 }
 
 void MainWindow::onSidebarChanged(int row) {
+    forgetPages();
     switch (row) {
     case 0:                                 // Home
         m_stack->setCurrentIndex(0);
         loadHome();
         break;
     case 1:                                 // Liked Songs
-        m_stack->setCurrentIndex(1);
+    {
+        Place liked{1, tr("Liked Songs")};
+        liked.liked = true; // it can be saved offline
+        showList(liked);
         loadFavorites();
         break;
-    case 2:                                 // Flow — shares the track table
-        m_stack->setCurrentIndex(1);
+    }
+    case 2:                                 // Flow
         loadFlow();
         break;
-    case 3:                                 // Playlists
+    case 3:                                 // Library
         m_stack->setCurrentIndex(2);
         loadPlaylists();
         break;
     case 4:                                 // Search
         m_stack->setCurrentIndex(3);
-        if (m_searchEdit)
-            m_searchEdit->setFocus();
+        m_searchEdit->setFocus();
+        if (m_searchEdit->text().isEmpty())
+            showSearch(); // the recent ones
         break;
     case 5:                                 // Charts
-        m_stack->setCurrentIndex(6);
-        loadCharts();
+        showCharts({}, tr("Charts"));
         break;
-    case 6:                                 // Podcasts
+    case 6:                                 // Explore
+        m_stack->setCurrentIndex(10);
+        loadExplore();
+        break;
+    case 7:                                 // Podcasts
         m_stack->setCurrentIndex(7);
+        showSavedPodcasts();
         if (m_podcastSearchEdit)
             m_podcastSearchEdit->setFocus();
         break;
-    case 7:                                 // Recently played + listening stats
+    case 8:                                 // Recently played + listening stats
         m_stack->setCurrentIndex(9);
         loadHistory();
         break;
@@ -1169,18 +1389,17 @@ QWidget *MainWindow::buildHomePage() {
         f.setPointSize(f.pointSize() + 12);
         f.setBold(true);
         m_homeGreeting->setFont(f);
-        m_homeGreeting->setStyleSheet(QString("color:%1;").arg(kAccent));
     }
     v->addWidget(m_homeGreeting);
+    v->addWidget(m_homeFailed = failedLabel());
 
     // --- On-demand Resume card (shown only when DZSessionJSON has a saved session) ---
     {
         m_resumeCard = new QFrame;
         m_resumeCard->setAccessibleName(tr("Resume listening"));
         m_resumeCard->setFrameShape(QFrame::StyledPanel);
-        m_resumeCard->setStyleSheet(
-            QStringLiteral("QFrame{background:#2A1840;border-radius:8px;}"
-                           "QLabel{color:#FFFFFF;}"));
+        m_resumeCard->setAutoFillBackground(true);
+        m_resumeCard->setBackgroundRole(QPalette::AlternateBase);
         auto *rh = new QHBoxLayout(m_resumeCard);
         rh->setContentsMargins(16, 12, 16, 12);
         rh->setSpacing(12);
@@ -1191,9 +1410,11 @@ QWidget *MainWindow::buildHomePage() {
         QFont rf = rTitle->font();
         rf.setBold(true);
         rTitle->setFont(rf);
+        rTitle->setForegroundRole(QPalette::Text);
         rv->addWidget(rTitle);
 
         m_resumeDetail = new QLabel;
+        m_resumeDetail->setForegroundRole(QPalette::Text);
         m_resumeDetail->setWordWrap(true);
         rv->addWidget(m_resumeDetail);
         rh->addLayout(rv, 1);
@@ -1202,14 +1423,20 @@ QWidget *MainWindow::buildHomePage() {
         m_resumeBtn->setAccessibleName(tr("Resume listening"));
         m_resumeBtn->setAccessibleDescription(
             tr("Restore your saved queue and playback position"));
-        m_resumeBtn->setStyleSheet(
-            QString("QPushButton{background:%1;color:white;border:none;"
-                    "border-radius:6px;font-weight:bold;padding:8px 18px;}"
-                    "QPushButton:hover{background:#B45CFF;}"
-                    "QPushButton:disabled{background:#5A4070;color:#CCC;}")
-                .arg(kAccent));
+        m_resumeBtn->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
         connect(m_resumeBtn, &QPushButton::clicked, this, &MainWindow::resumeSavedSession);
         rh->addWidget(m_resumeBtn);
+
+        auto *dismiss = iconButton(style()->standardIcon(QStyle::SP_TitleBarCloseButton),
+                                   tr("Dismiss"));
+        connect(dismiss, &QToolButton::clicked, this, [this] {
+            if (m_profileSwitching) return; // the engine may have the next listener
+            if (DZSessionClearFor(cstr(m_listenerKey)) == 1)
+                m_resumeCard->setVisible(false);
+            else
+                statusBar()->showMessage(tr("Couldn't delete the saved session"), 4000);
+        });
+        rh->addWidget(dismiss);
 
         m_resumeCard->setVisible(false);
         v->addWidget(m_resumeCard);
@@ -1226,46 +1453,38 @@ QWidget *MainWindow::buildHomePage() {
         sectionLabel->setFont(sf);
         v->addWidget(sectionLabel);
 
-        struct QuickCard { const char *emoji; QString label; int sidebarRow; };
+        struct QuickCard { QString label; int sidebarRow; };
         const QuickCard kQuickCards[] = {
-            { "\xe2\x99\xa5", tr("Liked Songs"), 1 },   // ♥
-            { "\xe2\x9a\xa1", QStringLiteral("Flow"), 2 },   // ⚡ (Flow: brand, never translated)
-            { "\xe2\x98\x85", tr("Charts"),      5 },   // ★
-            { "\xe2\x97\x89", tr("Podcasts"),    6 },   // ◉
+            { tr("Liked Songs"), 1 },
+            { QStringLiteral("Flow"), 2 }, // brand, never translated
+            { tr("Charts"),      5 },
+            { tr("Podcasts"),    7 },
         };
         auto *row = new QHBoxLayout;
         row->setSpacing(12);
         for (const QuickCard &c : kQuickCards) {
             auto *btn = new QToolButton;
-            btn->setText(QString::fromUtf8(c.emoji) + QStringLiteral("  ") + c.label);
-            btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            btn->setText(c.label);
+            btn->setIcon(m_sidebar->item(c.sidebarRow)->icon());
+            btn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
             btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
             btn->setMinimumHeight(48);
-            btn->setStyleSheet(QStringLiteral(
-                "QToolButton{"
-                "  background:#2A1840;"
-                "  color:#FFFFFF;"
-                "  border-radius:8px;"
-                "  font-weight:bold;"
-                "  font-size:13px;"
-                "  padding:8px 14px;"
-                "}"
-                "QToolButton:hover{"
-                "  background:#A238FF;"
-                "}"));
             const int row_ = c.sidebarRow;
-            connect(btn, &QToolButton::clicked, this, [this, row_] {
-                m_sidebar->setCurrentRow(row_);
-            });
+            connect(btn, &QToolButton::clicked, this, [this, row_] { m_sidebar->setCurrentRow(row_); });
             row->addWidget(btn);
         }
         v->addLayout(row);
     }
 
+    // --- What Deezer picks for the listener; without that, Top Tracks ---
+    m_homePicks = new QWidget;
+    m_homePicks->hide();
+    v->addWidget(m_homePicks);
+
     // --- Top Tracks horizontal rail ---
     // Single-row, left-to-right, horizontal scroll; activating an item plays it.
     {
-        auto *sectionLabel = new QLabel(tr("Top Tracks"));
+        auto *sectionLabel = m_homeTracksTitle = new QLabel(tr("Top Tracks"));
         QFont sf = sectionLabel->font();
         sf.setPointSize(sf.pointSize() + 2);
         sf.setBold(true);
@@ -1273,6 +1492,7 @@ QWidget *MainWindow::buildHomePage() {
         v->addWidget(sectionLabel);
 
         m_homeTracksRail = new QListWidget;
+        m_homeTracksRail->setAccessibleName(tr("Top Tracks"));
         m_homeTracksRail->setViewMode(QListView::IconMode);
         m_homeTracksRail->setFlow(QListView::LeftToRight);
         m_homeTracksRail->setWrapping(false);
@@ -1290,7 +1510,11 @@ QWidget *MainWindow::buildHomePage() {
                     if (idx >= 0 && idx < m_homeTracks.size())
                         playFrom(m_homeTracks, idx);
                 });
+        installCardMenu(m_homeTracksRail);
+        leaveWheelToPage(m_homeTracksRail);
         v->addWidget(m_homeTracksRail);
+        m_homeTracksTitle->hide(); // until loadHomePicks knows
+        m_homeTracksRail->hide();
     }
 
     // --- Your Playlists horizontal rail ---
@@ -1304,6 +1528,7 @@ QWidget *MainWindow::buildHomePage() {
         v->addWidget(sectionLabel);
 
         m_homePlaylistsRail = new QListWidget;
+        m_homePlaylistsRail->setAccessibleName(tr("Your Playlists"));
         m_homePlaylistsRail->setViewMode(QListView::IconMode);
         m_homePlaylistsRail->setFlow(QListView::LeftToRight);
         m_homePlaylistsRail->setWrapping(false);
@@ -1321,6 +1546,8 @@ QWidget *MainWindow::buildHomePage() {
                     if (idx >= 0 && idx < m_homePlaylists.size())
                         openPlaylist(m_homePlaylists[idx]);
                 });
+        installCardMenu(m_homePlaylistsRail);
+        leaveWheelToPage(m_homePlaylistsRail);
         v->addWidget(m_homePlaylistsRail);
     }
 
@@ -1328,6 +1555,8 @@ QWidget *MainWindow::buildHomePage() {
     scroll->setWidget(w);
     return scroll;
 }
+
+Track MainWindow::trackOf(const QJsonObject &o) { return parseTrack(o); }
 
 // Load Home data from DZHomeJSON off the GUI thread, then populate the two rails.
 // The greeting label is also refreshed for the current time of day on each visit.
@@ -1342,15 +1571,23 @@ void MainWindow::loadHome() {
                                        : tr("Good evening"));
     }
     refreshHomeResume();
+    loadHomePicks();
     statusBar()->showMessage(tr("Loading…"));
     const int lgen = m_listenerGen;
     QtConcurrent::run([this, lgen] {
         const QByteArray j = takeJson(DZHomeJSON());
         QMetaObject::invokeMethod(this, [this, j, lgen] {
-            if (lgen != m_listenerGen)
+            if (outdated(lgen))
                 return;
             const QJsonObject obj = QJsonDocument::fromJson(j).object();
-            const int gen = ++m_artGen;
+            if (jsonFailed(j) || (obj.value(QStringLiteral("topTracks")).toArray().isEmpty() &&
+                                  obj.value(QStringLiteral("topAlbums")).toArray().isEmpty() &&
+                                  obj.value(QStringLiteral("playlists")).toArray().isEmpty())) {
+                showFailed(m_homeFailed, m_homeTracks.isEmpty() && m_homePlaylists.isEmpty() &&
+                                             m_homePicksShown.isEmpty());
+                return;
+            }
+            m_homeFailed->hide();
 
             // Top Tracks rail — play on activate (reuses playFrom + cover-art path).
             m_homeTracks.clear();
@@ -1363,17 +1600,9 @@ void MainWindow::loadHome() {
             } else {
                 for (int i = 0; i < m_homeTracks.size(); ++i) {
                     const Track &t = m_homeTracks[i];
-                    auto *it = new QListWidgetItem(
-                        QIcon(placeholderPix(80)),
-                        t.name + "\n" + t.artistLine);
-                    it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
+                    auto *it = addCard(m_homeTracksRail, t.name + "\n" + t.artistLine, t.artworkUrl);
                     it->setData(Qt::UserRole, i);
-                    m_homeTracksRail->addItem(it);
-                    if (!t.artworkUrl.isEmpty())
-                        fetchImage(t.artworkUrl, gen, [it](const QImage &img) {
-                            it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                                80, 80, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-                        });
+                    tagCard(it, QStringLiteral("track"), t.id, t.name);
                 }
             }
 
@@ -1388,41 +1617,22 @@ void MainWindow::loadHome() {
             } else {
                 for (int i = 0; i < m_homePlaylists.size(); ++i) {
                     const Playlist &p = m_homePlaylists[i];
-                    auto *it = new QListWidgetItem(
-                        QIcon(placeholderPix(110)),
-                        p.name + "\n" + p.owner);
-                    it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
+                    auto *it = addCard(m_homePlaylistsRail, p.name + "\n" + p.owner, p.artworkUrl);
                     it->setData(Qt::UserRole, i);
-                    m_homePlaylistsRail->addItem(it);
-                    if (!p.artworkUrl.isEmpty())
-                        fetchImage(p.artworkUrl, gen, [it](const QImage &img) {
-                            it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                                110, 110, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-                        });
                 }
             }
 
-            statusBar()->showMessage(tr("Home"), 3000);
+            // Not over a sentence about the login or the profile.
+            if (statusBar()->currentMessage() == tr("Loading…"))
+                statusBar()->showMessage(tr("Home"), 3000);
         }, Qt::QueuedConnection);
     });
 }
 
-QTableWidget *MainWindow::makeTrackTable() {
-    auto *t = new QTableWidget(0, 4);
+QTableWidget *MainWindow::makeTrackTable(const QString &name) {
+    auto *t = new TrackTable;
+    t->setAccessibleName(name);
     t->setHorizontalHeaderLabels({tr("Title"), tr("Artist"), tr("Album"), tr("Duration")});
-    t->verticalHeader()->setVisible(false);
-    t->verticalHeader()->setDefaultSectionSize(48);
-    t->setIconSize(QSize(40, 40));
-    t->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    t->setSelectionBehavior(QAbstractItemView::SelectRows);
-    t->setSelectionMode(QAbstractItemView::SingleSelection);
-    t->setShowGrid(false);
-    t->setWordWrap(false);
-    auto *h = t->horizontalHeader();
-    h->setSectionResizeMode(0, QHeaderView::Stretch);
-    h->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    h->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    h->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     return t;
 }
 
@@ -1431,13 +1641,23 @@ QWidget *MainWindow::buildTracksPage() {
     auto *v = new QVBoxLayout(w);
 
     auto *head = new QHBoxLayout;
-    m_tracksHeader = new QLabel(tr("Liked Songs"));
+    m_tracksBack = backButton();
+    m_tracksBack->setVisible(false);
+    connect(m_tracksBack, &QToolButton::clicked, this, &MainWindow::goBack);
+    head->addWidget(m_tracksBack);
+    m_tracksHeader = new ElidedLabel(tr("Liked Songs"));
     QFont f = m_tracksHeader->font();
     f.setPointSize(f.pointSize() + 6);
     f.setBold(true);
     m_tracksHeader->setFont(f);
-    head->addWidget(m_tracksHeader);
-    head->addStretch(1);
+    head->addWidget(m_tracksHeader, 1);
+    m_addAlbumBtn = iconButton(theme::icon({"list-add"}), tr("Add album to playlist…"));
+    m_addAlbumBtn->hide();
+    connect(m_addAlbumBtn, &QToolButton::clicked, this, [this] {
+        if (!m_currentAlbumId.isEmpty())
+            pickPlaylist(m_currentAlbumName, {{"album", m_currentAlbumId}});
+    });
+    head->addWidget(m_addAlbumBtn);
     // "Download album"/"Download playlist" — visible only while an album or a
     // playlist is displayed (see updateListDownloadButton), premium-gated like
     // the single-track download.
@@ -1446,9 +1666,30 @@ QWidget *MainWindow::buildTracksPage() {
     connect(m_downloadListBtn, &QPushButton::clicked, this,
             &MainWindow::downloadCurrentList);
     head->addWidget(m_downloadListBtn);
+    m_saveList = iconButton(theme::icon({"cloud-download", "folder-download"}), tr("Save offline…"));
+    m_saveList->setVisible(false);
+    connect(m_saveList, &QToolButton::clicked, this, [this] { openOfflineShelf(true); });
+    head->addWidget(m_saveList);
+    m_copyListBtn = iconButton(theme::icon({"edit-copy"}), tr("Copy link"));
+    m_copyListBtn->setVisible(false);
+    connect(m_copyListBtn, &QToolButton::clicked, this, [this] {
+        if (!m_currentAlbumId.isEmpty())
+            copyPage(QStringLiteral("album"), m_currentAlbumId);
+        else if (!m_currentPlaylistId.isEmpty())
+            copyPage(QStringLiteral("playlist"), m_currentPlaylistId);
+    });
+    head->addWidget(m_copyListBtn);
     v->addLayout(head);
+    m_albumLine = new AlbumLine;
+    m_albumLine->setVisible(false);
+    connect(m_albumLine, &AlbumLine::artistKnown, this, [this](const QString &name) {
+        if (!name.isEmpty() && m_tracksHeader->text() == m_currentAlbumName) // opened from a song
+            m_tracksHeader->setText(m_currentAlbumName + "   ·   " + name);
+    });
+    v->addWidget(m_albumLine);
+    v->addWidget(m_tracksFailed = failedLabel(tr("Couldn't load this list")));
 
-    m_trackTable = makeTrackTable();
+    m_trackTable = makeTrackTable(tr("Tracks"));
     // cellActivated fires on Enter + (single/double)-click per the KDE setting.
     connect(m_trackTable, &QTableWidget::cellActivated, this,
             [this](int row, int) { playFrom(m_tableTracks, row); });
@@ -1462,105 +1703,93 @@ QWidget *MainWindow::buildPlaylistsPage() {
     auto *v = new QVBoxLayout(w);
 
     auto *head = new QHBoxLayout;
-    auto *title = new QLabel(tr("Your Playlists"));
+    auto *title = new QLabel(tr("Library"));
     QFont f = title->font();
     f.setPointSize(f.pointSize() + 6);
     f.setBold(true);
     title->setFont(f);
     head->addWidget(title);
     head->addStretch(1);
-    auto *newBtn = new QPushButton(QStringLiteral("＋ ") + tr("New Playlist"));
-    connect(newBtn, &QPushButton::clicked, this, &MainWindow::createPlaylist);
+    auto *editBtn = new QPushButton(tr("Edit Playlist…"));
+    editBtn->hide();
+    head->addWidget(editBtn);
+    auto *newBtn = new QPushButton(theme::icon({"list-add"}), tr("New Playlist"));
+    connect(newBtn, &QPushButton::clicked, this, [this] { showPlaylistForm(); });
     head->addWidget(newBtn);
     v->addLayout(head);
 
-    m_playlistGrid = new QListWidget;
-    m_playlistGrid->setViewMode(QListView::IconMode);
-    m_playlistGrid->setIconSize(QSize(120, 120));
-    m_playlistGrid->setGridSize(QSize(150, 180));
-    m_playlistGrid->setResizeMode(QListView::Adjust);
-    m_playlistGrid->setMovement(QListView::Static);
-    m_playlistGrid->setWordWrap(true);
+    m_shelves = new QTabBar;
+    m_shelves->setDocumentMode(true); // like listTabs()
+    m_shelves->setExpanding(false);
+    m_shelves->addTab(tr("Albums"));
+    m_shelves->addTab(tr("Playlists"));
+    m_shelves->addTab(tr("Artists"));
+    m_shelves->setCurrentIndex(1);
+    auto *tabs = new QHBoxLayout;
+    tabs->addWidget(m_shelves, 1);
+    auto *offline = new QPushButton(tr("Offline collections"));
+    connect(offline, &QPushButton::clicked, this, [this] { openOfflineShelf(); });
+    tabs->addWidget(offline);
+    v->addLayout(tabs);
+    connect(m_shelves, &QTabBar::currentChanged, this, &MainWindow::renderLibrary);
+    m_shelfStatus = new QLabel;
+    m_retryShelf = new QPushButton(tr("Retry"));
+    connect(m_retryShelf, &QPushButton::clicked, this, &MainWindow::loadPlaylists);
+    auto *actions = new QHBoxLayout;
+    actions->addWidget(m_shelfStatus, 1);
+    actions->addWidget(m_retryShelf);
+    v->addLayout(actions);
+    m_playlistGrid = coverGrid(tr("Library"), 120);
+    installLibraryAction(m_playlistGrid, head);
+    auto selectedPlaylist = [this]() -> Playlist {
+        const auto *tile = m_playlistGrid->currentItem();
+        if (!tile || m_shelves->currentIndex() != 1) return {};
+        return m_playlists.value(tile->data(Qt::UserRole).toInt());
+    };
+    connect(m_playlistGrid, &QListWidget::currentItemChanged, this, [this, editBtn, selectedPlaylist] {
+        editBtn->setVisible(owns(selectedPlaylist()));
+    });
+    connect(editBtn, &QPushButton::clicked, this, [this, selectedPlaylist] {
+        const auto p = selectedPlaylist();
+        if (owns(p)) showPlaylistForm(p);
+    });
     connect(m_playlistGrid, &QListWidget::itemActivated, this, [this](QListWidgetItem *it) {
         const int idx = it->data(Qt::UserRole).toInt();
-        if (idx >= 0 && idx < m_playlists.size())
-            openPlaylist(m_playlists[idx]);
+        if (idx < 0) return;
+        const int tab = m_shelves->currentIndex();
+        if (tab == 0 && idx < m_savedAlbums.size()) openAlbum(m_savedAlbums[idx]);
+        if (tab == 1 && idx < m_playlists.size()) openPlaylist(m_playlists[idx]);
+        if (tab == 2 && idx < m_followedArtists.size()) openArtist(m_followedArtists[idx].id);
     });
-    // Right-click: open / rename / delete a playlist.
     m_playlistGrid->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(m_playlistGrid, &QWidget::customContextMenuRequested, this,
-            [this](const QPoint &pos) {
-                QListWidgetItem *it = m_playlistGrid->itemAt(pos);
-                if (!it)
-                    return;
-                const int idx = it->data(Qt::UserRole).toInt();
-                if (idx < 0 || idx >= m_playlists.size())
-                    return;
-                const Playlist p = m_playlists[idx];
-                QMenu menu(this);
-                QAction *open = menu.addAction(tr("Open"));
-                QAction *ren  = menu.addAction(tr("Rename…"));
-                QAction *del  = menu.addAction(tr("Delete…"));
-                QAction *chosen = menu.exec(m_playlistGrid->viewport()->mapToGlobal(pos));
-                if (chosen == open)      openPlaylist(p);
-                else if (chosen == ren)  renamePlaylist(p);
-                else if (chosen == del)  deletePlaylist(p);
-            });
-    v->addWidget(m_playlistGrid, 1);
-    return w;
-}
-
-QWidget *MainWindow::buildSearchPage() {
-    auto *w = new QWidget;
-    auto *v = new QVBoxLayout(w);
-
-    auto *top = new QHBoxLayout;
-    m_searchEdit = new QLineEdit;
-    m_searchEdit->setPlaceholderText(tr("Search Deezer…"));
-    auto *btn = new QPushButton(tr("Search"));
-    top->addWidget(m_searchEdit, 1);
-    top->addWidget(btn);
-    v->addLayout(top);
-
-    v->addWidget(new QLabel(tr("Tracks")));
-    m_searchTrackTable = makeTrackTable();
-    connect(m_searchTrackTable, &QTableWidget::cellActivated, this,
-            [this](int row, int) { playFrom(m_searchTracks, row); });
-    installTrackMenu(m_searchTrackTable, &m_searchTracks);
-    v->addWidget(m_searchTrackTable, 2);
-
-    v->addWidget(new QLabel(tr("Albums & Playlists")));
-    m_searchResults = new QListWidget;
-    m_searchResults->setViewMode(QListView::IconMode);
-    m_searchResults->setIconSize(QSize(110, 110));
-    m_searchResults->setGridSize(QSize(140, 165));
-    m_searchResults->setResizeMode(QListView::Adjust);
-    m_searchResults->setMovement(QListView::Static);
-    m_searchResults->setWordWrap(true);
-    connect(m_searchResults, &QListWidget::itemActivated, this, [this](QListWidgetItem *it) {
-        const int kind = it->data(Qt::UserRole).toInt();       // 0 album, 1 playlist, 2 artist
-        const int idx  = it->data(Qt::UserRole + 1).toInt();
-        if (kind == 0 && idx < m_searchAlbums.size())
-            openAlbum(m_searchAlbums[idx]);
-        else if (kind == 1 && idx < m_searchPlaylists.size())
-            openPlaylist(m_searchPlaylists[idx]);
-        else if (kind == 2 && idx < m_searchArtists.size())
-            openArtist(m_searchArtists[idx].id);
+    connect(m_playlistGrid, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        auto *it = m_playlistGrid->itemAt(pos);
+        if (!it || m_shelves->currentIndex() != 1) return showCardMenu(m_playlistGrid, pos);
+        const int idx = it->data(Qt::UserRole).toInt();
+        if (idx < 0 || idx >= m_playlists.size()) return;
+        const Playlist p = m_playlists[idx];
+        const int listener = m_listenerGen;
+        QMenu menu(this);
+        auto *open = menu.addAction(tr("Open"));
+        auto *edit = owns(p) ? menu.addAction(tr("Edit Playlist…")) : nullptr;
+        auto *del = owns(p) ? menu.addAction(tr("Delete…")) : nullptr;
+        QAction *copy = addCopyAction(&menu, QStringLiteral("playlist"), p.id);
+        auto *chosen = menu.exec(m_playlistGrid->viewport()->mapToGlobal(pos));
+        if (!chosen || listener != m_listenerGen || m_profileSwitching) return;
+        if (chosen == open) openPlaylist(p);
+        else if (copy && chosen == copy) copyPage(QStringLiteral("playlist"), p.id);
+        else if (chosen == edit) showPlaylistForm(p);
+        else if (chosen == del) deletePlaylist(p);
     });
-    v->addWidget(m_searchResults, 1);
-
-    connect(btn, &QPushButton::clicked, this, &MainWindow::runSearch);
-    connect(m_searchEdit, &QLineEdit::returnPressed, this, &MainWindow::runSearch);
+    v->addWidget(m_playlistGrid, 1);
     return w;
 }
 
 // ---- transport bar --------------------------------------------------------
 
 QWidget *MainWindow::buildTransport() {
-    auto *bar = new QWidget;
-    bar->setFixedHeight(76);
-    auto *h = new QHBoxLayout(bar);
-    h->setContentsMargins(10, 8, 10, 8);
+    auto *bar = new TransportBar;
+    auto *h = bar->row();
 
     m_cover = new QLabel;
     m_cover->setFixedSize(56, 56);
@@ -1569,162 +1798,156 @@ QWidget *MainWindow::buildTransport() {
     h->addWidget(m_cover);
 
     // Small "E" badge — visible only when the current track is flagged explicit.
-    m_explicitBadge = new QLabel(QStringLiteral("E"));
-    m_explicitBadge->setStyleSheet(
-        "QLabel{background:#666666;color:#FFFFFF;border-radius:3px;"
-        "padding:0px 3px;font-size:10px;font-weight:bold;}");
-    m_explicitBadge->setAlignment(Qt::AlignCenter);
-    m_explicitBadge->setFixedHeight(16);
-    m_explicitBadge->setVisible(false);
+    m_explicitBadge = makeBadge(QStringLiteral("E"));
+    m_explicitBadge->setAccessibleName(tr("Explicit"));
+    m_explicitBadge->setToolTip(tr("Explicit"));
     h->addWidget(m_explicitBadge);
 
     // "Preview" badge — visible only while the engine is streaming a 30-second
     // preview instead of the full track (polled from DZIsPreview in tick()).
-    m_previewBadge = new QLabel(tr("Preview"));
-    m_previewBadge->setStyleSheet(
-        "QLabel{background:#A238FF;color:#FFFFFF;border-radius:3px;"
-        "padding:0px 4px;font-size:10px;font-weight:bold;}");
-    m_previewBadge->setAlignment(Qt::AlignCenter);
-    m_previewBadge->setFixedHeight(16);
-    m_previewBadge->setVisible(false);
+    m_previewBadge = makeBadge(tr("Preview"));
     h->addWidget(m_previewBadge);
 
     // "Offline" badge — visible only when the current track is saved for offline
     // playback (its id is in m_offlineIds; see refreshOfflineIndicators).
-    m_offlineBadge = new QLabel(tr("Offline"));
-    m_offlineBadge->setStyleSheet(
-        "QLabel{background:#1DB954;color:#FFFFFF;border-radius:3px;"
-        "padding:0px 4px;font-size:10px;font-weight:bold;}");
-    m_offlineBadge->setAlignment(Qt::AlignCenter);
-    m_offlineBadge->setFixedHeight(16);
-    m_offlineBadge->setVisible(false);
+    m_offlineBadge = makeBadge(tr("Offline"));
     h->addWidget(m_offlineBadge);
 
-    m_nowPlaying = new QLabel(tr("Not playing"));
-    m_nowPlaying->setMinimumWidth(180);
-    // Right-click the now-playing title to save the current track for offline.
+    m_nowPlaying = new ElidedLabel(tr("Not playing"));
+    // Right-click the now-playing title: its album, its details, save it for offline.
     m_nowPlaying->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_nowPlaying, &QWidget::customContextMenuRequested, this,
             [this](const QPoint &pos) {
-                if (!m_hasCurrent || m_currentIsEpisode)
+                if (!m_hasCurrent || m_current.id.isEmpty())
                     return;
+                const QString linkKind = m_currentIsEpisode
+                    ? QStringLiteral("episode") : QStringLiteral("track");
                 QMenu menu(this);
-                QAction *off = menu.addAction(tr("Download for offline"));
-                if (m_offlineIds.contains(m_current.id)) {
-                    off->setEnabled(false);
-                    off->setText(tr("Available offline"));
-                } else if (!m_premium) {
-                    off->setEnabled(false);
-                    off->setToolTip(tr("Requires a paid Deezer plan"));
-                    menu.setToolTipsVisible(true);
+                if (!m_currentIsEpisode) {
+                    addDetailActions(menu, m_current);
+                    menu.addSeparator();
                 }
-                if (menu.exec(m_nowPlaying->mapToGlobal(pos)) == off &&
-                    off->isEnabled())
+                QAction *copy = addCopyAction(&menu, linkKind, m_current.id);
+                QAction *off = nullptr;
+                if (!m_currentIsEpisode) {
+                    off = menu.addAction(tr("Download for offline"));
+                    if (m_offlineIds.contains(m_current.id)) {
+                        off->setEnabled(false);
+                        off->setText(tr("Available offline"));
+                    } else if (!m_premium) {
+                        off->setEnabled(false);
+                        off->setToolTip(tr("Requires a paid Deezer plan"));
+                        menu.setToolTipsVisible(true);
+                    }
+                }
+                if (!copy && !off)
+                    return;
+                QAction *chosen = menu.exec(m_nowPlaying->mapToGlobal(pos));
+                if (copy && chosen == copy)
+                    copyPage(linkKind, m_current.id);
+                else if (off && chosen == off && off->isEnabled())
                     downloadForOffline(m_current);
             });
-    h->addWidget(m_nowPlaying, 0);
+    h->addWidget(m_nowPlaying);
 
     // Lyrics / Artist detail for the current track, sitting next to its title.
-    auto *lyricsBtn = new QToolButton;
-    {
-        QIcon ico = QIcon::fromTheme(QStringLiteral("view-media-lyrics"));
-        if (ico.isNull())
-            ico = QIcon::fromTheme(QStringLiteral("view-media-lyrics-symbolic"));
-        if (ico.isNull())
-            ico = QIcon::fromTheme(QStringLiteral("text-x-generic"));
-        lyricsBtn->setIcon(ico);
-    }
-    lyricsBtn->setText(QString());
-    lyricsBtn->setIconSize(QSize(22, 22));
-    lyricsBtn->setAutoRaise(true);
-    lyricsBtn->setToolTip(tr("Lyrics"));
+    auto *lyricsBtn = iconButton(
+        theme::icon({"view-media-lyrics", "view-media-lyrics-symbolic", "text-x-generic"}),
+        tr("Lyrics"));
     connect(lyricsBtn, &QToolButton::clicked, this, &MainWindow::openLyrics);
     h->addWidget(lyricsBtn);
 
-    auto *artistBtn = new QToolButton;
-    {
-        QIcon ico = QIcon::fromTheme(QStringLiteral("view-media-artist"));
-        if (ico.isNull())
-            ico = QIcon::fromTheme(QStringLiteral("im-user"));
-        if (ico.isNull())
-            ico = QIcon::fromTheme(QStringLiteral("user"));
-        artistBtn->setIcon(ico);
-    }
-    artistBtn->setText(QString());
-    artistBtn->setIconSize(QSize(22, 22));
-    artistBtn->setAutoRaise(true);
-    artistBtn->setToolTip(tr("Artist"));
+    auto *artistBtn = iconButton(theme::icon({"view-media-artist", "im-user", "user"}),
+                                 tr("Artist"));
     connect(artistBtn, &QToolButton::clicked, this, &MainWindow::openArtistForCurrent);
     h->addWidget(artistBtn);
 
-    // Heart toggle: like/unlike the current track (DZAddFavorite/DZRemoveFavorite).
-    m_likeBtn = new QToolButton;
-    m_likeBtn->setAutoRaise(true);
+    // Heart toggle: like/unlike the current track (DZSetLibraryFavorite).
+    m_likeBtn = iconButton(
+        theme::icon({"love", "emblem-favorite", "starred"}), tr("Like"));
     m_likeBtn->setCheckable(true);
-    m_likeBtn->setIconSize(QSize(22, 22));
     connect(m_likeBtn, &QToolButton::clicked, this, &MainWindow::toggleLikeCurrent);
     setLikeButton(false);
     h->addWidget(m_likeBtn);
 
-    m_prevBtn = mediaButton(style(), QStyle::SP_MediaSkipBackward);
-    m_playBtn = mediaButton(style(), QStyle::SP_MediaPlay);
-    m_nextBtn = mediaButton(style(), QStyle::SP_MediaSkipForward);
-    connect(m_prevBtn, &QToolButton::clicked, this, &MainWindow::prev);
+    m_prevBtn = iconButton(style()->standardIcon(QStyle::SP_MediaSkipBackward), tr("Previous"));
+    m_playBtn = iconButton(style()->standardIcon(QStyle::SP_MediaPlay), tr("Play"));
+    m_nextBtn = iconButton(style()->standardIcon(QStyle::SP_MediaSkipForward), tr("Next"));
+    connect(m_prevBtn, &QToolButton::clicked, this, &MainWindow::skipBack);
     connect(m_playBtn, &QToolButton::clicked, this, &MainWindow::togglePause);
-    connect(m_nextBtn, &QToolButton::clicked, this, &MainWindow::next);
-    h->addWidget(m_prevBtn);
-    h->addWidget(m_playBtn);
-    h->addWidget(m_nextBtn);
+    connect(m_nextBtn, &QToolButton::clicked, this, &MainWindow::skipForward);
+    auto *controls = leftToRightRow();
+    controls->layout()->addWidget(m_prevBtn);
+    controls->layout()->addWidget(m_playBtn);
+    controls->layout()->addWidget(m_nextBtn);
+    h->addWidget(controls);
 
+    auto *timeline = leftToRightRow();
+    auto *tl = static_cast<QHBoxLayout *>(timeline->layout());
+    h->addWidget(timeline);
     m_posLabel = new QLabel("0:00");
-    h->addWidget(m_posLabel);
+    tl->addWidget(m_posLabel);
+    // Counts in seconds, not in the engine's milliseconds: the value is what a
+    // screen reader speaks and what one arrow key press moves.
     m_seek = new QSlider(Qt::Horizontal);
+    m_seek->setAccessibleName(tr("Playback position"));
     m_seek->setRange(0, 1);
+    m_seek->setSingleStep(5);
+    m_seek->setPageStep(30);
     // Click anywhere on the groove to jump straight there (drag still seeks via
     // the sliderPressed/Released handlers below). Parented to the slider so the
     // proxy style is destroyed with it.
     auto *seekStyle = new DirectJumpSliderStyle;
     seekStyle->setParent(m_seek);
     m_seek->setStyle(seekStyle);
-    h->addWidget(m_seek, 1);
+    tl->addWidget(m_seek, 1);
     m_durLabel = new QLabel("0:00");
-    h->addWidget(m_durLabel);
+    tl->addWidget(m_durLabel);
 
-    connect(m_seek, &QSlider::sliderPressed, this, [this] { m_seeking = true; });
-    connect(m_seek, &QSlider::sliderReleased, this, [this] {
-        m_seeking = false;
+    auto seekTo = [this](qint64 pos) {
         // DZSeek is a blocking HTTP request when routed to a Connect device.
-        const qint64 pos = m_seek->value();
         QtConcurrent::run([pos] { DZSeek(pos); });
         if (m_mpris)
             m_mpris->notifySeeked(pos); // discontinuous jump
+    };
+    connect(m_seek, &QSlider::sliderPressed, this, [this] { m_seeking = true; });
+    connect(m_seek, &QSlider::sliderReleased, this, [this, seekTo] {
+        m_seeking = false;
+        seekTo(m_seek->value() * qint64(1000));
+    });
+    // Arrow, Page and Home/End keys. SliderMove is the mouse, handled above. A
+    // held key repeats: seek once it settles, as with a drag. One request per
+    // repeat could also reach a Connect device out of order.
+    auto *keySeek = new QTimer(m_seek);
+    keySeek->setSingleShot(true);
+    keySeek->setInterval(250);
+    connect(keySeek, &QTimer::timeout, this, [this, seekTo] {
+        if (m_seek->isSliderDown())
+            return; // a drag took over; its release seeks
+        m_seeking = false;
+        seekTo(m_seek->value() * qint64(1000));
+    });
+    connect(m_seek, &QSlider::actionTriggered, this, [this, keySeek](int action) {
+        if (action != QAbstractSlider::SliderNoAction && action != QAbstractSlider::SliderMove) {
+            m_seeking = true; // keeps tick() from moving the handle back meanwhile
+            keySeek->start();
+        }
     });
     connect(m_seek, &QSlider::valueChanged, this, [this](int v) {
         if (m_seeking)
-            m_posLabel->setText(timeText(v));
+            m_posLabel->setText(timeText(v * qint64(1000)));
     });
 
-    m_shuffleBtn = new QToolButton;
-    m_shuffleBtn->setIcon(QIcon::fromTheme(QStringLiteral("media-playlist-shuffle")));
-    m_shuffleBtn->setText(QString());
-    m_shuffleBtn->setIconSize(QSize(22, 22));
+    m_shuffleBtn = iconButton(theme::icon({"media-playlist-shuffle"}), tr("Shuffle"));
     m_shuffleBtn->setCheckable(true);
-    m_shuffleBtn->setAutoRaise(true);
-    m_shuffleBtn->setToolTip(tr("Shuffle"));
     connect(m_shuffleBtn, &QToolButton::toggled, this, [this](bool on) {
         m_shuffle = on;
         QtConcurrent::run([on] { DZSetShuffle(on ? 1 : 0); });
     });
     h->addWidget(m_shuffleBtn);
 
-    m_repeatBtn = new QToolButton;
-    m_repeatBtn->setIcon(QIcon::fromTheme(QStringLiteral("media-playlist-repeat")));
-    m_repeatBtn->setText(QString());
-    m_repeatBtn->setIconSize(QSize(22, 22));
+    m_repeatBtn = iconButton(theme::icon({"media-playlist-repeat"}), tr("Repeat: off"));
     m_repeatBtn->setCheckable(true);
-    m_repeatBtn->setChecked(false);
-    m_repeatBtn->setAutoRaise(true);
-    m_repeatBtn->setToolTip(tr("Repeat: off"));
     connect(m_repeatBtn, &QToolButton::clicked, this, [this] {
         // Click cycles off -> all -> one; paint the new state and command the
         // engine. tick() reconciles the button back to engine truth afterwards.
@@ -1735,38 +1958,23 @@ QWidget *MainWindow::buildTransport() {
     h->addWidget(m_repeatBtn);
 
     // OpenDeezer Connect: cast playback to another OpenDeezer device on the LAN.
-    m_connectBtn = new QToolButton;
-    {
-        QIcon ico = QIcon::fromTheme(QStringLiteral("network-wireless"));
-        if (ico.isNull())
-            ico = QIcon::fromTheme(QStringLiteral("video-display"));
-        m_connectBtn->setIcon(ico);
-    }
-    m_connectBtn->setText(QString());
-    m_connectBtn->setIconSize(QSize(22, 22));
-    m_connectBtn->setAutoRaise(true);
-    m_connectBtn->setToolTip(tr("Connect to a device"));
-    connect(m_connectBtn, &QToolButton::clicked, this, &MainWindow::openConnectPicker);
+    m_connectBtn = iconButton(theme::icon({"network-wireless", "video-display"}),
+                              tr("Connect to a device"));
+    m_connectBtn->setCheckable(true); // on while playback is routed elsewhere
+    connect(m_connectBtn, &QToolButton::clicked, this, [this] {
+        m_connectBtn->setChecked(!m_castAddr.isEmpty()); // a click opens the picker, no more
+        openConnectPicker();
+    });
     h->addWidget(m_connectBtn);
 
     // Up-Next: show/hide the queue editor dock. Mirrors (and drives) the dock's
     // own toggle action so the button's checked state tracks visibility.
     if (m_queueDock) {
-        auto *queueBtn = new QToolButton;
-        {
-            QIcon ico = QIcon::fromTheme(QStringLiteral("view-media-playlist"));
-            if (ico.isNull())
-                ico = QIcon::fromTheme(QStringLiteral("media-playlist-normal"));
-            if (ico.isNull())
-                ico = QIcon::fromTheme(QStringLiteral("format-list-unordered"));
-            queueBtn->setIcon(ico);
-        }
-        queueBtn->setText(QString());
-        queueBtn->setIconSize(QSize(22, 22));
-        queueBtn->setAutoRaise(true);
+        auto *queueBtn = iconButton(
+            theme::icon({"view-media-playlist", "media-playlist-normal", "format-list-unordered"}),
+            tr("Up Next"));
         queueBtn->setCheckable(true);
         queueBtn->setChecked(m_queueDock->isVisible());
-        queueBtn->setToolTip(tr("Up Next"));
         connect(queueBtn, &QToolButton::clicked, this,
                 [this] { m_queueDock->setVisible(!m_queueDock->isVisible()); });
         // Keep the button in sync when the dock is closed via its own title-bar X
@@ -1776,45 +1984,63 @@ QWidget *MainWindow::buildTransport() {
         h->addWidget(queueBtn);
     }
 
-    {
-        auto *volLabel = new QLabel;
-        volLabel->setPixmap(
-            QIcon::fromTheme(QStringLiteral("audio-volume-high")).pixmap(16, 16));
-        volLabel->setToolTip(tr("Volume"));
-        h->addWidget(volLabel);
-    }
+    auto *volLabel = new QLabel;
+    volLabel->setPixmap(QIcon::fromTheme(QStringLiteral("audio-volume-high")).pixmap(16, 16));
+    volLabel->setToolTip(tr("Volume"));
+    h->addWidget(volLabel);
     m_vol = new QSlider(Qt::Horizontal);
     m_vol->setRange(0, 100);
     m_vol->setValue(100);
     m_vol->setFixedWidth(110);
+    m_vol->setSingleStep(5);
+    m_vol->setAccessibleName(tr("Volume"));
     connect(m_vol, &QSlider::valueChanged, this, &MainWindow::setVolume);
     h->addWidget(m_vol);
 
-    // Deezer-purple accent, scoped to the accent widgets only so the rest of the
-    // app keeps the native Breeze style.
-    const QString sliderQss = QString("QSlider::sub-page:horizontal{background:%1;border-radius:2px;}"
-                                      "QSlider::handle:horizontal{background:%1;width:12px;"
-                                      "margin:-4px 0;border-radius:6px;}")
-                                  .arg(kAccent);
-    m_seek->setStyleSheet(sliderQss);
-    m_vol->setStyleSheet(sliderQss);
-    m_playBtn->setStyleSheet(QString("QToolButton{color:%1;}").arg(kAccent));
-    const QString toggleQss = QString("QToolButton:checked{color:%1;font-weight:bold;}").arg(kAccent);
-    m_shuffleBtn->setStyleSheet(toggleQss);
-    m_repeatBtn->setStyleSheet(toggleQss);
+    bar->setParts(m_nowPlaying, timeline, {lyricsBtn, artistBtn, m_connectBtn, volLabel, m_vol});
     return bar;
 }
 
 // ---- login ----------------------------------------------------------------
 
+// The wallet may ask for its password before it hands out the login: not on the GUI
+// thread.
 void MainWindow::startLogin() {
-    const QString arl = loadARL();
-    if (arl.isEmpty()) {
-        // No stored ARL — offer the webview / manual-entry login dialog.
-        promptLogin();
-        return;
-    }
-    const QByteArray ab = arl.toUtf8();
+    QtConcurrent::run([this] {
+        // A login typed meanwhile needs a thread, and this may be the only one of the pool.
+        QThreadPool::globalInstance()->releaseThread();
+        const QByteArray ab = takeJson(DZLoadARL());
+        QThreadPool::globalInstance()->reserveThread();
+        const bool refused = DZLoginRefused();
+        QMetaObject::invokeMethod(this, [this, ab, refused] {
+            if (m_loggedIn)
+                return; // logged in: with another login, typed meanwhile
+            if (m_loginOpen)
+                m_savedArl = ab; // for whoever closes the dialog again
+            else if (!ab.isEmpty())
+                loginWith(ab);
+            else // offer the webview / manual-entry login dialog
+                promptLogin(refused ? tr("Your saved login could not be read: the system's "
+                                         "wallet may be locked.")
+                                    : QString());
+        }, Qt::QueuedConnection);
+    });
+}
+
+// An answer that is not for who is on screen. The engine gets the next listener before the
+// window does, and what it answers in between is theirs.
+bool MainWindow::outdated(int listener) const {
+    return listener != m_listenerGen || !stillFor(m_listenerKey);
+}
+
+void MainWindow::loginWith(const QByteArray &ab) {
+    if (std::exchange(m_signingIn, true))
+        return; // Retry was pressed twice
+    // The engine forgets who listened offline as soon as it signs in again.
+    emit listenerChanging();
+    closeOfflineShelf();
+    m_coldOwner.clear();
+    if (m_offlineRetryLists) m_offlineRetryLists->hide();
     // DZInit blocks on the network — never on the GUI thread.
     QtConcurrent::run([this, ab] {
         const int ok = DZInit(cstr(ab));
@@ -1822,19 +2048,28 @@ void MainWindow::startLogin() {
         QByteArray acct;
         if (ok)
             acct = takeJson(DZAccountJSON());
-        QMetaObject::invokeMethod(this, [this, ok, acct] {
-            if (ok) {
+        const QByteArray cold = !ok && DZOfflineMode() ? takeJson(DZOfflineListenerKey()) : QByteArray();
+        QMetaObject::invokeMethod(this, [this, ok, acct, cold] {
+            m_signingIn = false;
+            if (m_loggedIn) { // with another login, typed meanwhile
+                if (ok && takeJson(DZListenerKey()) != m_listenerKey) {
+                    clearListenerUI();
+                    finishLogin(acct);
+                }
+            } else if (ok) {
                 finishLogin(acct);
             } else if (DZLoginErrorKind() == 2) {
                 // The machine is offline — the stored ARL may well be fine, so
                 // don't push the user to re-authenticate. Show a blocking
                 // No-Internet page whose Retry re-runs this login.
+                m_coldOwner = cold;
                 showNoInternet();
             } else {
                 // The stored ARL is stale — fall back to the login dialog so the
                 // user can re-authenticate without editing files by hand.
                 statusBar()->showMessage(tr("Session expired — sign in again"), 4000);
-                promptLogin();
+                if (!m_loginOpen) // from the menu, meanwhile
+                    promptLogin();
             }
         }, Qt::QueuedConnection);
     });
@@ -1843,32 +2078,97 @@ void MainWindow::startLogin() {
 // Show the Deezer login dialog (embedded webview with automatic arl capture, or
 // manual ARL entry). The dialog verifies + persists the ARL with DZInit itself,
 // so on Accepted the engine is already logged in; we just bring the app up.
-void MainWindow::promptLogin() {
-    const bool wasLoggedIn = m_loggedIn;
+void MainWindow::promptLogin(const QString &why) {
     if (m_loggedIn && m_hasPlayed)
         DZSessionSave();
     statusBar()->showMessage(tr("Log in to continue"));
-    LoginDialog dlg(arlConfigPath(), this);
-    if (dlg.exec() == QDialog::Accepted) {
-        if (wasLoggedIn)
+    LoginDialog dlg(this);
+    if (!why.isEmpty())
+        dlg.showError(why);
+    m_loginOpen = true;
+    const bool accepted = dlg.exec() == QDialog::Accepted;
+    m_loginOpen = false;
+    const QByteArray saved = std::exchange(m_savedArl, {});
+    if (accepted) {
+        if (m_loggedIn) // before, or while the dialog was open
             clearListenerUI();
         finishLogin(takeJson(DZAccountJSON()));
+    } else if (!saved.isEmpty()) {
+        loginWith(saved);
     } else {
-        statusBar()->showMessage(wasLoggedIn ? QString() : tr("Not logged in"));
+        statusBar()->showMessage(m_loggedIn ? QString() : tr("Not logged in"));
+        if (!m_loggedIn && m_offlineRetryLists) { // a login tried in the dialog may have changed it
+            m_coldOwner = DZOfflineMode() ? takeJson(DZOfflineListenerKey()) : QByteArray();
+            m_offlineRetryLists->setVisible(!m_coldOwner.isEmpty());
+        }
     }
 }
 
 // Clear every listener-specific UI list, queue, badge and now-playing widget so
 // a profile or account switch never exposes the outgoing listener's state.
 void MainWindow::clearListenerUI() {
+    emit listenerChanging();
     ++m_listenerGen;
-    ++m_artGen;
+    closeOfflineShelf();
+    m_offlineIds.clear();
+    m_listCover.clear();
+    m_cacheVersion = -1;
+    refreshOfflineIndicators();
+    m_coldOwner.clear();
+    m_offlineTracks.clear();
+    if (m_offlineList) m_offlineList->clear();
+    m_flowPage->dismiss();
+    m_flowPage->retire();
+    if (m_playlistForm) m_playlistForm->done(QDialog::Rejected);
+    m_profileSwitching = false; // a login can overtake a switch
+    m_autoplayBusy = false;
+    delete m_autoplayOffer;
+    m_castEditInFlight = false;
+    m_castQueue.clear();
+    m_castQueueIndex = -1;
+    ++m_libraryRequest;
+    m_listenerKey.clear();
+    m_libraryUser.clear();
+    m_pendingLikes.clear();
+    m_libraryBusy = false;
+    m_reloadLibrary = false;
+    m_library = {};
+    m_savedAlbums.clear();
+    m_followedArtists.clear();
+    m_searchTracks.clear();
+    m_searchTrackTable->setRowCount(0);
+    m_chartsTracks.clear();
+    m_chartsTrackTable->setRowCount(0);
+    m_chartsResults->clear();
+    m_chartsAlbums.clear();
+    m_chartsArtists.clear();
+    m_chartsPlaylists.clear();
+    m_artistTopTracks.clear();
+    m_artistTopTable->setRowCount(0);
+    for (int type = 0; type < kReleaseTypes; ++type)
+        setReleases(type, {});
+    m_artistRelated.clear();
+    m_artistRelatedGrid->clear();
+    m_artistName->clear();
+    m_artistFans->clear();
+    m_artistAvatar->clear();
+    if (m_connectScan) {
+        DZCancelDeviceScan(m_connectScan);
+        m_connectScan = 0;
+        if (m_connectBtn)
+            m_connectBtn->setEnabled(true);
+        statusBar()->clearMessage();
+    }
+    ++m_mixGen;
+    ++m_listGen;
     ++m_playGen;
+    ++m_lyricsGen;
     m_queue.clear();
     m_queueIndex = -1;
     m_current = Track{};
     m_hasCurrent = false;
     m_hasPlayed = false;
+    m_episodeStarting = false;
     m_currentIsEpisode = false;
     m_likedIds.clear();
     m_tableTracks.clear();
@@ -1879,14 +2179,45 @@ void MainWindow::clearListenerUI() {
     m_statsTrackList.clear();
     m_currentPlaylistId.clear();
     m_currentPlaylistName.clear();
+    m_currentPlaylistCanEdit = m_canMove = false;
     m_currentAlbumId.clear();
     m_currentAlbumName.clear();
+    m_albumLine->showAlbum({});
+    m_currentArtistId.clear();
+    ++m_gridRequest;
+    ++m_episodeRequest;
+    ++m_shelfRequest;
+    m_podcastSaving = m_reloadPodcasts = m_latestEpisodes = false;
+    m_shelfLoading = m_episodeLoading = false;
+    m_feedMissing = 0;
+    m_savedShows = true;
+    m_podcastShelf = {};
+    m_activeEpisodeId.clear();
+    m_openShow = {};
+    m_podcasts.clear();
+    m_episodes.clear();
+    m_podcastSearchEdit->clear();
+    m_podcastTitle->clear();
+    m_podcastGrid->clear();
+    m_episodeList->clear();
+    m_feedNotice->clear();
+    m_feedNotice->hide();
+    m_podcastsFailed->hide();
+    m_episodesFailed->hide();
+    m_followShow->setEnabled(false);
+    m_markEpisode->setEnabled(false);
+    m_currentPodcastId.clear();
+    m_currentPodcastName.clear();
+    ++m_searchGen; // a link or search still in flight belongs to the listener who left
+    updateListDownloadButton();
     if (m_resumeCard)
         m_resumeCard->setVisible(false);
     if (m_resumeDetail)
         m_resumeDetail->clear();
     if (m_nowPlaying)
         m_nowPlaying->setText(tr("Not playing"));
+    if (m_mpris) // the desktop's media controls show the song, too
+        m_mpris->updateMetadata({}, {}, {}, {}, 0, {});
     if (m_cover)
         m_cover->setPixmap(placeholderPix(56));
     if (m_explicitBadge)
@@ -1911,6 +2242,34 @@ void MainWindow::clearListenerUI() {
         m_homeTracksRail->clear();
     if (m_homePlaylistsRail)
         m_homePlaylistsRail->clear();
+    if (m_homePicks) {
+        m_homePicksRead.invalidate();
+        showHomePicks({});
+    }
+    m_homeFailed->hide();
+    m_explore = {};
+    for (QListWidget *grid : m_exploreGrids)
+        grid->clear();
+    m_exploreFailed->hide();
+    if (m_searchEdit)
+        m_searchEdit->clear(); // and with it the results
+    if (m_historyTable)
+        m_historyTable->setRowCount(0);
+    if (m_statsTopTracks)
+        m_statsTopTracks->clear();
+    if (m_statsTopArtists)
+        m_statsTopArtists->clear();
+    if (m_statsTotal)
+        m_statsTotal->clear();
+    m_lyricsShownId.clear();
+    m_lyricsRequestedId.clear();
+    m_lyricsTimes.clear();
+    m_lyricsActiveRow = -1;
+    m_lyricsIsSynced = false;
+    if (m_lyricsTitle)
+        m_lyricsTitle->clear();
+    if (m_lyricsList)
+        m_lyricsList->clear();
     refreshLikeButton();
     refreshQueuePanel();
 }
@@ -1925,7 +2284,7 @@ void MainWindow::refreshHomeResume() {
     QtConcurrent::run([this, lgen] {
         const QByteArray j = takeJson(DZSessionJSON());
         QMetaObject::invokeMethod(this, [this, j, lgen] {
-            if (lgen != m_listenerGen || !m_resumeCard)
+            if (outdated(lgen) || !m_resumeCard)
                 return;
             const QJsonObject obj = QJsonDocument::fromJson(j).object();
             const QJsonArray arr = obj.value("tracks").toArray();
@@ -1951,16 +2310,17 @@ void MainWindow::refreshHomeResume() {
 }
 
 // Restore the listener's saved queue, current track and playback position via
-// DZSessionResume, then adopt the engine queue into the KDE UI.
+// DZSessionResumeFor, then adopt the engine queue into the KDE UI.
 void MainWindow::resumeSavedSession() {
-    if (!m_loggedIn)
+    if (!m_loggedIn || m_profileSwitching)
         return;
+    ++m_mixGen;
     if (m_resumeBtn)
         m_resumeBtn->setEnabled(false);
     statusBar()->showMessage(tr("Resuming session…"));
     const int lgen = m_listenerGen;
-    QtConcurrent::run([this, lgen] {
-        const int ok = DZSessionResume();
+    QtConcurrent::run([this, lgen, owner = m_listenerKey] {
+        const int ok = DZSessionResumeFor(cstr(owner));
         QByteArray qJson;
         qint64 posMs = 0;
         if (ok) {
@@ -1984,16 +2344,17 @@ void MainWindow::resumeSavedSession() {
             }
             if (idx < 0 || idx >= q.size())
                 idx = 0;
+            m_flowPage->retire();
             m_queue = q;
             m_queueIndex = idx;
             m_current = m_queue[m_queueIndex];
             m_hasCurrent = true;
             m_hasPlayed = true;
+            m_episodeStarting = false;
             m_currentIsEpisode = false;
             setNowPlaying(m_current);
-            const qint64 dur = qMax<qint64>(1, m_current.durationMs);
-            m_seek->setRange(0, static_cast<int>(dur));
-            m_seek->setValue(static_cast<int>(qBound<qint64>(0, posMs, dur)));
+            m_seek->setRange(0, seekSeconds(m_current.durationMs));
+            m_seek->setValue(static_cast<int>(posMs / 1000));
             m_posLabel->setText(timeText(posMs));
             m_durLabel->setText(timeText(m_current.durationMs));
             if (m_resumeCard)
@@ -2015,7 +2376,7 @@ void MainWindow::openProfilePicker() {
     QtConcurrent::run([this, lgen] {
         const QVector<FamilyProfile> profiles = parseProfiles(takeJson(DZProfilesJSON()));
         QMetaObject::invokeMethod(this, [this, profiles, lgen] {
-            if (lgen != m_listenerGen)
+            if (outdated(lgen))
                 return;
             statusBar()->clearMessage();
             if (profiles.size() < 2) {
@@ -2060,10 +2421,7 @@ void MainWindow::showProfilePicker(const QVector<FamilyProfile> &profiles) {
         it->setData(Qt::UserRole + 2, p.current);
         it->setData(Qt::AccessibleTextRole, accessible);
         if (p.current) {
-            QFont f = it->font();
-            f.setBold(true);
-            it->setFont(f);
-            it->setForeground(QBrush(QColor(kAccent)));
+            markActive(it, true);
             currentItem = it;
         }
         list->addItem(it);
@@ -2072,6 +2430,7 @@ void MainWindow::showProfilePicker(const QVector<FamilyProfile> &profiles) {
         list->setCurrentItem(currentItem);
     v->addWidget(list, 1);
 
+    connect(this, &MainWindow::listenerChanging, &dlg, &QDialog::reject);
     auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     if (auto *okBtn = bb->button(QDialogButtonBox::Ok))
         okBtn->setAccessibleName(tr("Switch to selected profile"));
@@ -2095,17 +2454,35 @@ void MainWindow::switchProfile(const QString &userId, const QString &name) {
     if (userId.isEmpty() || m_profileSwitching)
         return;
     m_profileSwitching = true;
+    ++m_gridRequest;
+    ++m_episodeRequest;
+    updatePodcastActions();
+    emit listenerChanging();
+    closeOfflineShelf();
+    m_flowPage->dismiss();
+    m_flowPage->retire();
+    if (m_playlistForm) m_playlistForm->done(QDialog::Rejected);
     statusBar()->showMessage(tr("Switching profile…"));
     const QByteArray idb = userId.toUtf8();
-    QtConcurrent::run([this, idb, name] {
+    const int listener = m_listenerGen;
+    QtConcurrent::run([this, idb, name, listener] {
         // DZSwitchProfile saves the outgoing session and drops playback.
         const int res = DZSwitchProfile(cstr(idb));
         QByteArray acct;
         if (res == 1 || res == 2)
             acct = takeJson(DZAccountJSON());
-        QMetaObject::invokeMethod(this, [this, res, acct, name] {
+        QMetaObject::invokeMethod(this, [this, res, acct, name, listener] {
+            if (listener != m_listenerGen)
+                return; // another account has logged in meanwhile
             m_profileSwitching = false;
             if (res == 0) {
+                // The podcast answers that came meanwhile were dropped.
+                if (m_episodeLoading) loadEpisodes();
+                else if (isOpen(7) || isOpen(8)) requestPodcastShelf();
+                if (isOpen(7) && !m_savedShows && m_podcasts.isEmpty() && m_podcastsFailed->isHidden() &&
+                    !m_podcastSearchEdit->text().trimmed().isEmpty())
+                    runPodcastSearch();
+                loadPlaylists();
                 statusBar()->showMessage(tr("Couldn't switch profile"), 4000);
                 QMessageBox::warning(this, tr("Switch profile"),
                                      tr("Couldn't switch to %1.").arg(name));
@@ -2123,7 +2500,12 @@ void MainWindow::switchProfile(const QString &userId, const QString &name) {
 // Post-login bring-up shared by the auto-login (stored ARL) and dialog paths.
 // The engine is already logged in by the time this runs; acct is DZAccountJSON.
 void MainWindow::finishLogin(const QByteArray &acct) {
+    emit listenerChanging();
+    closeOfflineShelf();
+    m_coldOwner.clear();
     m_loggedIn = true;
+    m_listenerKey = takeJson(DZListenerKey());
+    m_libraryUser = QString::fromUtf8(takeJson(DZUserID()));
     if (m_switchProfileAction)
         m_switchProfileAction->setEnabled(true);
     applyAccount(acct);          // tier + HiFi/HQ entitlements
@@ -2156,8 +2538,10 @@ void MainWindow::finishLogin(const QByteArray &acct) {
     refreshConnectButton();      // reflect any active OpenDeezer Connect device
     seedFavorites();             // authoritative liked-ids mirror for truthful hearts
     reloadOfflineIds();          // persistent offline markers from DZCacheJSON
-    if (m_queueDock) {           // reveal the Up-Next dock now that we're logged in
-        m_queueDock->show();
+    if (m_queueDock) {           // reveal the Up-Next dock now that we're logged in,
+        if (m_queueWanted)       // unless it was closed last time
+            m_queueDock->show();
+        m_queueWanted = false;
         refreshQueuePanel();
     }
     m_poll->start();
@@ -2165,6 +2549,7 @@ void MainWindow::finishLogin(const QByteArray &acct) {
     // so setCurrentRow(0) is a no-op here and would NOT re-fire onSidebarChanged —
     // load Home explicitly now that the engine is authenticated (was: empty Home).
     m_sidebar->setCurrentRow(0);
+    forgetPages();
     m_stack->setCurrentIndex(0);
     loadHome();
     const QString conn = (m_haveAccount && !m_accountName.isEmpty())
@@ -2197,7 +2582,9 @@ void MainWindow::finishLogin(const QByteArray &acct) {
 // the whole window to a blocking "No Internet" page — the live app widgets stay
 // alive on stack page 0 but are unreachable until a successful retry. The Retry
 // button re-runs startLogin(), which reads the stored ARL exactly as at launch
-// and, on success, finishLogin() switches m_rootStack back to index 0.
+// and, on success, finishLogin() switches m_rootStack back to index 0. The only
+// thing that works meanwhile is the list of cached songs under the button, when
+// the engine has any to play (refreshOfflineList).
 void MainWindow::showNoInternet() {
     if (m_poll)
         m_poll->stop();
@@ -2215,7 +2602,6 @@ void MainWindow::showNoInternet() {
         tf.setPointSize(tf.pointSize() + 8);
         tf.setBold(true);
         title->setFont(tf);
-        title->setStyleSheet(QString("color:%1;").arg(kAccent));
         outer->addWidget(title);
 
         outer->addSpacing(12);
@@ -2227,7 +2613,7 @@ void MainWindow::showNoInternet() {
         // Centre the constrained body within the page.
         auto *bodyRow = new QHBoxLayout;
         bodyRow->addStretch(1);
-        bodyRow->addWidget(body);
+        bodyRow->addWidget(body, 6); // else it wraps into a narrow column
         bodyRow->addStretch(1);
         outer->addLayout(bodyRow);
 
@@ -2238,8 +2624,68 @@ void MainWindow::showNoInternet() {
         auto *btnRow = new QHBoxLayout;
         btnRow->addStretch(1);
         btnRow->addWidget(retryBtn);
+        m_offlineRetryLists = new QPushButton(tr("Offline collections"));
+        connect(m_offlineRetryLists, &QPushButton::clicked, this, [this] { openOfflineShelf(); });
+        btnRow->addWidget(m_offlineRetryLists);
         btnRow->addStretch(1);
         outer->addLayout(btnRow);
+
+        // Cached songs, shown by refreshOfflineList() in offline mode only. While
+        // hidden the section takes no room, so the page is the plain retry screen.
+        // Its own top margin stands in for a spacing item, which would stay behind.
+        m_offlineBox = new QWidget;
+        m_offlineBox->setVisible(false);
+        auto *offRow = new QHBoxLayout(m_offlineBox);
+        offRow->setContentsMargins(0, 24, 0, 0);
+        auto *offCol = new QWidget;
+        offCol->setMaximumWidth(560);
+        auto *ov = new QVBoxLayout(offCol);
+        ov->setContentsMargins(0, 0, 0, 0);
+        // Centre the constrained column within the page, like the body above.
+        offRow->addStretch(1);
+        offRow->addWidget(offCol, 6);
+        offRow->addStretch(1);
+
+        // Same heading as the cache list in Settings (and its catalog entry).
+        const QString cachedTitle =
+            QCoreApplication::translate("SettingsDialog", "Cached tracks");
+        auto *offTitle = new QLabel(cachedTitle);
+        QFont of = offTitle->font();
+        of.setPointSize(of.pointSize() + 2);
+        of.setBold(true);
+        offTitle->setFont(of);
+        ov->addWidget(offTitle);
+
+        auto *offHint = new QLabel(tr("These songs are kept on this device and "
+                                      "play without a connection."));
+        offHint->setWordWrap(true);
+        ov->addWidget(offHint);
+
+        // Activate a row (double-click or Enter) to play it; the songs after it
+        // follow, through the same queue path as every other track list.
+        m_offlineList = new QListWidget;
+        m_offlineList->setAccessibleName(cachedTitle);
+        m_offlineList->setSelectionMode(QAbstractItemView::SingleSelection);
+        m_offlineList->setAlternatingRowColors(true); // two-line rows: tell songs apart
+        connect(m_offlineList, &QListWidget::itemActivated, this,
+                [this](QListWidgetItem *it) {
+                    playFrom(m_offlineTracks, m_offlineList->row(it));
+                });
+        ov->addWidget(m_offlineList, 1);
+
+        // Pause/resume what is playing — the transport bar's own button look. With
+        // nothing loaded it starts the selected song (the first when none is).
+        m_offlinePlayBtn = iconButton(style()->standardIcon(QStyle::SP_MediaPlay), tr("Play"));
+        connect(m_offlinePlayBtn, &QToolButton::clicked, this, [this] {
+            const int st = DZState();
+            if (st == 1 || st == 2 || st == 3) // Loading / Playing / Paused
+                togglePause();
+            else
+                playFrom(m_offlineTracks, qMax(0, m_offlineList->currentRow()));
+        });
+        ov->addWidget(m_offlinePlayBtn, 0, Qt::AlignHCenter);
+
+        outer->addWidget(m_offlineBox, 6);
 
         outer->addStretch(1);
         // Appended after the app (0); becomes index 1 at a cold offline launch,
@@ -2248,8 +2694,93 @@ void MainWindow::showNoInternet() {
         m_rootStack->addWidget(m_noInternetPage);
     }
 
+    m_offlineRetryLists->setVisible(!m_coldOwner.isEmpty());
     m_rootStack->setCurrentWidget(m_noInternetPage);
     statusBar()->showMessage(tr("No Internet Connection"));
+    refreshOfflineList();
+}
+
+// Fill the cached-songs section of the No-Internet page. It is shown only while
+// that page is up, the engine is in offline mode (DZOfflineMode) and the cache
+// lists at least one track; otherwise the page stays the plain retry screen.
+// Playback goes through playFrom(), so the queue, the hidden transport bar and
+// the media keys behave as usual and are already right when a Retry succeeds —
+// which is why the poll timer runs here without a login (see tick()). Nothing
+// else is offered offline: no history, no resume, no downloads.
+void MainWindow::refreshOfflineList() {
+    if (!m_offlineBox || m_loggedIn ||
+        m_rootStack->currentWidget() != m_noInternetPage)
+        return;
+    const int keepRow = m_offlineList->currentRow(); // a failed Retry rebuilds the list
+    m_offlineTracks.clear();
+    m_offlineList->clear();
+    m_offlineMarkedId.clear();
+    if (DZOfflineMode()) {
+        const QJsonObject obj =
+            QJsonDocument::fromJson(takeJson(DZCacheJSON())).object();
+        for (const QJsonValue &v : obj.value("tracks").toArray()) {
+            const QJsonObject o = v.toObject();
+            Track t;
+            t.id = o.value("id").toString();
+            if (t.id.isEmpty())
+                continue;
+            // Songs cached before 4.0 carry no title: same fallback as Settings.
+            t.name = o.value("title").toString();
+            if (t.name.isEmpty())
+                t.name = QCoreApplication::translate("SettingsDialog", "Track %1").arg(t.id);
+            t.artistLine = o.value("artist").toString();
+            t.durationMs = static_cast<qint64>(o.value("durationMs").toDouble());
+            m_offlineTracks.push_back(t);
+            // Title over artist on two lines, so no reading order is baked in.
+            auto *it = new QListWidgetItem(
+                t.artistLine.isEmpty() ? t.name : t.name + QStringLiteral("\n") + t.artistLine);
+            it->setData(Qt::UserRole, t.id);
+            m_offlineList->addItem(it);
+        }
+    }
+
+    m_offlineActive = !m_offlineTracks.isEmpty();
+    m_offlineBox->setVisible(m_offlineActive);
+    if (!m_offlineActive)
+        return;
+    if (keepRow >= 0 && keepRow < m_offlineList->count())
+        m_offlineList->setCurrentRow(keepRow);
+    refreshOfflineControls(DZState());
+    if (!m_poll->isActive()) {
+        m_lastFinished = DZFinishedCount();
+        m_poll->start();
+    }
+}
+
+// Keep the No-Internet page's play/pause button and playing-row mark in step
+// with the engine (called from tick() while the cached-songs section is live).
+void MainWindow::refreshOfflineControls(int state) {
+    if (!m_offlinePlayBtn || !m_offlineList)
+        return;
+    const QString playLabel = state == 2 ? tr("Pause") : tr("Play");
+    if (m_offlinePlayBtn->accessibleName() != playLabel) { // as in tick()
+        m_offlinePlayBtn->setIcon(style()->standardIcon(
+            state == 2 ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
+        m_offlinePlayBtn->setAccessibleName(playLabel);
+        m_offlinePlayBtn->setToolTip(playLabel);
+    }
+    const QString cur = m_hasCurrent ? m_current.id : QString();
+    if (cur == m_offlineMarkedId)
+        return;
+    m_offlineMarkedId = cur;
+    // Bold + accent on the playing row, like the Up-Next panel.
+    for (int i = 0; i < m_offlineList->count(); ++i) {
+        QListWidgetItem *it = m_offlineList->item(i);
+        if (!cur.isEmpty() && it->data(Qt::UserRole).toString() == cur) {
+            QFont f = it->font();
+            f.setBold(true);
+            it->setFont(f);
+            it->setForeground(theme::accentText());
+        } else {
+            it->setData(Qt::FontRole, QVariant());
+            it->setData(Qt::ForegroundRole, QVariant());
+        }
+    }
 }
 
 // ---- browse ---------------------------------------------------------------
@@ -2263,32 +2794,59 @@ void MainWindow::seedFavorites() {
     if (!m_loggedIn)
         return;
     const int lgen = m_listenerGen;
-    QtConcurrent::run([this, lgen] {
+    const int version = m_likeVersion;
+    QtConcurrent::run([this, lgen, version] {
         const QByteArray j = takeJson(DZFavoriteIDsJSON());
-        QMetaObject::invokeMethod(this, [this, j, lgen] {
-            if (lgen != m_listenerGen)
+        QMetaObject::invokeMethod(this, [this, j, lgen, version] {
+            if (outdated(lgen))
                 return;
+            if (version != m_likeVersion) { // a song was liked or unliked meanwhile
+                seedFavorites();
+                return;
+            }
+            const QJsonDocument ids = QJsonDocument::fromJson(j);
+            if (!ids.isArray())
+                return; // not read: the hearts stay
             m_likedIds.clear();
-            for (const QJsonValue &v : QJsonDocument::fromJson(j).array())
+            for (const QJsonValue &v : ids.array())
                 m_likedIds.insert(v.toString());
             refreshLikeButton();
         }, Qt::QueuedConnection);
     });
 }
 
+// On the page while it has nothing to show; else what is there stays.
+void MainWindow::showFailed(QLabel *label, bool nothingThere) {
+    label->setVisible(nothingThere);
+    if (nothingThere)
+        statusBar()->clearMessage();
+    else
+        statusBar()->showMessage(tr("Couldn't load results"), 5000);
+}
+
 void MainWindow::loadFavorites() {
     if (!m_loggedIn)
         return;
-    m_tracksHeader->setText(tr("Liked Songs"));
-    m_currentPlaylistId.clear();
-    m_currentAlbumId.clear();
-    updateListDownloadButton();          // Liked Songs isn't a downloadable unit
+    const int want = ++m_listGen;
     statusBar()->showMessage(tr("Loading…"));
-    QtConcurrent::run([this] {
-        const QVector<Track> tracks = parseTracks(takeJson(DZFavoritesJSON()));
-        QMetaObject::invokeMethod(this, [this, tracks] {
-            const int gen = ++m_artGen;
-            m_tableTracks = tracks;
+    const int version = m_likeVersion;
+    const int listener = m_listenerGen;
+    QtConcurrent::run([this, want, version, listener] {
+        const QByteArray j = takeJson(DZFavoritesJSON());
+        QMetaObject::invokeMethod(this, [this, j, want, version, listener] {
+            if (outdated(listener))
+                return; // the hearts are not theirs either
+            if (version != m_likeVersion) { // a song was liked or unliked meanwhile
+                if (want == m_listGen)
+                    loadFavorites();
+                return;
+            }
+            if (jsonFailed(j)) {
+                if (want == m_listGen)
+                    showFailed(m_tracksFailed, m_tableTracks.isEmpty());
+                return;
+            }
+            const QVector<Track> tracks = parseTracks(j);
             // This IS the full liked set — clear + rebuild the mirror so unlikes
             // made elsewhere (phone, web, another device) are pruned, not just
             // additions accumulated.
@@ -2296,99 +2854,105 @@ void MainWindow::loadFavorites() {
             for (const Track &t : tracks)
                 m_likedIds.insert(t.id);
             refreshLikeButton();
-            fillTrackTable(m_trackTable, tracks, gen);
+            if (want != m_listGen)
+                return; // the table shows something else by now
+            m_tracksFailed->hide();
+            m_tableTracks = tracks;
+            fillTrackTable(m_trackTable, tracks);
             statusBar()->showMessage(tr("Liked Songs — %n track(s)", "", int(tracks.size())), 3000);
         }, Qt::QueuedConnection);
     });
 }
 
-// Flow: the user's personalised stream. Loads into the shared track table (like
-// Liked Songs) and starts playing from the top.
+QVector<Track> MainWindow::flowRows(const QByteArray &json) {
+    return parseQueue(json);
+}
+
 void MainWindow::loadFlow() {
-    if (!m_loggedIn)
+    if (!m_loggedIn || m_profileSwitching)
         return;
-    m_tracksHeader->setText(QStringLiteral("Flow"));
-    m_currentPlaylistId.clear();
-    m_currentAlbumId.clear();
-    updateListDownloadButton();          // Flow isn't a downloadable unit
-    statusBar()->showMessage(tr("Loading…"));
-    QtConcurrent::run([this] {
-        const QVector<Track> tracks = parseTracks(takeJson(DZFlowJSON()));
-        QMetaObject::invokeMethod(this, [this, tracks] {
-            const int gen = ++m_artGen;
-            m_tableTracks = tracks;
-            fillTrackTable(m_trackTable, tracks, gen);
-            statusBar()->showMessage(QStringLiteral("Flow — ") + tr("%n track(s)", "", int(tracks.size())), 3000);
-            if (!tracks.isEmpty())
-                playFrom(tracks, 0); // Flow auto-plays
-        }, Qt::QueuedConnection);
-    });
+    ++m_mixGen;
+    ++m_listGen;
+    m_stack->setCurrentWidget(m_flowPage);
+    m_flowPage->openPage();
 }
 
 // ---- start radio (song/artist mix) ----------------------------------------
 
-// "Start radio" from a track: DZTrackMixJSON returns the same {tracks:[...]}
-// shape as Flow, so this mirrors loadFlow — fetch on a worker, then playMix.
+// Every radio answers in the same {tracks:[...]} shape as Flow.
 void MainWindow::startTrackRadio(const QString &trackId) {
-    if (!m_loggedIn || trackId.isEmpty())
-        return;
-    statusBar()->showMessage(tr("Starting radio…"));
-    const QByteArray idb = trackId.toUtf8();
-    QtConcurrent::run([this, idb] {
-        const QVector<Track> tracks = parseTracks(takeJson(DZTrackMixJSON(cstr(idb))));
-        QMetaObject::invokeMethod(this, [this, tracks] { playMix(tracks); },
-                                  Qt::QueuedConnection);
-    });
+    if (m_loggedIn && !trackId.isEmpty())
+        startMix([id = trackId.toUtf8()] { return takeJson(DZTrackMixJSON(cstr(id))); }, tr("Radio"));
 }
 
-// "Start radio" from an artist: DZArtistMixJSON, same {tracks:[...]} shape.
 void MainWindow::startArtistRadio(const QString &artistId) {
-    if (!m_loggedIn || artistId.isEmpty())
-        return;
+    if (m_loggedIn && !artistId.isEmpty())
+        startMix([id = artistId.toUtf8()] { return takeJson(DZArtistMixJSON(cstr(id))); }, tr("Radio"));
+}
+
+void MainWindow::startStation(const QString &id, const QString &name) {
+    startMix([id = id.toUtf8()] { return takeJson(DZStationTracksJSON(cstr(id))); }, name);
+}
+
+// The radio asked for last is the one that plays. Who went elsewhere before its songs
+// were here stays there.
+void MainWindow::startMix(std::function<QByteArray()> fetch, const QString &title) {
     statusBar()->showMessage(tr("Starting radio…"));
-    const QByteArray idb = artistId.toUtf8();
-    QtConcurrent::run([this, idb] {
-        const QVector<Track> tracks = parseTracks(takeJson(DZArtistMixJSON(cstr(idb))));
-        QMetaObject::invokeMethod(this, [this, tracks] { playMix(tracks); },
-                                  Qt::QueuedConnection);
+    const int mix = ++m_mixGen;
+    const int list = m_listGen;
+    QtConcurrent::run([this, fetch, title, mix, list] {
+        const QByteArray j = fetch();
+        QMetaObject::invokeMethod(this, [this, j, title, mix, list] {
+            if (mix != m_mixGen)
+                return;
+            if (jsonFailed(j)) {
+                statusBar()->showMessage(tr("Couldn't load results"), 5000);
+                return;
+            }
+            const QVector<Track> tracks = parseTracks(j);
+            if (list == m_listGen || tracks.isEmpty())
+                playMix(tracks, title);
+            else
+                playFrom(tracks, 0);
+        }, Qt::QueuedConnection);
     });
 }
 
 // Shared radio landing: show the mix in the shared track table (stack 1) and
-// auto-play from the top, exactly like Flow.
-void MainWindow::playMix(const QVector<Track> &tracks) {
+// auto-play from the top.
+void MainWindow::playMix(const QVector<Track> &tracks, const QString &title) {
     if (tracks.isEmpty()) {
         statusBar()->showMessage(tr("No radio available for this"), 3000);
         return;
     }
-    m_tracksHeader->setText(tr("Radio"));
-    m_currentPlaylistId.clear();
-    m_currentAlbumId.clear();
-    updateListDownloadButton();
-    const int gen = ++m_artGen;
-    m_tableTracks = tracks;
-    fillTrackTable(m_trackTable, tracks, gen);
-    m_stack->setCurrentIndex(1);
+    leavePage();
+    showList({1, title, tracks});
     playFrom(tracks, 0);
     statusBar()->showMessage(tr("Radio — %n track(s)", "", int(tracks.size())), 3000);
 }
 
-// Global charts: tracks fill the charts track table; albums, artists and
+// Charts, of all music or of m_genreId: tracks fill the charts track table; albums, artists and
 // playlists fill the grid below (each tile opens its existing detail view).
 void MainWindow::loadCharts() {
     if (!m_loggedIn)
         return;
     statusBar()->showMessage(tr("Loading…"));
-    QtConcurrent::run([this] {
-        const QByteArray j = takeJson(DZChartsJSON());
-        QMetaObject::invokeMethod(this, [this, j] {
+    QtConcurrent::run([this, genre = m_genreId, listener = m_listenerGen] {
+        const QByteArray j = takeJson(genre.isEmpty() ? DZChartsJSON() : DZGenreChartsJSON(cstr(genre.toUtf8())));
+        QMetaObject::invokeMethod(this, [this, j, genre, listener] {
+            if (genre != m_genreId || listener != m_listenerGen)
+                return; // another genre was opened meanwhile
+            if (jsonFailed(j)) {
+                showFailed(m_chartsFailed, m_chartsTracks.isEmpty() && !m_chartsResults->count());
+                return;
+            }
+            m_chartsFailed->hide();
             const QJsonObject obj = QJsonDocument::fromJson(j).object();
-            const int gen = ++m_artGen;
 
             m_chartsTracks.clear();
             for (const QJsonValue &v : obj.value("tracks").toArray())
                 m_chartsTracks.push_back(parseTrack(v.toObject()));
-            fillTrackTable(m_chartsTrackTable, m_chartsTracks, gen);
+            fillTrackTable(m_chartsTrackTable, m_chartsTracks);
 
             m_chartsAlbums.clear();
             m_chartsArtists.clear();
@@ -2402,181 +2966,549 @@ void MainWindow::loadCharts() {
 
             // kind tags in UserRole: 0 album, 1 playlist, 2 artist.
             m_chartsResults->clear();
-            auto addTile = [this, gen](const QString &text, const QString &art,
+            auto addTile = [this](const QString &text, const QString &art,
                                        int kind, int idx) {
-                auto *it = new QListWidgetItem(QIcon(placeholderPix(110)), text);
-                it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
+                auto *it = addCard(m_chartsResults, text, art);
                 it->setData(Qt::UserRole, kind);
                 it->setData(Qt::UserRole + 1, idx);
-                m_chartsResults->addItem(it);
-                if (!art.isEmpty())
-                    fetchImage(art, gen, [it](const QImage &img) {
-                        it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                            110, 110, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-                    });
+                return it;
             };
             for (int i = 0; i < m_chartsAlbums.size(); ++i)
-                addTile(m_chartsAlbums[i].name + "\n" + m_chartsAlbums[i].artistLine,
-                        m_chartsAlbums[i].artworkUrl, 0, i);
+                tagCard(addTile(m_chartsAlbums[i].name + "\n" + m_chartsAlbums[i].artistLine,
+                        m_chartsAlbums[i].artworkUrl, 0, i),
+                        QStringLiteral("album"), m_chartsAlbums[i].id, m_chartsAlbums[i].name);
             for (int i = 0; i < m_chartsArtists.size(); ++i)
-                addTile(m_chartsArtists[i].name + "\n" + tr("Artist"),
-                        m_chartsArtists[i].artworkUrl, 2, i);
+                tagCard(addTile(m_chartsArtists[i].name + "\n" + tr("Artist"),
+                        m_chartsArtists[i].artworkUrl, 2, i),
+                        QStringLiteral("artist"), m_chartsArtists[i].id, m_chartsArtists[i].name);
             for (int i = 0; i < m_chartsPlaylists.size(); ++i)
-                addTile(m_chartsPlaylists[i].name + "\n" + m_chartsPlaylists[i].owner,
-                        m_chartsPlaylists[i].artworkUrl, 1, i);
+                tagCard(addTile(m_chartsPlaylists[i].name + "\n" + m_chartsPlaylists[i].owner,
+                        m_chartsPlaylists[i].artworkUrl, 1, i),
+                        QStringLiteral("playlist"), m_chartsPlaylists[i].id, m_chartsPlaylists[i].name,
+                        m_chartsPlaylists[i].ownerId);
 
             statusBar()->showMessage(
-                tr("Charts — %n track(s)", "", int(m_chartsTracks.size())), 3000);
+                genre.isEmpty() ? tr("Charts — %n track(s)", "", int(m_chartsTracks.size()))
+                                : tr("%n track(s)", "", int(m_chartsTracks.size())), 3000);
         }, Qt::QueuedConnection);
     });
+}
+
+bool MainWindow::owns(const Playlist &p) const {
+    return m_libraryUser.toULongLong() > 0 && p.ownerId == m_libraryUser;
 }
 
 void MainWindow::loadPlaylists() {
-    if (!m_loggedIn)
-        return;
-    statusBar()->showMessage(tr("Loading…"));
-    QtConcurrent::run([this] {
-        QVector<Playlist> ps;
-        const QJsonObject obj = QJsonDocument::fromJson(takeJson(DZPlaylistsJSON())).object();
-        for (const QJsonValue &v : obj.value("playlists").toArray())
-            ps.push_back(parsePlaylist(v.toObject()));
-        QMetaObject::invokeMethod(this, [this, ps] {
-            const int gen = ++m_artGen;
-            m_playlists = ps;
-            m_playlistGrid->clear();
-            for (int i = 0; i < ps.size(); ++i) {
-                const Playlist &p = ps[i];
-                auto *it = new QListWidgetItem(
-                    QIcon(placeholderPix(120)),
-                    p.name + "\n" + tr("%n track(s)", "", p.trackCount));
-                it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
-                it->setData(Qt::UserRole, i);
-                m_playlistGrid->addItem(it);
-                if (!p.artworkUrl.isEmpty())
-                    fetchImage(p.artworkUrl, gen, [it](const QImage &img) {
-                        it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                            120, 120, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-                    });
+    if (!m_loggedIn || m_profileSwitching || m_libraryBusy) return;
+    m_reloadLibrary = false;
+    m_libraryBusy = true;
+    const auto request = ++m_libraryRequest;
+    const auto key = m_listenerKey;
+    m_library = {};
+    renderLibrary();
+    QtConcurrent::run([this, request, key] {
+        auto data = QJsonDocument::fromJson(takeJson(DZLibraryJSON())).object();
+        if (key.isEmpty() || data.value("listener").toString().toUtf8() != key ||
+            takeJson(DZListenerKey()) != key)
+            data = {};
+        // A corrupt row can hide an existing favorite. Only the affected shelf
+        // becomes unknown, so the other two can still be used.
+        for (const auto &field : {"albums", "artists", "playlists"}) {
+            const auto rows = data.value(field).toArray();
+            for (const auto &row : rows) {
+                if (!row.toObject().value("id").toString().toULongLong()) {
+                    data.remove(field);
+                    break;
+                }
             }
-            statusBar()->showMessage(tr("%n playlist(s)", "", int(ps.size())), 3000);
+        }
+        QMetaObject::invokeMethod(this, [this, request, data] {
+            if (request != m_libraryRequest) return;
+            m_libraryBusy = false;
+            if (m_reloadLibrary) {
+                m_reloadLibrary = false;
+                loadPlaylists();
+                return;
+            }
+            m_library = data;
+            renderLibrary();
         }, Qt::QueuedConnection);
     });
 }
 
-void MainWindow::openPlaylist(const Playlist &p) {
-    statusBar()->showMessage(tr("Loading…"));
-    m_tracksHeader->setText(p.owner.isEmpty() ? p.name : p.name + "   ·   " + p.owner);
-    m_currentPlaylistId = p.id; // enables "Remove from this playlist" in the track menu
-    m_currentPlaylistName = p.name;
-    m_currentAlbumId.clear();
-    updateListDownloadButton(); // shows "Download playlist"
-    const QByteArray id = p.id.toUtf8();
-    QtConcurrent::run([this, id] {
-        const QVector<Track> tracks = parseTracks(takeJson(DZPlaylistTracksJSON(cstr(id))));
-        QMetaObject::invokeMethod(this, [this, tracks] {
-            const int gen = ++m_artGen;
-            m_tableTracks = tracks;
-            fillTrackTable(m_trackTable, tracks, gen);
-            m_stack->setCurrentIndex(1); // track table page
-            statusBar()->showMessage(tr("%n track(s)", "", int(tracks.size())), 3000);
-        }, Qt::QueuedConnection);
+void MainWindow::renderLibrary() {
+    m_playlistGrid->clear();
+    m_savedAlbums.clear();
+    m_playlists.clear();
+    m_followedArtists.clear();
+    const int tab = m_shelves->currentIndex();
+    const auto rows = m_library.value(tab == 0 ? "albums" : tab == 1 ? "playlists" : "artists");
+    m_retryShelf->setVisible(!m_libraryBusy && !rows.isArray());
+    m_shelfStatus->setText(m_libraryBusy ? tr("Loading…") :
+                           !rows.isArray() ? tr("Library unavailable") :
+                           rows.toArray().isEmpty() ? tr("No items yet") : QString());
+    m_shelfStatus->setVisible(!m_shelfStatus->text().isEmpty());
+    for (const auto &value : rows.toArray()) {
+        const auto obj = value.toObject();
+        if (tab == 0) {
+            const auto a = parseAlbum(obj);
+            auto *it = addCard(m_playlistGrid, a.name + "\n" + a.artistLine, a.artworkUrl);
+            it->setData(Qt::UserRole, int(m_savedAlbums.size()));
+            tagCard(it, QStringLiteral("album"), a.id, a.name);
+            m_savedAlbums.append(a);
+        } else if (tab == 1) {
+            const auto p = parsePlaylist(obj);
+            QString sub = tr("%n track(s)", "", p.trackCount);
+            if (p.collaborative) sub += QStringLiteral(" · ") + tr("Collaborative");
+            auto *it = addCard(m_playlistGrid, p.name + "\n" + sub, p.artworkUrl);
+            it->setData(Qt::UserRole, int(m_playlists.size()));
+            tagCard(it, QStringLiteral("playlist"), p.id, p.name, p.ownerId);
+            m_playlists.append(p);
+        } else {
+            const auto a = parseArtistInfo(obj);
+            auto *it = addCard(m_playlistGrid, a.name, a.artworkUrl);
+            it->setData(Qt::UserRole, int(m_followedArtists.size()));
+            tagCard(it, QStringLiteral("artist"), a.id, a.name);
+            m_followedArtists.append(a);
+        }
+    }
+    refreshLibraryActions();
+}
+
+void MainWindow::refreshLibraryActions() {
+    for (const auto &update : m_libraryUpdates) update();
+}
+
+void MainWindow::installLibraryAction(QListWidget *grid, QHBoxLayout *header) {
+    auto *button = new QPushButton;
+    header->addWidget(button);
+    button->hide();
+    auto update = [this, grid, button] {
+        button->hide();
+        const auto *it = grid->currentItem();
+        const QStringList card = it ? it->data(kCard).toStringList() : QStringList();
+        if (card.isEmpty() || m_libraryBusy || grid->isHidden()) return; // the tab of another list is open
+        const int kind = int(QStringList{"album", "playlist", "artist"}.indexOf(card[0]));
+        const QString id = card[1];
+        if (kind < 0 || id.isEmpty() || (kind == 1 && card[3] == m_libraryUser)) return;
+        const QByteArray type = card[0].toLatin1();
+        const auto rows = m_library.value(QString::fromLatin1(type) + "s");
+        bool saved = false;
+        for (const auto &row : rows.toArray()) {
+            const auto obj = row.toObject();
+            if (obj.value("id").toString() != id) continue;
+            if (kind == 1 && (obj.value("ownerId").toString().toULongLong() == 0 ||
+                              m_libraryUser.toULongLong() == 0 || owns(parsePlaylist(obj)))) return;
+            saved = true;
+            break;
+        }
+        button->setText(!rows.isArray() ? tr("Retry") :
+                        kind == 0 ? (saved ? tr("Remove album") : tr("Save album")) :
+                        kind == 1 ? (saved ? tr("Unfollow playlist") : tr("Follow playlist")) :
+                                    (saved ? tr("Unfollow artist") : tr("Follow artist")));
+        button->setProperty("kind", type);
+        button->setProperty("itemId", id);
+        button->setProperty("save", !saved);
+        button->show();
+    };
+    m_libraryUpdates.append(update);
+    connect(grid, &QListWidget::currentItemChanged, this, [this, update, grid] {
+        update();
+        if (grid->currentItem() && !m_listenerKey.isEmpty() && m_library.isEmpty())
+            loadPlaylists();
     });
+    connect(button, &QPushButton::clicked, this, [this, button] {
+        if (m_libraryBusy || m_profileSwitching || !m_loggedIn || button->isHidden()) return;
+        const auto type = button->property("kind").toByteArray();
+        const auto id = button->property("itemId").toByteArray();
+        const bool save = button->property("save").toBool();
+        if (!m_library.value(QString::fromLatin1(type) + "s").isArray()) {
+            loadPlaylists();
+            return;
+        }
+        const auto key = m_listenerKey;
+        const auto request = ++m_libraryRequest;
+        m_libraryBusy = true;
+        refreshLibraryActions();
+        QtConcurrent::run([this, key, request, type, id, save] {
+            const int ok = DZSetLibraryFavorite(cstr(key), cstr(type), cstr(id), save);
+            QMetaObject::invokeMethod(this, [this, request, ok] {
+                if (request != m_libraryRequest) return;
+                m_libraryBusy = false;
+                loadPlaylists();
+                if (!ok) statusBar()->showMessage(tr("Check your library to confirm the change"), 5000);
+            }, Qt::QueuedConnection);
+        });
+    });
+}
+
+// "name · owner", plus "· Collaborative" when the playlist is one.
+QString MainWindow::playlistHeader(const Playlist &p) {
+    QString s = p.owner.isEmpty() ? p.name : p.name + "   ·   " + p.owner;
+    if (p.collaborative)
+        s += QStringLiteral("   ·   ") + tr("Collaborative");
+    return s;
+}
+
+namespace {
+
+bool matchingPlaylist(const QJsonObject &list, const QString &id) {
+    // The bridge normally returns just tracks. An explicit ID must agree.
+    return !list.contains("error") && (!list.contains("id") || list.value("id").toString() == id);
+}
+
+// Reject partial pages and non-song rows before presenting a full-list write.
+// The count and permission must come from this read, not the shelf tile.
+bool editableOrder(const QString &id, const QByteArray &browse, const QJsonObject &metadata) {
+    const auto list = QJsonDocument::fromJson(browse).object();
+    const auto data = metadata.value("playlist").toObject();
+    const auto rows = list.value("tracks").toArray();
+    if (metadata.contains("error") || !matchingPlaylist(list, id) || data.value("id").toString() != id ||
+        !data.value("canEdit").toBool() || data.value("trackCount").toInt(-1) != rows.size() ||
+        rows.size() < 2 || rows.size() > 40)
+        return false;
+    for (const auto &value : rows) {
+        const auto row = value.toObject();
+        const auto song = row.value("id").toString();
+        const auto number = song.toULongLong();
+        if (!number || QString::number(number) != song || row.contains("kind"))
+            return false;
+    }
+    return true;
+}
+
+bool repeatedSongs(const QVector<Track> &tracks) {
+    QSet<QString> seen;
+    for (const auto &t : tracks) {
+        if (seen.contains(t.id)) return true;
+        seen.insert(t.id);
+    }
+    return false;
+}
+
+bool verifiedMove(const QString &id, const QJsonArray &expected,
+                  const QJsonObject &reply, const QByteArray &browse) {
+    const auto list = QJsonDocument::fromJson(browse).object();
+    const auto rows = list.value("tracks").toArray();
+    if (reply.contains("error") || reply.value("status").toString() != "ok" ||
+        reply.value("id").toString() != id || reply.value("order").toArray() != expected ||
+        !matchingPlaylist(list, id) || rows.size() != expected.size())
+        return false;
+    for (int i = 0; i < rows.size(); ++i) {
+        const auto song = rows.at(i).toObject();
+        if (song.value("id") != expected.at(i) || song.contains("kind")) return false;
+    }
+    return true;
+}
+
+} // namespace
+
+void MainWindow::openPlaylist(const Playlist &p) {
+    Place to{1, playlistHeader(p)};
+    to.playlistId   = p.id;
+    to.playlistName = p.name;
+    to.canEdit      = p.canEdit;
+    to.cover        = p.artworkUrl;
+    openList(to);
 }
 
 void MainWindow::openAlbum(const Album &a) {
+    Place to{1, a.artistLine.isEmpty() ? a.name : a.name + "   ·   " + a.artistLine};
+    to.albumId   = a.id;
+    to.albumName = a.name;
+    to.cover     = a.artworkUrl;
+    openList(to);
+}
+
+void MainWindow::openList(const Place &to) {
     statusBar()->showMessage(tr("Loading…"));
-    m_tracksHeader->setText(a.artistLine.isEmpty() ? a.name : a.name + "   ·   " + a.artistLine);
-    m_currentPlaylistId.clear(); // album is not a removable-from playlist
-    m_currentAlbumId = a.id;
-    m_currentAlbumName = a.name;
-    updateListDownloadButton(); // shows "Download album"
-    const QByteArray id = a.id.toUtf8();
-    QtConcurrent::run([this, id] {
-        const QVector<Track> tracks = parseTracks(takeJson(DZAlbumTracksJSON(cstr(id))));
-        QMetaObject::invokeMethod(this, [this, tracks] {
-            const int gen = ++m_artGen;
-            m_tableTracks = tracks;
-            fillTrackTable(m_trackTable, tracks, gen);
-            m_stack->setCurrentIndex(1); // track table page
-            statusBar()->showMessage(tr("%n track(s)", "", int(tracks.size())), 3000);
+    const int want = ++m_listGen;
+    const QByteArray owner = m_listenerKey;
+    const auto epoch = m_orderEpoch;
+    QtConcurrent::run([this, to, want, owner, epoch, listener = m_listenerGen] {
+        Place p = to;
+        const bool album = !p.albumId.isEmpty();
+        const QByteArray id = (album ? p.albumId : p.playlistId).toUtf8();
+        const QByteArray j = takeJson(album ? DZAlbumTracksJSON(cstr(id))
+                                            : DZPlaylistTracksJSON(cstr(id)));
+        p.failed = jsonFailed(j);
+        p.tracks = parseTracks(j);
+        if (album && p.albumName.isEmpty() && !p.tracks.isEmpty())
+            p.header = p.albumName = p.tracks.first().albumName; // a link has no name
+        const QJsonObject metadata = album ? QJsonObject()
+            : QJsonDocument::fromJson(takeJson(DZPlaylistInfoJSON(cstr(id)))).object();
+        const QJsonObject fresh = metadata.value("playlist").toObject();
+        if (!fresh.isEmpty()) { // lookup failed: keep what the tile knew
+            Playlist info = parsePlaylist(fresh);
+            if (info.name.isEmpty())
+                info.name = p.playlistName;
+            p.playlistName = info.name;
+            p.header       = playlistHeader(info);
+            p.canEdit      = info.canEdit; // enables "Remove from this playlist" in the track menu
+            if (p.cover.isEmpty())
+                p.cover = info.artworkUrl;
+        }
+        if (p.cover.isEmpty() && !p.tracks.isEmpty())
+            p.cover = p.tracks.first().artworkUrl;
+        p.canMove = !album && !owner.isEmpty() && editableOrder(p.playlistId, j, metadata) &&
+                    takeJson(DZListenerKey()) == owner;
+        QMetaObject::invokeMethod(this, [this, p, want, epoch, listener] {
+            if (want != m_listGen || m_profileSwitching || outdated(listener))
+                return; // another page was opened meanwhile
+            const bool refresh = m_stack->currentIndex() == 1 && m_currentAlbumId == p.albumId &&
+                                 m_currentPlaylistId == p.playlistId;
+            if (refresh && epoch != m_orderEpoch) {
+                openList(here()); // a song was moved or removed since these were read
+                return;
+            }
+            if (refresh && p.failed && !m_tableTracks.isEmpty()) {
+                statusBar()->showMessage(tr("Couldn't load this list"), 5000);
+                return; // what is there stays
+            }
+            if (!refresh)
+                leavePage();
+            showList(p);
+            if (p.failed)
+                statusBar()->clearMessage();
+            else
+                statusBar()->showMessage(tr("%n track(s)", "", int(p.tracks.size())), 3000);
         }, Qt::QueuedConnection);
     });
 }
 
-void MainWindow::runSearch() {
-    if (!m_loggedIn)
+QString MainWindow::sharePage(const QString &kind, const QString &id) {
+    const QString k = kind.trimmed();
+    const QString i = id.trimmed();
+    if (k.isEmpty() || i.isEmpty())
+        return {};
+    const QByteArray kb = k.toUtf8();
+    const QByteArray ib = i.toUtf8();
+    return QString::fromUtf8(takeJson(DZShareURL(cstr(kb), cstr(ib)))).trimmed();
+}
+
+void MainWindow::copyPage(const QString &kind, const QString &id) {
+    const QString url = sharePage(kind, id);
+    if (url.isEmpty())
         return;
-    const QString q = m_searchEdit->text().trimmed();
-    if (q.isEmpty())
+    if (QClipboard *cb = QApplication::clipboard())
+        cb->setText(url);
+    statusBar()->showMessage(tr("Link copied"), 3000);
+}
+
+QAction *MainWindow::addCopyAction(QMenu *menu, const QString &kind, const QString &id) {
+    if (!menu || sharePage(kind, id).isEmpty())
+        return nullptr;
+    return menu->addAction(tr("Copy link"));
+}
+
+// What the entries of a card's menu are about: kind, id, name and, of a playlist, its owner.
+void MainWindow::tagCard(QListWidgetItem *it, const QString &kind, const QString &id,
+                         const QString &name, const QString &ownerId) {
+    it->setData(kCard, QStringList{kind, id, name, ownerId});
+}
+
+void MainWindow::installCardMenu(QListWidget *list) {
+    list->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(list, &QWidget::customContextMenuRequested, this,
+            [this, list](const QPoint &pos) { showCardMenu(list, pos); });
+}
+
+void MainWindow::showCardMenu(QListWidget *list, const QPoint &pos) {
+    const QListWidgetItem *it = list->itemAt(pos);
+    const QStringList card = it ? it->data(kCard).toStringList() : QStringList();
+    if (card.isEmpty())
         return;
-    statusBar()->showMessage(tr("Searching…"));
-    const QByteArray qb = q.toUtf8();
-    QtConcurrent::run([this, qb] {
-        const QByteArray j = takeJson(DZSearchJSON(cstr(qb)));
-        QMetaObject::invokeMethod(this, [this, j] {
-            const QJsonObject obj = QJsonDocument::fromJson(j).object();
-            const int gen = ++m_artGen;
+    const int listener = m_listenerGen;
+    QMenu menu(this);
+    QAction *add = card[0] == QLatin1String("album") ? menu.addAction(tr("Add album to playlist…")) : nullptr;
+    QAction *copy = addCopyAction(&menu, card[0], card[1]);
+    if (menu.isEmpty())
+        return;
+    QAction *chosen = menu.exec(list->viewport()->mapToGlobal(pos));
+    if (!chosen || listener != m_listenerGen || m_profileSwitching)
+        return;
+    if (chosen == add)
+        pickPlaylist(card[2], {{"album", card[1]}});
+    else if (chosen == copy)
+        copyPage(card[0], card[1]);
+}
 
-            m_searchTracks.clear();
-            for (const QJsonValue &v : obj.value("tracks").toArray())
-                m_searchTracks.push_back(parseTrack(v.toObject()));
-            fillTrackTable(m_searchTrackTable, m_searchTracks, gen);
+bool MainWindow::openResolvedLink(const QString &kind, const QString &id) {
+    if (id.isEmpty())
+        return false;
+    if (kind == QLatin1String("track")) {
+        // The link has no more than the id. Without the rest the song plays all the same,
+        // and the page already showing stays.
+        ask(DZTrackDetailsJSON, id, this, [this, id, mix = ++m_mixGen](const QJsonObject &o) {
+            if (mix != m_mixGen)
+                return; // something else was started meanwhile
+            Track t = parseTrack(o);
+            t.id = id;
+            playFrom({t}, 0);
+        });
+        return true;
+    }
+    if (kind == QLatin1String("episode")) {
+        playLinkedEpisode(id);
+        return true;
+    }
+    if (kind == QLatin1String("album")) {
+        Album a;
+        a.id = id;
+        openAlbum(a); // openList finds the name
+        return true;
+    }
+    if (kind == QLatin1String("playlist")) {
+        Playlist p;
+        p.id = id;
+        openPlaylist(p);
+        return true;
+    }
+    if (kind == QLatin1String("artist")) {
+        openArtist(id); // the profile this page already loads
+        return true;
+    }
+    if (kind == QLatin1String("show") || kind == QLatin1String("podcast")) {
+        Podcast p;
+        p.id = id;
+        openPodcast(p);
+        return true;
+    }
+    return false;
+}
 
-            m_searchAlbums.clear();
-            m_searchArtists.clear();
-            m_searchPlaylists.clear();
-            for (const QJsonValue &v : obj.value("albums").toArray())
-                m_searchAlbums.push_back(parseAlbum(v.toObject()));
-            for (const QJsonValue &v : obj.value("artists").toArray())
-                m_searchArtists.push_back(parseArtistInfo(v.toObject()));
-            for (const QJsonValue &v : obj.value("playlists").toArray())
-                m_searchPlaylists.push_back(parsePlaylist(v.toObject()));
+// Puts a list in the shared track table and brings that page to the front.
+void MainWindow::showList(const Place &p) {
+    m_tracksHeader->setText(p.header);
+    m_currentPlaylistId   = p.playlistId;
+    m_currentPlaylistName = p.playlistName;
+    m_currentPlaylistCanEdit = p.canEdit;
+    m_currentAlbumId      = p.albumId;
+    m_currentAlbumName    = p.albumName;
+    m_listCover           = p.cover;
+    m_albumLine->showAlbum(p.albumId);
+    updateListDownloadButton(p.liked);
+    m_tracksFailed->setVisible(p.failed);
+    m_tableTracks = p.tracks;
+    fillTrackTable(m_trackTable, p.tracks);
+    m_canMove = p.canMove;
+    QWidget *focus = focusWidget();
+    const bool moveFocus = focus && m_stack->isAncestorOf(focus);
+    m_stack->setCurrentIndex(1);
+    m_trackTable->setCurrentCell(p.row, 0);
+    m_trackTable->scrollToTop();
+    if (p.row >= 0)
+        m_trackTable->scrollToItem(m_trackTable->item(p.row, 0), QAbstractItemView::PositionAtCenter);
+    if (moveFocus)
+        m_trackTable->setFocus();
+}
 
-            // kind tags in UserRole: 0 album, 2 artist, 1 playlist (matches the
-            // itemActivated router above and the charts grid convention).
-            m_searchResults->clear();
-            for (int i = 0; i < m_searchAlbums.size(); ++i) {
-                const Album &a = m_searchAlbums[i];
-                auto *it = new QListWidgetItem(QIcon(placeholderPix(110)), a.name + "\n" + a.artistLine);
-                it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
-                it->setData(Qt::UserRole, 0);
-                it->setData(Qt::UserRole + 1, i);
-                m_searchResults->addItem(it);
-                if (!a.artworkUrl.isEmpty())
-                    fetchImage(a.artworkUrl, gen, [it](const QImage &img) {
-                        it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                            110, 110, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-                    });
-            }
-            for (int i = 0; i < m_searchArtists.size(); ++i) {
-                const ArtistInfo &a = m_searchArtists[i];
-                auto *it = new QListWidgetItem(QIcon(placeholderPix(110)), a.name + "\n" + tr("Artist"));
-                it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
-                it->setData(Qt::UserRole, 2);
-                it->setData(Qt::UserRole + 1, i);
-                m_searchResults->addItem(it);
-                if (!a.artworkUrl.isEmpty())
-                    fetchImage(a.artworkUrl, gen, [it](const QImage &img) {
-                        it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                            110, 110, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-                    });
-            }
-            for (int i = 0; i < m_searchPlaylists.size(); ++i) {
-                const Playlist &p = m_searchPlaylists[i];
-                auto *it = new QListWidgetItem(QIcon(placeholderPix(110)), p.name + "\n" + p.owner);
-                it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
-                it->setData(Qt::UserRole, 1);
-                it->setData(Qt::UserRole + 1, i);
-                m_searchResults->addItem(it);
-                if (!p.artworkUrl.isEmpty())
-                    fetchImage(p.artworkUrl, gen, [it](const QImage &img) {
-                        it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                            110, 110, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-                    });
-            }
-            statusBar()->clearMessage();
-        }, Qt::QueuedConnection);
-    });
+// ---- back -----------------------------------------------------------------
+
+MainWindow::Place MainWindow::here() const {
+    Place p{m_stack->currentIndex()};
+    if (p.page == 1)
+        return {1, m_tracksHeader->text(), m_tableTracks, m_currentPlaylistId, m_currentPlaylistName,
+                m_currentAlbumId, m_currentAlbumName, m_trackTable->currentRow(), {}, {},
+                m_currentPlaylistCanEdit, !m_tracksFailed->isHidden(), m_canMove, m_savingLikes, m_listCover};
+    if (p.page == 5)
+        p.artistId = m_currentArtistId;
+    if (p.page == 6) {
+        p.header  = m_chartsTitle->text();
+        p.genreId = m_genreId;
+    }
+    return p;
+}
+
+// A list that is still loading is not opened any more.
+void MainWindow::dropList() {
+    ++m_listGen;
+    if (statusBar()->currentMessage() == tr("Loading…"))
+        statusBar()->clearMessage();
+}
+
+void MainWindow::leavePage() {
+    dropList();
+    m_back.append(here());
+    updateBack();
+}
+
+void MainWindow::goBack() {
+    if (m_back.isEmpty())
+        return;
+    dropList();
+    const Place p = m_back.takeLast();
+    if (p.page == 1) {
+        showList(p);
+        if (p.tracks.isEmpty() && m_back.isEmpty())
+            refreshPage(); // it was left before its songs arrived
+    } else {
+        if (p.page == 5 && p.artistId != m_currentArtistId)
+            showArtist(p.artistId);
+        if (p.page == 6 && p.genreId != m_genreId)
+            showCharts(p.genreId, p.header);
+        m_stack->setCurrentIndex(p.page);
+        if (p.page == 7) {
+            ++m_episodeRequest;
+            m_episodeLoading = m_latestEpisodes = false;
+            if (m_savedShows)
+                requestPodcastShelf(); // a show may have been followed or unfollowed
+        }
+    }
+    updateBack();
+}
+
+bool MainWindow::isOpen(int page) const {
+    return m_stack->currentIndex() == page ||
+           std::any_of(m_back.cbegin(), m_back.cend(), [page](const Place &p) { return p.page == page; });
+}
+
+void MainWindow::forgetPages() {
+    dropList();
+    m_back.clear();
+    updateBack();
+    leaveFlow();
+}
+
+// Flow's preview is let go once no way leads back to it.
+void MainWindow::leaveFlow() {
+    if (!isOpen(m_stack->indexOf(m_flowPage)))
+        m_flowPage->dismiss();
+}
+
+void MainWindow::updateBack() {
+    m_backAction->setEnabled(!m_back.isEmpty());
+    m_tracksBack->setVisible(!m_back.isEmpty());
+}
+
+void MainWindow::refreshPage() {
+    switch (m_stack->currentIndex()) {
+    case 0: m_homePicksRead.invalidate(); loadHome(); break;
+    case 1:
+        if (!m_currentAlbumId.isEmpty() || !m_currentPlaylistId.isEmpty())
+            openList(here());
+        else if (m_back.isEmpty() && m_sidebar->currentRow() == 1)
+            loadFavorites(); // not Flow or a radio: they would start over
+        break;
+    case 2: loadPlaylists(); break;
+    case 3: runSearch(); break;
+    case 5: showArtist(m_currentArtistId); break;
+    case 6: loadCharts(); break;
+    case 7: m_savedShows ? showSavedPodcasts() : runPodcastSearch(); break;
+    case 8: m_latestEpisodes ? showLatestEpisodes() : loadEpisodes(); break;
+    case 9: loadHistory(); break;
+    case 10: loadExplore(); break;
+    }
+}
+
+// The songs among the results (search.cpp).
+void MainWindow::addFoundTracks(const QJsonArray &tracks, bool fresh) {
+    if (fresh)
+        m_searchTracks.clear();
+    const int from = int(m_searchTracks.size());
+    for (const QJsonValue &v : tracks)
+        m_searchTracks.push_back(parseTrack(v.toObject()));
+    fillTrackTable(m_searchTrackTable, m_searchTracks, from);
 }
 
 // ---- favourites (like / unlike) -------------------------------------------
@@ -2585,29 +3517,23 @@ void MainWindow::runSearch() {
 void MainWindow::setLikeButton(bool liked) {
     if (!m_likeBtn)
         return;
-    QIcon icon = QIcon::fromTheme(QStringLiteral("emblem-favorite"));
-    if (icon.isNull())
-        icon = QIcon::fromTheme(QStringLiteral("emblem-favorite-symbolic"));
-    if (icon.isNull())
-        icon = QIcon::fromTheme(QStringLiteral("starred"));
-    m_likeBtn->setIcon(icon);
-    m_likeBtn->setText(QString());
     m_likeBtn->setChecked(liked);
-    m_likeBtn->setStyleSheet(liked ? QString("QToolButton{color:%1;}").arg(kAccent)
-                                   : QString());
     m_likeBtn->setToolTip(liked ? tr("Remove from Liked Songs")
                                 : tr("Add to Liked Songs"));
 }
 
-// Refresh the heart from the local liked-state mirror for the current track.
+// Refresh the hearts from the local liked-state mirror: the current track's, and
+// those in the track tables.
 void MainWindow::refreshLikeButton() {
     setLikeButton(m_hasCurrent && !m_currentIsEpisode &&
                   m_likedIds.contains(m_current.id));
+    refreshRowMarks();
 }
 
 // Transport heart: like/unlike whatever is playing. No is-liked query exists, so
 // the intended state is shown immediately and reconciled from the result.
 void MainWindow::toggleLikeCurrent() {
+    refreshLikeButton(); // undo the button's own toggle until the state is known
     if (!m_hasCurrent || m_current.id.isEmpty()) {
         statusBar()->showMessage(tr("Nothing is playing"), 3000);
         return;
@@ -2625,10 +3551,17 @@ void MainWindow::toggleLikeCurrent() {
 void MainWindow::likeTrack(const QString &trackId, bool like) {
     if (!m_loggedIn || trackId.isEmpty())
         return;
+    if (m_profileSwitching || m_pendingLikes.contains(trackId)) return;
+    m_pendingLikes.insert(trackId);
+    const auto key = m_listenerKey;
+    const int listener = m_listenerGen;
     const QByteArray idb = trackId.toUtf8();
-    QtConcurrent::run([this, idb, trackId, like] {
-        const int okRes = like ? DZAddFavorite(cstr(idb)) : DZRemoveFavorite(cstr(idb));
-        QMetaObject::invokeMethod(this, [this, okRes, trackId, like] {
+    QtConcurrent::run([this, idb, trackId, like, listener, key] {
+        const int okRes = DZSetLibraryFavorite(cstr(key), cstr("track"), cstr(idb), like);
+        QMetaObject::invokeMethod(this, [this, okRes, trackId, like, listener] {
+            if (listener != m_listenerGen) return;
+            m_pendingLikes.remove(trackId);
+            ++m_likeVersion;
             if (okRes) {
                 if (like)
                     m_likedIds.insert(trackId);
@@ -2640,50 +3573,28 @@ void MainWindow::likeTrack(const QString &trackId, bool like) {
             } else {
                 statusBar()->showMessage(tr("Couldn't update Liked Songs"), 3000);
             }
-            if (m_hasCurrent && m_current.id == trackId)
-                refreshLikeButton(); // paint the true state (also reverts a failed toggle)
+            refreshLikeButton(); // paint the true state (also reverts a failed toggle)
         }, Qt::QueuedConnection);
     });
 }
 
 // ---- download -------------------------------------------------------------
 
-// Save a track to disk (premium-only). The whole job — fetch, Blowfish decrypt
-// and file write — happens in the engine, so it runs on a worker and reports
-// back on the GUI thread. Empty destDir → the engine's shared default folder
-// (see the Downloads setting). Mirrors likeTrack's worker/marshal shape.
-void MainWindow::download(const QString &id) {
-    if (!m_loggedIn || id.isEmpty())
-        return;
-    if (!m_premium) { // belt-and-braces: the menu entry is disabled on Free plans
-        statusBar()->showMessage(tr("Downloads require a paid Deezer plan"), 4000);
-        return;
-    }
-    statusBar()->showMessage(tr("Downloading…"));
-    const QByteArray idb = id.toUtf8();
-    QtConcurrent::run([this, idb] {
-        // "" destDir → shared default folder. takeJson frees the malloc'd result.
-        const QByteArray status = takeJson(DZDownloadTrack(cstr(idb), cstr(QByteArray())));
-        const QJsonObject o = QJsonDocument::fromJson(status).object();
-        const QString path = o.value("path").toString();
-        const QString err  = o.value("error").toString();
-        QMetaObject::invokeMethod(this, [this, path, err] {
-            if (!path.isEmpty()) {
-                statusBar()->showMessage(tr("Saved to %1").arg(path), 6000);
-            } else {
-                statusBar()->showMessage(tr("Download failed"), 5000);
-                QMessageBox::warning(this, tr("Download"),
-                                     err.isEmpty() ? tr("Download failed") : err);
-            }
-        }, Qt::QueuedConnection);
-    });
+void MainWindow::openDownloads(const QString &kind, const QString &id, const QString &name) {
+    if (!m_loggedIn || m_profileSwitching || m_listenerKey.isEmpty()) return;
+    if (!kind.isEmpty() && (!m_premium || id.isEmpty())) return;
+
+    Downloads dialog(this, m_listenerKey, kind, id, name, m_quality, m_canHq, m_canHifi);
+    connect(this, &MainWindow::listenerChanging, &dialog, &QDialog::reject);
+    if (dialog.exec() == QDialog::Accepted && !kind.isEmpty())
+        openDownloads({}, {}, dialog.notice());
 }
 
 // Save the current / a chosen track for OFFLINE playback (premium-only). Unlike
-// download() (which exports a file to the shared folder), this stores the track
-// in the engine's offline cache. Runs on a worker like every blocking DZ* call;
-// on success the returned {"key"} id (plus the requested id, belt-and-braces)
-// joins m_offlineIds so the "downloaded" indicator lights up everywhere.
+// file downloads, this stores the track in the engine's offline cache. Runs on
+// a worker like every blocking DZ* call.
+// m_offlineIds is not consulted: a badge can outlive the body, and the engine
+// answers "cached" when the body is still there.
 void MainWindow::downloadForOffline(const Track &t) {
     if (!m_loggedIn || t.id.isEmpty())
         return;
@@ -2691,28 +3602,29 @@ void MainWindow::downloadForOffline(const Track &t) {
         statusBar()->showMessage(tr("Downloads require a paid Deezer plan"), 4000);
         return;
     }
-    if (m_offlineIds.contains(t.id)) {
-        statusBar()->showMessage(tr("Already available offline"), 3000);
-        return;
-    }
     statusBar()->showMessage(tr("Saving for offline…"));
     const QByteArray idb = t.id.toUtf8();
-    const QString origId = t.id;
-    QtConcurrent::run([this, idb, origId] {
+    const int listener = m_listenerGen;
+    QtConcurrent::run([this, idb, listener, owner = m_listenerKey] {
+        if (!stillFor(owner))
+            return;
         // takeJson frees the malloc'd result. The fetch + decrypt + store runs
         // entirely engine-side.
         const QByteArray status = takeJson(DZDownloadForOffline(cstr(idb)));
         const QJsonObject o = QJsonDocument::fromJson(status).object();
-        const QString key = o.value("key").toString();
+        const QString st = o.value("status").toString();
         const QString err = o.value("error").toString();
-        QMetaObject::invokeMethod(this, [this, key, err, origId] {
+        QMetaObject::invokeMethod(this, [this, st, err, listener] {
+            if (listener != m_listenerGen || m_profileSwitching) return;
             if (err.isEmpty()) {
+                // A direct pin may finish after a listener change. Always use
+                // the scoped snapshot, never add its ID optimistically.
                 reloadOfflineIds();
-                if (!key.isEmpty())
-                    m_offlineIds.insert(key);
-                m_offlineIds.insert(origId);
                 refreshOfflineIndicators();
-                statusBar()->showMessage(tr("Available offline"), 5000);
+                statusBar()->showMessage(st == QLatin1String("cached")
+                                             ? tr("Already available offline")
+                                             : tr("Available offline"),
+                                         5000);
             } else {
                 statusBar()->showMessage(tr("Offline download failed"), 5000);
                 QMessageBox::warning(this, tr("Download for offline"), err);
@@ -2722,107 +3634,89 @@ void MainWindow::downloadForOffline(const Track &t) {
 }
 
 // Seed m_offlineIds from DZCacheJSON so "Available offline" markers survive
-// restarts and reflect removals/clears performed in Settings.
-void MainWindow::reloadOfflineIds() {
-    m_offlineIds.clear();
+// restarts and reflect removals, clears and evictions. A commit that lands
+// during the read, or a listener who is not on screen yet, leaves the previous
+// set in place; tick() tries again.
+bool MainWindow::reloadOfflineIds() {
+    const qint64 version = static_cast<qint64>(DZCacheVersion());
+    QSet<QString> ids;
     const QJsonObject obj = QJsonDocument::fromJson(takeJson(DZCacheJSON())).object();
     for (const QJsonValue &v : obj.value("tracks").toArray()) {
         const QString id = v.toObject().value("id").toString();
         if (!id.isEmpty())
-            m_offlineIds.insert(id);
+            ids.insert(id);
     }
+    if (static_cast<qint64>(DZCacheVersion()) != version || !stillFor(m_listenerKey)) {
+        m_cacheVersion = -1;
+        return false;
+    }
+    m_cacheVersion = version;
+    m_offlineIds = ids;
     refreshOfflineIndicators();
+    return true;
 }
 
 // Repaint the "downloaded" markers after m_offlineIds changes: the now-playing
-// badge, the title cells of every populated track table (in place — no art
-// refetch) and the Up-Next panel.
+// badge, the track tables and the Up-Next panel.
 void MainWindow::refreshOfflineIndicators() {
     if (m_offlineBadge)
         m_offlineBadge->setVisible(m_hasCurrent && !m_currentIsEpisode &&
                                    m_offlineIds.contains(m_current.id));
-    auto repaint = [this](QTableWidget *tbl, const QVector<Track> &vec) {
-        if (!tbl)
-            return;
-        const int n = qMin(tbl->rowCount(), int(vec.size()));
-        for (int i = 0; i < n; ++i)
-            if (auto *it = tbl->item(i, 0))
-                it->setText(displayTitle(vec.at(i)));
-    };
-    repaint(m_trackTable,       m_tableTracks);
-    repaint(m_searchTrackTable, m_searchTracks);
-    repaint(m_artistTopTable,   m_artistTopTracks);
-    repaint(m_chartsTrackTable, m_chartsTracks);
-    repaint(m_historyTable,     m_historyTracks);
+    refreshRowMarks();
     refreshQueuePanel();
-}
-
-// Save a whole album / playlist to disk (premium-only). Like the single-track
-// download, the entire batch — fetch, Blowfish decrypt and file writes — runs
-// in the engine, so it goes on a worker and reports the summary back on the GUI
-// thread. Both return {"saved":N,"failed":N,"dir":"...","error":""}.
-void MainWindow::downloadAlbum(const QString &id, const QString &name) {
-    downloadBatch(id, name, /*album=*/true);
-}
-void MainWindow::downloadPlaylist(const QString &id, const QString &name) {
-    downloadBatch(id, name, /*album=*/false);
-}
-void MainWindow::downloadBatch(const QString &id, const QString &name, bool album) {
-    if (!m_loggedIn || id.isEmpty())
-        return;
-    if (!m_premium) { // belt-and-braces: the header button is disabled on Free plans
-        statusBar()->showMessage(tr("Downloads require a paid Deezer plan"), 4000);
-        return;
-    }
-    statusBar()->showMessage(album ? tr("Downloading album…")
-                                   : tr("Downloading playlist…"));
-    const QByteArray idb = id.toUtf8();
-    QtConcurrent::run([this, idb, album, name] {
-        // takeJson frees the malloc'd result. The batch runs entirely engine-side.
-        const QByteArray status = takeJson(album ? DZDownloadAlbum(cstr(idb))
-                                                 : DZDownloadPlaylist(cstr(idb)));
-        const QJsonObject o = QJsonDocument::fromJson(status).object();
-        const int     saved  = o.value("saved").toInt();
-        const int     failed = o.value("failed").toInt();
-        const QString dir    = o.value("dir").toString();
-        const QString err    = o.value("error").toString();
-        QMetaObject::invokeMethod(this, [this, name, saved, failed, dir, err] {
-            if (saved > 0 && failed == 0) {
-                statusBar()->showMessage(
-                    tr("Saved %n track(s) to %1", "", saved).arg(dir), 6000);
-            } else if (saved > 0) {
-                statusBar()->showMessage(
-                    tr("Saved %1, %2 failed").arg(saved).arg(failed), 6000);
-                QMessageBox::warning(this, tr("Download"),
-                    tr("Downloaded \"%1\": %2 saved, %3 failed.")
-                        .arg(name).arg(saved).arg(failed) +
-                    (err.isEmpty() ? QString() : QStringLiteral("\n") + err));
-            } else {
-                statusBar()->showMessage(tr("Download failed"), 5000);
-                QMessageBox::warning(this, tr("Download"),
-                                     err.isEmpty() ? tr("Download failed") : err);
-            }
-        }, Qt::QueuedConnection);
-    });
 }
 
 // Header "Download album/playlist" button: dispatch to whichever unit the shared
 // track table is currently showing (album takes precedence, then playlist).
 void MainWindow::downloadCurrentList() {
     if (!m_currentAlbumId.isEmpty())
-        downloadAlbum(m_currentAlbumId, m_currentAlbumName);
+        openDownloads("album", m_currentAlbumId, m_currentAlbumName);
     else if (!m_currentPlaylistId.isEmpty())
-        downloadPlaylist(m_currentPlaylistId, m_currentPlaylistName);
+        openDownloads("playlist", m_currentPlaylistId, m_currentPlaylistName);
 }
 
-// Show + label the header download button for the current view. Hidden for
-// non-unit views (Liked Songs / Flow / Radio / search etc.); shown but greyed
-// out with a hint on Free plans, mirroring the single-track menu entry.
-void MainWindow::updateListDownloadButton() {
+void MainWindow::openOfflineShelf(bool prepare) {
+    if (m_profileSwitching) return;
+    const auto owner = m_loggedIn ? m_listenerKey : m_coldOwner;
+    if (owner.isEmpty()) return;
+    QJsonObject src;
+    if (prepare) {
+        if (!m_loggedIn || !m_premium) return;
+        if (m_savingLikes)
+            src = {{"kind", "liked"}, {"title", tr("Liked Songs")}};
+        else if (!m_currentAlbumId.isEmpty())
+            src = {{"kind", "album"}, {"id", m_currentAlbumId}, {"title", m_currentAlbumName}};
+        else if (!m_currentPlaylistId.isEmpty())
+            src = {{"kind", "playlist"}, {"id", m_currentPlaylistId}, {"title", m_currentPlaylistName}};
+        else return;
+        if (!m_savingLikes) src.insert("cover", m_listCover);
+    }
+    closeOfflineShelf();
+    (new OfflineShelf(*this, owner))->openShelf(src);
+}
+
+void MainWindow::closeOfflineShelf() {
+    for (auto *dialog : findChildren<OfflineShelf *>()) dialog->reject();
+}
+
+// Show + label the header buttons for the current view. Hidden for non-unit
+// views (Flow / Radio / search etc.; Liked Songs can only be saved offline);
+// shown but greyed out with a hint on Free plans, mirroring the single-track
+// menu entry.
+void MainWindow::updateListDownloadButton(bool liked) {
+    const bool album    = !m_currentAlbumId.isEmpty();
+    m_addAlbumBtn->setVisible(album);
+    const bool playlist = !m_currentPlaylistId.isEmpty();
+    if (m_copyListBtn)
+        m_copyListBtn->setVisible(album || playlist);
+    m_savingLikes = liked;
+    if (m_saveList) {
+        m_saveList->setVisible(album || playlist || liked);
+        m_saveList->setEnabled(m_premium);
+        m_saveList->setToolTip(m_premium ? tr("Save offline…") : tr("Downloads require a paid Deezer plan"));
+    }
     if (!m_downloadListBtn)
         return;
-    const bool album    = !m_currentAlbumId.isEmpty();
-    const bool playlist = !m_currentPlaylistId.isEmpty();
     if (!album && !playlist) {
         m_downloadListBtn->setVisible(false);
         return;
@@ -2839,29 +3733,42 @@ void MainWindow::updateListDownloadButton() {
 
 // Load the user's playlists (fresh) then show the picker on the GUI thread.
 void MainWindow::addTrackToPlaylist(const Track &t) {
-    if (!m_loggedIn || t.id.isEmpty())
-        return;
+    if (!t.id.isEmpty() && !t.isEpisode)
+        pickPlaylist(t.name, {{"tracks", QJsonArray{t.id}}});
+}
+
+void MainWindow::pickPlaylist(const QString &name, const QJsonObject &selection) {
+    if (!m_loggedIn || m_profileSwitching || m_playlistForm) return;
     statusBar()->showMessage(tr("Loading…"));
-    QtConcurrent::run([this, t] {
+    const int listener = m_listenerGen;
+    QtConcurrent::run([this, name, selection, listener] {
         QVector<Playlist> ps;
         const QJsonObject obj =
-            QJsonDocument::fromJson(takeJson(DZPlaylistsJSON())).object();
+            QJsonDocument::fromJson(takeJson(DZLibraryPlaylistsJSON())).object();
         for (const QJsonValue &v : obj.value("playlists").toArray())
-            ps.push_back(parsePlaylist(v.toObject()));
-        QMetaObject::invokeMethod(this, [this, t, ps] {
+            if (v.toObject().value("canEdit").toBool())
+                ps.push_back(parsePlaylist(v.toObject()));
+        QMetaObject::invokeMethod(this, [this, name, selection, ps, listener] {
+            if (outdated(listener) || m_profileSwitching) return;
             statusBar()->clearMessage();
-            showAddToPlaylistPicker(t, ps);
+            if (!m_playlistForm) showAddToPlaylistPicker(name, selection, ps);
         }, Qt::QueuedConnection);
     });
 }
 
-void MainWindow::showAddToPlaylistPicker(const Track &t, const QVector<Playlist> &ps) {
+void MainWindow::showAddToPlaylistPicker(const QString &name, const QJsonObject &selection,
+                                         const QVector<Playlist> &ps) {
+    const int listener = m_listenerGen;
     QDialog dlg(this);
     dlg.setWindowTitle(tr("Add to Playlist"));
     auto *v = new QVBoxLayout(&dlg);
-    v->addWidget(new QLabel(tr("Add \"%1\" to:").arg(t.name)));
+    auto *prompt = new QLabel;
+    prompt->setTextFormat(Qt::PlainText);
+    prompt->setWordWrap(true);
+    prompt->setText(tr("Add \"%1\" to:").arg(name));
+    v->addWidget(prompt);
     auto *list = new QListWidget;
-    auto *newItem = new QListWidgetItem(QStringLiteral("＋  ") + tr("New playlist…"));
+    auto *newItem = new QListWidgetItem(theme::icon({"list-add"}), tr("New playlist…"));
     newItem->setData(Qt::UserRole, -1);
     list->addItem(newItem);
     for (int i = 0; i < ps.size(); ++i) {
@@ -2876,69 +3783,39 @@ void MainWindow::showAddToPlaylistPicker(const Track &t, const QVector<Playlist>
     connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     connect(list, &QListWidget::itemActivated, &dlg, &QDialog::accept);
-    if (dlg.exec() != QDialog::Accepted)
-        return;
+    {
+        QScopedValueRollback<QDialog *> picker(m_playlistForm, &dlg);
+        if (dlg.exec() != QDialog::Accepted) return;
+    }
     QListWidgetItem *sel = list->currentItem();
     if (!sel)
         return;
+    if (listener != m_listenerGen || m_profileSwitching) return;
     const int idx = sel->data(Qt::UserRole).toInt();
 
     if (idx < 0) {
-        // "New playlist…": prompt, create, then add the track to the new id.
-        bool ok = false;
-        const QString name = QInputDialog::getText(
-            this, tr("New Playlist"), tr("Playlist name:"),
-            QLineEdit::Normal, QString(), &ok).trimmed();
-        if (!ok || name.isEmpty())
-            return;
-        const QByteArray nb = name.toUtf8();
-        const QByteArray tid = t.id.toUtf8();
-        QtConcurrent::run([this, nb, tid, name] {
-            const QByteArray j = takeJson(DZCreatePlaylist(cstr(nb)));
-            const QString pid = QJsonDocument::fromJson(j).object().value("id").toString();
-            int added = 0;
-            if (!pid.isEmpty()) {
-                const QByteArray pidb = pid.toUtf8();
-                added = DZAddToPlaylist(cstr(pidb), cstr(tid));
-            }
-            QMetaObject::invokeMethod(this, [this, name, pid, added] {
-                if (pid.isEmpty())
-                    statusBar()->showMessage(tr("Couldn't create playlist"), 3000);
-                else
-                    statusBar()->showMessage(added
-                        ? tr("Added to new playlist \"%1\"").arg(name)
-                        : tr("Created \"%1\" but couldn't add the track").arg(name),
-                        3000);
-            }, Qt::QueuedConnection);
-        });
-        return;
+        showPlaylistForm({}, selection);
+    } else if (idx < ps.size() && ps[idx].canEdit && !ps[idx].id.isEmpty()) {
+        showPlaylistForm(ps[idx], selection);
     }
-
-    if (idx >= ps.size())
-        return;
-    const QString plName = ps[idx].name;
-    const QByteArray pid = ps[idx].id.toUtf8();
-    const QByteArray tid = t.id.toUtf8();
-    QtConcurrent::run([this, pid, tid, plName] {
-        const int added = DZAddToPlaylist(cstr(pid), cstr(tid));
-        QMetaObject::invokeMethod(this, [this, added, plName] {
-            statusBar()->showMessage(added
-                ? tr("Added to \"%1\"").arg(plName)
-                : tr("Couldn't add to \"%1\"").arg(plName), 3000);
-        }, Qt::QueuedConnection);
-    });
 }
 
 void MainWindow::removeFromCurrentPlaylist(const Track &t, int row) {
-    if (m_currentPlaylistId.isEmpty() || t.id.isEmpty())
+    if (m_currentPlaylistId.isEmpty() || !m_currentPlaylistCanEdit || t.id.isEmpty())
         return;
+    retirePlaylistOrder();
+    m_canMove = false; // until the list is read again
+    const int listener = m_listenerGen;
     const QString plid = m_currentPlaylistId;
     const QByteArray pid = plid.toUtf8();
     const QByteArray tid = t.id.toUtf8();
     const QString tid2 = t.id;
-    QtConcurrent::run([this, pid, tid, plid, tid2, row] {
-        const int okRes = DZRemoveFromPlaylist(cstr(pid), cstr(tid));
-        QMetaObject::invokeMethod(this, [this, okRes, plid, tid2, row] {
+    const auto key = m_listenerKey;
+    QtConcurrent::run([this, listener, pid, tid, plid, tid2, row, key] {
+        const int okRes = DZEditPlaylist(cstr(key), cstr("remove"), cstr(pid), cstr(tid));
+        QMetaObject::invokeMethod(this, [this, listener, okRes, plid, tid2, row] {
+            if (listener != m_listenerGen)
+                return;
             if (!okRes) {
                 statusBar()->showMessage(tr("Couldn't remove from playlist"), 3000);
                 return;
@@ -2948,88 +3825,416 @@ void MainWindow::removeFromCurrentPlaylist(const Track &t, int row) {
             if (m_currentPlaylistId == plid && row >= 0 && row < m_tableTracks.size() &&
                 m_tableTracks[row].id == tid2) {
                 m_tableTracks.removeAt(row);
-                const int gen = ++m_artGen;
-                fillTrackTable(m_trackTable, m_tableTracks, gen);
+                fillTrackTable(m_trackTable, m_tableTracks);
             }
         }, Qt::QueuedConnection);
     });
 }
 
-// ---- playlist management (create / rename / delete) -----------------------
+// ---- playlist management -----------------------
 
-void MainWindow::createPlaylist() {
-    if (!m_loggedIn)
-        return;
-    bool ok = false;
-    const QString name = QInputDialog::getText(
-        this, tr("New Playlist"), tr("Playlist name:"),
-        QLineEdit::Normal, QString(), &ok).trimmed();
-    if (!ok || name.isEmpty())
-        return;
-    const QByteArray nb = name.toUtf8();
-    QtConcurrent::run([this, nb, name] {
-        const QByteArray j = takeJson(DZCreatePlaylist(cstr(nb)));
-        const QString id = QJsonDocument::fromJson(j).object().value("id").toString();
-        QMetaObject::invokeMethod(this, [this, name, id] {
-            if (id.isEmpty()) {
-                statusBar()->showMessage(tr("Couldn't create playlist"), 3000);
-            } else {
-                statusBar()->showMessage(tr("Created \"%1\"").arg(name), 3000);
-                loadPlaylists(); // refresh the grid
-            }
+void MainWindow::editPlaylist(int listener, QByteArray action, QByteArray item, QByteArray value,
+                              QString success, QString failure) {
+    if (listener != m_listenerGen || m_profileSwitching || !m_loggedIn) return;
+    const auto key = m_listenerKey;
+    QtConcurrent::run([this, listener, key, action, item, value, success, failure] {
+        const int ok = DZEditPlaylist(cstr(key), cstr(action), cstr(item), cstr(value));
+        QMetaObject::invokeMethod(this, [this, listener, ok, success, failure] {
+            if (listener != m_listenerGen) return;
+            statusBar()->showMessage(ok ? success : failure, 3000);
+            if (!m_libraryBusy) loadPlaylists();
+            else m_reloadLibrary = true;
         }, Qt::QueuedConnection);
     });
 }
 
-void MainWindow::renamePlaylist(const Playlist &p) {
-    if (!m_loggedIn || p.id.isEmpty())
-        return;
-    bool ok = false;
-    const QString name = QInputDialog::getText(
-        this, tr("Rename Playlist"), tr("New name:"),
-        QLineEdit::Normal, p.name, &ok).trimmed();
-    if (!ok || name.isEmpty() || name == p.name)
-        return;
-    const QByteArray idb = p.id.toUtf8();
-    const QByteArray nb = name.toUtf8();
-    QtConcurrent::run([this, idb, nb, name] {
-        const int okRes = DZRenamePlaylist(cstr(idb), cstr(nb));
-        QMetaObject::invokeMethod(this, [this, okRes, name] {
-            statusBar()->showMessage(okRes
-                ? tr("Renamed to \"%1\"").arg(name)
-                : tr("Couldn't rename playlist"), 3000);
-            if (okRes)
-                loadPlaylists();
-        }, Qt::QueuedConnection);
+namespace {
+// Esc and the window close button must not release a pending write for replay.
+class PlaylistSettingsDialog final : public QDialog {
+public:
+    using QDialog::QDialog;
+    bool saving = false;
+    void reject() override { if (!saving) QDialog::reject(); }
+};
+
+} // namespace
+
+// Whatever is open about the order of the songs shown (a menu, the move dialog,
+// a read on its way) lapses.
+void MainWindow::retirePlaylistOrder() {
+    ++m_orderEpoch;
+    emit playlistViewExpired();
+}
+
+void MainWindow::previewPlaylistMove(int row) {
+    const auto id = m_currentPlaylistId;
+    const auto owner = m_listenerKey;
+    const auto epoch = m_orderEpoch;
+    auto current = [&] {
+        return m_loggedIn && !m_profileSwitching && m_stack->currentIndex() == 1 &&
+               epoch == m_orderEpoch && id == m_currentPlaylistId && owner == m_listenerKey;
+    };
+    const auto songs = m_tableTracks;
+    const int count = int(songs.size());
+    if (!current() || m_playlistForm || !m_canMove || !m_currentPlaylistCanEdit ||
+        owner.isEmpty() || id.isEmpty() || row < 0 || row >= count || count < 2 || count > 40 ||
+        repeatedSongs(songs)) return;
+
+    PlaylistSettingsDialog dialog(this);
+    QScopedValueRollback<QDialog *> active(m_playlistForm, &dialog);
+    dialog.setWindowTitle(tr("Move song…"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *title = new QLabel;
+    title->setTextFormat(Qt::PlainText);
+    title->setText(songs[row].name + QStringLiteral(" · ") + songs[row].artistLine);
+    title->setWordWrap(true);
+    layout->addWidget(title);
+    auto *form = new QFormLayout;
+    auto *position = new QSpinBox;
+    position->setRange(1, count);
+    position->setValue(row + 1);
+    form->addRow(tr("New &position:"), position);
+    layout->addLayout(form);
+    auto *preview = new QListWidget;
+    preview->setAccessibleName(tr("Playlist preview"));
+    preview->setFocusPolicy(Qt::StrongFocus);
+    preview->setSelectionMode(QAbstractItemView::NoSelection);
+    preview->setTextElideMode(Qt::ElideRight);
+    layout->addWidget(preview, 1);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    auto *save = buttons->button(QDialogButtonBox::Save);
+    save->setText(tr("Save"));
+    save->setDefault(true);
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Cancel"));
+    layout->addWidget(buttons);
+    const auto render = [=](int value) {
+        auto rows = songs;
+        rows.move(row, value - 1);
+        preview->clear();
+        for (int i = 0; i < count; ++i) {
+            const QString text = QString::number(i + 1) + QStringLiteral(".  ") +
+                rows[i].name + QStringLiteral("   ·   ") + rows[i].artistLine;
+            auto *item = new QListWidgetItem(text, preview);
+            item->setToolTip(Qt::convertFromPlainText(text));
+            item->setData(Qt::UserRole, rows[i].id);
+        }
+        auto *moved = preview->item(value - 1);
+        auto font = moved->font();
+        font.setBold(true);
+        moved->setFont(font);
+        preview->scrollToItem(moved, QAbstractItemView::PositionAtCenter);
+        save->setEnabled(value != row + 1);
+    };
+    connect(position, &QSpinBox::valueChanged, &dialog, render);
+    render(row + 1);
+    position->selectAll();
+    position->setFocus();
+    const int height = qMin(count, 9) * (preview->sizeHintForRow(0) + 2) + 2 * preview->frameWidth();
+    preview->setMinimumHeight(height);
+    dialog.resize(470, dialog.sizeHint().height());
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(this, &MainWindow::playlistViewExpired, &dialog, [&] { dialog.done(QDialog::Rejected); });
+
+    // A queued task may outlive this dialog. Retire its one approval on the
+    // GUI thread. The worker claims it only after the native listener lookup.
+    auto approval = std::make_shared<std::atomic_bool>(true);
+    connect(&dialog, &QDialog::finished, &dialog, [approval] { *approval = false; });
+    struct Answer { QJsonObject reply; QByteArray rows; };
+    QFutureWatcher<Answer> watcher;
+    QJsonArray expected;
+    int target = row;
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        position->interpretText();
+        const int to = position->value() - 1;
+        if (dialog.saving || !current() || !m_currentPlaylistCanEdit || !m_canMove ||
+            to == row || to < 0 || to >= count || songs.size() != m_tableTracks.size()) return;
+        QJsonArray ids;
+        for (int i = 0; i < count; ++i) {
+            if (songs[i].id != m_tableTracks[i].id || m_tableTracks[i].isEpisode) return;
+            ids.append(songs[i].id);
+        }
+        target = to;
+        expected = ids;
+        expected.insert(to, expected.takeAt(row));
+        const auto body = QJsonDocument(QJsonObject{
+            {"action", "move"}, {"id", id}, {"tracks", ids}, {"from", row}, {"to", to}
+        }).toJson(QJsonDocument::Compact);
+        dialog.saving = true;
+        m_canMove = false; // until Deezer confirms the new order
+        position->setEnabled(false);
+        buttons->setEnabled(false);
+        save->setText(tr("Saving…"));
+        watcher.setFuture(QtConcurrent::run([owner, approval, body, pid = id.toUtf8()] {
+            Answer answer;
+            if (takeJson(DZListenerKey()) != owner || !approval->exchange(false)) return answer;
+            const auto response = takeJson(DZPlaylistFormJSON(cstr(owner), cstr(body)));
+            answer.reply = QJsonDocument::fromJson(response).object();
+            // The editor already reread the IDs. Browse for display metadata
+            // even on a lost reply. A matching browse alone cannot confirm it.
+            if (answer.reply.value("status").toString() != "listener" && takeJson(DZListenerKey()) == owner)
+                answer.rows = takeJson(DZPlaylistTracksJSON(cstr(pid)));
+            if (takeJson(DZListenerKey()) != owner) return Answer{};
+            return answer;
+        }));
     });
+    connect(&watcher, &QFutureWatcher<Answer>::finished, &dialog, [&] { dialog.accept(); });
+    const auto result = dialog.exec();
+    *approval = false;
+    if (result != QDialog::Accepted || !dialog.saving || !watcher.isFinished() || !current()) return;
+    const auto answer = watcher.result();
+    if (!verifiedMove(id, expected, answer.reply, answer.rows)) {
+        // Keep the displayed snapshot and require a new read. Never retry a write.
+        retirePlaylistOrder();
+        m_currentPlaylistCanEdit = false;
+        m_tracksFailed->show(); // its Retry reads the list again
+        statusBar()->showMessage(tr("Move unconfirmed. Reload the playlist before editing again."));
+        return;
+    }
+    m_tableTracks = parseTracks(answer.rows);
+    fillTrackTable(m_trackTable, m_tableTracks);
+    m_canMove = true;
+    m_trackTable->setCurrentCell(target, 0);
+    m_trackTable->scrollToItem(m_trackTable->item(target, 0), QAbstractItemView::PositionAtCenter);
+    statusBar()->showMessage(tr("Song moved"), 3000);
+}
+
+void MainWindow::showPlaylistForm(const Playlist &playlist, const QJsonObject &selection) {
+    const bool creating = playlist.id.isEmpty();
+    const bool appending = !creating && !selection.isEmpty();
+    if (!m_loggedIn || m_profileSwitching || m_listenerKey.isEmpty() || m_playlistForm ||
+        (!creating && !(appending ? playlist.canEdit : owns(playlist)))) return;
+    const auto key = m_listenerKey;
+    const int listener = m_listenerGen;
+    PlaylistSettingsDialog dlg(this);
+    QScopedValueRollback<QDialog *> active(m_playlistForm, &dlg);
+    dlg.setWindowTitle(appending ? tr("Add to Playlist") : creating ? tr("New Playlist") : tr("Edit Playlist"));
+    auto *layout = new QVBoxLayout(&dlg);
+    auto *status = new QLabel;
+    status->setTextFormat(Qt::PlainText);
+    status->setWordWrap(true);
+    status->hide();
+    layout->addWidget(status);
+
+    auto *fields = new QWidget;
+    auto *form = new QFormLayout(fields);
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    auto *title = new QLineEdit;
+    title->setMinimumWidth(28 * fontMetrics().averageCharWidth());
+    auto *description = new QPlainTextEdit;
+    description->setTabChangesFocus(true);
+    description->setFixedHeight(5 * description->fontMetrics().lineSpacing());
+    auto *visibility = new QComboBox;
+    visibility->addItem(tr("Private"), "private");
+    visibility->addItem(tr("Public"), "public");
+    visibility->addItem(tr("Collaborative"), "collaborative");
+    form->addRow(tr("Playlist name:"), title);
+    form->addRow(tr("Description"), description);
+    form->addRow(tr("Visibility"), visibility);
+    layout->addWidget(fields);
+    fields->setVisible(!appending);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
+    auto *save = buttons->addButton(creating ? tr("Create") : tr("Save"), QDialogButtonBox::AcceptRole);
+    auto *reload = buttons->addButton(tr("Reload"), QDialogButtonBox::ActionRole);
+    auto *keep = buttons->addButton(tr("Keep repeats"), QDialogButtonBox::ActionRole);
+    keep->setAutoDefault(false);
+    keep->hide();
+    save->setVisible(!appending);
+    reload->hide();
+    reload->setAutoDefault(false); // a repeated Return must not discard a conflicted draft
+    save->setDefault(!appending);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+    QJsonObject before;
+    QFutureWatcher<QJsonObject> watcher;
+    bool pending = false;
+    auto updateSave = [&] {
+        save->setEnabled(!pending && fields->isEnabled() && !title->isReadOnly() &&
+                         !title->text().trimmed().isEmpty() && (creating || !before.isEmpty()));
+    };
+    connect(title, &QLineEdit::textChanged, &dlg, updateSave);
+    auto submit = [&](const QJsonObject &request, bool writing) {
+        if (pending || listener != m_listenerGen || m_profileSwitching) return;
+        pending = true;
+        dlg.saving = writing;
+        fields->setEnabled(false);
+        buttons->button(QDialogButtonBox::Cancel)->setEnabled(!writing);
+        reload->hide();
+        save->setEnabled(false);
+        status->setText(tr("Loading…"));
+        status->show();
+        const auto body = QJsonDocument(request).toJson(QJsonDocument::Compact);
+        watcher.setFuture(QtConcurrent::run([key, body] {
+            return QJsonDocument::fromJson(takeJson(DZPlaylistFormJSON(cstr(key), cstr(body)))).object();
+        }));
+    };
+    QString token;
+    connect(keep, &QPushButton::clicked, &dlg, [&] {
+        if (pending || token.isEmpty()) return;
+        keep->setEnabled(false);
+        submit({{"action", "confirm"}, {"token", token}}, true);
+    });
+    auto read = [&] {
+        if (!creating) submit({{"action", "details"}, {"id", playlist.id}}, false);
+    };
+    connect(reload, &QPushButton::clicked, &dlg, read);
+    connect(save, &QPushButton::clicked, &dlg, [&] {
+        if (!save->isEnabled() || pending || appending || !token.isEmpty()) return;
+        // QPlainTextEdit normalizes line endings even when only visibility changed.
+        const auto original = before.value("settings").toObject();
+        const auto text = !creating && !description->document()->isModified()
+            ? original.value("description").toString() : description->toPlainText();
+        const QJsonObject settings{{"title", title->text()}, {"description", text},
+                                   {"visibility", visibility->currentData().toString()}};
+        QJsonObject request{{"action", creating ? "create" : "update"}, {"settings", settings}};
+        if (!selection.isEmpty()) {
+            request = selection;
+            request.insert("action", "createWithTracks");
+            request.insert("settings", settings);
+        } else if (!creating) request.insert("before", before);
+        submit(request, true);
+    });
+
+    QString message;
+    connect(&watcher, &QFutureWatcher<QJsonObject>::finished, &dlg, [&] {
+        const auto result = watcher.result();
+        const auto state = result.value("status").toString();
+        if (listener != m_listenerGen || key != m_listenerKey || m_profileSwitching || state == "listener") {
+            dlg.done(QDialog::Rejected);
+            return;
+        }
+        pending = false;
+        const bool writing = dlg.saving;
+        dlg.saving = false;
+        buttons->button(QDialogButtonBox::Cancel)->setEnabled(true);
+        if (!selection.isEmpty()) {
+            const int repeats = result.value("repeats").toInt();
+            const auto approval = result.value("token").toString();
+            if (state == "duplicates" && token.isEmpty() && repeats > 0 && !approval.isEmpty()) {
+                token = approval;
+                fields->hide();
+                save->hide();
+                status->setText((appending ? playlist.name : title->text()) + "\n" +
+                                tr("Repeated tracks: %1. Keep every occurrence in order?").arg(repeats));
+                keep->show();
+                auto *cancel = buttons->button(QDialogButtonBox::Cancel);
+                cancel->setDefault(true);
+                cancel->setFocus();
+                return;
+            }
+            const auto id = result.value("id").toString();
+            if (state == "created")
+                message = tr("Playlist created. Check its tracks before adding them again.");
+            else if (state == "changed")
+                message = tr("The selection changed. Open the picker again.");
+            else if (state == "readonly")
+                message = tr("You can’t add tracks to this playlist.");
+            else if (state == "unavailable" || state == "invalid")
+                message = tr("Couldn’t load all the tracks.");
+            else if (state != "ok" || !id.toULongLong() || (appending && id != playlist.id))
+                message = tr("Check Playlists before trying again. Deezer didn’t confirm the change.");
+            dlg.accept();
+            return;
+        }
+        // The text stays selectable while a conflict blocks further writes.
+        if (!before.isEmpty() && (state == "changed" || !writing || state == "readonly")) {
+            title->setReadOnly(true);
+            description->setReadOnly(true);
+            visibility->setEnabled(false);
+            fields->setEnabled(true);
+        }
+        if (state == "readonly") {
+            status->setText(tr("Only the owner can edit this playlist."));
+            return;
+        }
+        if (writing && state == "changed") {
+            // Keep the draft and the snapshot together until the user chooses Reload.
+            status->setText(tr("This playlist changed. Reload to replace your draft with the latest settings."));
+            reload->show();
+            reload->setFocus();
+            return;
+        }
+        if (writing) {
+            const QString id = result.value("id").toString();
+            if (state != "ok" || !id.toULongLong() || (!creating && id != playlist.id))
+                message = tr("Check Playlists before trying again. Deezer didn’t confirm the change.");
+            dlg.accept();
+            return;
+        }
+        const auto details = result.value("details").toObject();
+        const auto settings = details.value("settings").toObject();
+        const auto name = settings.value("title").toString();
+        const int index = visibility->findData(settings.value("visibility").toString());
+        if (state != "ok" || details.value("id").toString() != playlist.id ||
+            details.value("ownerId").toString() != m_libraryUser || name.trimmed().isEmpty() ||
+            name.size() > title->maxLength() || !settings.value("description").isString() || index < 0) {
+            status->setText(tr("Couldn’t load playlist settings."));
+            reload->show();
+            reload->setFocus();
+            return;
+        }
+        before = details;
+        title->setReadOnly(false);
+        description->setReadOnly(false);
+        visibility->setEnabled(true);
+        title->setText(name);
+        description->setPlainText(settings.value("description").toString());
+        visibility->setCurrentIndex(index);
+        status->hide();
+        fields->setEnabled(true);
+        updateSave();
+        title->setFocus();
+    });
+    dlg.resize(46 * fontMetrics().averageCharWidth(), dlg.sizeHint().height());
+    if (appending) {
+        auto request = selection;
+        request.insert("action", "append");
+        request.insert("id", playlist.id);
+        submit(request, true);
+    } else if (creating) {
+        updateSave();
+        title->setFocus();
+    } else {
+        read();
+    }
+    if (dlg.exec() != QDialog::Accepted) {
+        if (!token.isEmpty()) {
+            const QJsonObject cancel{{"action", "cancel"}, {"token", token}};
+            const auto body = QJsonDocument(cancel).toJson(QJsonDocument::Compact);
+            QtConcurrent::run([key, body] { takeJson(DZPlaylistFormJSON(cstr(key), cstr(body))); });
+        }
+        return;
+    }
+    if (listener != m_listenerGen || m_profileSwitching) return;
+    if (m_libraryBusy) m_reloadLibrary = true;
+    else loadPlaylists();
+    if (!message.isEmpty()) QMessageBox::warning(this, dlg.windowTitle(), message);
+    else if (appending) statusBar()->showMessage(tr("Added to \"%1\"").arg(playlist.name), 3000);
+    else statusBar()->showMessage(creating ? tr("Playlist created") : tr("Playlist saved"), 3000);
 }
 
 void MainWindow::deletePlaylist(const Playlist &p) {
+    const int listener = m_listenerGen;
+    if (!owns(p)) return;
     if (!m_loggedIn || p.id.isEmpty())
         return;
     if (QMessageBox::question(this, tr("Delete Playlist"),
             tr("Delete \"%1\"? This cannot be undone.").arg(p.name))
         != QMessageBox::Yes)
         return;
-    const QByteArray idb = p.id.toUtf8();
-    QtConcurrent::run([this, idb] {
-        const int okRes = DZDeletePlaylist(cstr(idb));
-        QMetaObject::invokeMethod(this, [this, okRes] {
-            statusBar()->showMessage(okRes ? tr("Playlist deleted")
-                                           : tr("Couldn't delete playlist"),
-                                     3000);
-            if (okRes)
-                loadPlaylists();
-        }, Qt::QueuedConnection);
-    });
+    editPlaylist(listener, "delete", p.id.toUtf8(), {}, tr("Playlist deleted"),
+                 tr("Couldn't delete playlist"));
 }
 
 // ---- lyrics + artist pages ------------------------------------------------
 
 // Right-click menu shared by every track table: jump to the row's artist, show
 // its lyrics, like it, or add it to a playlist. When the shared table is showing
-// a playlist, a "Remove from this playlist" entry appears too. src points at the
-// QVector backing the table's rows.
+// a playlist the profile may edit (its own, or a collaborative one), a "Remove
+// from this playlist" entry appears too. src points at the QVector backing the
+// table's rows.
 void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
     table->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(table, &QWidget::customContextMenuRequested, this,
@@ -3038,9 +4243,17 @@ void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
                 if (row < 0 || row >= src->size())
                     return;
                 const Track t = src->at(row);
+                if (t.isEpisode) {
+                    QMenu menu(this);
+                    QAction *copy = addCopyAction(&menu, QStringLiteral("episode"), t.id);
+                    if (copy && menu.exec(table->viewport()->mapToGlobal(pos)) == copy)
+                        copyPage(QStringLiteral("episode"), t.id);
+                    return;
+                }
                 QMenu menu(this);
                 QAction *goArtist = menu.addAction(tr("Go to Artist"));
                 goArtist->setEnabled(!t.artistId.isEmpty());
+                addDetailActions(menu, t, table != m_trackTable || m_currentAlbumId.isEmpty());
                 QAction *showLy = menu.addAction(tr("Show Lyrics"));
                 QAction *radio  = menu.addAction(tr("Start radio"));
                 menu.addSeparator();
@@ -3048,7 +4261,9 @@ void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
                 QAction *playNext = menu.addAction(tr("Play next"));
                 QAction *addQueue = menu.addAction(tr("Add to queue"));
                 menu.addSeparator();
-                QAction *like  = menu.addAction(tr("Add to Liked Songs"));
+                const bool liked = m_likedIds.contains(t.id);
+                QAction *like  = menu.addAction(liked ? tr("Remove from Liked Songs")
+                                                      : tr("Add to Liked Songs"));
                 QAction *addPl = menu.addAction(tr("Add to Playlist…"));
                 menu.addSeparator();
                 // Downloads are premium-only: show the entries always so they're
@@ -3068,10 +4283,26 @@ void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
                     }
                     menu.setToolTipsVisible(true);
                 }
+                const int request = m_listGen;
+                const auto epoch = m_orderEpoch;
+                QAction *move = nullptr;
+                if (table == m_trackTable && m_canMove && m_currentPlaylistCanEdit &&
+                    !m_currentPlaylistId.isEmpty() && !m_playlistForm && m_tableTracks.size() >= 2 &&
+                    m_tableTracks.size() <= 40) {
+                    if (repeatedSongs(m_tableTracks)) {
+                        menu.addAction(tr("Moving songs is unavailable because this playlist has repeats."))->setEnabled(false);
+                    } else {
+                        move = menu.addAction(tr("Move song…"));
+                    }
+                }
                 QAction *removePl = nullptr;
-                if (table == m_trackTable && !m_currentPlaylistId.isEmpty())
+                if (table == m_trackTable && !m_currentPlaylistId.isEmpty() &&
+                    m_currentPlaylistCanEdit)
                     removePl = menu.addAction(tr("Remove from this playlist"));
+                const int listener = m_listenerGen;
+                QAction *copy = addCopyAction(&menu, QStringLiteral("track"), t.id);
                 QAction *chosen = menu.exec(table->viewport()->mapToGlobal(pos));
+                if (!chosen || listener != m_listenerGen || m_profileSwitching) return;
                 if (chosen == goArtist)
                     openArtist(t.artistId);
                 else if (chosen == showLy)
@@ -3083,25 +4314,20 @@ void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
                 else if (chosen == addQueue)
                     queueAppend(t);
                 else if (chosen == like)
-                    likeTrack(t.id, true);
+                    likeTrack(t.id, !liked);
                 else if (chosen == addPl)
                     addTrackToPlaylist(t);
                 else if (chosen == dl)
-                    download(t.id);
+                    openDownloads("track", t.id, t.name);
                 else if (chosen == dlOffline)
                     downloadForOffline(t);
-                else if (removePl && chosen == removePl)
+                else if (move && chosen == move && request == m_listGen && epoch == m_orderEpoch)
+                    previewPlaylistMove(row);
+                else if (removePl && chosen == removePl && request == m_listGen && epoch == m_orderEpoch)
                     removeFromCurrentPlaylist(t, row);
+                else if (copy && chosen == copy)
+                    copyPage(QStringLiteral("track"), t.id);
             });
-}
-
-// Only the browse pages — home(0), tracks(1), playlists(2), search(3),
-// charts(6), podcasts(7), history(9) — are valid "Back" targets, never another
-// detour page, so Back from lyrics/artist always lands somewhere sensible.
-void MainWindow::rememberReturnPage() {
-    const int cur = m_stack->currentIndex();
-    if (cur == 0 || cur == 1 || cur == 2 || cur == 3 || cur == 6 || cur == 7 || cur == 9)
-        m_returnPage = cur;
 }
 
 QWidget *MainWindow::buildLyricsPage() {
@@ -3109,13 +4335,10 @@ QWidget *MainWindow::buildLyricsPage() {
     auto *v = new QVBoxLayout(w);
 
     auto *top = new QHBoxLayout;
-    auto *back = new QToolButton;
-    back->setText(QStringLiteral("‹ ") + tr("Back"));
-    back->setAutoRaise(true);
-    connect(back, &QToolButton::clicked, this,
-            [this] { m_stack->setCurrentIndex(m_returnPage); });
+    auto *back = backButton();
+    connect(back, &QToolButton::clicked, this, &MainWindow::goBack);
     top->addWidget(back);
-    m_lyricsTitle = new QLabel(tr("Lyrics"));
+    m_lyricsTitle = new ElidedLabel(tr("Lyrics"));
     QFont tf = m_lyricsTitle->font();
     tf.setPointSize(tf.pointSize() + 4);
     tf.setBold(true);
@@ -3124,10 +4347,15 @@ QWidget *MainWindow::buildLyricsPage() {
     v->addLayout(top);
 
     m_lyricsList = new QListWidget;
+    m_lyricsList->setAccessibleName(tr("Lyrics"));
     m_lyricsList->setSelectionMode(QAbstractItemView::NoSelection);
-    m_lyricsList->setFocusPolicy(Qt::NoFocus);
     m_lyricsList->setWordWrap(true);
     m_lyricsList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    connect(m_lyricsList, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) {
+        if (!style()->styleHint(QStyle::SH_ItemView_ActivateItemOnSingleClick, nullptr, m_lyricsList))
+            playFromLine(it); // or the click activates the line as well
+    });
+    connect(m_lyricsList, &QListWidget::itemActivated, this, &MainWindow::playFromLine);
     v->addWidget(m_lyricsList, 1);
     return w;
 }
@@ -3137,11 +4365,8 @@ QWidget *MainWindow::buildArtistPage() {
     auto *v = new QVBoxLayout(w);
 
     auto *top = new QHBoxLayout;
-    auto *back = new QToolButton;
-    back->setText(QStringLiteral("‹ ") + tr("Back"));
-    back->setAutoRaise(true);
-    connect(back, &QToolButton::clicked, this,
-            [this] { m_stack->setCurrentIndex(m_returnPage); });
+    auto *back = backButton();
+    connect(back, &QToolButton::clicked, this, &MainWindow::goBack);
     top->addWidget(back);
     top->addStretch(1);
     v->addLayout(top);
@@ -3154,7 +4379,7 @@ QWidget *MainWindow::buildArtistPage() {
     m_artistAvatar->setPixmap(placeholderPix(72));
     head->addWidget(m_artistAvatar);
     auto *names = new QVBoxLayout;
-    m_artistName = new QLabel(tr("Artist"));
+    m_artistName = new ElidedLabel(tr("Artist"));
     QFont nf = m_artistName->font();
     nf.setPointSize(nf.pointSize() + 6);
     nf.setBold(true);
@@ -3165,53 +4390,44 @@ QWidget *MainWindow::buildArtistPage() {
     names->addStretch(1);
     head->addLayout(names, 1);
     // "Start radio" for this artist (DZArtistMixJSON → playMix).
-    auto *radioBtn = new QPushButton(QString::fromUtf8("\xE2\x96\xB6 ") + tr("Start radio")); // ▶
-    radioBtn->setStyleSheet(QString(
-        "QPushButton{background:%1;color:white;padding:6px 16px;border-radius:4px;}")
-        .arg(kAccent));
+    auto *radioBtn = new QPushButton(style()->standardIcon(QStyle::SP_MediaPlay),
+                                     tr("Start radio"));
     connect(radioBtn, &QPushButton::clicked, this,
             [this] { startArtistRadio(m_currentArtistId); });
     head->addWidget(radioBtn, 0, Qt::AlignTop);
+    auto *copyArtist = iconButton(theme::icon({"edit-copy"}), tr("Copy link"));
+    connect(copyArtist, &QToolButton::clicked, this,
+            [this] { copyPage(QStringLiteral("artist"), m_currentArtistId); });
+    head->addWidget(copyArtist, 0, Qt::AlignTop);
     v->addLayout(head);
 
-    v->addWidget(new QLabel(tr("Top Tracks")));
-    m_artistTopTable = makeTrackTable();
+    m_artistTopTable = makeTrackTable(tr("Top Tracks"));
     connect(m_artistTopTable, &QTableWidget::cellActivated, this,
             [this](int row, int) { playFrom(m_artistTopTracks, row); });
     installTrackMenu(m_artistTopTable, &m_artistTopTracks);
-    v->addWidget(m_artistTopTable, 2);
 
-    v->addWidget(new QLabel(tr("Albums")));
-    m_artistAlbumsGrid = new QListWidget;
-    m_artistAlbumsGrid->setViewMode(QListView::IconMode);
-    m_artistAlbumsGrid->setIconSize(QSize(110, 110));
-    m_artistAlbumsGrid->setGridSize(QSize(140, 165));
-    m_artistAlbumsGrid->setResizeMode(QListView::Adjust);
-    m_artistAlbumsGrid->setMovement(QListView::Static);
-    m_artistAlbumsGrid->setWordWrap(true);
-    connect(m_artistAlbumsGrid, &QListWidget::itemActivated, this,
-            [this](QListWidgetItem *it) {
-                const int idx = it->data(Qt::UserRole).toInt();
-                if (idx >= 0 && idx < m_artistAlbums.size())
-                    openAlbum(m_artistAlbums[idx]);
-            });
-    v->addWidget(m_artistAlbumsGrid, 1);
+    const QString types[] = {tr("Albums"), tr("EPs"), tr("Singles"), tr("Compilations")};
+    for (int i = 0; i < kReleaseTypes; ++i) {
+        m_releaseGrids[i] = coverGrid(types[i], 110);
+        connect(m_releaseGrids[i], &QListWidget::itemActivated, this, [this, i](QListWidgetItem *it) {
+            openAlbum(m_releases[i].at(m_releaseGrids[i]->row(it)));
+        });
+    }
 
-    v->addWidget(new QLabel(tr("Related Artists")));
-    m_artistRelatedGrid = new QListWidget;
-    m_artistRelatedGrid->setViewMode(QListView::IconMode);
-    m_artistRelatedGrid->setIconSize(QSize(110, 110));
-    m_artistRelatedGrid->setGridSize(QSize(140, 165));
-    m_artistRelatedGrid->setResizeMode(QListView::Adjust);
-    m_artistRelatedGrid->setMovement(QListView::Static);
-    m_artistRelatedGrid->setWordWrap(true);
+    m_artistRelatedGrid = coverGrid(tr("Related Artists"), 110);
     connect(m_artistRelatedGrid, &QListWidget::itemActivated, this,
             [this](QListWidgetItem *it) {
                 const int idx = it->data(Qt::UserRole).toInt();
                 if (idx >= 0 && idx < m_artistRelated.size())
                     openArtist(m_artistRelated[idx].id);
             });
-    v->addWidget(m_artistRelatedGrid, 1);
+    for (QListWidget *grid : m_releaseGrids)
+        installCardMenu(grid);
+    installCardMenu(m_artistRelatedGrid);
+    m_artistTabs = listTabs({m_artistTopTable, m_releaseGrids[0], m_releaseGrids[1],
+                             m_releaseGrids[2], m_releaseGrids[3], m_artistRelatedGrid});
+    connect(m_artistTabs, &QTabWidget::currentChanged, this, &MainWindow::fillReleases);
+    v->addWidget(m_artistTabs, 1);
     return w;
 }
 
@@ -3220,28 +4436,27 @@ QWidget *MainWindow::buildArtistPage() {
 QWidget *MainWindow::buildChartsPage() {
     auto *w = new QWidget;
     auto *v = new QVBoxLayout(w);
-    auto *title = new QLabel(tr("Charts"));
-    QFont f = title->font();
+    auto *head = new QHBoxLayout;
+    m_chartsBack = backButton();
+    m_chartsBack->hide();
+    connect(m_chartsBack, &QToolButton::clicked, this, &MainWindow::goBack);
+    head->addWidget(m_chartsBack);
+    m_chartsTitle = new ElidedLabel(tr("Charts"));
+    QFont f = m_chartsTitle->font();
     f.setPointSize(f.pointSize() + 6);
     f.setBold(true);
-    title->setFont(f);
-    v->addWidget(title);
+    m_chartsTitle->setFont(f);
+    head->addWidget(m_chartsTitle, 1);
+    v->addLayout(head);
+    v->addWidget(m_chartsFailed = failedLabel());
 
-    v->addWidget(new QLabel(tr("Top Tracks")));
-    m_chartsTrackTable = makeTrackTable();
+    m_chartsTrackTable = makeTrackTable(tr("Top Tracks"));
     connect(m_chartsTrackTable, &QTableWidget::cellActivated, this,
             [this](int row, int) { playFrom(m_chartsTracks, row); });
     installTrackMenu(m_chartsTrackTable, &m_chartsTracks);
-    v->addWidget(m_chartsTrackTable, 2);
 
-    v->addWidget(new QLabel(tr("Albums, Artists & Playlists")));
-    m_chartsResults = new QListWidget;
-    m_chartsResults->setViewMode(QListView::IconMode);
-    m_chartsResults->setIconSize(QSize(110, 110));
-    m_chartsResults->setGridSize(QSize(140, 165));
-    m_chartsResults->setResizeMode(QListView::Adjust);
-    m_chartsResults->setMovement(QListView::Static);
-    m_chartsResults->setWordWrap(true);
+    m_chartsResults = coverGrid(tr("Albums, Artists & Playlists"), 110);
+    installCardMenu(m_chartsResults);
     connect(m_chartsResults, &QListWidget::itemActivated, this, [this](QListWidgetItem *it) {
         const int kind = it->data(Qt::UserRole).toInt();      // 0 album, 1 playlist, 2 artist
         const int idx  = it->data(Qt::UserRole + 1).toInt();
@@ -3252,7 +4467,13 @@ QWidget *MainWindow::buildChartsPage() {
         else if (kind == 2 && idx < m_chartsArtists.size())
             openArtist(m_chartsArtists[idx].id);
     });
-    v->addWidget(m_chartsResults, 1);
+    m_chartsTabs = listTabs({m_chartsTrackTable, m_chartsResults});
+    v->addWidget(m_chartsTabs, 1);
+    connect(m_chartsTabs, &QTabWidget::currentChanged, this, &MainWindow::refreshLibraryActions);
+    auto *actions = new QHBoxLayout; // under the lists: they must not move under a double click
+    actions->addStretch(1);
+    installLibraryAction(m_chartsResults, actions);
+    v->addLayout(actions);
     return w;
 }
 
@@ -3271,23 +4492,30 @@ QWidget *MainWindow::buildPodcastsPage() {
     auto *top = new QHBoxLayout;
     m_podcastSearchEdit = new QLineEdit;
     m_podcastSearchEdit->setPlaceholderText(tr("Search podcasts…"));
+    m_podcastSearchEdit->setAccessibleName(tr("Search"));
     auto *btn = new QPushButton(tr("Search"));
     top->addWidget(m_podcastSearchEdit, 1);
     top->addWidget(btn);
     v->addLayout(top);
 
-    m_podcastGrid = new QListWidget;
-    m_podcastGrid->setViewMode(QListView::IconMode);
-    m_podcastGrid->setIconSize(QSize(110, 110));
-    m_podcastGrid->setGridSize(QSize(150, 180));
-    m_podcastGrid->setResizeMode(QListView::Adjust);
-    m_podcastGrid->setMovement(QListView::Static);
-    m_podcastGrid->setWordWrap(true);
+    auto *browse = new QHBoxLayout;
+    auto *saved = new QPushButton(tr("My podcasts"));
+    auto *latest = new QPushButton(tr("Latest episodes"));
+    connect(saved, &QPushButton::clicked, this, &MainWindow::showSavedPodcasts);
+    connect(latest, &QPushButton::clicked, this, &MainWindow::showLatestEpisodes);
+    browse->addWidget(saved);
+    browse->addWidget(latest);
+    browse->addStretch();
+    v->addLayout(browse);
+
+    m_podcastGrid = coverGrid(tr("Podcasts"), 110);
     connect(m_podcastGrid, &QListWidget::itemActivated, this, [this](QListWidgetItem *it) {
         const int idx = it->data(Qt::UserRole).toInt();
-        if (idx >= 0 && idx < m_podcasts.size())
+        if (it->data(Qt::UserRole).isValid() && idx >= 0 && idx < m_podcasts.size())
             openPodcast(m_podcasts[idx]);
     });
+    installCardMenu(m_podcastGrid);
+    v->addWidget(m_podcastsFailed = failedLabel());
     v->addWidget(m_podcastGrid, 1);
 
     connect(btn, &QPushButton::clicked, this, &MainWindow::runPodcastSearch);
@@ -3300,29 +4528,86 @@ QWidget *MainWindow::buildPodcastEpisodesPage() {
     auto *v = new QVBoxLayout(w);
 
     auto *top = new QHBoxLayout;
-    auto *back = new QToolButton;
-    back->setText(QStringLiteral("‹ ") + tr("Back"));
-    back->setAutoRaise(true);
-    connect(back, &QToolButton::clicked, this,
-            [this] { m_stack->setCurrentIndex(7); }); // back to the shows grid
+    auto *back = backButton();
+    connect(back, &QToolButton::clicked, this, &MainWindow::goBack);
     top->addWidget(back);
-    m_podcastTitle = new QLabel(tr("Episodes"));
+    m_podcastTitle = new ElidedLabel(tr("Episodes"));
     QFont tf = m_podcastTitle->font();
     tf.setPointSize(tf.pointSize() + 4);
     tf.setBold(true);
     m_podcastTitle->setFont(tf);
     top->addWidget(m_podcastTitle, 1);
+    m_copyShow = iconButton(theme::icon({"edit-copy"}), tr("Copy link"));
+    connect(m_copyShow, &QToolButton::clicked, this,
+            [this] { copyPage(QStringLiteral("show"), m_currentPodcastId); });
+    top->addWidget(m_copyShow);
     v->addLayout(top);
+    auto *actions = new QHBoxLayout;
+    m_followShow = new QPushButton(tr("Follow"));
+    m_markEpisode = new QPushButton(tr("Mark as played"));
+    auto *refresh = new QPushButton(tr("Refresh"));
+    actions->addWidget(m_followShow);
+    actions->addWidget(m_markEpisode);
+    actions->addStretch();
+    actions->addWidget(refresh);
+    v->addLayout(actions);
+    m_feedNotice = new QLabel;
+    m_feedNotice->setWordWrap(true);
+    m_feedNotice->setTextFormat(Qt::PlainText);
+    m_feedNotice->hide();
+    v->addWidget(m_feedNotice);
+    connect(refresh, &QPushButton::clicked, this, &MainWindow::refreshPage);
+    // A held activation may span a refresh or a keyboard row change.
+    // Bind it to the displayed action, row and shelf before the release.
+    for (auto *button : {m_followShow, m_markEpisode}) {
+        connect(button, &QPushButton::pressed, this, [this, button] {
+            button->setProperty("pressRequest", m_shelfRequest);
+            button->setProperty("pressAction", button->property("action"));
+            button->setProperty("pressEpisode", button->property("episode"));
+        });
+    }
+    const auto stillDisplayed = [this](QPushButton *button) {
+        return button->isEnabled() && button->property("pressRequest").toInt() == m_shelfRequest &&
+               button->property("pressAction") == button->property("action") &&
+               button->property("pressEpisode") == button->property("episode");
+    };
+    connect(m_followShow, &QPushButton::clicked, this, [this, stillDisplayed] {
+        if (!stillDisplayed(m_followShow) || m_openShow.id.isEmpty()) return;
+        const QJsonObject show{{"id", m_openShow.id}, {"name", m_openShow.name},
+                               {"artworkUrl", m_openShow.artworkUrl}};
+        requestPodcastShelf({{"action", m_followShow->property("action").toString()}, {"show", show}});
+    });
+    connect(m_markEpisode, &QPushButton::clicked, this, [this, stillDisplayed] {
+        const auto id = m_markEpisode->property("episode").toString();
+        if (!stillDisplayed(m_markEpisode) || id.isEmpty() || activeEpisode(id)) return;
+        // A stop can commit between button press and the next poll. The old
+        // toggle may now mean its opposite, so discard that click.
+        if (m_progressVersion != DZPodcastProgressVersion()) {
+            requestPodcastShelf({}, true);
+            return;
+        }
+        requestPodcastShelf({{"action", m_markEpisode->property("action").toString()}, {"id", id}});
+    });
 
     m_episodeList = new QListWidget;
+    m_episodeList->setAccessibleName(tr("Episodes"));
     m_episodeList->setIconSize(QSize(48, 48));
     m_episodeList->setWordWrap(true);
     m_episodeList->setSelectionMode(QAbstractItemView::SingleSelection);
+    connect(m_episodeList, &QListWidget::currentRowChanged, this, &MainWindow::updatePodcastActions);
     connect(m_episodeList, &QListWidget::itemActivated, this, [this](QListWidgetItem *it) {
         const int idx = it->data(Qt::UserRole).toInt();
-        if (idx >= 0 && idx < m_episodes.size())
-            playEpisode(m_episodes[idx]);
+        if (!it->data(Qt::UserRole).isValid() || idx < 0 || idx >= m_episodes.size() || m_profileSwitching) return;
+        const auto &episode = m_episodes[idx];
+        if (activeEpisode(episode.id)) {
+            if (!m_episodeStarting && DZState() != 1) togglePause();
+        } else {
+            playEpisode(episode, episode.podcastName);
+        }
+        updatePodcastActions();
     });
+    installCardMenu(m_episodeList);
+    v->addWidget(m_episodesFailed = failedLabel());
     v->addWidget(m_episodeList, 1);
     return w;
 }
@@ -3342,7 +4627,7 @@ QWidget *MainWindow::buildHistoryPage() {
 
     // Recently played — a normal track table (plays by id via playFrom), so it
     // gets the shared track context menu ("Start radio", "Show Lyrics", …) too.
-    m_historyTable = makeTrackTable();
+    m_historyTable = makeTrackTable(tr("Recently played"));
     connect(m_historyTable, &QTableWidget::cellActivated, this,
             [this](int row, int) {
                 if (row < 0 || row >= m_historyTracks.size())
@@ -3361,17 +4646,20 @@ QWidget *MainWindow::buildHistoryPage() {
                 }
             });
     installTrackMenu(m_historyTable, &m_historyTracks);
-    v->addWidget(m_historyTable, 2);
 
-    auto *statsTitle = new QLabel(tr("Listening stats"));
-    QFont sf = statsTitle->font();
-    sf.setPointSize(sf.pointSize() + 2);
-    sf.setBold(true);
-    statsTitle->setFont(sf);
-    v->addWidget(statsTitle);
-
+    auto *stats = new QWidget;
+    stats->setAccessibleName(tr("Listening stats"));
+    auto *sv = new QVBoxLayout(stats);
+    m_historyPeriod = new HistoryPeriod([this] { return m_listenerKey; });
+    connect(m_historyPeriod, &HistoryPeriod::changed, this, &MainWindow::loadHistory);
+    connect(this, &MainWindow::listenerChanging, m_historyPeriod, &HistoryPeriod::listenerChanging);
+    connect(m_historyPeriod, &HistoryPeriod::exported, this, [this](const QString &path, bool ok) {
+        statusBar()->showMessage((ok ? tr("Saved to %1") : tr("Couldn't save to %1")).arg(path), 6000);
+    });
+    sv->addWidget(m_historyPeriod);
     m_statsTotal = new QLabel;
-    v->addWidget(m_statsTotal);
+    m_statsTotal->setWordWrap(true);
+    sv->addWidget(m_statsTotal);
 
     // Two columns: top tracks (playable by id) | top artists (informational —
     // the stats carry an artist name but no id, so no navigation).
@@ -3379,6 +4667,7 @@ QWidget *MainWindow::buildHistoryPage() {
     auto *ttCol = new QVBoxLayout;
     ttCol->addWidget(new QLabel(tr("Top Tracks")));
     m_statsTopTracks = new QListWidget;
+    m_statsTopTracks->setAccessibleName(tr("Top Tracks"));
     connect(m_statsTopTracks, &QListWidget::itemActivated, this,
             [this](QListWidgetItem *it) {
                 const int idx = it->data(Qt::UserRole).toInt();
@@ -3391,28 +4680,32 @@ QWidget *MainWindow::buildHistoryPage() {
     auto *taCol = new QVBoxLayout;
     taCol->addWidget(new QLabel(tr("Top Artists")));
     m_statsTopArtists = new QListWidget;
+    m_statsTopArtists->setAccessibleName(tr("Top Artists"));
     m_statsTopArtists->setSelectionMode(QAbstractItemView::NoSelection);
-    m_statsTopArtists->setFocusPolicy(Qt::NoFocus);
     taCol->addWidget(m_statsTopArtists);
     cols->addLayout(taCol, 1);
 
-    v->addLayout(cols, 1);
+    sv->addLayout(cols, 1);
+    v->addWidget(listTabs({m_historyTable, stats}), 1);
     return w;
 }
 
 // Load the machine-local listening history (DZHistoryRecentJSON) + stats
-// (DZHistoryStatsJSON over the last 30 days) off the GUI thread, then populate
+// (DZHistoryStatsJSON over the chosen period) off the GUI thread, then populate
 // the table + the two stat lists. Both are cheap local reads but are marshalled
 // like every other DZ*JSON call for consistency.
 void MainWindow::loadHistory() {
     if (!m_loggedIn)
         return;
     statusBar()->showMessage(tr("Loading…"));
-    QtConcurrent::run([this] {
+    const int days = m_historyPeriod->days();
+    const int listener = m_listenerGen;
+    QtConcurrent::run([this, days, listener] {
         const QByteArray recentJson = takeJson(DZHistoryRecentJSON(100));
-        const QByteArray statsJson  = takeJson(DZHistoryStatsJSON(30));
-        QMetaObject::invokeMethod(this, [this, recentJson, statsJson] {
-            const int gen = ++m_artGen;
+        const QByteArray statsJson  = takeJson(DZHistoryStatsJSON(days));
+        QMetaObject::invokeMethod(this, [this, days, listener, recentJson, statsJson] {
+            if (outdated(listener) || days != m_historyPeriod->days())
+                return; // another period was chosen since
 
             // Recently played — build playable Track rows (id + display fields;
             // the entry carries no track length, so Duration shows 0:00 and the
@@ -3431,13 +4724,13 @@ void MainWindow::loadHistory() {
                 if (!t.id.isEmpty())
                     m_historyTracks.push_back(t);
             }
-            fillTrackTable(m_historyTable, m_historyTracks, gen);
+            fillTrackTable(m_historyTable, m_historyTracks);
 
             // Stats — total listening time, top tracks (playable), top artists.
             const QJsonObject stats = QJsonDocument::fromJson(statsJson).object();
             const qint64 totalSec =
                 static_cast<qint64>(stats.value("totalSeconds").toDouble());
-            m_statsTotal->setText(tr("Listening time (last 30 days): %1h %2m")
+            m_statsTotal->setText(tr("Listening time: %1h %2m")
                                       .arg(totalSec / 3600)
                                       .arg((totalSec % 3600) / 60));
 
@@ -3480,95 +4773,348 @@ void MainWindow::loadHistory() {
 
 // ---- podcasts flow --------------------------------------------------------
 
+void MainWindow::showSavedPodcasts() {
+    if (!m_loggedIn || m_profileSwitching) return;
+    ++m_gridRequest;
+    ++m_episodeRequest;
+    m_episodeLoading = false;
+    m_savedShows = true;
+    m_latestEpisodes = false;
+    m_stack->setCurrentIndex(7);
+    m_podcastSearchEdit->clear();
+    m_podcastsFailed->hide();
+    m_podcastGrid->clear();
+    m_podcasts.clear();
+    m_podcastGrid->addItem(tr("Loading…"));
+    requestPodcastShelf();
+}
+
+void MainWindow::showLatestEpisodes() {
+    if (!m_loggedIn || m_profileSwitching) return;
+    ++m_episodeRequest;
+    m_episodeLoading = false;
+    m_latestEpisodes = true;
+    m_openShow = {};
+    m_currentPodcastName.clear();
+    m_currentPodcastId.clear();
+    m_podcastTitle->setText(tr("Latest episodes"));
+    m_copyShow->hide();
+    m_followShow->hide();
+    m_episodesFailed->hide();
+    if (m_stack->currentIndex() != 8)
+        leavePage();
+    m_stack->setCurrentIndex(8);
+    m_episodeList->clear();
+    m_episodes.clear();
+    m_feedMissing = 0;
+    m_feedNotice->setText(tr("Loading…"));
+    m_feedNotice->show();
+    requestPodcastShelf();
+}
+
+// A local edit returns the new shelf. If navigation overtakes it, wait for
+// that reply before reading the destination. Never reissue a lost edit.
+void MainWindow::requestPodcastShelf(QJsonObject edit, bool markersOnly) {
+    if (!m_loggedIn || m_profileSwitching || m_listenerKey.isEmpty()) return;
+    const bool saving = !edit.isEmpty();
+    if (saving && m_shelfLoading) return;
+    if (m_podcastSaving) {
+        if (!saving) m_reloadPodcasts = true;
+        return;
+    }
+    const auto owner = m_listenerKey;
+    if (saving && m_podcastShelf.value("listener").toString() != QString::fromUtf8(owner)) return;
+    // Sample before dispatch so a final save during a slow feed remains
+    // visible to the poller. An edit does not consume that notification.
+    if (!saving) m_progressVersion = DZPodcastProgressVersion();
+    const bool feed = m_latestEpisodes && !saving && !markersOnly;
+    if (!saving) edit.insert("action", feed ? "feed" : "library");
+    const auto command = QJsonDocument(edit).toJson(QJsonDocument::Compact);
+    const int generation = m_listenerGen, stamp = ++m_shelfRequest;
+    m_podcastSaving = saving;
+    m_shelfLoading = true;
+    updatePodcastActions();
+    auto *watcher = new QFutureWatcher<QJsonObject>(this);
+    connect(watcher, &QFutureWatcher<QJsonObject>::finished, this, [this, watcher, generation, stamp, owner, feed, saving] {
+        watcher->deleteLater();
+        if (stamp != m_shelfRequest || generation != m_listenerGen || owner != m_listenerKey) return;
+        m_podcastSaving = m_shelfLoading = false;
+        if (m_profileSwitching) return;
+        const auto reply = watcher->result();
+        if (reply.value("listener").toString() != QString::fromUtf8(owner) ||
+            !reply.value("shows").isArray() || !reply.value("episodes").isObject()) {
+            m_podcastShelf = {};
+            const bool noEpisodes = m_latestEpisodes && m_episodes.isEmpty();
+            if (noEpisodes)
+                m_episodesFailed->show();
+            m_feedNotice->setText(tr("Couldn’t update podcasts"));
+            m_feedNotice->setVisible(!noEpisodes);
+            if (m_savedShows && m_podcasts.isEmpty()) {
+                m_podcastGrid->clear();
+                m_podcastsFailed->show();
+            }
+            statusBar()->showMessage(tr("Couldn’t update podcasts"), 5000);
+        } else {
+            // A marker edit has no feed. Preserve the original wire order so
+            // reversing it also restores the order of same-day episodes.
+            const auto priorFeed = m_podcastShelf.value("latest");
+            m_podcastShelf = reply;
+            if (!feed && m_latestEpisodes && priorFeed.isArray())
+                m_podcastShelf.insert("latest", priorFeed);
+            if (m_savedShows) {
+                m_podcastsFailed->hide();
+                renderPodcastGrid(reply.value("shows").toArray());
+            }
+            if (feed) {
+                m_feedMissing = reply.value("missing").toInt();
+                m_episodesFailed->hide();
+            }
+            // Also under another page, which would find "Loading…" on the way back.
+            if (isOpen(8) && !m_episodeLoading && !m_reloadPodcasts && m_episodesFailed->isHidden())
+                renderEpisodes();
+        }
+        updatePodcastActions();
+        if (m_reloadPodcasts) {
+            m_reloadPodcasts = false;
+            requestPodcastShelf();
+        }
+    });
+    watcher->setFuture(QtConcurrent::run([owner, command] {
+        return QJsonDocument::fromJson(takeJson(DZPodcastLibraryJSON(cstr(owner), cstr(command)))).object();
+    }));
+}
+
+bool MainWindow::activeEpisode(const QString &id) const {
+    if (!m_currentIsEpisode || m_current.id != id || castingNow()) return false;
+    if (m_episodeStarting) return true;
+    const int state = DZState();
+    return state >= 1 && state <= 3;
+}
+
+void MainWindow::updatePodcastActions() {
+    const bool ready = !m_profileSwitching && !m_shelfLoading && !m_listenerKey.isEmpty() &&
+        m_podcastShelf.value("listener").toString() == QString::fromUtf8(m_listenerKey);
+    bool follows = false;
+    for (const auto &row : m_podcastShelf.value("shows").toArray())
+        if (row.toObject().value("id").toString() == m_currentPodcastId) follows = true;
+    m_followShow->setText(follows ? tr("Unfollow") : tr("Follow"));
+    m_followShow->setProperty("action", follows ? "unfollow" : "follow");
+    m_followShow->setEnabled(ready && !m_currentPodcastId.isEmpty() && (follows || !m_openShow.name.isEmpty()));
+
+    const int row = m_episodeList->currentRow();
+    const QString id = row >= 0 && row < m_episodes.size() ? m_episodes[row].id : QString();
+    const auto progress = m_podcastShelf.value("episodes").toObject().value(id).toObject();
+    const bool played = progress.value("played").toBool();
+    m_markEpisode->setText(played ? tr("Mark as unplayed") : tr("Mark as played"));
+    m_markEpisode->setProperty("action", played ? "unplayed" : "played");
+    m_markEpisode->setProperty("episode", id);
+    m_markEpisode->setEnabled(ready && !id.isEmpty() && !activeEpisode(id) &&
+                               m_progressVersion == DZPodcastProgressVersion());
+}
+
+void MainWindow::skipEpisode(int seconds) {
+    if (castingNow() || m_profileSwitching || (DZState() != 2 && DZState() != 3)) return;
+    if (!m_currentIsEpisode || m_episodeStarting) return;
+    const auto id = m_current.id;
+    const auto owner = m_listenerKey;
+    QtConcurrent::run([seconds, id, owner] {
+        const auto now = QJsonDocument::fromJson(takeJson(DZNowPlayingJSON())).object();
+        if (owner.isEmpty() || takeJson(DZListenerKey()) != owner || now.value("id").toString() != id) return;
+        const qint64 duration = DZDurationMS();
+        const qint64 target = qMax<qint64>(0, DZPositionMS() + seconds * 1000);
+        DZSeek(duration > 0 ? qMin(target, duration) : target);
+    });
+}
+
+// Previous and Next, on the bar and in the menu. An episode has no neighbours.
+void MainWindow::skipBack() {
+    if (m_currentIsEpisode && !castingNow()) skipEpisode(-15);
+    else prev();
+}
+
+void MainWindow::skipForward() {
+    if (m_currentIsEpisode && !castingNow()) skipEpisode(30);
+    else next();
+}
+
 void MainWindow::runPodcastSearch() {
     if (!m_loggedIn)
         return;
     const QString q = m_podcastSearchEdit->text().trimmed();
-    if (q.isEmpty())
+    if (q.isEmpty()) {
+        showSavedPodcasts();
         return;
+    }
+    if (m_profileSwitching) return;
+    m_podcastsFailed->hide();
+    m_podcastGrid->clear();
+    m_podcasts.clear();
+    m_podcastGrid->addItem(tr("Searching…"));
+    const int stamp = ++m_gridRequest;
+    m_savedShows = false;
     statusBar()->showMessage(tr("Searching…"));
     const QByteArray qb = q.toUtf8();
-    QtConcurrent::run([this, qb] {
+    QtConcurrent::run([this, qb, stamp] {
         const QByteArray j = takeJson(DZSearchPodcastsJSON(cstr(qb)));
-        QMetaObject::invokeMethod(this, [this, j] {
-            const QJsonObject obj = QJsonDocument::fromJson(j).object();
-            const int gen = ++m_artGen;
-            m_podcasts.clear();
-            for (const QJsonValue &v : obj.value("podcasts").toArray())
-                m_podcasts.push_back(parsePodcast(v.toObject()));
-            m_podcastGrid->clear();
-            for (int i = 0; i < m_podcasts.size(); ++i) {
-                const Podcast &p = m_podcasts[i];
-                auto *it = new QListWidgetItem(
-                    QIcon(placeholderPix(110)),
-                    p.name + "\n" + tr("%n episode(s)", "", p.episodeCount));
-                it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
-                it->setData(Qt::UserRole, i);
-                m_podcastGrid->addItem(it);
-                if (!p.artworkUrl.isEmpty())
-                    fetchImage(p.artworkUrl, gen, [it](const QImage &img) {
-                        it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                            110, 110, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-                    });
+        QMetaObject::invokeMethod(this, [this, j, stamp] {
+            if (stamp != m_gridRequest || m_profileSwitching || m_savedShows)
+                return; // searched again meanwhile, or the saved shows are back
+            if (jsonFailed(j)) {
+                m_podcastGrid->clear();
+                showFailed(m_podcastsFailed, true);
+                return;
             }
-            statusBar()->showMessage(
-                tr("%n podcast(s)", "", int(m_podcasts.size())), 3000);
+            const QJsonObject obj = QJsonDocument::fromJson(j).object();
+            renderPodcastGrid(obj.value("podcasts").toArray());
         }, Qt::QueuedConnection);
     });
 }
 
+void MainWindow::renderPodcastGrid(const QJsonArray &rows) {
+    QVector<Podcast> shows;
+    for (const QJsonValue &v : rows)
+        shows.push_back(parsePodcast(v.toObject()));
+    const auto same = [](const Podcast &a, const Podcast &b) {
+        return a.id == b.id && a.name == b.name && a.artworkUrl == b.artworkUrl;
+    };
+    if (!shows.isEmpty() && std::equal(shows.cbegin(), shows.cend(), m_podcasts.cbegin(), m_podcasts.cend(), same))
+        return; // found again as it was left
+    m_podcasts = shows;
+    m_podcastGrid->clear();
+    for (int i = 0; i < m_podcasts.size(); ++i) {
+        const Podcast &p = m_podcasts[i];
+        auto *it = addCard(m_podcastGrid,
+                           m_savedShows ? p.name : p.name + "\n" + tr("%n episode(s)", "", p.episodeCount),
+                           p.artworkUrl);
+        it->setData(Qt::UserRole, i);
+        tagCard(it, QStringLiteral("show"), p.id, p.name);
+    }
+    if (m_podcasts.isEmpty()) m_podcastGrid->addItem(tr("No shows found"));
+    if (m_stack->currentIndex() == 7)
+        statusBar()->showMessage(
+            tr("%n podcast(s)", "", int(m_podcasts.size())), 3000);
+}
+
 void MainWindow::openPodcast(const Podcast &p) {
+    if (!m_loggedIn || m_profileSwitching || p.id.isEmpty()) return;
+    ++m_gridRequest;
+    m_openShow = p;
+    m_latestEpisodes = false;
+    m_copyShow->show();
+    m_followShow->show();
     m_currentPodcastName = p.name;
-    m_podcastTitle->setText(p.name);
+    m_currentPodcastId = p.id;
+    m_podcastTitle->setText(p.name.isEmpty() ? tr("Episodes") : p.name); // a link has no name
+    leavePage();
     m_stack->setCurrentIndex(8); // podcast episodes page
+    loadEpisodes();
+}
+
+void MainWindow::loadEpisodes() {
+    if (m_profileSwitching || m_currentPodcastId.isEmpty()) return;
+    const int stamp = ++m_episodeRequest;
+    m_episodeLoading = true;
+    m_feedNotice->hide();
+    m_episodesFailed->hide();
     m_episodes.clear();
-    ++m_artGen; // clear() deletes the old items; drop their in-flight art now
     m_episodeList->clear();
     m_episodeList->addItem(new QListWidgetItem(tr("Loading…")));
     statusBar()->showMessage(tr("Loading…"));
-    const QByteArray idb = p.id.toUtf8();
-    QtConcurrent::run([this, idb] {
+    requestPodcastShelf(); // what was played, and whether the show is followed
+    const QByteArray idb = m_currentPodcastId.toUtf8();
+    QtConcurrent::run([this, idb, stamp] {
         const QByteArray j = takeJson(DZPodcastEpisodesJSON(cstr(idb)));
-        QMetaObject::invokeMethod(this, [this, j] {
-            const QJsonObject obj = QJsonDocument::fromJson(j).object();
-            const int gen = ++m_artGen;
-            m_episodes.clear();
-            for (const QJsonValue &v : obj.value("episodes").toArray())
-                m_episodes.push_back(parseEpisode(v.toObject()));
-            m_episodeList->clear();
-            for (int i = 0; i < m_episodes.size(); ++i) {
-                const Episode &e = m_episodes[i];
-                QString sub = e.releaseDate;
-                if (e.durationMs > 0) {
-                    if (!sub.isEmpty())
-                        sub += QStringLiteral("   ·   ");
-                    sub += timeText(e.durationMs);
-                }
-                auto *it = new QListWidgetItem(QIcon(placeholderPix(48)),
-                                               sub.isEmpty() ? e.title
-                                                             : e.title + "\n" + sub);
-                it->setData(Qt::UserRole, i);
-                m_episodeList->addItem(it);
-                if (!e.artworkUrl.isEmpty())
-                    fetchImage(e.artworkUrl, gen, [it](const QImage &img) {
-                        it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                            48, 48, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-                    });
+        QMetaObject::invokeMethod(this, [this, j, stamp] {
+            if (stamp != m_episodeRequest || m_profileSwitching)
+                return; // another show was opened meanwhile
+            m_episodeLoading = false;
+            m_episodesFailed->setVisible(jsonFailed(j));
+            if (jsonFailed(j)) {
+                m_episodeList->clear();
+                statusBar()->clearMessage();
+                return;
             }
-            if (m_episodes.isEmpty())
-                m_episodeList->addItem(new QListWidgetItem(tr("No episodes.")));
-            statusBar()->showMessage(
-                tr("%n episode(s)", "", int(m_episodes.size())), 3000);
+            const QJsonObject obj = QJsonDocument::fromJson(j).object();
+            m_episodes.clear();
+            for (const QJsonValue &v : obj.value("episodes").toArray()) {
+                const auto episode = parseEpisode(v.toObject());
+                if (!episode.id.isEmpty()) m_episodes.push_back(episode);
+            }
+            renderEpisodes();
         }, Qt::QueuedConnection);
     });
+}
+
+void MainWindow::renderEpisodes() {
+    const auto progress = m_podcastShelf.value("episodes").toObject();
+    const auto selected = m_episodeList->currentItem()
+        ? m_episodeList->currentItem()->data(Qt::UserRole + 1).toString() : QString();
+    if (m_latestEpisodes && m_podcastShelf.value("latest").isArray()) { // else what is there stays
+        m_episodes.clear();
+        for (const auto &row : m_podcastShelf.value("latest").toArray()) {
+            auto episode = parseEpisode(row.toObject());
+            if (!episode.id.isEmpty()) m_episodes.push_back(episode);
+        }
+        std::stable_sort(m_episodes.begin(), m_episodes.end(), [&progress](const Episode &a, const Episode &b) {
+            const bool ap = progress.value(a.id).toObject().value("played").toBool();
+            const bool bp = progress.value(b.id).toObject().value("played").toBool();
+            return ap != bp ? !ap : a.releaseDate > b.releaseDate;
+        });
+    }
+    // The markers come later than the episodes and change while one plays. The same
+    // rows stay then: the list must not jump, nor lose the first half of a double click.
+    bool same = m_episodeList->count() == m_episodes.size();
+    for (int i = 0; same && i < m_episodes.size(); ++i)
+        same = m_episodeList->item(i)->data(Qt::UserRole + 1).toString() == m_episodes[i].id;
+    if (!same)
+        m_episodeList->clear();
+    for (int i = 0; i < m_episodes.size(); ++i) {
+        const Episode &e = m_episodes[i];
+        QString sub = e.releaseDate;
+        if (m_latestEpisodes && !e.podcastName.isEmpty())
+            sub = e.podcastName + (sub.isEmpty() ? QString() : QStringLiteral(" · ") + sub);
+        if (e.durationMs > 0) {
+            if (!sub.isEmpty())
+                sub += QStringLiteral("   ·   ");
+            sub += timeText(e.durationMs);
+        }
+        const auto marker = progress.value(e.id).toObject();
+        const qint64 pos = marker.value("positionMs").toInteger();
+        QString annotation;
+        if (marker.value("played").toBool()) annotation = tr("Played");
+        else if (pos > 0 && (e.durationMs <= 0 || pos < e.durationMs) && !activeEpisode(e.id))
+            annotation = tr("Resume at %1").arg(timeText(pos));
+        if (!annotation.isEmpty()) sub = annotation + (sub.isEmpty() ? QString() : QStringLiteral(" · ") + sub);
+        const QString text = sub.isEmpty() ? e.title : e.title + "\n" + sub;
+        auto *it = same ? m_episodeList->item(i) : addCard(m_episodeList, text, e.artworkUrl);
+        it->setText(text);
+        it->setData(Qt::UserRole, i);
+        it->setData(Qt::UserRole + 1, e.id);
+        tagCard(it, QStringLiteral("episode"), e.id, e.title);
+        if (!same && selected == e.id) m_episodeList->setCurrentItem(it);
+    }
+    if (!m_episodes.isEmpty() && !m_episodeList->currentItem())
+        m_episodeList->setCurrentRow(0);
+    if (m_episodes.isEmpty() && (!m_latestEpisodes || !m_feedMissing))
+        m_episodeList->addItem(new QListWidgetItem(tr("No episodes.")));
+    if (m_stack->currentIndex() == 8)
+        statusBar()->showMessage(
+            tr("%n episode(s)", "", int(m_episodes.size())), 3000);
+    const bool missing = m_latestEpisodes && m_feedMissing > 0;
+    if (missing)
+        m_feedNotice->setText(tr("Some shows couldn’t load. Refresh to try again."));
+    if (m_shelfLoading || !m_podcastShelf.isEmpty()) // else it says that this failed
+        m_feedNotice->setVisible(missing);
+    updatePodcastActions();
 }
 
 // Episodes use the plain-stream path (DZPlayEpisode), not the encrypted track
 // pipeline, so they sit outside the queue: clearing it makes next/prev and
 // auto-advance no-ops while the episode plays.
 void MainWindow::playEpisode(const Episode &e, const QString &showName) {
-    if (!m_loggedIn || e.id.isEmpty())
+    if (!m_loggedIn || m_profileSwitching || e.id.isEmpty() || deviceRefusesSongs())
         return;
+    ++m_mixGen;
     m_queue.clear();
     m_queueIndex = -1;
     syncQueueToEngine(); // clear the engine queue too (episodes sit outside it)
@@ -3582,13 +5128,55 @@ void MainWindow::playEpisode(const Episode &e, const QString &showName) {
     m_hasCurrent = true;
     m_currentIsEpisode = true;
     setNowPlaying(t);
-    m_seek->setRange(0, static_cast<int>(qMax<qint64>(1, e.durationMs)));
+    m_seek->setRange(0, seekSeconds(e.durationMs));
     m_seek->setValue(0);
     m_posLabel->setText("0:00");
     m_durLabel->setText(timeText(e.durationMs));
     const QByteArray id = e.id.toUtf8();
     const qint64 dur = e.durationMs;
-    QtConcurrent::run([id, dur] { DZPlayEpisode(cstr(id), dur); });
+    startEpisode(id, dur);
+}
+
+// Do not let the previous song's polling snapshot replace a resolving episode.
+// Keep marker changes locked until the native start has returned.
+void MainWindow::startEpisode(const QByteArray &id, qint64 duration) {
+    const auto owner = m_listenerKey;
+    const auto token = m_playGen;
+    m_episodeStarting = true;
+    updatePodcastActions();
+    auto *watcher = new QFutureWatcher<int>(this);
+    connect(watcher, &QFutureWatcher<int>::finished, this, [this, watcher, token] {
+        watcher->deleteLater();
+        if (token != m_playGen) return;
+        m_episodeStarting = false;
+        if (!watcher->result()) // it stays the current one, for Retry
+            statusBar()->showMessage(tr("Couldn't play this track"), 4000);
+        updatePodcastActions();
+    });
+    watcher->setFuture(QtConcurrent::run([id, duration, owner] {
+        if (owner.isEmpty() || takeJson(DZListenerKey()) != owner) return 0;
+        return DZPlayEpisode(cstr(id), duration);
+    }));
+}
+
+void MainWindow::playLinkedEpisode(const QString &id) {
+    if (!m_loggedIn || id.isEmpty() || deviceRefusesSongs())
+        return;
+    m_queue.clear();
+    m_queueIndex = -1;
+    syncQueueToEngine(); // episodes sit outside the queue, same as playEpisode
+    Track t;
+    t.id = id;
+    m_current = t;
+    m_hasCurrent = true;
+    m_currentIsEpisode = true;
+    setNowPlaying(t);
+    m_seek->setRange(0, 1);
+    m_seek->setValue(0);
+    m_posLabel->setText(QStringLiteral("0:00"));
+    m_durLabel->setText(timeText(0));
+    const QByteArray idb = id.toUtf8();
+    startEpisode(idb, 0);
 }
 
 // ---- lyrics flow ----------------------------------------------------------
@@ -3612,7 +5200,8 @@ void MainWindow::openLyrics() {
                 return;
             }
             m_lyricsFollowsPlayback = true;
-            rememberReturnPage();
+            if (m_stack->currentIndex() != 4)
+                leavePage();
             m_stack->setCurrentIndex(4);
             loadLyrics(np.id,
                        np.name + QStringLiteral("   ·   ") + np.artistLine);
@@ -3625,7 +5214,8 @@ void MainWindow::openLyrics() {
         return;
     }
     m_lyricsFollowsPlayback = true;
-    rememberReturnPage();
+    if (m_stack->currentIndex() != 4)
+        leavePage();
     m_stack->setCurrentIndex(4);
     loadLyrics(m_current.id,
                m_current.name + QStringLiteral("   ·   ") + m_current.artistLine);
@@ -3637,7 +5227,8 @@ void MainWindow::openLyricsFor(const QString &trackId, const QString &title) {
     if (!m_loggedIn || trackId.isEmpty())
         return;
     m_lyricsFollowsPlayback = false;
-    rememberReturnPage();
+    if (m_stack->currentIndex() != 4)
+        leavePage();
     m_stack->setCurrentIndex(4);
     loadLyrics(trackId, title);
 }
@@ -3709,13 +5300,26 @@ void MainWindow::renderLyrics(const QString &trackId, const QString &title,
     }
 }
 
+// A click on a synced line, or Enter, plays the song from there. The page can
+// also show the lyrics of a song that is not playing.
+void MainWindow::playFromLine(QListWidgetItem *line) {
+    const int row = m_lyricsList->row(line);
+    if (!m_lyricsIsSynced || row >= m_lyricsTimes.size() || !m_hasCurrent ||
+        m_lyricsShownId != m_current.id)
+        return;
+    const qint64 ms = m_lyricsTimes[row];
+    QtConcurrent::run([ms] { DZSeek(ms); }); // blocks when routed to a Connect device
+    if (m_mpris)
+        m_mpris->notifySeeked(ms);
+}
+
 // Highlight the last synced line whose start time has passed, and scroll to it.
 // Driven by the existing UI tick (same timer that advances the seek bar).
 void MainWindow::updateLyricsHighlight(qint64 posMs) {
     if (!m_lyricsIsSynced || m_lyricsTimes.isEmpty())
         return;
-    int active = -1;
-    for (int i = 0; i < m_lyricsTimes.size(); ++i) {
+    int active = -1; // stays so for the lyrics of a song that is not playing
+    for (int i = 0; m_lyricsShownId == m_current.id && i < m_lyricsTimes.size(); ++i) {
         if (m_lyricsTimes[i] <= posMs)
             active = i;
         else
@@ -3725,19 +5329,12 @@ void MainWindow::updateLyricsHighlight(qint64 posMs) {
         return;
 
     if (m_lyricsActiveRow >= 0 && m_lyricsActiveRow < m_lyricsList->count()) {
-        QListWidgetItem *old = m_lyricsList->item(m_lyricsActiveRow);
-        QFont f = old->font();
-        f.setBold(false);
-        old->setFont(f);
-        old->setForeground(QBrush()); // restore palette default
+        markActive(m_lyricsList->item(m_lyricsActiveRow), false);
     }
     m_lyricsActiveRow = active;
     if (active >= 0 && active < m_lyricsList->count()) {
         QListWidgetItem *it = m_lyricsList->item(active);
-        QFont f = it->font();
-        f.setBold(true);
-        it->setFont(f);
-        it->setForeground(QBrush(QColor(kAccent)));
+        markActive(it, true);
         m_lyricsList->scrollToItem(it, QAbstractItemView::PositionAtCenter);
     }
 }
@@ -3786,36 +5383,39 @@ void MainWindow::openArtistForCurrent() {
 void MainWindow::openArtist(const QString &artistId) {
     if (!m_loggedIn || artistId.isEmpty())
         return;
+    if (m_stack->currentIndex() != 5 || artistId != m_currentArtistId)
+        leavePage();
+    showArtist(artistId);
+}
+
+void MainWindow::showArtist(const QString &artistId) {
     m_currentArtistId = artistId; // drives the artist-page "Start radio" button
-    rememberReturnPage();
     m_stack->setCurrentIndex(5);
     statusBar()->showMessage(tr("Loading…"));
 
     // Reset the page to a loading state.
+    m_artistTabs->setCurrentIndex(0);
     m_artistName->setText(tr("Loading…"));
     m_artistFans->clear();
     m_artistAvatar->setPixmap(placeholderPix(72));
     m_artistTopTracks.clear();
     m_artistTopTable->clearContents();
     m_artistTopTable->setRowCount(0);
-    m_artistAlbums.clear();
-    m_artistAlbumsGrid->clear();
+    for (int type = 0; type < kReleaseTypes; ++type)
+        setReleases(type, {});
     m_artistRelated.clear();
     m_artistRelatedGrid->clear();
 
-    const int gen = ++m_artGen; // also invalidates any in-flight cover art
-    const QByteArray idb = artistId.toUtf8();
-    QtConcurrent::run([this, idb, gen] {
-        const QByteArray j = takeJson(DZArtistProfileJSON(cstr(idb)));
-        QMetaObject::invokeMethod(this, [this, j, gen] {
-            renderArtist(j, gen);
+    QtConcurrent::run([this, artistId, listener = m_listenerGen] {
+        const QByteArray j = takeJson(DZArtistProfileJSON(cstr(artistId.toUtf8())));
+        QMetaObject::invokeMethod(this, [this, j, artistId, listener] {
+            if (listener == m_listenerGen && artistId == m_currentArtistId) // else another artist was opened meanwhile
+                renderArtist(j);
         }, Qt::QueuedConnection);
     });
 }
 
-void MainWindow::renderArtist(const QByteArray &json, int gen) {
-    if (gen != m_artGen)
-        return; // a newer load (another artist / list reload) took over
+void MainWindow::renderArtist(const QByteArray &json) {
     const QJsonObject obj = QJsonDocument::fromJson(json).object();
     if (obj.contains("error")) {
         m_artistName->setText(tr("Artist unavailable"));
@@ -3830,7 +5430,9 @@ void MainWindow::renderArtist(const QByteArray &json, int gen) {
         : QString());
     m_artistAvatar->setPixmap(placeholderPix(72));
     if (!info.artworkUrl.isEmpty())
-        fetchImage(info.artworkUrl, gen, [this](const QImage &img) {
+        fetchImage(info.artworkUrl, [this, id = m_currentArtistId](const QImage &img) {
+            if (img.isNull() || id != m_currentArtistId)
+                return; // or another artist was opened meanwhile
             m_artistAvatar->setPixmap(QPixmap::fromImage(img).scaled(
                 72, 72, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         });
@@ -3839,26 +5441,14 @@ void MainWindow::renderArtist(const QByteArray &json, int gen) {
     m_artistTopTracks.clear();
     for (const QJsonValue &v : obj.value("top").toArray())
         m_artistTopTracks.push_back(parseTrack(v.toObject()));
-    fillTrackTable(m_artistTopTable, m_artistTopTracks, gen);
+    fillTrackTable(m_artistTopTable, m_artistTopTracks);
 
     // Albums — open through the existing album-tracks path.
-    m_artistAlbums.clear();
-    m_artistAlbumsGrid->clear();
+    QVector<Album> albums;
     for (const QJsonValue &v : obj.value("albums").toArray())
-        m_artistAlbums.push_back(parseAlbum(v.toObject()));
-    for (int i = 0; i < m_artistAlbums.size(); ++i) {
-        const Album &a = m_artistAlbums[i];
-        auto *it = new QListWidgetItem(QIcon(placeholderPix(110)),
-                                       a.name + "\n" + a.artistLine);
-        it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
-        it->setData(Qt::UserRole, i);
-        m_artistAlbumsGrid->addItem(it);
-        if (!a.artworkUrl.isEmpty())
-            fetchImage(a.artworkUrl, gen, [it](const QImage &img) {
-                it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                    110, 110, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-            });
-    }
+        albums.push_back(parseAlbum(v.toObject()));
+    setReleases(0, albums);
+    loadReleases(m_currentArtistId);
 
     // Related artists — clicking opens that artist's page (recurses).
     m_artistRelated.clear();
@@ -3867,15 +5457,9 @@ void MainWindow::renderArtist(const QByteArray &json, int gen) {
         m_artistRelated.push_back(parseArtistInfo(v.toObject()));
     for (int i = 0; i < m_artistRelated.size(); ++i) {
         const ArtistInfo &ar = m_artistRelated[i];
-        auto *it = new QListWidgetItem(QIcon(placeholderPix(110)), ar.name);
-        it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
+        auto *it = addCard(m_artistRelatedGrid, ar.name, ar.artworkUrl);
         it->setData(Qt::UserRole, i);
-        m_artistRelatedGrid->addItem(it);
-        if (!ar.artworkUrl.isEmpty())
-            fetchImage(ar.artworkUrl, gen, [it](const QImage &img) {
-                it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                    110, 110, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-            });
+        tagCard(it, QStringLiteral("artist"), ar.id, ar.name);
     }
 
     statusBar()->showMessage(info.name, 3000);
@@ -3892,36 +5476,118 @@ QString MainWindow::displayTitle(const Track &t) const {
     return s;
 }
 
-void MainWindow::fillTrackTable(QTableWidget *table, const QVector<Track> &tracks, int gen) {
-    table->clearContents();
+// The same title for a screen reader, with the marks as words.
+QString MainWindow::spokenTitle(const Track &t) const {
+    QStringList parts{t.name};
+    if (t.isExplicit)
+        parts << tr("Explicit");
+    if (m_offlineIds.contains(t.id))
+        parts << tr("Available offline");
+    return parts.join(QStringLiteral(", "));
+}
+
+// What a row of a track table shows about its song: playing (bold, in the accent
+// color), saved offline, and a heart next to the duration when it is liked.
+void MainWindow::markRow(QTableWidget *table, int row, const Track &t) {
+    QTableWidgetItem *title = table->item(row, 0), *time = table->item(row, 3);
+    if (!title || !time)
+        return;
+    const bool playing = m_hasCurrent && t.id == m_current.id && t.isEpisode == m_currentIsEpisode;
+    const bool liked   = !t.isEpisode && m_likedIds.contains(t.id);
+    title->setText(displayTitle(t));
+    QFont f = title->font();
+    f.setBold(playing);
+    title->setFont(f);
+    title->setForeground(playing ? QBrush(theme::accentText()) : QBrush());
+    QString spoken = spokenTitle(t);
+    if (liked)
+        spoken += QStringLiteral(", ") + tr("Liked Songs");
+    title->setData(Qt::AccessibleTextRole, playing ? tr("Now playing: %1").arg(spoken) : spoken);
+    // The history does not know how long a song is.
+    const QString length = t.durationMs > 0 ? timeText(t.durationMs) : QStringLiteral("—");
+    time->setText(liked ? QString::fromUtf8("\xE2\x99\xA5\xEF\xB8\x8E  ") + length : length); // ♥
+    time->setData(Qt::AccessibleTextRole, length); // the title has said it
+}
+
+// Marks the rows of every filled track table, in place: no cover is loaded again.
+void MainWindow::refreshRowMarks() {
+    const std::pair<QTableWidget *, const QVector<Track> *> tables[] = {
+        {m_trackTable, &m_tableTracks},
+        {m_searchTrackTable, &m_searchTracks},
+        {m_artistTopTable, &m_artistTopTracks},
+        {m_chartsTrackTable, &m_chartsTracks},
+        {m_historyTable, &m_historyTracks},
+    };
+    for (const auto &[table, tracks] : tables)
+        for (int i = 0; table && i < qMin(table->rowCount(), int(tracks->size())); ++i)
+            markRow(table, i, tracks->at(i));
+    if (m_flowPage)
+        m_flowPage->markRows();
+}
+
+// The rows before `from` are there already.
+void MainWindow::fillTrackTable(QTableWidget *table, const QVector<Track> &tracks, int from) {
+    if (table == m_trackTable) {
+        retirePlaylistOrder();
+        m_canMove = false; // who fills it knows better
+    }
+    const int row = table->currentRow();
+    table->setRowCount(from); // not clearContents(): covers on their way must lose their row
     table->setRowCount(tracks.size());
-    for (int i = 0; i < tracks.size(); ++i) {
+    for (int i = from; i < tracks.size(); ++i) {
         const Track &t = tracks[i];
-        auto *title = new QTableWidgetItem(displayTitle(t));
+        auto *title = new QTableWidgetItem;
         title->setIcon(placeholderIcon());
         table->setItem(i, 0, title);
         table->setItem(i, 1, new QTableWidgetItem(t.artistLine));
         table->setItem(i, 2, new QTableWidgetItem(t.albumName));
-        auto *dur = new QTableWidgetItem(timeText(t.durationMs));
+        auto *dur = new QTableWidgetItem;
         dur->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
         table->setItem(i, 3, dur);
-        if (!t.artworkUrl.isEmpty())
-            fetchImage(t.artworkUrl, gen, [table, i](const QImage &img) {
-                if (auto *it = table->item(i, 0))
-                    it->setIcon(QIcon(QPixmap::fromImage(img).scaled(
-                        40, 40, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-            });
+        markRow(table, i, t);
+        fetchCover(t.artworkUrl, table->model()->index(i, 0), 40);
     }
+    if (from == 0 && row >= 0 && row < tracks.size())
+        table->setCurrentCell(row, 0);
+}
+
+// Adds a cover with its text to a grid or list; the picture follows.
+QListWidgetItem *MainWindow::addCard(QListWidget *list, const QString &text, const QString &artUrl) {
+    const int size = list->iconSize().width();
+    auto *it = new QListWidgetItem(QIcon(placeholderPix(size)), text);
+    if (list->viewMode() == QListView::IconMode)
+        it->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    list->addItem(it);
+    fetchCover(artUrl, list->model()->index(list->count() - 1, 0), size);
+    return it;
+}
+
+// Puts a cover on a row once it is here. The page may have been left meanwhile,
+// it is drawn for the way back; if the list was filled again, its row is gone.
+// The worker only gets a number: the last copy of an index must go on this thread.
+void MainWindow::fetchCover(const QString &url, const QModelIndex &index, int size) {
+    if (url.isEmpty())
+        return;
+    const int id = ++m_coverId;
+    m_covers.insert(id, index);
+    fetchImage(url, [this, id, size](const QImage &img) {
+        const QPersistentModelIndex row = m_covers.take(id);
+        if (row.isValid() && !img.isNull())
+            const_cast<QAbstractItemModel *>(row.model())->setData(
+                row, QIcon(QPixmap::fromImage(img).scaled(size, size, Qt::KeepAspectRatio,
+                                                          Qt::SmoothTransformation)),
+                Qt::DecorationRole);
+    });
 }
 
 // Download bytes on a worker (DZFetch + QImage::fromData are reentrant), then
-// apply on the GUI thread. gen guards against a list having been reloaded since;
-// pass gen < 0 to always apply (e.g. the now-playing cover).
-void MainWindow::fetchImage(const QString &url, int gen, std::function<void(const QImage &)> apply) {
+// apply on the GUI thread. The picture is null when there is none, and apply has
+// to check that it is still wanted.
+void MainWindow::fetchImage(const QString &url, std::function<void(const QImage &)> apply) {
     const QByteArray u = url.toUtf8();
     if (m_artPool.maxThreadCount() > 4)
         m_artPool.setMaxThreadCount(4); // keep the global pool free for play/browse
-    QtConcurrent::run(&m_artPool, [this, u, gen, apply] {
+    QtConcurrent::run(&m_artPool, [this, u, apply] {
         int len = 0;
         unsigned char *p = DZFetch(cstr(u), &len);
         QImage img;
@@ -3930,12 +5596,7 @@ void MainWindow::fetchImage(const QString &url, int gen, std::function<void(cons
                 img = QImage::fromData(reinterpret_cast<const uchar *>(p), len);
             DZFreeBytes(p);
         }
-        QMetaObject::invokeMethod(this, [this, gen, apply, img] {
-            if (gen >= 0 && gen != m_artGen)
-                return; // list reloaded — drop stale art
-            if (!img.isNull())
-                apply(img);
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [apply, img] { apply(img); }, Qt::QueuedConnection);
     });
 }
 
@@ -3950,12 +5611,19 @@ void MainWindow::fetchImage(const QString &url, int gen, std::function<void(cons
 // ({id,name,durationMs,artistLine,artistId,artists:[{id,name}],albumName,
 // artworkUrl,explicit}); js is a named local so it outlives the copying call.
 void MainWindow::syncQueueToEngine() {
+    m_flowPage->retire();
+    // DZQueueSet writes this window's list. It does not forward, so calling it
+    // while casting keeps the album that Next walks and does not replace the peer.
+    m_queuePushInFlight = true;
     QJsonArray arr;
     for (const Track &t : m_queue)
         arr.push_back(trackToJsonObj(t));
     const QByteArray js = QJsonDocument(arr).toJson(QJsonDocument::Compact);
     DZQueueSet(cstr(js));
     DZQueueSetIndex(m_queueIndex);
+    if (!castingNow())
+        m_seenQueueVersion = static_cast<qint64>(DZQueueVersion());
+    m_queuePushInFlight = false;
 }
 
 // Realign just the engine queue cursor after an index-only change (next / prev /
@@ -3996,13 +5664,11 @@ void MainWindow::buildQueueDock() {
     v->addLayout(head);
 
     m_queueList = new QListWidget;
+    m_queueList->setAccessibleName(tr("Up Next"));
     m_queueList->setSelectionMode(QAbstractItemView::SingleSelection);
     m_queueList->setWordWrap(false);
     // Double-click (or Enter) a row to jump straight to it.
     connect(m_queueList, &QListWidget::itemActivated, this, [this](QListWidgetItem *it) {
-        queueJumpTo(it->data(Qt::UserRole).toInt());
-    });
-    connect(m_queueList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *it) {
         queueJumpTo(it->data(Qt::UserRole).toInt());
     });
     // Row context menu.
@@ -4013,18 +5679,29 @@ void MainWindow::buildQueueDock() {
                 if (!it)
                     return;
                 const int r = it->data(Qt::UserRole).toInt();
-                if (r < 0 || r >= m_queue.size())
+                const QVector<Track> &rows = shownQueue();
+                if (r < 0 || r >= rows.size())
                     return;
-                const Track t = m_queue[r];
+                const Track t = rows[r];
+                if (t.isEpisode) {
+                    QMenu menu(this);
+                    QAction *copy = addCopyAction(&menu, QStringLiteral("episode"), t.id);
+                    if (copy && menu.exec(m_queueList->viewport()->mapToGlobal(pos)) == copy)
+                        copyPage(QStringLiteral("episode"), t.id);
+                    return;
+                }
                 QMenu menu(this);
                 QAction *play = menu.addAction(tr("Play now"));
                 QAction *up   = menu.addAction(tr("Move up"));
                 QAction *down = menu.addAction(tr("Move down"));
                 up->setEnabled(r > 0);
-                down->setEnabled(r < m_queue.size() - 1);
+                down->setEnabled(r < rows.size() - 1);
                 QAction *rem  = menu.addAction(tr("Remove from queue"));
-                rem->setEnabled(r != m_queueIndex); // never yank the playing track
+                rem->setEnabled(r != shownQueueIndex()); // never yank the playing track
                 menu.addSeparator();
+                addDetailActions(menu, t);
+                menu.addSeparator();
+                QAction *copy = addCopyAction(&menu, QStringLiteral("track"), t.id);
                 QAction *off = menu.addAction(tr("Download for offline"));
                 if (m_offlineIds.contains(t.id)) {
                     off->setEnabled(false);
@@ -4034,27 +5711,25 @@ void MainWindow::buildQueueDock() {
                     off->setToolTip(tr("Requires a paid Deezer plan"));
                     menu.setToolTipsVisible(true);
                 }
+                const int listener = m_listenerGen;
                 QAction *chosen = menu.exec(m_queueList->viewport()->mapToGlobal(pos));
+                if (listener != m_listenerGen)
+                    return; // the rows are gone
                 if (chosen == play)       queueJumpTo(r);
                 else if (chosen == up)    queueMove(r, r - 1);
                 else if (chosen == down)  queueMove(r, r + 1);
                 else if (chosen == rem)   queueRemoveAt(r);
                 else if (chosen == off)   downloadForOffline(t);
+                else if (copy && chosen == copy)
+                    copyPage(QStringLiteral("track"), t.id);
             });
     v->addWidget(m_queueList, 1);
 
     auto *foot = new QHBoxLayout;
-    auto *upBtn   = new QToolButton;
-    upBtn->setText(QString::fromUtf8("\xE2\x96\xB2")); // ▲
-    upBtn->setToolTip(tr("Move up"));
-    auto *downBtn = new QToolButton;
-    downBtn->setText(QString::fromUtf8("\xE2\x96\xBC")); // ▼
-    downBtn->setToolTip(tr("Move down"));
-    auto *remBtn  = new QToolButton;
-    remBtn->setText(QString::fromUtf8("\xE2\x9C\x95")); // ✕
-    remBtn->setToolTip(tr("Remove from queue"));
-    for (QToolButton *b : {upBtn, downBtn, remBtn})
-        b->setAutoRaise(true);
+    auto *upBtn   = iconButton(theme::icon({"go-up", "arrow-up"}), tr("Move up"));
+    auto *downBtn = iconButton(theme::icon({"go-down", "arrow-down"}), tr("Move down"));
+    auto *remBtn  = iconButton(theme::icon({"list-remove", "edit-delete"}),
+                               tr("Remove from queue"));
     connect(upBtn, &QToolButton::clicked, this, [this] {
         const int r = m_queueList->currentRow();
         if (r > 0)
@@ -4062,50 +5737,69 @@ void MainWindow::buildQueueDock() {
     });
     connect(downBtn, &QToolButton::clicked, this, [this] {
         const int r = m_queueList->currentRow();
-        if (r >= 0 && r < m_queue.size() - 1)
+        if (r >= 0 && r < shownQueue().size() - 1)
             queueMove(r, r + 1);
     });
     connect(remBtn, &QToolButton::clicked, this, [this] {
         const int r = m_queueList->currentRow();
-        if (r >= 0 && r != m_queueIndex)
+        if (r >= 0 && r != shownQueueIndex())
             queueRemoveAt(r);
     });
+    // The same three from the keyboard, while the list has the focus.
+    for (const auto &[btn, key] : {std::pair(upBtn, QKeySequence(Qt::ALT | Qt::Key_Up)),
+                                   std::pair(downBtn, QKeySequence(Qt::ALT | Qt::Key_Down)),
+                                   std::pair(remBtn, QKeySequence(Qt::Key_Delete))}) {
+        auto *a = new QAction(m_queueList);
+        a->setShortcut(key);
+        a->setShortcutContext(Qt::WidgetShortcut);
+        connect(a, &QAction::triggered, btn, &QToolButton::click);
+        m_queueList->addAction(a);
+        btn->setToolTip(QStringLiteral("%1 (%2)").arg(btn->toolTip(), key.toString(QKeySequence::NativeText)));
+    }
     foot->addWidget(upBtn);
     foot->addWidget(downBtn);
     foot->addWidget(remBtn);
     foot->addStretch(1);
+    m_saveQueueBtn = new QPushButton(tr("Save queue…"));
+    connect(m_saveQueueBtn, &QPushButton::clicked, this, [this] {
+        // Playback can advance while the name or repeat prompt is open.
+        // Capture the displayed rows, including earlier tracks and repeats.
+        QJsonArray tracks;
+        for (int i = 0; i < m_queueList->count(); ++i)
+            tracks.append(m_queueList->item(i)->data(Qt::UserRole + 1).toString());
+        if (!tracks.isEmpty()) showPlaylistForm({}, {{"tracks", tracks}});
+    });
+    foot->addWidget(m_saveQueueBtn);
     v->addLayout(foot);
 
     m_queueDock->setWidget(panel);
-    addDockWidget(Qt::RightDockWidgetArea, m_queueDock);
+    // Across from the sidebar: the dock areas are not mirrored, the rest is.
+    addDockWidget(isRightToLeft() ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea, m_queueDock);
     resizeDocks({m_queueDock}, {280}, Qt::Horizontal);
     m_queueDock->hide(); // revealed after login (finishLogin) — see the toggle
     refreshQueuePanel(); // empty-state placeholder
 }
 
-// Render the Up-Next list. The engine queue (DZQueueJSON) is the display source
-// once logged in — it mirrors m_queue, which the GUI keeps in lock-step — with
-// m_queue as the authority/fallback (a transient size mismatch means the mirror
-// is mid-update, so trust the GUI model). Row data() carries the index used by
-// jump/move/remove; the playing row is bold + accent.
+// Render the Up-Next list. Locally the rows are m_queue, which tick() replaces
+// from one engine snapshot when the version moves. While casting the rows are
+// the other device (m_castQueue). A size check against m_queue used to hide
+// that device, because the peer is often one track and this window's album is not.
 void MainWindow::refreshQueuePanel() {
     if (!m_queueList)
         return;
-    QVector<Track> rows = m_queue;
-    if (m_loggedIn) {
-        const QVector<Track> eng = parseQueue(takeJson(DZQueueJSON()));
-        if (eng.size() == m_queue.size())
-            rows = eng; // engine truth == GUI model
-    }
-    int cur = m_loggedIn ? DZQueueIndex() : m_queueIndex;
+    const QVector<Track> rows = shownQueue();
+    int cur = shownQueueIndex();
     if (cur < 0 || cur >= rows.size())
-        cur = m_queueIndex;
+        cur = -1;
 
     QSignalBlocker block(m_queueList);
+    const int chosen = m_queueList->currentRow(); // where the keyboard was
     m_queueList->clear();
+    m_saveQueueBtn->setEnabled(!rows.isEmpty() && !m_currentIsEpisode);
     if (rows.isEmpty()) {
         auto *empty = new QListWidgetItem(tr("Queue is empty"));
         empty->setFlags(Qt::NoItemFlags);
+        empty->setData(Qt::UserRole, -1);
         m_queueList->addItem(empty);
         return;
     }
@@ -4116,31 +5810,29 @@ void MainWindow::refreshQueuePanel() {
             label += QStringLiteral("  ·  ") + t.artistLine;
         auto *it = new QListWidgetItem(label);
         it->setData(Qt::UserRole, i);
+        it->setData(Qt::UserRole + 1, t.id);
+        if (t.isEpisode || t.id.isEmpty()) m_saveQueueBtn->setEnabled(false);
         it->setToolTip(label);
+        QString spoken = spokenTitle(t);
+        if (!t.artistLine.isEmpty())
+            spoken += QStringLiteral(", ") + t.artistLine;
         if (i == cur) {
-            QFont f = it->font();
-            f.setBold(true);
-            it->setFont(f);
-            it->setForeground(QBrush(QColor(kAccent)));
+            markActive(it, true);
+            spoken = tr("Now playing: %1").arg(spoken);
         }
+        it->setData(Qt::AccessibleTextRole, spoken);
         m_queueList->addItem(it);
     }
+    if (chosen >= 0)
+        m_queueList->setCurrentRow(qMin(chosen, m_queueList->count() - 1));
     if (cur >= 0 && cur < m_queueList->count())
         m_queueList->scrollToItem(m_queueList->item(cur));
 }
 
-// Point the cursor (GUI + engine) at wherever the actually-playing track sits
-// after a queue edit, so a reorder/removal can never desync playback from the
-// visible queue. Explicitly writing DZQueueSetIndex is safe regardless of any
-// cursor auto-adjust the granular engine op may have applied.
-void MainWindow::realignQueueCursor() {
-    if (m_hasCurrent) {
-        for (int i = 0; i < m_queue.size(); ++i)
-            if (m_queue[i].id == m_current.id) {
-                m_queueIndex = i;
-                break;
-            }
-    }
+// Clamp m_queueIndex to the current queue bounds and mirror it to the engine.
+// Queue edits remap m_queueIndex directly by position rather than scanning for
+// m_current.id, so duplicate songs keep the cursor on the playing occurrence.
+void MainWindow::syncQueueCursor() {
     if (m_queueIndex >= m_queue.size())
         m_queueIndex = m_queue.size() - 1;
     if (m_loggedIn)
@@ -4149,22 +5841,79 @@ void MainWindow::realignQueueCursor() {
 
 // Double-click / "Play now": start the chosen queue row. playCurrent() re-aligns
 // the cursor and refreshes the panel.
+void MainWindow::castQueueEdit(std::function<void()> edit, bool indexOnly, const QString &okText) {
+    if (m_castEditInFlight) {
+        statusBar()->showMessage(tr("Couldn't update the queue"), 3000);
+        return;
+    }
+    const QString before = trackIdSeq(m_castQueue);
+    const int beforeIndex = m_castQueueIndex;
+    const int listener = m_listenerGen;
+    m_castEditInFlight = true;
+    QtConcurrent::run([this, edit, before, beforeIndex, listener, indexOnly, okText] {
+        edit();
+        const QByteArray j = takeJson(DZQueueJSON());
+        QMetaObject::invokeMethod(this, [this, j, before, beforeIndex, listener, indexOnly, okText] {
+            if (listener != m_listenerGen)
+                return;
+            m_castEditInFlight = false;
+            if (!QJsonDocument::fromJson(j).object().value(QStringLiteral("tracks")).isArray()) {
+                m_seenQueueVersion = -1; // not read: the rows stay, and tick() asks again
+                statusBar()->showMessage(tr("Couldn't update the queue"), 3000);
+                return;
+            }
+            int idx = -1;
+            const QVector<Track> rows = parseQueue(j, &idx);
+            const bool sameIds = trackIdSeq(rows) == before;
+            const bool refused = indexOnly ? (sameIds && idx == beforeIndex) : sameIds;
+            m_castQueue = rows;
+            m_castQueueIndex = idx;
+            m_seenQueueVersion = static_cast<qint64>(DZQueueVersion());
+            refreshQueuePanel();
+            if (refused)
+                statusBar()->showMessage(tr("Couldn't update the queue"), 3000);
+            else if (!okText.isEmpty())
+                statusBar()->showMessage(okText, 2000);
+        }, Qt::QueuedConnection);
+    });
+}
+
 void MainWindow::queueJumpTo(int row) {
+    ++m_mixGen;
+    if (castingNow()) {
+        if (row < 0 || row >= m_castQueue.size() || row == m_castQueueIndex)
+            return;
+        castQueueEdit([row] { DZQueueJump(row); }, true, QString());
+        return;
+    }
     if (row < 0 || row >= m_queue.size())
         return;
     m_queueIndex = row;
     playCurrent();
 }
 
-// Remove a queued track (never the one playing). DZQueueRemove(i) removes the
-// same index in the engine mirror; the cursor is then re-anchored to the current
-// track's new row.
+// Remove a queued track (never the one playing). Locally DZQueueRemove(i)
+// removes the same index in the engine mirror, and m_queueIndex is remapped by
+// position so duplicates never snap the cursor to an earlier copy. While casting
+// the index is a row of the other device and the call runs off the UI thread.
 void MainWindow::queueRemoveAt(int row) {
+    if (castingNow()) {
+        if (row < 0 || row >= m_castQueue.size() || row == m_castQueueIndex)
+            return;
+        castQueueEdit([row] { DZQueueRemove(row); }, false, tr("Removed from queue"));
+        return;
+    }
     if (row < 0 || row >= m_queue.size() || row == m_queueIndex)
         return;
-    DZQueueRemove(row);
+    // A refill can already be installed while its reply is still in flight.
+    // Apply edits to the rows the listener saw and replace the whole Flow queue.
+    const bool flow = m_flowPage->ownsQueue();
+    if (!flow) DZQueueRemove(row);
     m_queue.removeAt(row);
-    realignQueueCursor();
+    if (row < m_queueIndex)
+        --m_queueIndex;
+    syncQueueCursor();
+    if (flow) syncQueueToEngine();
     refreshQueuePanel();
     if (m_queueList)
         m_queueList->setCurrentRow(qBound(0, row, m_queueList->count() - 1));
@@ -4172,25 +5921,50 @@ void MainWindow::queueRemoveAt(int row) {
 }
 
 // Reorder: DZQueueMove(from,to) mirrors QList::move(from,to) on the engine side.
+// Remap m_queueIndex through the move by position so duplicate tracks keep the
+// cursor on the exact playing occurrence.
 void MainWindow::queueMove(int from, int to) {
+    if (castingNow()) {
+        if (from < 0 || from >= m_castQueue.size() || to < 0 || to >= m_castQueue.size() ||
+            from == to)
+            return;
+        castQueueEdit([from, to] { DZQueueMove(from, to); }, false, QString());
+        return;
+    }
     if (from < 0 || from >= m_queue.size() || to < 0 || to >= m_queue.size() ||
         from == to)
         return;
-    DZQueueMove(from, to);
+    const bool flow = m_flowPage->ownsQueue();
+    if (!flow) DZQueueMove(from, to);
     m_queue.move(from, to);
-    realignQueueCursor();
+    if (m_queueIndex == from)
+        m_queueIndex = to;
+    else if (from < m_queueIndex && to >= m_queueIndex)
+        --m_queueIndex;
+    else if (from > m_queueIndex && to <= m_queueIndex)
+        ++m_queueIndex;
+    syncQueueCursor();
+    if (flow) syncQueueToEngine();
     refreshQueuePanel();
     if (m_queueList)
         m_queueList->setCurrentRow(to);
 }
 
-// "Play next": insert immediately after the current track. DZQueueInsertNext
-// inserts one track JSON after the engine cursor; m_queue mirrors it at
-// m_queueIndex+1. With nothing playing yet, fall back to building a one-track
-// queue via the whole-queue push.
+// "Play next": insert immediately after the current track. With nothing on the
+// shown queue yet, start the track. While casting the insert goes to the peer
+// and does not rewrite the list this window sends.
 void MainWindow::queueInsertNext(const Track &t) {
     if (t.id.isEmpty())
         return;
+    if (castingNow()) {
+        if (m_castQueue.isEmpty() || m_castQueueIndex < 0) {
+            playFrom({t}, 0);
+            return;
+        }
+        const QByteArray js = QJsonDocument(trackToJsonObj(t)).toJson(QJsonDocument::Compact);
+        castQueueEdit([js] { DZQueueInsertNext(cstr(js)); }, false, tr("Playing next"));
+        return;
+    }
     if (m_queue.isEmpty() || m_queueIndex < 0) {
         m_queue.append(t);
         syncQueueToEngine();
@@ -4199,19 +5973,30 @@ void MainWindow::queueInsertNext(const Track &t) {
         return;
     }
     const QByteArray js = QJsonDocument(trackToJsonObj(t)).toJson(QJsonDocument::Compact);
-    DZQueueInsertNext(cstr(js));
+    const bool flow = m_flowPage->ownsQueue();
+    if (!flow) DZQueueInsertNext(cstr(js));
     m_queue.insert(m_queueIndex + 1, t);
-    realignQueueCursor();
+    // Inserting after m_queueIndex leaves the playing row's position unchanged.
+    syncQueueCursor();
+    if (flow) syncQueueToEngine();
     refreshQueuePanel();
     statusBar()->showMessage(tr("Playing next"), 2000);
 }
 
-// "Add to queue": append to the end. No dedicated engine export — push the whole
-// queue (DZQueueSet + DZQueueSetIndex via syncQueueToEngine), which byte-matches
-// the mirror to m_queue.
+// "Add to queue": append to the end. While casting, DZQueueAdd forwards.
+// Locally there is no append export, so the whole list is pushed.
 void MainWindow::queueAppend(const Track &t) {
     if (t.id.isEmpty())
         return;
+    if (castingNow()) {
+        if (m_castQueue.isEmpty()) {
+            playFrom({t}, 0);
+            return;
+        }
+        const QByteArray id = t.id.toUtf8();
+        castQueueEdit([id] { DZQueueAdd(cstr(id), 0); }, false, tr("Added to queue"));
+        return;
+    }
     m_queue.append(t);
     syncQueueToEngine();
     refreshQueuePanel();
@@ -4220,7 +6005,21 @@ void MainWindow::queueAppend(const Track &t) {
 
 // Clear the upcoming tracks. Keep whatever is playing as the sole remaining row
 // (cursor 0) so playback stays coherent; empty the queue outright when idle.
+// While casting, remove the peer's rows after its cursor. DZQueueSet would
+// wipe this window's album instead of the device.
 void MainWindow::queueClear() {
+    if (castingNow()) {
+        const int n = m_castQueue.size();
+        const int cur = m_castQueueIndex;
+        if (n <= 1 && cur >= 0)
+            return;
+        // Once the device is gone, the rows would go from the queue of this computer.
+        castQueueEdit([n, cur, device = m_castAddr] {
+            for (int i = n - 1; i > qMax(cur, -1) && takeJson(DZConnectedDevice()) == device.toUtf8(); --i)
+                DZQueueRemove(i);
+        }, false, tr("Queue cleared"));
+        return;
+    }
     if (m_hasCurrent && !m_currentIsEpisode) {
         m_queue = {m_current};
         m_queueIndex = 0;
@@ -4235,9 +6034,19 @@ void MainWindow::queueClear() {
 
 // ---- playback -------------------------------------------------------------
 
+// A connected player of the tailnet takes no songs from here: say so, and leave the queue
+// as it is.
+bool MainWindow::deviceRefusesSongs() {
+    if (!DZConnectedOwnMusic())
+        return false;
+    statusBar()->showMessage(tr("This player chooses its own songs"), 5000);
+    return true;
+}
+
 void MainWindow::playFrom(const QVector<Track> &list, int index) {
-    if (index < 0 || index >= list.size())
+    if (index < 0 || index >= list.size() || deviceRefusesSongs())
         return;
+    ++m_mixGen;
     m_queue = list;
     m_queueIndex = index;
     syncQueueToEngine(); // remote controllers see + walk this queue
@@ -4245,17 +6054,19 @@ void MainWindow::playFrom(const QVector<Track> &list, int index) {
 }
 
 void MainWindow::playCurrent() {
-    if (m_queueIndex < 0 || m_queueIndex >= m_queue.size())
+    if (m_flowPage->isActivating()) m_flowPage->dismiss();
+    if (m_queueIndex < 0 || m_queueIndex >= m_queue.size() || deviceRefusesSongs())
         return;
     const Track t = m_queue[m_queueIndex];
     m_current = t;
     m_hasCurrent = true;
     m_hasPlayed = true;
+    m_episodeStarting = false;
     m_currentIsEpisode = false;
     if (m_resumeCard)
         m_resumeCard->setVisible(false);
     setNowPlaying(t);
-    m_seek->setRange(0, static_cast<int>(qMax<qint64>(1, t.durationMs)));
+    m_seek->setRange(0, seekSeconds(t.durationMs));
     m_seek->setValue(0);
     m_posLabel->setText("0:00");
     m_durLabel->setText(timeText(t.durationMs));
@@ -4263,7 +6074,10 @@ void MainWindow::playCurrent() {
     const QByteArray id = t.id.toUtf8();
     const qint64 dur = t.durationMs;
     // DZPlay prepares the stream over the network — run it off the GUI thread.
-    QtConcurrent::run([id, dur] { DZPlay(cstr(id), dur); });
+    QtConcurrent::run([id, dur, owner = m_listenerKey] {
+        if (stillFor(owner))
+            DZPlay(cstr(id), dur);
+    });
     // Gapless/crossfade: prime the engine with the deterministic next track.
     preloadNext();
     refreshQueuePanel(); // move the "now playing" highlight to this row
@@ -4287,9 +6101,9 @@ void MainWindow::setNowPlaying(const Track &t) {
     }
     const int token = ++m_playGen; // a newer track invalidates this cover
     if (!t.artworkUrl.isEmpty())
-        fetchImage(t.artworkUrl, -1, [this, token](const QImage &img) {
-            if (token != m_playGen)
-                return; // a later track started before this cover arrived
+        fetchImage(t.artworkUrl, [this, token](const QImage &img) {
+            if (img.isNull() || token != m_playGen)
+                return; // or a later track started before this cover arrived
             m_cover->setPixmap(QPixmap::fromImage(img).scaled(
                 56, 56, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         });
@@ -4298,10 +6112,27 @@ void MainWindow::setNowPlaying(const Track &t) {
 // DZTogglePause is instant locally but a blocking HTTP request when routed to
 // a Connect device — never call it on the GUI thread.
 void MainWindow::togglePause() {
+    if (DZState() == 4 && m_hasCurrent) {
+        if (m_currentIsEpisode) {
+            Episode e;
+            e.id = m_current.id;
+            e.title = m_current.name;
+            e.artworkUrl = m_current.artworkUrl;
+            e.durationMs = m_current.durationMs;
+            playEpisode(e, m_current.artistLine);
+        } else {
+            playCurrent();
+        }
+        return;
+    }
     QtConcurrent::run([] { DZTogglePause(); });
 }
 
 void MainWindow::next() {
+    if (DZConnectedOwnMusic()) {
+        QtConcurrent::run([] { DZDeviceNext(); });
+        return;
+    }
     if (m_queue.isEmpty())
         return;
     if (m_shuffle && m_queue.size() > 1) {
@@ -4320,11 +6151,112 @@ void MainWindow::next() {
 }
 
 void MainWindow::prev() {
+    if (DZConnectedOwnMusic()) {
+        QtConcurrent::run([] { DZDevicePrev(); });
+        return;
+    }
     if (m_queue.isEmpty())
         return;
     if (m_queueIndex > 0)
         m_queueIndex--;
     playCurrent();
+}
+
+// A natural end whose Next did not move. Repeat-all of one row also leaves the
+// index put, and the caller skips that. Manual Next does not call this.
+void MainWindow::considerAutoplay() {
+    if (m_autoplayOffer || m_autoplayBusy)
+        return;
+    if (castingNow() || m_currentIsEpisode || DZSleepTimerEndOfTrack())
+        return;
+    if (m_queueIndex < 0 || m_queueIndex >= m_queue.size())
+        return;
+    if (m_queue[m_queueIndex].isEpisode)
+        return;
+    const QByteArray offer = takeJson(DZAutoplayOffer());
+    const bool engineOffer = !offer.isEmpty();
+    if (engineOffer || (DZAutoplay() == 0 && DZAutoplayOffered() == 0)) {
+        askAutoplay();
+        return;
+    }
+    if (DZAutoplay() != 0)
+        startSimilar(m_queue[m_queueIndex]);
+}
+
+void MainWindow::askAutoplay() {
+    if (m_autoplayOffer)
+        return;
+    Track ended;
+    if (m_queueIndex >= 0 && m_queueIndex < m_queue.size())
+        ended = m_queue[m_queueIndex];
+    auto *box = new QMessageBox(this);
+    m_autoplayOffer = box;
+    box->setIcon(QMessageBox::Question);
+    box->setWindowTitle(tr("The queue ended"));
+    box->setText(tr("Play similar tracks?"));
+    auto *play = box->addButton(tr("Play"), QMessageBox::AcceptRole);
+    box->addButton(tr("Not now"), QMessageBox::RejectRole);
+    box->setDefaultButton(play);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    connect(box, &QDialog::finished, this, [this, play, box, ended](int) {
+        m_autoplayOffer = nullptr;
+        if (box->clickedButton() == play) {
+            // Settings saves with exec, so this box stays open. Ok there
+            // clears the offer, and an empty id starts nothing.
+            const QByteArray offer = takeJson(DZAutoplayOffer());
+            if (!offer.isEmpty())
+                DZAnswerAutoplay(1);
+            else {
+                DZSetAutoplay(1);
+                startSimilar(ended);
+            }
+        } else {
+            DZAnswerAutoplay(0);
+        }
+    });
+    box->open();
+}
+
+void MainWindow::startSimilar(const Track &seed) {
+    if (m_autoplayBusy || seed.id.isEmpty() || seed.isEpisode || !m_loggedIn)
+        return;
+    m_autoplayBusy = true;
+    const QString seedId = seed.id;
+    const QByteArray idb = seedId.toUtf8();
+    const int listener = m_listenerGen;
+    QtConcurrent::run([this, idb, seedId, listener] {
+        const QByteArray j = takeJson(DZTrackMixJSON(cstr(idb)));
+        QMetaObject::invokeMethod(this, [this, j, seedId, listener] {
+            if (listener != m_listenerGen)
+                return;
+            m_autoplayBusy = false;
+            if (m_queueIndex < 0 || m_queueIndex >= m_queue.size() ||
+                m_queue[m_queueIndex].id != seedId)
+                return;
+            if (jsonFailed(j)) {
+                statusBar()->showMessage(tr("Couldn't find similar tracks"), 4000);
+                return;
+            }
+            const int at = m_queue.size();
+            for (const Track &t : parseTracks(j)) {
+                if (t.id.isEmpty() || t.isEpisode)
+                    continue;
+                bool known = false;
+                for (const Track &have : m_queue) {
+                    if (have.id == t.id) { known = true; break; }
+                }
+                if (!known)
+                    m_queue.append(t);
+            }
+            if (m_queue.size() == at) {
+                statusBar()->showMessage(tr("Couldn't find similar tracks"), 4000);
+                return;
+            }
+            m_queueIndex = at;
+            syncQueueToEngine();
+            playCurrent();
+        }, Qt::QueuedConnection);
+    });
 }
 
 // The next index that will play if nothing intervenes — linear next, or wrap to
@@ -4395,47 +6327,51 @@ void MainWindow::openConnectPicker() {
         return;
     // Re-entrancy guard: ignore extra clicks while a scan is already in flight so
     // a burst of clicks can't stack worker scans (and, in turn, stacked dialogs).
-    if (m_connectScanning)
+    if (m_connectScan)
         return;
-    m_connectScanning = true;
+    const int scan = m_connectScan = DZNewDeviceScan();
     // Loading state: disable the button and announce the scan. Discovery ALWAYS
     // re-runs here, so every open reflects the current LAN — never a stale list.
     if (m_connectBtn)
         m_connectBtn->setEnabled(false);
     statusBar()->showMessage(tr("Scanning for devices…"));
-    QtConcurrent::run([this] {
-        const QVector<ConnectDevice> devs = parseDevices(takeJson(DZDiscoverDevices(700)));
+    QtConcurrent::run([this, scan] {
+        const QVector<ConnectDevice> devs = parseDevices(takeJson(DZRunDeviceScan(scan, 700)));
+        // After the scan: it tells whether its search went well.
+        const QJsonObject tailnet = QJsonDocument::fromJson(takeJson(DZTailnetStatusJSON())).object();
         QString connected;
         if (char *c = DZConnectedDevice()) {
             connected = QString::fromUtf8(c);
             DZFree(c);
         }
-        QMetaObject::invokeMethod(this, [this, devs, connected] {
+        QMetaObject::invokeMethod(this, [this, scan, devs, connected, tailnet] {
+            if (scan != m_connectScan)
+                return;
             statusBar()->clearMessage();
             if (m_connectBtn)
                 m_connectBtn->setEnabled(true);
-            m_connectScanning = false;
+            m_connectScan = 0;
             // A brand-new dialog + QListWidget is built from these fresh results
             // every time, so no stale device state can survive between opens.
-            showConnectPicker(devs, connected);
+            showConnectPicker(devs, connected, tailnet);
         }, Qt::QueuedConnection);
     });
 }
 
 void MainWindow::showConnectPicker(const QVector<ConnectDevice> &devices,
-                                   const QString &connectedAddr) {
+                                   const QString &connectedAddr, const QJsonObject &tailnet) {
+    const bool overTailnet = tailnet.value("config").toObject().value("provider").toString() ==
+                             QLatin1String("system");
     QDialog dlg(this);
     dlg.setWindowTitle(QStringLiteral("OpenDeezer Connect"));
     auto *v = new QVBoxLayout(&dlg);
     v->addWidget(new QLabel(tr("Play on a device:")));
     auto *list = new QListWidget;
 
-    // Mark the active entry (bold + accent), matching the lyrics-highlight style.
-    auto markActive = [](QListWidgetItem *it) {
-        QFont f = it->font();
-        f.setBold(true);
-        it->setFont(f);
-        it->setForeground(QBrush(QColor(kAccent)));
+    list->setAccessibleName(tr("Play on a device:"));
+    auto markCurrent = [](QListWidgetItem *it) {
+        markActive(it, true);
+        it->setData(Qt::AccessibleTextRole, it->text() + QStringLiteral(", ") + tr("Current"));
     };
 
     // "This computer" — selecting it returns playback here (DZDisconnectDevice).
@@ -4444,23 +6380,28 @@ void MainWindow::showConnectPicker(const QVector<ConnectDevice> &devices,
     list->addItem(here);
     QListWidgetItem *active = here;          // current connection (default: local)
     if (connectedAddr.isEmpty())
-        markActive(here);
+        markCurrent(here);
 
     for (const ConnectDevice &d : devices) {
-        QString sub = deviceTypeLabel(d.client);
+        QString sub = overTailnet ? (!d.reachable ? tr("Not reachable")
+                                     : d.paired   ? tr("Paired")
+                                                  : tr("Asks for a pairing code"))
+                                  : deviceTypeLabel(d.client);
         if (!d.version.isEmpty())
             sub += QStringLiteral(" · OpenDeezer ") + d.version;
         auto *it = new QListWidgetItem(
             (d.name.isEmpty() ? QStringLiteral("OpenDeezer") : d.name) + "\n" + sub);
         it->setData(Qt::UserRole, d.addr);
         it->setData(Qt::UserRole + 1, d.name);
+        if (!d.reachable)
+            it->setFlags(Qt::NoItemFlags);
         list->addItem(it);
         if (!d.addr.isEmpty() && d.addr == connectedAddr) {
-            markActive(it);
+            markCurrent(it);
             active = it;
         }
     }
-    if (devices.isEmpty()) {
+    if (devices.isEmpty() && !overTailnet) {
         auto *none = new QListWidgetItem(tr("No devices found."));
         none->setFlags(Qt::NoItemFlags); // a hint, not a selectable row
         list->addItem(none);
@@ -4468,6 +6409,18 @@ void MainWindow::showConnectPicker(const QVector<ConnectDevice> &devices,
 
     list->setCurrentItem(active);
     v->addWidget(list, 1);
+    connect(this, &MainWindow::listenerChanging, &dlg, &QDialog::reject);
+    auto note = [v](const QString &text) {
+        auto *l = new QLabel(text);
+        l->setWordWrap(true);
+        v->addWidget(l);
+    };
+    if (overTailnet && !tailnet.value("searchError").toString().isEmpty())
+        note(tr("Your Tailscale devices could not be searched."));
+    if (overTailnet)
+        note(devices.isEmpty() ? tr("No players yet. Add one in Settings, under Remote control.")
+                               : tr("Over Tailscale you control what a player is playing. "
+                                    "Its settings decide whether you may also choose the songs."));
     auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     v->addWidget(bb);
     connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
@@ -4492,25 +6445,70 @@ void MainWindow::connectDevice(const QString &addr, const QString &name) {
     const QString label = name.isEmpty() ? addr : name;
     m_connectName = label;
     statusBar()->showMessage(tr("Connecting to %1…").arg(label));
-    QtConcurrent::run([this, ab, label] {
-        const int ok = DZConnectDevice(cstr(ab));
+    const int listener = m_listenerGen;
+    QtConcurrent::run([this, ab, label, addr, name, listener, owner = m_listenerKey] {
+        const int ok = stillFor(owner) && DZConnectDevice(cstr(ab));
         const int needsPair = ok ? 0 : DZConnectNeedsPairing();
-        QMetaObject::invokeMethod(this, [this, ok, needsPair, label] {
+        QMetaObject::invokeMethod(this, [this, ok, needsPair, label, addr, name, listener] {
+            if (listener != m_listenerGen)
+                return;
             if (!ok)
                 m_connectName.clear();
-            if (ok) {
+            if (ok)
                 statusBar()->showMessage(tr("Playing on %1").arg(label), 4000);
-            } else if (needsPair) {
-                statusBar()->showMessage(tr("%1 requires pairing").arg(label), 6000);
-                QMessageBox::information(
-                    this, QStringLiteral("OpenDeezer Connect"),
-                    tr("%1 requires pairing before it can be controlled over the "
-                       "network. Pair it from the terminal client, or turn off "
-                       "strict pairing on that device.").arg(label));
-            } else {
+            else if (!needsPair)
                 statusBar()->showMessage(tr("Couldn't connect to %1").arg(label), 4000);
-            }
             refreshConnectButton();
+            // That device only accepts paired controllers: ask for its code. Last,
+            // because the prompt is modal.
+            if (!ok && needsPair)
+                promptPairing(addr, name, false);
+        }, Qt::QueuedConnection);
+    });
+}
+
+// Pairing prompt for a device that refused the connect. The code is the one the
+// device's phone remote shows: single use, valid 5 minutes. DZPairDevice is a
+// network call, so it runs on a worker; once paired, the normal connectDevice()
+// runs again for the same address. A refused code re-opens the prompt saying so
+// (the engine does not report why), until the user cancels.
+void MainWindow::promptPairing(const QString &addr, const QString &name, bool refused) {
+    const QString label = name.isEmpty() ? addr : name;
+    statusBar()->showMessage(tr("%1 requires pairing").arg(label), 6000);
+    QInputDialog dlg(this);
+    dlg.setWindowTitle(tr("Pairing required"));
+    dlg.setInputMode(QInputDialog::TextInput);
+    const bool tailnet = addr.startsWith(QLatin1String("https://"));
+    dlg.setLabelText(
+        tailnet ? (refused ? tr("That code was not accepted. Open pairing on the player again "
+                                "and type the new code.")
+                           : tr("Open pairing on the player and type its 6-digit code:"))
+        : refused ? tr("That code was not accepted. Check that the phone remote is "
+                     "on there and type the code it shows now.")
+                : tr("This device requires pairing. Turn on the phone remote there "
+                     "and type its 6-digit code:"));
+    // The message is whole sentences: wrap it rather than stretch the dialog.
+    if (auto *msg = dlg.findChild<QLabel *>())
+        msg->setWordWrap(true);
+    connect(this, &MainWindow::listenerChanging, &dlg, &QDialog::reject);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    const QString code = dlg.textValue().trimmed();
+    if (code.isEmpty())
+        return;
+    const QByteArray ab = addr.toUtf8();
+    const QByteArray cb = code.toUtf8();
+    statusBar()->showMessage(tr("Connecting to %1…").arg(label));
+    const int listener = m_listenerGen;
+    QtConcurrent::run([this, ab, cb, addr, name, listener] {
+        const int paired = DZPairDevice(cstr(ab), cstr(cb));
+        QMetaObject::invokeMethod(this, [this, paired, addr, name, listener] {
+            if (listener != m_listenerGen)
+                return;
+            if (paired)
+                connectDevice(addr, name);
+            else
+                promptPairing(addr, name, true);
         }, Qt::QueuedConnection);
     });
 }
@@ -4519,9 +6517,12 @@ void MainWindow::connectDevice(const QString &addr, const QString &name) {
 // Stop to the remote peer, so it runs on a worker like connectDevice.
 void MainWindow::disconnectDevice() {
     statusBar()->showMessage(tr("Disconnecting…"));
-    QtConcurrent::run([this] {
+    const int listener = m_listenerGen;
+    QtConcurrent::run([this, listener] {
         DZDisconnectDevice();
-        QMetaObject::invokeMethod(this, [this] {
+        QMetaObject::invokeMethod(this, [this, listener] {
+            if (listener != m_listenerGen)
+                return;
             m_connectName.clear();
             statusBar()->showMessage(tr("Playing on this computer"), 3000);
             refreshConnectButton();
@@ -4542,9 +6543,11 @@ void MainWindow::applyRepeatButton(int mode) {
         mode == 2 ? QStringLiteral("media-playlist-repeat-song")
                   : QStringLiteral("media-playlist-repeat")));
     m_repeatBtn->setChecked(mode != 0);
-    m_repeatBtn->setToolTip(mode == 0 ? tr("Repeat: off")
-                            : mode == 1 ? tr("Repeat: all")
-                                        : tr("Repeat: one"));
+    const QString label = mode == 0 ? tr("Repeat: off")
+                        : mode == 1 ? tr("Repeat: all")
+                                    : tr("Repeat: one");
+    m_repeatBtn->setToolTip(label);
+    m_repeatBtn->setAccessibleName(label);
 }
 
 // Set the shuffle toggle without re-commanding the engine. m_shuffleBtn drives
@@ -4568,14 +6571,18 @@ void MainWindow::refreshConnectButton() {
         connected = QString::fromUtf8(c);
         DZFree(c);
     }
-    m_castAddr = connected; // cache the truth tick() diffs against
+    if (connected != m_castAddr) {
+        m_castAddr = connected; // the truth tick() diffs against
+        m_seenQueueVersion = -1; // the next read is the other side's queue, whatever its number
+    }
     const bool remote = !connected.isEmpty();
-    m_connectBtn->setStyleSheet(remote ? QString("QToolButton{color:%1;}").arg(kAccent)
-                                       : QString());
-    m_connectBtn->setToolTip(remote
+    const QString label = remote
         ? tr("Connected to %1 — choose a device")
               .arg(m_connectName.isEmpty() ? connected : m_connectName)
-        : tr("Connect to a device"));
+        : tr("Connect to a device");
+    m_connectBtn->setChecked(remote);
+    m_connectBtn->setToolTip(label);
+    m_connectBtn->setAccessibleName(label);
 
     // Persistent "Playing on <device>" indicator in the status-bar corner while
     // routed to a Connect device; hidden when playing locally. Built lazily on
@@ -4584,7 +6591,10 @@ void MainWindow::refreshConnectButton() {
         const QString name = m_connectName.isEmpty() ? connected : m_connectName;
         if (!m_castLabel) {
             m_castLabel = new QLabel;
-            m_castLabel->setStyleSheet(QString("color:%1;font-weight:bold;").arg(kAccent));
+            QFont cf = m_castLabel->font();
+            cf.setBold(true);
+            m_castLabel->setFont(cf);
+            m_castLabel->setForegroundRole(QPalette::Link);
             statusBar()->addPermanentWidget(m_castLabel);
         }
         m_castLabel->setText(tr("Playing on %1").arg(name));
@@ -4597,22 +6607,46 @@ void MainWindow::refreshConnectButton() {
 // ---- poll loop ------------------------------------------------------------
 
 void MainWindow::tick() {
-    if (!m_loggedIn)
+    // Without a login only the No-Internet page's cached songs can be playing.
+    if (!m_loggedIn && !m_offlineActive)
         return;
+    // Eviction and a finished download move DZCacheVersion. DZCacheJSON reads
+    // the disk, so only reload the badges when the counter does.
+    if (static_cast<qint64>(DZCacheVersion()) != m_cacheVersion) {
+        if (reloadOfflineIds() && !m_loggedIn)
+            refreshOfflineList();
+    }
     const int   st  = DZState();
     const qint64 pos = DZPositionMS();
     const qint64 dur = DZDurationMS();
+    const bool episode = m_currentIsEpisode && !castingNow();
+    if (m_prevBtn->property("episode").toBool() != episode) {
+        m_prevBtn->setProperty("episode", episode);
+        m_prevBtn->setToolTip(episode ? tr("Back 15 seconds") : tr("Previous"));
+        m_nextBtn->setToolTip(episode ? tr("Forward 30 seconds") : tr("Next"));
+        m_prevBtn->setAccessibleName(m_prevBtn->toolTip());
+        m_nextBtn->setAccessibleName(m_nextBtn->toolTip());
+        m_prevBtn->setIcon(style()->standardIcon(
+            episode ? QStyle::SP_MediaSeekBackward : QStyle::SP_MediaSkipBackward));
+        m_nextBtn->setIcon(style()->standardIcon(
+            episode ? QStyle::SP_MediaSeekForward : QStyle::SP_MediaSkipForward));
+    }
 
-    if (dur > 0 && m_seek->maximum() != static_cast<int>(dur))
-        m_seek->setRange(0, static_cast<int>(dur));
+    if (dur > 0 && m_seek->maximum() != seekSeconds(dur))
+        m_seek->setRange(0, seekSeconds(dur));
     if (!m_seeking)
-        m_seek->setValue(static_cast<int>(qMin<qint64>(pos, m_seek->maximum())));
+        m_seek->setValue(static_cast<int>(pos / 1000));
     m_posLabel->setText(timeText(pos));
     if (dur > 0)
         m_durLabel->setText(timeText(dur));
 
-    m_playBtn->setIcon(style()->standardIcon(
-        st == 2 ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
+    const QString playLabel = st == 2 ? tr("Pause") : st == 4 && m_hasCurrent ? tr("Retry") : tr("Play");
+    if (m_playBtn->accessibleName() != playLabel) { // not on every tick: it is spoken
+        m_playBtn->setIcon(style()->standardIcon(
+            st == 2 ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
+        m_playBtn->setAccessibleName(playLabel);
+        m_playBtn->setToolTip(playLabel);
+    }
 
     // Reconcile the repeat/shuffle toggles with the engine's truth so external
     // changes (phone remote, control API, a routed Connect device) reflect. The
@@ -4677,13 +6711,16 @@ void MainWindow::tick() {
     const QByteArray npJson = takeJson(DZNowPlayingJSON());
     if (!npJson.isEmpty()) {
         const Track nt = parseTrack(QJsonDocument::fromJson(npJson).object());
-        if (!nt.id.isEmpty() && nt.id != m_current.id) {
+        if (!m_episodeStarting && !nt.id.isEmpty() && nt.id != m_current.id) {
             m_current = nt;
             m_hasCurrent = true;
+            m_episodeStarting = false;
             m_currentIsEpisode = false;
             setNowPlaying(nt);
         }
     }
+    if (!m_loggedIn)
+        refreshOfflineControls(st); // No-Internet page: button + playing row
 
     // Follow the engine queue cursor. Once the GUI mirrors its queue to the
     // engine (DZQueueSet + DZQueueSetIndex), the ENGINE owns natural-finish
@@ -4695,8 +6732,50 @@ void MainWindow::tick() {
     // qi == -1 means no synced queue (e.g. a podcast episode) — leave the
     // DZFinishedCount path in charge there. A user-initiated next/prev keeps the
     // cursor aligned via syncQueueIndex(), so qi == m_queueIndex and this no-ops.
+    // A content change replaces the rows and the cursor from one snapshot, even
+    // when the cursor itself did not move. While casting that snapshot is the
+    // peer and must not become m_queue. Our own DZQueueSet sets the seen version
+    // before it returns, so this does not adopt the list we just wrote.
+    // A version we could not read belongs to a list we do not have, so its
+    // index must not move this window's rows.
+    bool queueUnread = false;
+    if (!m_queuePushInFlight && !m_castEditInFlight) {
+        const qint64 ver = static_cast<qint64>(DZQueueVersion());
+        if (!castingNow() && (m_flowPage->isActivating() || m_flowPage->isRefilling()) && ver != m_seenQueueVersion) {
+            // Flow must compare its reply with the rows from before the append.
+            queueUnread = true;
+        } else if (ver != m_seenQueueVersion) {
+            const QByteArray raw = takeJson(DZQueueJSON());
+            const QJsonDocument doc = QJsonDocument::fromJson(raw);
+            // An object without a tracks array is not an empty queue. A bare
+            // array is not the snapshot shape. Leave the list and the version.
+            if (doc.isObject() && doc.object().value(QStringLiteral("tracks")).isArray()) {
+                int idx = -1;
+                const QVector<Track> rows = parseQueue(raw, &idx);
+                if (castingNow()) {
+                    m_castQueue = rows;
+                    m_castQueueIndex = idx;
+                } else {
+                    m_queue = rows;
+                    if (rows.isEmpty())
+                        m_queueIndex = -1;
+                    else if (idx >= 0 && idx < rows.size())
+                        m_queueIndex = idx;
+                    else
+                        m_queueIndex = 0;
+                    preloadNext();
+                }
+                m_seenQueueVersion = ver;
+                refreshQueuePanel();
+            } else {
+                queueUnread = true;
+            }
+        }
+    }
+    // Cursor-only follow. DZQueueIndex while casting is the peer's row, so it
+    // must not move the list this window sends.
     const int qi = DZQueueIndex();
-    if (qi >= 0 && qi < m_queue.size() && qi != m_queueIndex) {
+    if (!queueUnread && !castingNow() && qi >= 0 && qi < m_queue.size() && qi != m_queueIndex) {
         m_queueIndex = qi;
         preloadNext();
         refreshQueuePanel(); // follow the engine-driven advance in the Up-Next panel
@@ -4704,11 +6783,13 @@ void MainWindow::tick() {
 
     // Show the actual output format next to the now-playing title.
     if (m_hasCurrent) {
-        QString sub = m_current.artistLine;
-        if (char *fp = DZFormat()) {
-            if (*fp)
-                sub += QStringLiteral("   ·   ") + QString::fromUtf8(fp);
-            DZFree(fp);
+        QString sub = st == 4 ? tr("Couldn't play this track") : m_current.artistLine;
+        if (st != 4) {
+            if (char *fp = DZFormat()) {
+                if (*fp)
+                    sub += QStringLiteral("   ·   ") + QString::fromUtf8(fp);
+                DZFree(fp);
+            }
         }
         if (m_explicitBadge)
             m_explicitBadge->setVisible(m_current.isExplicit);
@@ -4726,6 +6807,8 @@ void MainWindow::tick() {
         m_offlineBadge->setVisible(m_hasCurrent && !m_currentIsEpisode &&
                                    m_offlineIds.contains(m_current.id));
 
+    m_syncPlayback(st == 2);
+
     // Lyrics page: follow the playing track and keep the synced line highlighted.
     if (m_stack->currentIndex() == 4) {
         if (m_lyricsFollowsPlayback && m_hasCurrent &&
@@ -4735,6 +6818,20 @@ void MainWindow::tick() {
         updateLyricsHighlight(pos);
     }
 
+    // A newly selected title may still be resolving. Its predecessor
+    // publishes a final marker only when the engine actually replaces it.
+    if (m_stack->currentIndex() == 8) {
+        const QString active = activeEpisode(m_current.id) ? m_current.id : QString();
+        if (active != m_activeEpisodeId) {
+            m_activeEpisodeId = active;
+            updatePodcastActions();
+        }
+        // Keep a change pending during an archive, feed or write. Only a
+        // subsequent local read consumes it, never a repeated mutation.
+        if (m_progressVersion != DZPodcastProgressVersion() && !m_shelfLoading &&
+            !m_episodeLoading && !m_profileSwitching && !m_episodes.isEmpty() && !m_podcastShelf.isEmpty())
+            requestPodcastShelf({}, true);
+    }
     const int f = DZFinishedCount();
     if (f != m_lastFinished) {
         m_lastFinished = f;
@@ -4749,14 +6846,27 @@ void MainWindow::tick() {
             m_queueIndex = ni;
             m_current = m_queue[m_queueIndex];
             m_hasCurrent = true;
+            m_episodeStarting = false;
             m_currentIsEpisode = false;
             setNowPlaying(m_current);
-            m_seek->setRange(0, static_cast<int>(qMax<qint64>(1, m_current.durationMs)));
+            m_seek->setRange(0, seekSeconds(m_current.durationMs));
             m_durLabel->setText(timeText(m_current.durationMs));
             preloadNext();
             refreshQueuePanel(); // advance the Up-Next highlight
         } else {
+            const int before = m_queueIndex;
+            const int nbefore = m_queue.size();
             next(); // no preload (or engine stopped) — start the next normally
+            // Repeat-all of a single row leaves the index put and already replayed.
+            if (m_queueIndex == before && m_queue.size() == nbefore && m_repeat != 1)
+                considerAutoplay();
         }
+    }
+    m_flowPage->tick(st);
+    const int miss = DZAutoplayMissCount();
+    if (miss != m_lastAutoplayMiss) {
+        m_lastAutoplayMiss = miss;
+        if (miss > 0)
+            statusBar()->showMessage(tr("Couldn't find similar tracks"), 4000);
     }
 }

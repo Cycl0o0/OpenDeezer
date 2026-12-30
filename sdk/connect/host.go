@@ -45,6 +45,9 @@ type HostConfig struct {
 	Device string
 	// Version is the advertised OpenDeezer/app version.
 	Version string
+	// NoAdvertise keeps the device out of LAN discovery. Controllers then need its
+	// address. The zero value advertises.
+	NoAdvertise bool
 }
 
 // Host is the inbound side of OpenDeezer Connect: a control endpoint other
@@ -62,6 +65,7 @@ type Host struct {
 	client          string
 	version         string
 	sameAccountOnly bool
+	noAdvertise     bool
 }
 
 // NewHost builds a Connect host.
@@ -97,6 +101,7 @@ func NewHost(
 		client:          cfg.Client,
 		version:         cfg.Version,
 		sameAccountOnly: cfg.Control.SameAccountOnly,
+		noAdvertise:     cfg.NoAdvertise,
 	}
 }
 
@@ -108,8 +113,8 @@ func (h *Host) Server() *sdkcontrol.Server { return h.srv }
 // Addr returns the control endpoint's listen address (valid after [Host.Start]).
 func (h *Host) Addr() string { return h.srv.Addr() }
 
-// Start binds the control endpoint and begins advertising it on the LAN via
-// OpenDeezer Connect (UDP port 7655). The advertised control port is taken
+// Start binds the control endpoint and, unless HostConfig.NoAdvertise is set,
+// begins advertising it on the LAN via OpenDeezer Connect (UDP port 7655). The advertised control port is taken
 // from the endpoint's actual listen address.
 //
 // Advertising is only useful when the control endpoint binds a LAN-reachable
@@ -129,6 +134,9 @@ func (h *Host) Start() error {
 	}
 	if err := h.srv.Start(); err != nil {
 		return err
+	}
+	if h.noAdvertise {
+		return nil
 	}
 	resp, err := Advertise(h.advertiseInfo, portOf(h.srv.Addr()))
 	if err != nil {

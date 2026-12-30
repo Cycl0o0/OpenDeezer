@@ -25,7 +25,20 @@ type StreamCache interface {
 // Only full encrypted track streams are cached; previews and plain passthrough
 // streams (podcasts) never touch the cache.
 //
-// Call it once at startup, before any playback: the field is read without
-// synchronization when sources are created, so SetStreamCache is NOT safe to
-// call concurrently with Play/Preload or while a track is playing.
-func (p *Player) SetStreamCache(c StreamCache) { p.streamCache = c }
+// It may be called at any time, also while a track plays: a source keeps the
+// cache it was created with, so the change applies from the next one on.
+func (p *Player) SetStreamCache(c StreamCache) {
+	if c == nil {
+		p.streamCache.Store(nil)
+		return
+	}
+	p.streamCache.Store(&c)
+}
+
+// StreamCache returns the attached raw-stream cache, or nil.
+func (p *Player) StreamCache() StreamCache {
+	if c := p.streamCache.Load(); c != nil {
+		return *c
+	}
+	return nil
+}

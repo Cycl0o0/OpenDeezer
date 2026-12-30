@@ -21,6 +21,7 @@ import (
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/controlhost"
 	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
 )
 
@@ -85,6 +86,8 @@ func persistControlConfig(on bool, addr, tok string) {
 //
 //export DZSetControlConfig
 func DZSetControlConfig(enabled C.int, addr *C.char, token *C.char) {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
 	on := enabled != 0
 	a := strings.TrimSpace(C.GoString(addr))
 	tok := strings.TrimSpace(C.GoString(token))
@@ -100,13 +103,15 @@ func DZSetControlConfig(enabled C.int, addr *C.char, token *C.char) {
 	// set while ctrlSrv is nil could let a later refreshControlServer rebuild from
 	// a config that no longer matches the live server. (B5)
 	ctrlCfg, ctrlSrvUserID = control.Config{}, ""
+	ctrlStopped = false // these settings decide from here on, not an earlier logout
 	c := client
 	mu.Unlock()
 	if old != nil {
-		old.Close()
+		hosts.Stop(controlhost.Loopback)
+		hosts.Stop(controlhost.LAN)
+		refreshAdvertiser()
 	}
 	if !on {
-		refreshAdvertiser() // server gone: Close the LAN responder (no ghost port) (B10)
 		return
 	}
 	bind := resolveControlAddr(a)
@@ -120,7 +125,7 @@ func DZSetControlConfig(enabled C.int, addr *C.char, token *C.char) {
 	srv.SetVersion(coreVersion)
 	srv.SetClientInfo(id, dev)
 	srv.SetEQ(engineEQ())
-	if err := srv.Start(); err != nil {
+	if err := hosts.StartControl(srv); err != nil {
 		return
 	}
 	// Publish the new server AND the config/account it was built from atomically,
@@ -163,37 +168,24 @@ func DZSetRequirePairing(on C.int) C.int {
 }
 
 func setRequirePairing(on bool) error {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
 	if err := config.SaveRequirePairing(on); err != nil {
 		return err
 	}
+	hosts.SetRequirePairing(on)
 	mu.Lock()
 	defer mu.Unlock()
 	ctrlCfg.RequirePairing = on // a rebuild for another account keeps it
-	if ctrlSrv != nil {
-		ctrlSrv.SetRequirePairing(on)
-	}
 	return nil
 }
 
-// DZWebRemoteSetEnabled enables (on!=0) or disables (on==0) the phone web
-// remote. When enabling, the control server is started (or rebound) on a
-// LAN-reachable address (0.0.0.0:<port>) with pairing active, so any phone on
-// the same network can scan the QR and connect. When disabling, the pairing
-// code is cleared; active session tokens remain valid for their remaining TTL.
-// Off by default — call this explicitly to turn it on.
+// DZWebRemoteSetEnabled owns a dedicated pairing-only phone socket.
+// Disabling closes the port and revokes paired browser streams.
 //
 //export DZWebRemoteSetEnabled
 func DZWebRemoteSetEnabled(on C.int) {
-	if on != 0 {
-		ensureWebRemoteServer()
-	} else {
-		mu.Lock()
-		srv := ctrlSrv
-		mu.Unlock()
-		if srv != nil {
-			srv.DisablePairing()
-		}
-	}
+	setPhoneEnabled(on != 0)
 }
 
 // DZWebRemoteInfoJSON returns a malloc'd JSON string (free with DZFree):
@@ -204,20 +196,19 @@ func DZWebRemoteSetEnabled(on C.int) {
 //
 //export DZWebRemoteInfoJSON
 func DZWebRemoteInfoJSON() *C.char {
-	mu.Lock()
-	srv := ctrlSrv
-	mu.Unlock()
-	if srv == nil || !srv.PairingActive() {
+	srv := hosts.Server(controlhost.WebRemote)
+	if srv == nil {
 		b, _ := json.Marshal(map[string]any{"enabled": false, "code": "", "url": "", "port": 0})
 		return C.CString(string(b))
 	}
 	port := webRemotePort(srv)
 	url := fmt.Sprintf("http://%s:%d/remote", lanIPv4(), port)
 	b, _ := json.Marshal(map[string]any{
-		"enabled": true,
-		"code":    srv.PairingCode(),
-		"url":     url,
-		"port":    port,
+		"enabled":     true,
+		"code":        srv.PairingCode(),
+		"connectCode": hosts.ConnectCode(),
+		"url":         url,
+		"port":        port,
 	})
 	return C.CString(string(b))
 }
@@ -229,10 +220,8 @@ func DZWebRemoteInfoJSON() *C.char {
 //export DZWebRemoteQRPNG
 func DZWebRemoteQRPNG(outLen *C.int) *C.uchar {
 	*outLen = 0
-	mu.Lock()
-	srv := ctrlSrv
-	mu.Unlock()
-	if srv == nil || !srv.PairingActive() {
+	srv := hosts.Server(controlhost.WebRemote)
+	if srv == nil {
 		return nil
 	}
 	port := webRemotePort(srv)
@@ -286,90 +275,60 @@ func lanIPv4() string {
 	return "127.0.0.1"
 }
 
-// ensureWebRemoteServer guarantees the control server is running on a
-// LAN-reachable (0.0.0.0) address with pairing active. Called when the user
-// enables the web remote. If a loopback-only server is running it is stopped
-// and a new one is bound on all interfaces using the same port.
-func ensureWebRemoteServer() {
-	mu.Lock()
-	srv := ctrlSrv
-	mu.Unlock()
-
+// Feature transitions are serialized with account refresh. Phone grants
+// belong to a separate store and never inherit the local MCP token.
+func setPhoneEnabled(on bool) {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+	if !on {
+		hosts.StopPhone()
+		phoneOwner = ""
+		return
+	}
 	c := curClient()
+	if c == nil {
+		return
+	}
+	if phoneOwner != c.Account().UserID {
+		hosts.StopPhone()
+	}
 	id, dev := clientInfo()
-
-	// Preserve any configured token / same-account auth so MCP and Connect keep
-	// working after the web remote rebinds the server — Server.auth() evaluates
-	// the pairing session token first, so phone pairing coexists with these.
-	// Dropping them would silently downgrade a token-protected control API to
-	// session-only auth and 401 every MCP/Connect request until restart.
-	cfg := config.LoadControl()
-	ccfg := control.Config{Token: cfg.Token, SameAccountOnly: cfg.SameAccount, WebRemote: true, RequirePairing: cfg.RequirePairing}
-
-	startNew := func(addr string) *control.Server {
-		sc := ccfg
-		sc.Addr = addr
-		s := control.New(sc, engineState, engineAccount, engineCommands(), c)
+	err := hosts.EnablePhone(func(cfg control.Config) *control.Server {
+		s := control.New(cfg, engineState, engineAccount, engineCommands(), c)
 		s.SetVersion(coreVersion)
 		s.SetClientInfo(id, dev)
 		s.SetEQ(engineEQ())
-		if err := s.Start(); err != nil {
-			return nil
-		}
 		return s
-	}
-
-	// publish records the (re)built server AND the config/account it was built
-	// from atomically, so a later account refresh (refreshControlServer) rebuilds
-	// from the CURRENT config (WebRemote + token/account) rather than a stale one.
-	// (B5)
-	publish := func(s *control.Server) {
-		pc := ccfg
-		pc.Addr = s.Addr()
-		mu.Lock()
-		ctrlSrv = s
-		ctrlCfg = pc
-		ctrlSrvUserID = ""
-		if c != nil {
-			ctrlSrvUserID = c.Account().UserID
-		}
-		mu.Unlock()
-	}
-
-	if srv != nil {
-		if !config.IsLoopbackAddr(srv.Addr()) {
-			// Already LAN-reachable; just activate pairing. Refresh the tracked
-			// config to WebRemote:true so a later rebuild keeps the web remote on.
-			publish(srv)
-			srv.EnablePairing()
-			refreshAdvertiser() // port unchanged, but keep the responder current (B10)
-			return
-		}
-		// Loopback-only: close it and rebind on all interfaces.
-		_, portStr, _ := net.SplitHostPort(srv.Addr())
-		srv.Close()
-		newSrv := startNew("0.0.0.0:" + portStr)
-		if newSrv == nil {
-			newSrv = startNew("0.0.0.0:0")
-		}
-		if newSrv == nil {
-			return
-		}
-		publish(newSrv)
-		newSrv.EnablePairing()
-		refreshAdvertiser() // rebound on a LAN port: re-point the responder (B10)
+	})
+	if err != nil {
+		odlog.Warn("phone remote: %v", err)
 		return
 	}
-
-	// No server yet: start one on the default control port, with :0 as fallback.
-	newSrv := startNew("0.0.0.0:7654")
-	if newSrv == nil {
-		newSrv = startNew("0.0.0.0:0")
-	}
-	if newSrv == nil {
-		return
-	}
-	publish(newSrv)
-	newSrv.EnablePairing()
-	refreshAdvertiser() // fresh LAN server: advertise it (B10)
+	phoneOwner = c.Account().UserID
+	hosts.OpenConnectWindow()
 }
+
+// DZListeningSetting returns -1 for a missing service login, otherwise
+// 0/1. Options are 0 private mode, 1 Last.fm, 2 ListenBrainz.
+//
+//export DZListeningSetting
+func DZListeningSetting(option C.int) C.int { return C.int(listening.Setting(int(option))) }
+
+//export DZSetListeningSetting
+func DZSetListeningSetting(option, on C.int) C.int {
+	if listening.Set(int(option), on != 0) {
+		return 1
+	}
+	return 0
+}
+
+//export DZConnectListenBrainz
+func DZConnectListenBrainz(token *C.char) C.int {
+	if listening.ConnectListenBrainz(C.GoString(token)) {
+		return 1
+	}
+	return 0
+}
+
+//export DZEndListening
+func DZEndListening() { listening.Close() }

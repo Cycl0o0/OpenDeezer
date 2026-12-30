@@ -6,7 +6,11 @@ struct HomeView: View {
     @EnvironmentObject private var session: SessionStore
 
     @State private var home: HomeResponse?
+    /// What Deezer picks for the listener; nil until it answered.
+    @State private var sections: [HomeSection]?
+    @State private var sectionsReadAt = Date.distantPast
     @State private var savedPlayback: Engine.SavedPlayback?
+    @State private var dismissFailed = false
     @State private var resuming = false
     @State private var isLoading = true
     @State private var errorText: String?
@@ -21,38 +25,64 @@ struct HomeView: View {
 
                 quickPicks
 
-                if let saved = savedPlayback {
+                if let saved = savedPlayback, !player.hasNowPlaying {
                     let track = saved.tracks[saved.index]
-                    Button {
-                        resuming = true
-                        Task {
-                            if await player.resumeSavedPlayback() {
-                                savedPlayback = nil
+                    HStack(spacing: 0) {
+                        Button {
+                            guard let listener = SessionStore.shared.listenerOnScreen else { return }
+                            resuming = true
+                            Task {
+                                if await player.resumeSavedPlayback(listener) {
+                                    savedPlayback = nil
+                                }
+                                resuming = false
                             }
-                            resuming = false
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "play.fill")
-                                .foregroundStyle(Palette.accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Resume playback")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Text(track.name)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "play.fill")
+                                    .foregroundStyle(Palette.accent)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Resume playback")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                    Text(track.name)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
                             }
-                            Spacer()
+                            .padding(14)
+                            .contentShape(Rectangle())
                         }
-                        .padding(14)
-                        .glassCard(cornerRadius: 12)
+                        .accessibilityLabel(Text("Resume playback"))
+                        .accessibilityValue(track.name)
+                        Button {
+                            guard let listener = SessionStore.shared.listenerOnScreen else { return }
+                            Task {
+                                if await Engine.clearSavedPlayback(listener) {
+                                    savedPlayback = nil
+                                } else {
+                                    dismissFailed = true
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Dismiss")
+                        .padding(.trailing, 4)
                     }
                     .buttonStyle(.plain)
                     .disabled(resuming)
-                    .accessibilityLabel(Text("Resume playback"))
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
                     .padding(.horizontal, 20)
+                    .alert("Couldn't delete the saved session", isPresented: $dismissFailed) {
+                        Button("Done", role: .cancel) {}
+                    }
                 }
 
                 if isLoading {
@@ -64,7 +94,16 @@ struct HomeView: View {
                     )
                         .padding(.top, 24)
                 } else {
-                    if let tracks = home?.topTracks, !tracks.isEmpty {
+                    if let sections {
+                        ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                            SectionHeader(verbatim: section.title)
+                            HomeRail(cards: section.cards)
+                        }
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+                    }
+                    // The charts take the place of what Deezer picks when there is nothing.
+                    if sections?.isEmpty == true, let tracks = home?.topTracks, !tracks.isEmpty {
                         SectionHeader(title: "Top Tracks")
                         TrackRail(tracks: tracks)
                     }
@@ -72,7 +111,7 @@ struct HomeView: View {
                         SectionHeader(title: "Your Playlists")
                         PlaylistRail(playlists: playlists)
                     }
-                    if let albums = home?.topAlbums, !albums.isEmpty {
+                    if sections?.isEmpty == true, let albums = home?.topAlbums, !albums.isEmpty {
                         SectionHeader(title: "Top Albums")
                         AlbumRail(albums: albums)
                     }
@@ -81,9 +120,16 @@ struct HomeView: View {
             .padding(.bottom, 24)
         }
         .navigationTitle("")
+        .opensPages()
         .navigationBarHidden(true)
         .task { await load() }
-        .refreshable { await load() }
+        .task { await loadSections() }
+        .refreshable {
+            sectionsReadAt = .distantPast
+            async let picks: Void = loadSections()
+            await load()
+            await picks
+        }
     }
 
     private var greeting: String {
@@ -99,24 +145,38 @@ struct HomeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
                 NavigationLink { LikedSongsView() } label: {
-                    QuickPickCard(title: "Liked Songs", systemImage: "heart.fill", tint: Palette.accent)
+                    QuickPickCard(title: "Liked Songs", systemImage: "heart.fill")
                 }
                 NavigationLink { FlowView() } label: {
-                    QuickPickCard(title: "Flow", systemImage: "waveform", tint: .pink)
+                    QuickPickCard(title: "Flow", systemImage: "waveform")
+                }
+                NavigationLink { ExploreView() } label: {
+                    QuickPickCard(title: "Explore", systemImage: "square.grid.2x2.fill")
                 }
                 NavigationLink { ChartsView() } label: {
-                    QuickPickCard(title: "Charts", systemImage: "chart.line.uptrend.xyaxis", tint: .orange)
+                    QuickPickCard(title: "Charts", systemImage: "chart.line.uptrend.xyaxis")
                 }
                 NavigationLink { PodcastsView() } label: {
-                    QuickPickCard(title: "Podcasts", systemImage: "mic.fill", tint: .teal)
+                    QuickPickCard(title: "Podcasts", systemImage: "mic.fill")
                 }
                 NavigationLink { HistoryView() } label: {
-                    QuickPickCard(title: "Recently Played", systemImage: "clock.arrow.circlepath", tint: .indigo)
+                    QuickPickCard(title: "Recently Played", systemImage: "clock.arrow.circlepath")
                 }
             }
             .padding(.horizontal, 20)
         }
         .buttonStyle(.plain)
+    }
+
+    /// Reads them again only when they are half an hour old: Back from a page finds them as they were.
+    private func loadSections() async {
+        guard Date().timeIntervalSince(sectionsReadAt) > 30 * 60 else { return }
+        if let found = try? await Engine.homeSections() {
+            sections = found
+            sectionsReadAt = Date()
+        } else {
+            sections = sections ?? []
+        }
     }
 
     private func load() async {
@@ -136,9 +196,13 @@ struct HomeView: View {
 // MARK: - Reusable pieces
 
 struct SectionHeader: View {
-    let title: LocalizedStringKey
+    private let title: Text
+    init(title: LocalizedStringKey) { self.title = Text(title) }
+    /// For a title that comes from Deezer, in the listener's language already.
+    init(verbatim title: String) { self.title = Text(verbatim: title) }
+
     var body: some View {
-        Text(title)
+        title
             .font(.title2.bold())
             .padding(.horizontal, 20)
     }
@@ -147,26 +211,17 @@ struct SectionHeader: View {
 struct QuickPickCard: View {
     let title: LocalizedStringKey
     let systemImage: String
-    let tint: Color
 
     var body: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(tint.gradient)
-                    .frame(width: 44, height: 44)
-                Image(systemName: systemImage)
-                    .foregroundStyle(.white)
-                    .font(.system(size: 18, weight: .semibold))
-            }
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+        Label {
+            Text(title).foregroundStyle(.primary).lineLimit(1)
+        } icon: {
+            Image(systemName: systemImage).foregroundStyle(Palette.accent)
         }
-        .padding(.trailing, 16)
-        .frame(width: 200, height: 44)
-        .glassCard(cornerRadius: 12)
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 16)
+        .frame(minHeight: 44)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -184,14 +239,62 @@ struct TrackRail: View {
     }
 }
 
+/// The cards of a Home section, in Deezer's order whatever their kinds are.
+struct HomeRail: View {
+    let cards: [HomeCard]
+
+    var body: some View {
+        let songs = cards.compactMap(\.track)
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 16) {
+                ForEach(Array(cards.enumerated()), id: \.offset) { _, card in
+                    if let track = card.track {
+                        TrackTile(track: track, tracks: songs, startsMix: card.mix == true)
+                    } else if let album = card.album {
+                        tile(album.artworkUrl, album.name, Text(verbatim: album.artistLine)) { AlbumDetailView(album: album) }
+                    } else if let artist = card.artist {
+                        tile(artist.artworkUrl, artist.name, artist.nbFans > 0 ? Text("\(artist.nbFans) fans") : Text(verbatim: ""), radius: 65) {
+                            ArtistView(artistID: artist.id, artistName: artist.name)
+                        }
+                    } else if let playlist = card.playlist {
+                        tile(playlist.artworkUrl, playlist.name, playlist.trackCount > 0 ? Text("\(playlist.trackCount) songs") : Text(verbatim: playlist.owner)) {
+                            PlaylistDetailView(playlist: playlist)
+                        }
+                    } else if let podcast = card.podcast {
+                        tile(podcast.artworkUrl, podcast.name, Text(verbatim: podcast.description)) { PodcastDetailView(podcast: podcast) }
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private func tile<Page: View>(
+        _ artwork: String, _ name: String, _ caption: Text, radius: CGFloat = 10, @ViewBuilder page: @escaping () -> Page
+    ) -> some View {
+        NavigationLink(destination: page) {
+            VStack(alignment: .leading, spacing: 6) {
+                RemoteArtwork(url: artwork, cornerRadius: radius)
+                    .frame(width: 130, height: 130)
+                Text(name).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
+                caption.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(width: 130, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct TrackTile: View {
     let track: Track
     let tracks: [Track]
+    var startsMix = false
     @EnvironmentObject private var player: PlayerController
+    @State private var linkCopied = false
 
     var body: some View {
         Button {
-            player.play(track, in: tracks)
+            if startsMix { player.startRadio(seededBy: track) } else { player.play(track, in: tracks) }
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 RemoteArtwork(url: track.artworkUrl, cornerRadius: 10)
@@ -208,21 +311,27 @@ struct TrackTile: View {
             .frame(width: 130)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            DeezerLinks.menuItems(kind: track.isEpisode ? "episode" : "track", id: track.id, copied: $linkCopied)
+        }
+        .linkCopiedAlert($linkCopied)
     }
 }
 
 struct AlbumRail: View {
     let albums: [Album]
+    /// One for each album, instead of its artists.
+    var captions: [String]?
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 16) {
-                ForEach(albums) { album in
+            LazyHStack(alignment: .top, spacing: 16) {
+                ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
                     NavigationLink { AlbumDetailView(album: album) } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             RemoteArtwork(url: album.artworkUrl, cornerRadius: 10)
                                 .frame(width: 130, height: 130)
                             Text(album.name).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
-                            Text(album.artistLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(captions?[index] ?? album.artistLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .frame(width: 130)
                     }

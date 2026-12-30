@@ -1,0 +1,5 @@
+Offline collections, file downloads with progress, separate quality for Wi-Fi and
+mobile data, Flow mixes, Explore, podcasts you can follow, Deezer links, Last.fm and
+ListenBrainz, a widget and similar tracks when the queue ends.
+Clear cache deletes the offline collections of every profile, and now says so.
+Android Auto is new and has not been tested on a phone or in a car.

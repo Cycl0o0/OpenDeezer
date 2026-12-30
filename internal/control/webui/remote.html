@@ -276,6 +276,26 @@ body {
   border-color: var(--accent);
 }
 
+/* Read-only library */
+#library { width: 100%; flex-shrink: 0; }
+#library summary { cursor: pointer; padding: 0.75rem 0; font-weight: 600; }
+#library select, #library button {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0.5rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface2);
+  border: 1px solid var(--text-muted);
+  border-radius: 6px;
+}
+#library select { width: 100%; }
+#library ol { max-height: 38vh; overflow-y: auto; padding-inline-start: 2rem; }
+#library li { padding: 0.6rem 0; border-bottom: 1px solid var(--surface2); overflow-wrap: anywhere; }
+#library small { display: block; color: #bcbcc2; }
+#library :focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+#shelf-status:not(:empty) { padding: 0.75rem 0; }
+
 /* Queue */
 #queue-panel {
   display: none;
@@ -488,7 +508,6 @@ body {
 <div id="ctrl-view">
   <div id="artwork-wrap">
     <div class="artwork-placeholder" id="artwork-placeholder">&#9834;</div>
-    <img id="artwork" src="" alt="" style="display:none">
   </div>
 
   <div class="track-info">
@@ -528,6 +547,14 @@ body {
     <button id="eq-btn" class="ctrl-btn" title="Equalizer">&#9776; Equalizer</button>
   </div>
 
+  <details id="library" hidden>
+    <summary id="library-title"></summary>
+    <select id="shelf" aria-labelledby="library-title"></select>
+    <p id="shelf-status" role="status"></p>
+    <button id="shelf-retry" type="button" hidden></button>
+    <ol id="shelf-items" tabindex="0"></ol>
+  </details>
+
   <div id="queue-panel">
     <div id="queue-title">Queue</div>
     <div id="queue-list"></div>
@@ -562,13 +589,13 @@ var SESSION_KEY = 'opendeezer_session_v1';
 // (falls back to English). Product names, units and format tokens ({n}) are kept
 // verbatim. Arabic switches the document to RTL below.
 var I18N = {
-  en: {pairIntro:"Enter the 6-digit code shown on your device to pair your phone as a remote.",pair:"Pair",pairing:"Pairing…",enterCode:"Enter the 6-digit code.",tooMany:"Too many attempts — wait a minute and try again.",invalidCode:"Invalid code. Check the display and try again.",errorRetry:"Error {n}. Try again.",networkErr:"Network error. Make sure you are on the same Wi-Fi.",sessionExpired:"Session expired — please pair again.",notPlaying:"Not playing",prev:"Previous",playPause:"Play / Pause",next:"Next",repeatOff:"Repeat: off",repeatOne:"Repeat: one",repeatAll:"Repeat: all",shuffle:"Shuffle",shuffleOn:"Shuffle: on",sleep:"Sleep",sleepEnd:"Sleep: end of track",sleepMin:"Sleep: {n} min",equalizer:"Equalizer",eqOn:"EQ: on",eqOff:"EQ: off",monoOn:"Mono: on",monoOff:"Mono: off",preset:"Preset",preamp:"Preamp",custom:"Custom",eqUnavailable:"Equalizer unavailable on this device.",queue:"Queue",remove:"Remove",st_playing:"playing",st_paused:"paused",st_stopped:"stopped",st_loading:"loading",st_error:"error"},
-  zh: {pairIntro:"输入设备上显示的 6 位配对码，将手机配对为遥控器。",pair:"配对",pairing:"正在配对…",enterCode:"请输入 6 位配对码。",tooMany:"尝试次数过多 — 请等待一分钟后重试。",invalidCode:"配对码无效。请查看设备显示后重试。",errorRetry:"错误 {n}。请重试。",networkErr:"网络错误。请确认与设备连接同一 Wi-Fi。",sessionExpired:"会话已过期 — 请重新配对。",notPlaying:"未在播放",prev:"上一首",playPause:"播放 / 暂停",next:"下一首",repeatOff:"循环：关",repeatOne:"循环：单曲",repeatAll:"循环：全部",shuffle:"随机播放",shuffleOn:"随机：开",sleep:"定时",sleepEnd:"定时：本曲结束",sleepMin:"定时：{n} 分钟",equalizer:"均衡器",eqOn:"EQ：开",eqOff:"EQ：关",monoOn:"单声道：开",monoOff:"单声道：关",preset:"预设",preamp:"前置放大",custom:"自定义",eqUnavailable:"此设备不支持均衡器。",queue:"队列",remove:"移除",st_playing:"正在播放",st_paused:"已暂停",st_stopped:"已停止",st_loading:"加载中",st_error:"错误"},
-  hi: {pairIntro:"अपने फ़ोन को रिमोट के रूप में पेयर करने के लिए डिवाइस पर दिखाया गया 6-अंकीय कोड दर्ज करें।",pair:"पेयर करें",pairing:"पेयर हो रहा है…",enterCode:"6-अंकीय कोड दर्ज करें।",tooMany:"बहुत अधिक प्रयास — एक मिनट रुककर पुनः प्रयास करें।",invalidCode:"अमान्य कोड। डिस्प्ले जाँचें और पुनः प्रयास करें।",errorRetry:"त्रुटि {n}। पुनः प्रयास करें।",networkErr:"नेटवर्क त्रुटि। सुनिश्चित करें कि आप उसी Wi-Fi पर हैं।",sessionExpired:"सत्र समाप्त — कृपया फिर से पेयर करें।",notPlaying:"कुछ नहीं चल रहा",prev:"पिछला",playPause:"चलाएँ / पॉज़ करें",next:"अगला",repeatOff:"दोहराएँ: बंद",repeatOne:"दोहराएँ: एक",repeatAll:"दोहराएँ: सभी",shuffle:"शफ़ल",shuffleOn:"शफ़ल: चालू",sleep:"स्लीप",sleepEnd:"स्लीप: ट्रैक का अंत",sleepMin:"स्लीप: {n} मिनट",equalizer:"इक्वलाइज़र",eqOn:"EQ: चालू",eqOff:"EQ: बंद",monoOn:"मोनो: चालू",monoOff:"मोनो: बंद",preset:"प्रीसेट",preamp:"प्रीएम्प",custom:"कस्टम",eqUnavailable:"इस डिवाइस पर इक्वलाइज़र उपलब्ध नहीं है।",queue:"कतार",remove:"हटाएँ",st_playing:"चल रहा है",st_paused:"रुका हुआ",st_stopped:"रुका",st_loading:"लोड हो रहा है",st_error:"त्रुटि"},
-  es: {pairIntro:"Introduce el código de 6 dígitos que aparece en tu dispositivo para vincular tu teléfono como control remoto.",pair:"Vincular",pairing:"Vinculando…",enterCode:"Introduce el código de 6 dígitos.",tooMany:"Demasiados intentos — espera un minuto e inténtalo de nuevo.",invalidCode:"Código no válido. Comprueba la pantalla e inténtalo de nuevo.",errorRetry:"Error {n}. Inténtalo de nuevo.",networkErr:"Error de red. Asegúrate de estar en la misma Wi-Fi.",sessionExpired:"La sesión expiró — vincula de nuevo.",notPlaying:"Sin reproducción",prev:"Anterior",playPause:"Reproducir / Pausa",next:"Siguiente",repeatOff:"Repetir: no",repeatOne:"Repetir: uno",repeatAll:"Repetir: todo",shuffle:"Aleatorio",shuffleOn:"Aleatorio: sí",sleep:"Sueño",sleepEnd:"Sueño: fin de la canción",sleepMin:"Sueño: {n} min",equalizer:"Ecualizador",eqOn:"EQ: sí",eqOff:"EQ: no",monoOn:"Mono: sí",monoOff:"Mono: no",preset:"Preajuste",preamp:"Preamplificador",custom:"Personalizado",eqUnavailable:"Ecualizador no disponible en este dispositivo.",queue:"Cola",remove:"Eliminar",st_playing:"reproduciendo",st_paused:"en pausa",st_stopped:"detenido",st_loading:"cargando",st_error:"error"},
-  fr: {pairIntro:"Saisissez le code à 6 chiffres affiché sur votre appareil pour associer votre téléphone comme télécommande.",pair:"Associer",pairing:"Association…",enterCode:"Saisissez le code à 6 chiffres.",tooMany:"Trop de tentatives — attendez une minute et réessayez.",invalidCode:"Code invalide. Vérifiez l'écran et réessayez.",errorRetry:"Erreur {n}. Réessayez.",networkErr:"Erreur réseau. Vérifiez que vous êtes sur le même Wi-Fi.",sessionExpired:"Session expirée — associez à nouveau.",notPlaying:"Aucune lecture",prev:"Précédent",playPause:"Lecture / Pause",next:"Suivant",repeatOff:"Répéter : non",repeatOne:"Répéter : un",repeatAll:"Répéter : tout",shuffle:"Aléatoire",shuffleOn:"Aléatoire : oui",sleep:"Veille",sleepEnd:"Veille : fin du titre",sleepMin:"Veille : {n} min",equalizer:"Égaliseur",eqOn:"EQ : oui",eqOff:"EQ : non",monoOn:"Mono : oui",monoOff:"Mono : non",preset:"Préréglage",preamp:"Préampli",custom:"Personnalisé",eqUnavailable:"Égaliseur indisponible sur cet appareil.",queue:"File d’attente",remove:"Retirer",st_playing:"en lecture",st_paused:"en pause",st_stopped:"arrêté",st_loading:"chargement",st_error:"erreur"},
-  ar: {pairIntro:"أدخل الرمز المكوّن من 6 أرقام الظاهر على جهازك لإقران هاتفك كجهاز تحكم عن بُعد.",pair:"إقران",pairing:"جارٍ الإقران…",enterCode:"أدخل الرمز المكوّن من 6 أرقام.",tooMany:"محاولات كثيرة جدًا — انتظر دقيقة ثم أعد المحاولة.",invalidCode:"رمز غير صالح. تحقق من الشاشة وأعد المحاولة.",errorRetry:"خطأ {n}. أعد المحاولة.",networkErr:"خطأ في الشبكة. تأكد من أنك على نفس شبكة Wi-Fi.",sessionExpired:"انتهت الجلسة — يرجى الإقران من جديد.",notPlaying:"لا يوجد تشغيل",prev:"السابق",playPause:"تشغيل / إيقاف مؤقت",next:"التالي",repeatOff:"تكرار: إيقاف",repeatOne:"تكرار: واحد",repeatAll:"تكرار: الكل",shuffle:"تشغيل عشوائي",shuffleOn:"عشوائي: تشغيل",sleep:"النوم",sleepEnd:"النوم: نهاية الأغنية",sleepMin:"النوم: {n} دقيقة",equalizer:"موازن الصوت",eqOn:"EQ: تشغيل",eqOff:"EQ: إيقاف",monoOn:"أحادي: تشغيل",monoOff:"أحادي: إيقاف",preset:"إعداد مسبق",preamp:"تضخيم مسبق",custom:"مخصص",eqUnavailable:"موازن الصوت غير متاح على هذا الجهاز.",queue:"قائمة التشغيل",remove:"إزالة",st_playing:"قيد التشغيل",st_paused:"متوقف مؤقتًا",st_stopped:"متوقف",st_loading:"جارٍ التحميل",st_error:"خطأ"},
-  ru: {pairIntro:"Введите 6-значный код, показанный на устройстве, чтобы подключить телефон как пульт.",pair:"Подключить",pairing:"Подключение…",enterCode:"Введите 6-значный код.",tooMany:"Слишком много попыток — подождите минуту и повторите.",invalidCode:"Неверный код. Проверьте экран и повторите.",errorRetry:"Ошибка {n}. Повторите.",networkErr:"Ошибка сети. Убедитесь, что вы в той же сети Wi-Fi.",sessionExpired:"Сеанс истёк — подключитесь заново.",notPlaying:"Не воспроизводится",prev:"Предыдущий",playPause:"Воспроизвести / Пауза",next:"Следующий",repeatOff:"Повтор: выкл",repeatOne:"Повтор: один",repeatAll:"Повтор: все",shuffle:"Перемешать",shuffleOn:"Перемешать: вкл",sleep:"Сон",sleepEnd:"Сон: конец трека",sleepMin:"Сон: {n} мин",equalizer:"Эквалайзер",eqOn:"EQ: вкл",eqOff:"EQ: выкл",monoOn:"Моно: вкл",monoOff:"Моно: выкл",preset:"Пресет",preamp:"Предусиление",custom:"Свой",eqUnavailable:"Эквалайзер недоступен на этом устройстве.",queue:"Очередь",remove:"Удалить",st_playing:"воспроизведение",st_paused:"пауза",st_stopped:"остановлено",st_loading:"загрузка",st_error:"ошибка"}
+  en: {library:"Library",tracks:"Liked tracks",albums:"Albums",artists:"Artists",playlists:"Playlists",libraryLoading:"Loading…",libraryEmpty:"Nothing saved here yet.",libraryError:"Couldn’t load this list.",retry:"Retry",pairIntro:"Enter the 6-digit code shown on your device to pair your phone as a remote.",pair:"Pair",pairing:"Pairing…",enterCode:"Enter the 6-digit code.",tooMany:"Too many attempts — wait a minute and try again.",invalidCode:"Invalid code. Check the display and try again.",errorRetry:"Error {n}. Try again.",networkErr:"Network error. Make sure you are on the same Wi-Fi.",sessionExpired:"Session expired — please pair again.",notPlaying:"Not playing",prev:"Previous",playPause:"Play / Pause",next:"Next",repeatOff:"Repeat: off",repeatOne:"Repeat: one",repeatAll:"Repeat: all",shuffle:"Shuffle",shuffleOn:"Shuffle: on",sleep:"Sleep",sleepEnd:"Sleep: end of track",sleepMin:"Sleep: {n} min",equalizer:"Equalizer",eqOn:"EQ: on",eqOff:"EQ: off",monoOn:"Mono: on",monoOff:"Mono: off",preset:"Preset",preamp:"Preamp",custom:"Custom",eqUnavailable:"Equalizer unavailable on this device.",queue:"Queue",remove:"Remove",st_playing:"playing",st_paused:"paused",st_stopped:"stopped",st_loading:"loading",st_error:"error"},
+  zh: {library:"音乐库",tracks:"喜欢的歌曲",albums:"专辑",artists:"艺人",playlists:"歌单",libraryLoading:"正在加载…",libraryEmpty:"暂无收藏。",libraryError:"无法加载此列表。",retry:"重试",pairIntro:"输入设备上显示的 6 位配对码，将手机配对为遥控器。",pair:"配对",pairing:"正在配对…",enterCode:"请输入 6 位配对码。",tooMany:"尝试次数过多 — 请等待一分钟后重试。",invalidCode:"配对码无效。请查看设备显示后重试。",errorRetry:"错误 {n}。请重试。",networkErr:"网络错误。请确认与设备连接同一 Wi-Fi。",sessionExpired:"会话已过期 — 请重新配对。",notPlaying:"未在播放",prev:"上一首",playPause:"播放 / 暂停",next:"下一首",repeatOff:"循环：关",repeatOne:"循环：单曲",repeatAll:"循环：全部",shuffle:"随机播放",shuffleOn:"随机：开",sleep:"定时",sleepEnd:"定时：本曲结束",sleepMin:"定时：{n} 分钟",equalizer:"均衡器",eqOn:"EQ：开",eqOff:"EQ：关",monoOn:"单声道：开",monoOff:"单声道：关",preset:"预设",preamp:"前置放大",custom:"自定义",eqUnavailable:"此设备不支持均衡器。",queue:"队列",remove:"移除",st_playing:"正在播放",st_paused:"已暂停",st_stopped:"已停止",st_loading:"加载中",st_error:"错误"},
+  hi: {library:"लाइब्रेरी",tracks:"पसंदीदा गाने",albums:"एल्बम",artists:"कलाकार",playlists:"प्लेलिस्ट",libraryLoading:"लोड हो रहा है…",libraryEmpty:"यहाँ अभी तक कुछ सेव नहीं है।",libraryError:"यह सूची लोड नहीं हो सकी।",retry:"फिर कोशिश करें",pairIntro:"अपने फ़ोन को रिमोट के रूप में पेयर करने के लिए डिवाइस पर दिखाया गया 6-अंकीय कोड दर्ज करें।",pair:"पेयर करें",pairing:"पेयर हो रहा है…",enterCode:"6-अंकीय कोड दर्ज करें।",tooMany:"बहुत अधिक प्रयास — एक मिनट रुककर पुनः प्रयास करें।",invalidCode:"अमान्य कोड। डिस्प्ले जाँचें और पुनः प्रयास करें।",errorRetry:"त्रुटि {n}। पुनः प्रयास करें।",networkErr:"नेटवर्क त्रुटि। सुनिश्चित करें कि आप उसी Wi-Fi पर हैं।",sessionExpired:"सत्र समाप्त — कृपया फिर से पेयर करें।",notPlaying:"कुछ नहीं चल रहा",prev:"पिछला",playPause:"चलाएँ / पॉज़ करें",next:"अगला",repeatOff:"दोहराएँ: बंद",repeatOne:"दोहराएँ: एक",repeatAll:"दोहराएँ: सभी",shuffle:"शफ़ल",shuffleOn:"शफ़ल: चालू",sleep:"स्लीप",sleepEnd:"स्लीप: ट्रैक का अंत",sleepMin:"स्लीप: {n} मिनट",equalizer:"इक्वलाइज़र",eqOn:"EQ: चालू",eqOff:"EQ: बंद",monoOn:"मोनो: चालू",monoOff:"मोनो: बंद",preset:"प्रीसेट",preamp:"प्रीएम्प",custom:"कस्टम",eqUnavailable:"इस डिवाइस पर इक्वलाइज़र उपलब्ध नहीं है।",queue:"कतार",remove:"हटाएँ",st_playing:"चल रहा है",st_paused:"रुका हुआ",st_stopped:"रुका",st_loading:"लोड हो रहा है",st_error:"त्रुटि"},
+  es: {library:"Biblioteca",tracks:"Canciones favoritas",albums:"Álbumes",artists:"Artistas",playlists:"Listas de reproducción",libraryLoading:"Cargando…",libraryEmpty:"Todavía no has guardado nada aquí.",libraryError:"No se pudo cargar la lista.",retry:"Reintentar",pairIntro:"Introduce el código de 6 dígitos que aparece en tu dispositivo para vincular tu teléfono como control remoto.",pair:"Vincular",pairing:"Vinculando…",enterCode:"Introduce el código de 6 dígitos.",tooMany:"Demasiados intentos — espera un minuto e inténtalo de nuevo.",invalidCode:"Código no válido. Comprueba la pantalla e inténtalo de nuevo.",errorRetry:"Error {n}. Inténtalo de nuevo.",networkErr:"Error de red. Asegúrate de estar en la misma Wi-Fi.",sessionExpired:"La sesión expiró — vincula de nuevo.",notPlaying:"Sin reproducción",prev:"Anterior",playPause:"Reproducir / Pausa",next:"Siguiente",repeatOff:"Repetir: no",repeatOne:"Repetir: uno",repeatAll:"Repetir: todo",shuffle:"Aleatorio",shuffleOn:"Aleatorio: sí",sleep:"Sueño",sleepEnd:"Sueño: fin de la canción",sleepMin:"Sueño: {n} min",equalizer:"Ecualizador",eqOn:"EQ: sí",eqOff:"EQ: no",monoOn:"Mono: sí",monoOff:"Mono: no",preset:"Preajuste",preamp:"Preamplificador",custom:"Personalizado",eqUnavailable:"Ecualizador no disponible en este dispositivo.",queue:"Cola",remove:"Eliminar",st_playing:"reproduciendo",st_paused:"en pausa",st_stopped:"detenido",st_loading:"cargando",st_error:"error"},
+  fr: {library:"Bibliothèque",tracks:"Titres favoris",albums:"Albums",artists:"Artistes",playlists:"Playlists",libraryLoading:"Chargement…",libraryEmpty:"Aucun favori ici pour le moment.",libraryError:"Impossible de charger cette liste.",retry:"Réessayer",pairIntro:"Saisissez le code à 6 chiffres affiché sur votre appareil pour associer votre téléphone comme télécommande.",pair:"Associer",pairing:"Association…",enterCode:"Saisissez le code à 6 chiffres.",tooMany:"Trop de tentatives — attendez une minute et réessayez.",invalidCode:"Code invalide. Vérifiez l'écran et réessayez.",errorRetry:"Erreur {n}. Réessayez.",networkErr:"Erreur réseau. Vérifiez que vous êtes sur le même Wi-Fi.",sessionExpired:"Session expirée — associez à nouveau.",notPlaying:"Aucune lecture",prev:"Précédent",playPause:"Lecture / Pause",next:"Suivant",repeatOff:"Répéter : non",repeatOne:"Répéter : un",repeatAll:"Répéter : tout",shuffle:"Aléatoire",shuffleOn:"Aléatoire : oui",sleep:"Veille",sleepEnd:"Veille : fin du titre",sleepMin:"Veille : {n} min",equalizer:"Égaliseur",eqOn:"EQ : oui",eqOff:"EQ : non",monoOn:"Mono : oui",monoOff:"Mono : non",preset:"Préréglage",preamp:"Préampli",custom:"Personnalisé",eqUnavailable:"Égaliseur indisponible sur cet appareil.",queue:"File d’attente",remove:"Retirer",st_playing:"en lecture",st_paused:"en pause",st_stopped:"arrêté",st_loading:"chargement",st_error:"erreur"},
+  ar: {library:"المكتبة",tracks:"الأغاني المفضلة",albums:"الألبومات",artists:"الفنانون",playlists:"قوائم التشغيل",libraryLoading:"جارٍ التحميل…",libraryEmpty:"لم تحفظ شيئًا هنا بعد.",libraryError:"تعذّر تحميل هذه القائمة.",retry:"إعادة المحاولة",pairIntro:"أدخل الرمز المكوّن من 6 أرقام الظاهر على جهازك لإقران هاتفك كجهاز تحكم عن بُعد.",pair:"إقران",pairing:"جارٍ الإقران…",enterCode:"أدخل الرمز المكوّن من 6 أرقام.",tooMany:"محاولات كثيرة جدًا — انتظر دقيقة ثم أعد المحاولة.",invalidCode:"رمز غير صالح. تحقق من الشاشة وأعد المحاولة.",errorRetry:"خطأ {n}. أعد المحاولة.",networkErr:"خطأ في الشبكة. تأكد من أنك على نفس شبكة Wi-Fi.",sessionExpired:"انتهت الجلسة — يرجى الإقران من جديد.",notPlaying:"لا يوجد تشغيل",prev:"السابق",playPause:"تشغيل / إيقاف مؤقت",next:"التالي",repeatOff:"تكرار: إيقاف",repeatOne:"تكرار: واحد",repeatAll:"تكرار: الكل",shuffle:"تشغيل عشوائي",shuffleOn:"عشوائي: تشغيل",sleep:"النوم",sleepEnd:"النوم: نهاية الأغنية",sleepMin:"النوم: {n} دقيقة",equalizer:"موازن الصوت",eqOn:"EQ: تشغيل",eqOff:"EQ: إيقاف",monoOn:"أحادي: تشغيل",monoOff:"أحادي: إيقاف",preset:"إعداد مسبق",preamp:"تضخيم مسبق",custom:"مخصص",eqUnavailable:"موازن الصوت غير متاح على هذا الجهاز.",queue:"قائمة التشغيل",remove:"إزالة",st_playing:"قيد التشغيل",st_paused:"متوقف مؤقتًا",st_stopped:"متوقف",st_loading:"جارٍ التحميل",st_error:"خطأ"},
+  ru: {library:"Медиатека",tracks:"Любимые треки",albums:"Альбомы",artists:"Исполнители",playlists:"Плейлисты",libraryLoading:"Загрузка…",libraryEmpty:"Здесь пока ничего нет.",libraryError:"Не удалось загрузить список.",retry:"Повторить",pairIntro:"Введите 6-значный код, показанный на устройстве, чтобы подключить телефон как пульт.",pair:"Подключить",pairing:"Подключение…",enterCode:"Введите 6-значный код.",tooMany:"Слишком много попыток — подождите минуту и повторите.",invalidCode:"Неверный код. Проверьте экран и повторите.",errorRetry:"Ошибка {n}. Повторите.",networkErr:"Ошибка сети. Убедитесь, что вы в той же сети Wi-Fi.",sessionExpired:"Сеанс истёк — подключитесь заново.",notPlaying:"Не воспроизводится",prev:"Предыдущий",playPause:"Воспроизвести / Пауза",next:"Следующий",repeatOff:"Повтор: выкл",repeatOne:"Повтор: один",repeatAll:"Повтор: все",shuffle:"Перемешать",shuffleOn:"Перемешать: вкл",sleep:"Сон",sleepEnd:"Сон: конец трека",sleepMin:"Сон: {n} мин",equalizer:"Эквалайзер",eqOn:"EQ: вкл",eqOff:"EQ: выкл",monoOn:"Моно: вкл",monoOff:"Моно: выкл",preset:"Пресет",preamp:"Предусиление",custom:"Свой",eqUnavailable:"Эквалайзер недоступен на этом устройстве.",queue:"Очередь",remove:"Удалить",st_playing:"воспроизведение",st_paused:"пауза",st_stopped:"остановлено",st_loading:"загрузка",st_error:"ошибка"}
 };
 var LANG = (navigator.language || navigator.userLanguage || 'en').slice(0, 2).toLowerCase();
 if (!I18N[LANG]) LANG = 'en';
@@ -582,7 +609,9 @@ function stateLabel(s) { return t('st_' + s) !== 'st_' + s ? t('st_' + s) : s; }
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
 // ---- State ----
-var token = localStorage.getItem(SESSION_KEY);
+var cookieMode = document.documentElement.dataset.cookie === 'true';
+// An HttpOnly cookie is invisible to the page. Check /status on first load.
+var token = cookieMode ? true : localStorage.getItem(SESSION_KEY);
 var currentState = {};
 var pollTimer = null;
 var eventSource = null;
@@ -599,12 +628,31 @@ var ctrlView    = document.getElementById('ctrl-view');
 var codeInput   = document.getElementById('code-input');
 var pairBtn     = document.getElementById('pair-btn');
 var pairError   = document.getElementById('pair-error');
-var artworkImg  = document.getElementById('artwork');
-artworkImg.addEventListener('error', function() {
-  artworkImg.style.display = 'none';
-  document.getElementById('artwork-placeholder').style.display = 'flex';
-});
-var artworkPlh  = document.getElementById('artwork-placeholder');
+var artworkWrap = document.getElementById('artwork-wrap');
+var artworkURL = '';
+
+function showArtwork(url) {
+  var next = url && /^https:\/\//i.test(url) ? url : '';
+  if (next === artworkURL) return;
+  artworkURL = next;
+  var previous = document.getElementById('artwork');
+  if (previous) previous.remove();
+  var note = document.getElementById('artwork-placeholder');
+  note.style.display = 'flex';
+  if (!next) return;
+
+  // Load off the page. A late response cannot replace a newer track's cover.
+  var cover = new Image();
+  cover.id = 'artwork';
+  cover.alt = '';
+  cover.onload = function() {
+    if (artworkURL !== next || document.getElementById('artwork')) return;
+    note.style.display = 'none';
+    artworkWrap.appendChild(cover);
+  };
+  cover.src = next;
+}
+
 var trackTitle  = document.getElementById('track-title');
 var trackArtist = document.getElementById('track-artist');
 var progressFill= document.getElementById('progress-fill');
@@ -634,6 +682,9 @@ var queueList   = document.getElementById('queue-list');
 
 // ---- View switching ----
 function showPair() {
+  clearShelf();
+  shelf.selectedIndex = 0;
+  library.open = false;
   pairView.style.display = 'flex';
   ctrlView.style.display = 'none';
   stopStateUpdates();
@@ -662,7 +713,7 @@ function doPair() {
 
   fetch('/pair', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-OpenDeezer-Remote': '1' },
     body: JSON.stringify({ code: code })
   }).then(function(r) {
     if (r.status === 429) {
@@ -686,8 +737,8 @@ function doPair() {
     return r.json();
   }).then(function(data) {
     if (!data) return;
-    token = data.token;
-    localStorage.setItem(SESSION_KEY, token);
+    token = cookieMode ? true : data.token;
+    if (!cookieMode) localStorage.setItem(SESSION_KEY, token);
     queueCapabilities = {jump: null, remove: null};
     queueProbeInFlight = false;
     if (queueProbeRetryTimer) clearTimeout(queueProbeRetryTimer);
@@ -705,17 +756,19 @@ function doPair() {
 }
 
 // ---- API helpers ----
-function api(method, path) {
+function api(method, path, initial) {
   return fetch(path, {
     method: method,
-    headers: { 'X-OpenDeezer-Session': token }
+    headers: cookieMode ? { 'X-OpenDeezer-Remote': '1' } : { 'X-OpenDeezer-Session': token }
   }).then(function(r) {
     if (r.status === 401) {
-      localStorage.removeItem(SESSION_KEY);
+      if (!cookieMode) localStorage.removeItem(SESSION_KEY);
       token = null;
       showPair();
-      setPairError(t('sessionExpired'));
-      return Promise.reject(new Error('unauthorized'));
+      if (!initial) setPairError(t('sessionExpired'));
+      var denied = new Error('unauthorized');
+      denied.status = 401;
+      return Promise.reject(denied);
     }
     if (!r.ok) {
       var err = new Error('http ' + r.status);
@@ -726,9 +779,69 @@ function api(method, path) {
   });
 }
 
+// ---- Read-only library ----
+// Only request the shelf the listener opens. Closing it or losing the
+// session invalidates any late answer, including a previous cookie session.
+var library = document.getElementById('library');
+var shelf = document.getElementById('shelf');
+var shelfItems = document.getElementById('shelf-items');
+var shelfStatus = document.getElementById('shelf-status');
+var shelfRetry = document.getElementById('shelf-retry');
+var shelfGeneration = 0;
+library.hidden = cookieMode && document.documentElement.dataset.library !== 'true';
+document.getElementById('library-title').textContent = t('library');
+shelfRetry.textContent = t('retry');
+['tracks', 'albums', 'artists', 'playlists'].forEach(function(key) {
+  shelf.add(new Option(t(key), key));
+});
+
+function clearShelf() {
+  shelfGeneration++;
+  shelfItems.replaceChildren();
+  shelfStatus.textContent = '';
+  shelfRetry.hidden = true;
+}
+
+function readShelf() {
+  clearShelf();
+  if (library.hidden || !library.open || !token) return;
+  var generation = shelfGeneration;
+  var key = shelf.value;
+  shelfItems.setAttribute('aria-label', t(key));
+  shelfStatus.textContent = t('libraryLoading');
+  api('GET', '/library/' + key).then(function(data) {
+    if (generation !== shelfGeneration) return;
+    if (!Array.isArray(data[key])) throw new Error('missing shelf');
+    var rows = document.createDocumentFragment();
+    data[key].forEach(function(item) {
+      var row = document.createElement('li');
+      row.dir = 'auto';
+      row.textContent = item.name || item.id;
+      var by = item.artistLine || item.owner ||
+        (item.artists || []).map(function(a) { return a.name; }).join(', ');
+      if (by) {
+        var credit = document.createElement('small');
+        credit.textContent = by;
+        row.appendChild(credit);
+      }
+      rows.appendChild(row);
+    });
+    shelfStatus.textContent = data[key].length ? '' : t('libraryEmpty');
+    shelfItems.replaceChildren(rows);
+    shelfItems.scrollTop = 0;
+  }).catch(function() {
+    if (generation !== shelfGeneration) return;
+    shelfStatus.textContent = t('libraryError');
+    shelfRetry.hidden = false;
+  });
+}
+library.addEventListener('toggle', readShelf);
+shelf.addEventListener('change', readShelf);
+shelfRetry.addEventListener('click', readShelf);
+
 // ---- State updates ----
 // EventSource cannot set the session header used by the other API calls, so
-// /events accepts the paired session token in this endpoint-only query string.
+// HTTPS uses the HttpOnly cookie. Only the legacy LAN service needs a query.
 // Once SSE fails, close it before starting the legacy poller so the two paths
 // can never update the UI concurrently.
 function startStateUpdates() {
@@ -739,7 +852,7 @@ function startStateUpdates() {
     return;
   }
 
-  var source = new EventSource('/events?session=' + encodeURIComponent(token));
+  var source = new EventSource(cookieMode ? '/events' : '/events?session=' + encodeURIComponent(token));
   eventSource = source;
 
   source.addEventListener('state', function(e) {
@@ -829,6 +942,7 @@ function probeQueueCapability(path) {
 }
 
 function probeQueueCapabilities() {
+  if (cookieMode && document.documentElement.dataset.queueWrite !== 'true') return;
   if (!token || queueProbeInFlight || queueProbeRetryTimer ||
       (queueCapabilities.jump !== null && queueCapabilities.remove !== null)) return;
   queueProbeInFlight = true;
@@ -954,20 +1068,11 @@ function applyState(st) {
   if (tr && tr.title) {
     trackTitle.textContent  = tr.title;
     trackArtist.textContent = tr.artist || '';
-    if (tr.artworkUrl && /^https:\/\//i.test(tr.artworkUrl)) {
-      artworkImg.src = tr.artworkUrl;
-      artworkImg.style.display = 'block';
-      artworkPlh.style.display = 'none';
-    } else {
-      artworkImg.removeAttribute('src');
-      artworkImg.style.display = 'none';
-      artworkPlh.style.display = 'flex';
-    }
+    showArtwork(tr.artworkUrl);
   } else {
     trackTitle.textContent  = t('notPlaying');
     trackArtist.textContent = '';
-    artworkImg.style.display = 'none';
-    artworkPlh.style.display = 'flex';
+    showArtwork('');
   }
 
   // Progress
@@ -1251,7 +1356,18 @@ function applyStaticI18n() {
 
 // ---- Init ----
 applyStaticI18n();
-if (token) {
+if (cookieMode && document.documentElement.dataset.eq !== 'true') eqBtn.style.display = 'none';
+function restoreCookieSession() {
+  api('GET', '/status', true).then(function(state) {
+    applyState(state);
+    showControls();
+  }).catch(function(err) {
+    if (err.status !== 401 && token === true) setTimeout(restoreCookieSession, 3000);
+  });
+}
+if (cookieMode) {
+  restoreCookieSession();
+} else if (token) {
   showControls();
 } else {
   showPair();

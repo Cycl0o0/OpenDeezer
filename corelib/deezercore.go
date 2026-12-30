@@ -20,8 +20,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -35,8 +33,8 @@ import (
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/fetch"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
 	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
-	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
-	"github.com/Cycl0o0/OpenDeezer/v4/internal/peers"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/nativelibrary"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/podcasts"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/update"
 )
@@ -51,13 +49,6 @@ var (
 	player   *audio.Player
 	finished int // bumped whenever a track ends naturally
 )
-
-// playSeq is bumped by every user-initiated play (DZPlay / DZPlayEpisode) and by
-// each engine auto-advance launch. The async auto-advance resolver captures the
-// current seq before its network resolve and, just before p.Play, drops the
-// result if a newer play has since bumped it — so a slow auto-advance resolve
-// can't clobber the track the user just started. (B3)
-var playSeq atomic.Uint64
 
 // lastLoginKind records why the most recent DZInit login attempt failed so the
 // native UIs can tell "no internet" apart from "expired ARL" (DZInit itself only
@@ -108,8 +99,8 @@ func jsonStr(v any, err error) *C.char {
 func DZFree(s *C.char) { C.free(unsafe.Pointer(s)) }
 
 // DZTightenConfig restricts the config directory and the credentials in it to the
-// current user. DZInit does it at launch; a GUI that writes arl.txt itself calls
-// it again afterwards. It changes modes only and never opens a file.
+// current user. DZInit does it at launch. It changes modes only and never opens a
+// file.
 //
 //export DZTightenConfig
 func DZTightenConfig() { config.TightenPermissions() }
@@ -152,8 +143,8 @@ func DZInit(arl *C.char) C.int {
 	// timely. Set once.
 	debug.SetGCPercent(400)
 	config.TightenPermissions()
-	if base, err := os.UserConfigDir(); err == nil {
-		_, _ = odlog.OpenFile(filepath.Join(base, "opendeezer"))
+	if dir, err := config.Dir(); err == nil {
+		_, _ = odlog.OpenFile(dir)
 	}
 	if player == nil {
 		p, err := audio.NewPlayer()
@@ -162,21 +153,10 @@ func DZInit(arl *C.char) C.int {
 			return 0
 		}
 		player = p
-		// Opt-in on-disk raw-stream cache (media.json: mediaCacheMB > 0), attached
-		// once here — before any playback, as SetStreamCache requires. Best-effort:
-		// a cache failure only logs; playback simply runs uncached. EnsureMedia
-		// writes a default media.json on first launch so the setting is visible.
-		if mb := config.EnsureMedia().MediaCacheMB; mb > 0 {
-			if dir, err := config.Dir(); err == nil {
-				if mc, err := mediacache.New(filepath.Join(dir, "mediacache"), int64(mb)<<20); err == nil {
-					player.SetStreamCache(mc)
-					mediaCache = mc // retained for preparePlan + DZDownloadForOffline (set under mu)
-					odlog.Info("media cache on (%d MB)", mb)
-				} else {
-					odlog.Warn("media cache: %v", err)
-				}
-			}
-		}
+		// Opt-in on-disk raw-stream cache (media.json: mediaCacheMB > 0), also
+		// changed live by DZSetMediaCacheMB. EnsureMedia writes a default media.json
+		// on first launch so the setting is visible.
+		applyMediaCache(player, config.EnsureMedia().MediaCacheMB)
 		// onNaturalFinish (services.go) is the factored callback: it drops an
 		// errored finish (B4), records the natural-end listen, persists the
 		// finished track's stream meta into the media cache (offline), runs the
@@ -188,6 +168,7 @@ func DZInit(arl *C.char) C.int {
 
 	// Login is a network round-trip (up to 30s): do it WITHOUT holding mu, so it
 	// can't block every other engine call meanwhile.
+	before := logouts.Load()
 	c := deezer.New(C.GoString(arl))
 	// Re-enter the Family profile chosen last time (no-op for "" / non-Family).
 	if err := c.SetProfileID(config.LoadProfileID()); err != nil {
@@ -203,34 +184,24 @@ func DZInit(arl *C.char) C.int {
 	if err != nil {
 		atomic.StoreInt32(&lastLoginKind, loginKind(err))
 		odlog.Warn("login failed: %v", err)
+		if deezer.IsNoNetwork(err) {
+			// Still 0: nobody is logged in. But the songs kept on this device can
+			// play, see DZOfflineMode.
+			// A failed login can also finish after logout. Do not restore
+			// offline access from a credential the listener just removed.
+			lifecycleMu.Lock()
+			if logouts.Load() == before {
+				startOffline(c)
+			}
+			lifecycleMu.Unlock()
+		}
 		return 0
 	}
 	atomic.StoreInt32(&lastLoginKind, 0)
 	c.SetAdsDisabled(config.LoadAdsDisabled()) // free-tier ads opt-out (persisted)
-	if old := curClient(); old != nil && session.OwnerOf(old) != session.OwnerOf(c) {
-		if err := saveSession(old); err != nil {
-			odlog.Warn("save session: %v", err)
-		}
-		dropPlayback()
-		if oldRoot, _ := old.Identity(); oldRoot != "" {
-			if newRoot, _ := c.Identity(); newRoot != "" && newRoot != oldRoot {
-				peers.ForgetAll()
-			}
-		}
+	if !enter(c, before) {
+		return 0
 	}
-	mu.Lock()
-	client = c
-	mu.Unlock()
-	bindHistoryOwner(c)
-
-	odlog.Info("logged in: %s (%s)", c.Account().Name, c.Account().Offer)
-	// Start engine-hosted services (Discord RP + control API) once.
-	startServices(c)
-	// On a re-login with a different ARL, rebuild the control server around the
-	// new client so an account switch stops serving the previous account's
-	// library (startServices runs under a sync.Once and won't re-run). No-op on
-	// the first login and on a same-account re-login.
-	refreshControlServer(c)
 	return 1
 }
 
@@ -321,6 +292,86 @@ func DZUserID() *C.char {
 	return C.CString(client.UserID())
 }
 
+//export DZListenerKey
+func DZListenerKey() *C.char {
+	return C.CString(session.OwnerOf(curClient()).Key())
+}
+
+// DZEditPlaylist takes a playlist ID and track ID or new title. For create,
+// the first argument after action is the title, the second an optional seed track.
+//
+//export DZEditPlaylist
+func DZEditPlaylist(listener, action, item, value *C.char) C.int {
+	c := curClient()
+	if c == nil {
+		return 0
+	}
+	root, profile := c.Identity()
+	key := session.FromIdentity(root, profile).Key()
+	if key == "" || key != C.GoString(listener) {
+		return 0
+	}
+	err := c.EditPlaylistFor(root, profile, C.GoString(action), C.GoString(item), C.GoString(value))
+	if curClient() != c {
+		return 0
+	}
+	return ok(err)
+}
+
+// DZAIContentFilterJSON takes the original DZListenerKey and read, enable or disable.
+// Release the result with DZFree.
+//
+//export DZAIContentFilterJSON
+func DZAIContentFilterJSON(listener, action *C.char) *C.char {
+	return jsonStr(nativelibrary.AIContentFilter(curClient, C.GoString(listener), C.GoString(action)), nil)
+}
+
+// DZPodcastProgressVersion changes after an episode saves its final marker.
+// Polling is local and lock-free. Read the shelf with the original listener.
+//
+//export DZPodcastProgressVersion
+func DZPodcastProgressVersion() C.longlong { return C.longlong(podcasts.FinalProgressVersion()) }
+
+// DZPodcastLibraryJSON reads local follows and progress for the original listener.
+// Send library or feed as action, follow/unfollow with show {id,name,artworkUrl},
+// or played/unplayed with episode id. Only feed needs a network worker.
+// Free the returned string with DZFree.
+//
+//export DZPodcastLibraryJSON
+func DZPodcastLibraryJSON(listener, request *C.char) *C.char {
+	return jsonStr(nativelibrary.PodcastLibrary(curClient, C.GoString(listener), C.GoString(request)))
+}
+
+// DZPlaylistFormJSON reads or saves playlist settings for the initiating listener.
+// Move one track with action "move", id, tracks (complete displayed IDs), from
+// and to (zero-based). Reload after every answer. Never replay a lost reply.
+// The caller owns the returned JSON string and releases it with DZFree.
+//
+//export DZPlaylistFormJSON
+func DZPlaylistFormJSON(listener, request *C.char) *C.char {
+	return jsonStr(nativelibrary.PlaylistForm(curClient, C.GoString(listener), C.GoString(request)), nil)
+}
+
+//export DZLibraryJSON
+func DZLibraryJSON() *C.char {
+	c := curClient()
+	library, err := nativelibrary.ReadLibrary(c)
+	if curClient() != c {
+		return jsonStr(nil, errNotReady)
+	}
+	return jsonStr(library, err)
+}
+
+//export DZSetLibraryFavorite
+func DZSetLibraryFavorite(listener, kind, id *C.char, on C.int) C.int {
+	c := curClient()
+	err := nativelibrary.SetLibraryFavorite(c, C.GoString(listener), C.GoString(kind), C.GoString(id), on != 0)
+	if curClient() != c {
+		return 0
+	}
+	return ok(err)
+}
+
 //export DZFavoritesJSON
 func DZFavoritesJSON() *C.char {
 	mu.Lock()
@@ -360,6 +411,20 @@ func DZFavoriteIDsJSON() *C.char {
 	return jsonStr(ids, nil)
 }
 
+//export DZLibraryPlaylistsJSON
+func DZLibraryPlaylistsJSON() *C.char {
+	c := curClient()
+	if c == nil {
+		return jsonStr(nil, errNotReady)
+	}
+	uid := c.UserID()
+	ps, err := c.LibraryPlaylists()
+	if curClient() != c || uid != c.UserID() {
+		return jsonStr(nil, errNotReady)
+	}
+	return jsonStr(map[string]any{"playlists": bridge.FromPlaylistsFor(ps, uid)}, err)
+}
+
 //export DZPlaylistsJSON
 func DZPlaylistsJSON() *C.char {
 	mu.Lock()
@@ -369,7 +434,26 @@ func DZPlaylistsJSON() *C.char {
 		return jsonStr(nil, errNotReady)
 	}
 	ps, err := c.Playlists()
-	return jsonStr(map[string]any{"playlists": bridge.FromPlaylists(ps)}, err)
+	return jsonStr(map[string]any{"playlists": bridge.FromPlaylistsFor(ps, c.UserID())}, err)
+}
+
+// DZPlaylistInfoJSON returns one playlist's details as {"playlist":{...}} (or
+// {"error":"..."}): the usual playlist fields plus "ownerId", "collaborative"
+// and "canEdit". canEdit is true when the signed-in profile may add or remove
+// tracks, because the playlist is its own or is collaborative; the three keys
+// are absent when empty or false.
+//
+//export DZPlaylistInfoJSON
+func DZPlaylistInfoJSON(id *C.char) *C.char {
+	c := curClient()
+	if c == nil {
+		return jsonStr(nil, errNotReady)
+	}
+	p, err := c.PlaylistInfo(C.GoString(id))
+	if err != nil {
+		return jsonStr(nil, err)
+	}
+	return jsonStr(map[string]any{"playlist": bridge.FromPlaylistFor(p, c.UserID())}, nil)
 }
 
 //export DZPlaylistTracksJSON
@@ -396,6 +480,10 @@ func DZAlbumTracksJSON(id *C.char) *C.char {
 	return jsonStr(map[string]any{"tracks": bridge.FromTracks(ts)}, err)
 }
 
+// DZSearchJSON returns the first results of every type: {tracks,albums,artists,
+// playlists,podcasts,next}. "next" says where DZSearchMoreJSON goes on, for each
+// type with more: {"album":20}.
+//
 //export DZSearchJSON
 func DZSearchJSON(q *C.char) *C.char {
 	mu.Lock()
@@ -404,54 +492,58 @@ func DZSearchJSON(q *C.char) *C.char {
 	if c == nil {
 		return jsonStr(nil, errNotReady)
 	}
-	r, err := c.Search(C.GoString(q))
+	r, err := c.SearchAll(C.GoString(q))
 	if err != nil {
 		return jsonStr(nil, err)
 	}
-	return jsonStr(map[string]any{
-		"tracks": bridge.FromTracks(r.Tracks), "albums": bridge.FromAlbums(r.Albums),
-		"artists": bridge.FromArtistInfos(r.Artists), "playlists": bridge.FromPlaylists(r.Playlists),
-	}, nil)
+	return jsonStr(bridge.FromSearch(*r, c.UserID()), nil)
 }
 
-//export DZPlay
-func DZPlay(trackID *C.char, durationMS C.longlong) C.int {
-	id := C.GoString(trackID)
-	// A fresh user play supersedes any in-flight async auto-advance resolve. (B3)
-	playSeq.Add(1)
-	// OpenDeezer Connect: when a device is selected, play there instead.
-	if rc := routedRemote(); rc != nil {
-		st, err := rc.PlayTrack(id)
-		if err != nil {
-			return 0
-		}
-		setRemoteState(rc, st)
+// DZResolveLinkJSON reads a Deezer link. A content link returns
+// {"kind":"track","id":"123"}. A short link is followed only while every hop
+// stays on a Deezer host. Failure returns {"error":"bad_host"},
+// {"error":"not_found"}, or {"error":"unsupported"}. Free with DZFree.
+//
+//export DZResolveLinkJSON
+func DZResolveLinkJSON(raw *C.char) *C.char {
+	link, err := deezer.ResolveLink(context.Background(), C.GoString(raw))
+	if err != nil {
+		return jsonStr(nil, errors.New(deezer.LinkCode(err)))
+	}
+	return jsonStr(link, nil)
+}
+
+// DZLooksLikeLink is 1 when raw is one Deezer link and 0 when it is a search.
+// A title, a sentence, or a foreign host stays a search.
+//
+//export DZLooksLikeLink
+func DZLooksLikeLink(raw *C.char) C.int {
+	if deezer.LooksLikeLink(C.GoString(raw)) {
 		return 1
 	}
-	mu.Lock()
-	c := client
-	p := player
-	mu.Unlock()
-	if c == nil || p == nil {
-		return 0
+	return 0
+}
+
+// DZShareURL is https://www.deezer.com/{kind}/{id}, or "" when kind or id
+// cannot be shared. Free with DZFree.
+//
+//export DZShareURL
+func DZShareURL(kind, id *C.char) *C.char {
+	return C.CString(deezer.ShareURL(C.GoString(kind), C.GoString(id)))
+}
+
+// DZPlay plays a track, on the routed Connect device when there is one. Blocking:
+// it resolves the stream over the network. Of several calls under way the one made
+// last wins, whichever resolves first. Returns 1 when the track started, or when
+// something newer (another play, a Stop, a profile switch) took its place
+// meanwhile, and 0 when it could not be played.
+//
+//export DZPlay
+func DZPlay(trackID *C.char, durationMS C.longlong) C.int {
+	if started(playTrack(C.GoString(trackID), int64(durationMS))) {
+		return 1
 	}
-	plan, err := preparePlan(c, id)
-	if err != nil {
-		return 0
-	}
-	noteTrackTransition(p) // record the outgoing listen before the swap
-	if err := p.Play(plan, int64(durationMS)); err != nil {
-		return 0
-	}
-	clearPreloadedTrack() // p.Play discarded any pending preload; drop its stash too
-	// Track the now-playing for Discord RP + remote status; fill in full
-	// metadata (title/artist/album) asynchronously.
-	setCurrentTrack(deezer.Track{ID: id, DurationMS: int64(durationMS)})
-	go fetchTrackMeta(c, id)
-	// Report the play to Deezer (log.listen), like the web player — free-tier ad
-	// accounting + artist play-counts depend on it. Best-effort, off the hot path.
-	go func() { _ = c.NowPlaying(id) }()
-	return 1
+	return 0
 }
 
 //export DZPause
@@ -499,15 +591,13 @@ func DZStop() {
 		}
 		return
 	}
-	// Record the in-progress listen before halting: the next Play sees the
-	// player Stopped and skips recording, so this is the only chance.
-	withPlayerNotify(func(p *audio.Player) { noteTrackTransition(p); p.Stop() })
+	stopPlayback()
 }
 
 //export DZSeek
 func DZSeek(ms C.longlong) {
 	if rc := routedRemote(); rc != nil {
-		if st, err := rc.Seek(int64(ms)); err == nil {
+		if st, err := rc.SeekMS(int64(ms)); err == nil {
 			setRemoteState(rc, st)
 		}
 		return
@@ -778,17 +868,16 @@ func DZSetDownloadDir(path *C.char) C.int { return ok(config.SaveDownloadDir(C.G
 //export DZMediaCacheMB
 func DZMediaCacheMB() C.int { return C.int(config.LoadMedia().MediaCacheMB) }
 
-// DZSetMediaCacheMB persists the raw-stream cache budget in megabytes (0 or a
-// negative value disables the cache). The cache is attached to the player once
-// at startup, before any playback, so a change takes effect at the next
-// launch. Returns 1 on success, 0 on failure.
+// DZSetMediaCacheMB saves the raw-stream cache budget in megabytes (0 or a
+// negative value switches the cache off) and applies it at once: the next track
+// played or preloaded uses it. Shrinking deletes the least recently used streamed
+// tracks, never those kept with DZDownloadForOffline; switching off deletes
+// nothing (see DZCacheClear). Returns 1 when saved, 0 on failure. A cache that
+// was saved but could not be opened shows in DZCacheJSON as attachedMB 0 with a
+// lastError.
 //
 //export DZSetMediaCacheMB
-func DZSetMediaCacheMB(mb C.int) C.int {
-	m := config.LoadMedia()
-	m.MediaCacheMB = int(mb)
-	return ok(config.SaveMedia(m))
-}
+func DZSetMediaCacheMB(mb C.int) C.int { return ok(setMediaCacheMB(int(mb))) }
 
 // DZIsPreview returns 1 when the current track is Deezer's 30-second preview
 // (the free-account fallback) rather than the full stream, else 0.
@@ -902,7 +991,7 @@ func DZChartsJSON() *C.char {
 		"tracks":    bridge.FromTracks(ch.Tracks),
 		"albums":    bridge.FromAlbums(ch.Albums),
 		"artists":   bridge.FromArtistInfos(ch.Artists),
-		"playlists": bridge.FromPlaylists(ch.Playlists),
+		"playlists": bridge.FromPlaylistsFor(ch.Playlists, c.UserID()),
 	}, nil)
 }
 
@@ -929,7 +1018,7 @@ func DZHomeJSON() *C.char {
 	return jsonStr(map[string]any{
 		"topTracks": bridge.FromTracks(tracks),
 		"topAlbums": bridge.FromAlbums(albums),
-		"playlists": bridge.FromPlaylists(ps),
+		"playlists": bridge.FromPlaylistsFor(ps, c.UserID()),
 	}, nil)
 }
 
@@ -1040,6 +1129,16 @@ func curClient() *deezer.Client {
 	return client
 }
 
+func setClient(c *deezer.Client) {
+	mu.Lock()
+	queueMu.Lock()
+	flowSessions.Clear()
+	queueMu.Unlock()
+	offlineLists.Bind(c, "")
+	client = c
+	mu.Unlock()
+}
+
 //export DZAddFavorite
 func DZAddFavorite(trackID *C.char) C.int {
 	c := curClient()
@@ -1108,6 +1207,44 @@ func DZDeletePlaylist(playlistID *C.char) C.int {
 		return 0
 	}
 	return ok(c.DeletePlaylist(C.GoString(playlistID)))
+}
+
+// DZOfflineListenerKey returns the current collection owner, including a
+// verified offline launch. Free the result with DZFree.
+//
+//export DZOfflineListenerKey
+func DZOfflineListenerKey() *C.char { return C.CString(offlineLists.Listener()) }
+
+// DZFileExportsJSON manages local file downloads for the captured DZListenerKey.
+// Release the reply with DZFree. See internal/offline/exports.md.
+//
+//export DZFileExportsJSON
+func DZFileExportsJSON(listener, request *C.char) *C.char {
+	return jsonStr(offlineLists.FileExports(C.GoString(listener), C.GoString(request), false), nil)
+}
+
+// DZOfflineCollectionsJSON executes a local controller command. Poll with the
+// job returned by prepare. See internal/offline/README.md. Free with DZFree.
+//
+//export DZOfflineCollectionsJSON
+func DZOfflineCollectionsJSON(listener, request *C.char) *C.char {
+	return jsonStr(offlineLists.Call(C.GoString(listener), C.GoString(request)), nil)
+}
+
+// DZRecommendationsJSON takes the captured DZListenerKey and a recommendation command.
+// See internal/nativeflow/README.md. Release the reply with DZFree.
+//
+//export DZRecommendationsJSON
+func DZRecommendationsJSON(listener, request *C.char) *C.char {
+	return jsonStr(flowSessions.Recommendations(accessFlow, C.GoString(listener), C.GoString(request)), nil)
+}
+
+// DZFlowSessionJSON takes the captured DZListenerKey and a Flow command.
+// See internal/nativeflow/README.md. Release the reply with DZFree.
+//
+//export DZFlowSessionJSON
+func DZFlowSessionJSON(listener, request *C.char) *C.char {
+	return jsonStr(flowRequest(C.GoString(listener), C.GoString(request)), nil)
 }
 
 // DZFlowJSON returns the user's Flow personalized stream: {tracks:[...]}.
@@ -1290,6 +1427,68 @@ func DZGapless() C.int {
 	return C.int(v)
 }
 
+// DZAutoplay reports the shared autoplay switch (1 on, 0 off). A missing
+// setting is off.
+//
+//export DZAutoplay
+func DZAutoplay() C.int {
+	on, _ := config.LoadAutoplay()
+	if on {
+		return 1
+	}
+	return 0
+}
+
+// DZSetAutoplay stores the switch and marks the question answered.
+//
+//export DZSetAutoplay
+func DZSetAutoplay(on C.int) {
+	_ = config.SaveAutoplay(on != 0)
+	clearAutoplayOffer()
+}
+
+// DZAutoplayOffered reports whether the one-time question has already been
+// answered (1) or not (0).
+//
+//export DZAutoplayOffered
+func DZAutoplayOffered() C.int {
+	_, offered := config.LoadAutoplay()
+	if offered {
+		return 1
+	}
+	return 0
+}
+
+// DZAutoplayOffer returns the id of the track whose queue just ended and is
+// waiting for an answer, or "" when there is nothing to ask. Free with DZFree.
+//
+//export DZAutoplayOffer
+func DZAutoplayOffer() *C.char {
+	return C.CString(currentAutoplayOffer())
+}
+
+// DZAutoplayMissCount increments when a refill finds nothing and the seed is
+// still the current row. Clients show a sentence once per new value.
+//
+//export DZAutoplayMissCount
+func DZAutoplayMissCount() C.int { return C.int(autoplayMissCount()) }
+
+// DZAnswerAutoplay records the answer. yes != 0 turns autoplay on and, when
+// this engine still owns that seed, starts the mix. yes == 0 leaves it off.
+//
+//export DZAnswerAutoplay
+func DZAnswerAutoplay(yes C.int) {
+	if yes != 0 {
+		_ = config.SaveAutoplay(true)
+		if id, req := takeAutoplayOffer(); req != nil {
+			go engineRefillFrom(deezer.Track{ID: id}, req)
+		}
+		return
+	}
+	clearAutoplayOffer()
+	_ = config.MarkAutoplayOffered()
+}
+
 //export DZSetCrossfadeMS
 func DZSetCrossfadeMS(ms C.int) { withPlayer(func(p *audio.Player) { p.SetCrossfadeMS(int(ms)) }) }
 
@@ -1352,64 +1551,28 @@ func DZSleepTimerRemainingMS() C.longlong {
 }
 
 // DZPreload resolves a track and preloads it for a gapless/crossfaded
-// transition after the current track ends.
+// transition after the current track ends. Blocking. A call made while a DZPlay is
+// still resolving is meant for the track after that one, and waits for it. The
+// preload is dropped if, by the time it is resolved, the engine queue says that
+// another track comes next.
 //
 //export DZPreload
 func DZPreload(trackID *C.char, durationMS C.longlong) {
-	mu.Lock()
-	c := client
-	p := player
-	mu.Unlock()
-	if c == nil || p == nil {
-		return
-	}
-	id := C.GoString(trackID)
-	plan, err := preparePlan(c, id)
-	if err != nil {
-		return
-	}
-	p.Preload(plan, int64(durationMS))
-	// Stash the armed track's identity so a gapless promote can move now-playing
-	// onto it even when the GUI never syncs its queue into engineQ. DZPreload is
-	// fully synchronous — the resolve runs on the caller's thread and nothing is
-	// armed after it returns — so no generation counter is needed to pair the
-	// stash with the player's preload.
-	setPreloadedTrack(deezer.Track{ID: id, DurationMS: int64(durationMS)})
+	_ = preloadTrack(C.GoString(trackID), int64(durationMS))
 }
 
 // DZPlayEpisode resolves + plays a podcast episode (plain, unencrypted stream).
-// Mirrors DZPlay's now-playing pattern: sets the episode as the current track
-// immediately (with id + duration), then asynchronously enriches title / podcast
-// name / artwork via the REST /episode endpoint.
+// Mirrors DZPlay, return value included: it sets the episode as the current track
+// at once (with id + duration), then enriches title / podcast name / artwork
+// asynchronously via the REST /episode endpoint. It returns 0, and leaves everything
+// as it is, while a Connect device is connected.
 //
 //export DZPlayEpisode
 func DZPlayEpisode(episodeID *C.char, durationMS C.longlong) C.int {
-	// A fresh user play supersedes any in-flight async auto-advance resolve. (B3)
-	playSeq.Add(1)
-	mu.Lock()
-	c := client
-	p := player
-	mu.Unlock()
-	if c == nil || p == nil {
-		return 0
+	if started(playEpisode(C.GoString(episodeID), int64(durationMS))) {
+		return 1
 	}
-	id := C.GoString(episodeID)
-	plan, err := c.PodcastEpisodeStream(id)
-	if err != nil {
-		return 0
-	}
-	noteTrackTransition(p) // record the outgoing listen before the swap
-	if err := p.Play(plan, int64(durationMS)); err != nil {
-		return 0
-	}
-	clearPreloadedTrack() // p.Play discarded any pending preload; drop its stash too
-	// Track the now-playing so DZNowPlayingJSON reflects this episode;
-	// enrich with title / podcast name / artwork asynchronously. setCurrentEpisode
-	// (not setCurrentTrack) tags the media kind so this listen lands in history as
-	// Kind="episode" and native history screens replay it via DZPlayEpisode.
-	setCurrentEpisode(deezer.Track{ID: id, DurationMS: int64(durationMS)})
-	go fetchEpisodeMeta(c, id)
-	return 1
+	return 0
 }
 
 // ---- equalizer + mono downmix (v1.7) ----
@@ -1573,26 +1736,70 @@ func DZQueueJSON() *C.char {
 // would keep playing a track no longer in the queue, desyncing controllers).
 // When routed to a Connect device the edit forwards to it. The version bump +
 // state notify let a GUI resync its Up-Next via DZQueueVersion/DZQueueJSON.
+// Returns 1 when the row was removed, 0 when the index is refused (out of
+// range, or the playing row). Callers that still declare this as void ignore
+// the value; a following DZQueueJSON shows whether the row is gone.
 //
 //export DZQueueRemove
-func DZQueueRemove(i C.int) { _ = engineQueueRemove(int(i)) }
+func DZQueueRemove(i C.int) C.int {
+	if engineQueueRemove(int(i)) != nil {
+		return 0
+	}
+	return 1
+}
 
 // DZQueueMove reorders the engine queue, moving the track at `from` to `to`. The
 // cursor, history and shuffle cycle follow the moved track (queue.Move), so what
 // is audible never changes; from == to is a no-op. Forwards to a routed Connect
-// device. Bumps the version + notifies for GUI resync.
+// device. Bumps the version + notifies for GUI resync. Returns 1 when the
+// move was accepted (including from == to), 0 when an index is out of range.
 //
 //export DZQueueMove
-func DZQueueMove(from, to C.int) { _ = engineQueueMove(int(from), int(to)) }
+func DZQueueMove(from, to C.int) C.int {
+	if engineQueueMove(int(from), int(to)) != nil {
+		return 0
+	}
+	return 1
+}
 
 // DZQueueInsertNext splices tracks into the engine queue right after the playing
 // row ("play next"), for the GUI Up-Next editor. js is a single wire track
 // object {...} or a JSON array [...] of them (same shape every list call
 // returns; only id is required). A preloaded next is dropped (the upcoming track
 // changed) and the version bumps + state notifies for GUI/controller resync.
+// Returns 1 when the insert landed, 0 when the payload is empty or the device
+// refused it. Callers that still declare this as void ignore the value.
 //
 //export DZQueueInsertNext
-func DZQueueInsertNext(js *C.char) { engineQueueInsertNext(tracksFromInsertJSON(C.GoString(js))) }
+func DZQueueInsertNext(js *C.char) C.int {
+	if engineQueueInsertNext(tracksFromInsertJSON(C.GoString(js))) != nil {
+		return 0
+	}
+	return 1
+}
+
+// DZQueueAdd appends id, or inserts it after the playing row when next is 1.
+// While a device is connected the edit is forwarded and the local queue is left
+// as the list this device is streaming. Returns 1 on success, 0 on failure.
+//
+//export DZQueueAdd
+func DZQueueAdd(id *C.char, next C.int) C.int {
+	if engineQueueAdd(C.GoString(id), next != 0) != nil {
+		return 0
+	}
+	return 1
+}
+
+// DZQueueJump plays the queue row i. While a device is connected the jump is
+// forwarded to that device. Returns 1 on success, 0 on failure.
+//
+//export DZQueueJump
+func DZQueueJump(i C.int) C.int {
+	if engineQueueJump(int(i)) != nil {
+		return 0
+	}
+	return 1
+}
 
 // ---- offline download (cache a full track's ciphertext for zero-network play) ----
 
@@ -1606,6 +1813,13 @@ func DZQueueInsertNext(js *C.char) { engineQueueInsertNext(tracksFromInsertJSON(
 // disk). Requires the media cache enabled (media.json mediaCacheMB>0). Blocking:
 // call it off the UI thread. Release the result with DZFree.
 //
+// The failures a GUI can act on also carry a stable "code" next to "error":
+// "cache_off" (no cache attached), "busy" (the track is being stored right now,
+// usually because it is playing), "too_large" (it can never fit the cache
+// budget), "full" (the tracks already kept offline leave no room for it) and
+// "not_cacheable" (preview, unencrypted or replaced track). Any other error
+// (network, login) has the message alone.
+//
 //export DZDownloadForOffline
 func DZDownloadForOffline(trackID *C.char) *C.char {
 	id := C.GoString(trackID)
@@ -1614,7 +1828,9 @@ func DZDownloadForOffline(trackID *C.char) *C.char {
 	}
 	mc := curMediaCache()
 	if mc == nil {
-		return jsonStr(nil, errors.New("media cache disabled (set mediaCacheMB in media.json)"))
+		// Not recorded as the last cache error: it would hide the reason the
+		// cache is off, when there is one.
+		return jsonStr(offlineFailure(errCacheOff), nil)
 	}
 	c := curClient()
 	if c == nil {
@@ -1622,7 +1838,9 @@ func DZDownloadForOffline(trackID *C.char) *C.char {
 	}
 	key, fetched, err := c.CacheTrack(id, mc)
 	if err != nil {
-		return jsonStr(nil, err)
+		odlog.Warn("offline download of %s: %v", id, err)
+		noteCacheError(err)
+		return jsonStr(offlineFailure(err), nil)
 	}
 	status := "cached"
 	if fetched {

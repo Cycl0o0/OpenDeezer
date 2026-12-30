@@ -122,5 +122,29 @@
             <string>يتلاشى ويتوقف مؤقتًا بعد %d دقيقة.</string>
         </dict>
     </dict>
+    <key>%d plays</key>
+    <dict>
+        <key>NSStringLocalizedFormatKey</key>
+        <string>%#@v@</string>
+        <key>v</key>
+        <dict>
+            <key>NSStringFormatSpecTypeKey</key>
+            <string>NSStringPluralRuleType</string>
+            <key>NSStringFormatValueTypeKey</key>
+            <string>d</string>
+            <key>zero</key>
+            <string>%d مرة تشغيل</string>
+            <key>one</key>
+            <string>%d مرة تشغيل</string>
+            <key>two</key>
+            <string>%d مرتا تشغيل</string>
+            <key>few</key>
+            <string>%d مرات تشغيل</string>
+            <key>many</key>
+            <string>%d مرة تشغيل</string>
+            <key>other</key>
+            <string>%d مرة تشغيل</string>
+        </dict>
+    </dict>
 </dict>
 </plist>

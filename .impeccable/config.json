@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "internal/control/webui/remote.html"
+        ],
+        "createdAt": "2026-12-28T06:31:20.664Z",
+        "reason": "Referent decision: #A238FF is the documented Deezer brand accent in gui/android/README.md, gui/windows/README.md and gui/kde/README.md. The remote's slider uses this accent to show its current value."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "internal/control/webui/remote.html"
+        ],
+        "createdAt": "2026-12-28T07:14:22.465Z",
+        "reason": "Referent: artwork is a detached Image appended only after onload, with a music note placeholder on missing cover."
+      }
+    ]
+  }
+}

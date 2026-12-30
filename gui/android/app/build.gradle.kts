@@ -41,8 +41,8 @@ android {
         applicationId = "fr.cyclooo.opendeezer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 29
-        versionName = "4.0.0"
+        versionCode = 30
+        versionName = "4.1.0"
         buildConfigField("boolean", "ENABLE_UPSTREAM_UPDATES", upstreamUpdatesEnabled.toString())
     }
 
@@ -189,4 +189,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // JVM unit tests (./gradlew testMobileDebugUnitTest).
+    testImplementation("junit:junit:4.13.2")
 }

@@ -13,7 +13,14 @@
 "About OpenDeezer" = "À propos d'OpenDeezer";
 "Settings…" = "Paramètres…";
 "Log in / Switch account…" = "Se connecter / Changer de compte…";
-"Settings" = "Paramètres";
+"Sign Out…" = "Se déconnecter…";
+"Sign out of OpenDeezer?" = "Se déconnecter d'OpenDeezer ?";
+"Playback stops and this Mac forgets your Deezer login. You will need to log in again to listen." = "La lecture s'arrête et ce Mac oublie votre connexion Deezer. Vous devrez vous reconnecter pour écouter.";
+"Sign Out" = "Se déconnecter";
+"Your login is still saved" = "Votre connexion est toujours enregistrée";
+"OpenDeezer couldn't delete your saved login, so it will sign in again the next time it opens. Delete this file to stay signed out: %@" = "OpenDeezer n'a pas pu supprimer votre connexion enregistrée et se reconnectera donc à sa prochaine ouverture. Supprimez ce fichier pour rester déconnecté : %@";
+"Your login is still set" = "Votre connexion est toujours définie";
+"OpenDeezer was started with a login in the DEEZER_ARL environment variable, so it will sign in again the next time it opens. Remove that variable to stay signed out." = "OpenDeezer a été lancé avec une connexion dans la variable d'environnement DEEZER_ARL et se reconnectera donc à sa prochaine ouverture. Retirez cette variable pour rester déconnecté.";
 
 /* Update banner */
 "OpenDeezer %@ is available" = "OpenDeezer %@ est disponible";
@@ -68,15 +75,11 @@
 /* Playlist grid + create/rename/delete */
 "New Playlist" = "Nouvelle playlist";
 "Open" = "Ouvrir";
-"Rename…" = "Renommer…";
 "Delete…" = "Supprimer…";
 "Playlist name" = "Nom de la playlist";
 "Create" = "Créer";
 "Cancel" = "Annuler";
-"Name your new playlist." = "Nommez votre nouvelle playlist.";
-"Rename Playlist" = "Renommer la playlist";
 "Save" = "Enregistrer";
-"Enter a new name." = "Saisissez un nouveau nom.";
 "Delete “%@”?" = "Supprimer « %@ » ?";
 "Delete" = "Supprimer";
 "This can't be undone." = "Cette action est irréversible.";
@@ -93,7 +96,6 @@
 "Normal · MP3 128" = "Normale · MP3 128";
 "High · MP3 320" = "Haute · MP3 320";
 "HiFi · FLAC lossless" = "HiFi · FLAC sans perte";
-"Applied immediately and on next launch." = "Appliqué immédiatement et au prochain lancement.";
 "Output Device" = "Périphérique de sortie";
 "System Default" = "Par défaut du système";
 "%@ (System Default)" = "%@ (par défaut du système)";
@@ -119,13 +121,11 @@
 /* Settings — remote control */
 "Remote control" = "Contrôle à distance";
 "Lets other devices control playback over the network." = "Permet à d'autres appareils de contrôler la lecture sur le réseau.";
-"Enable" = "Activer";
 "Allow on local network (LAN)" = "Autoriser sur le réseau local (LAN)";
 "Access token" = "Jeton d'accès";
 "None" = "Aucun";
 "Phone Remote" = "Télécommande téléphone";
 "Scan with your phone (same Wi-Fi), then enter the code." = "Scannez avec votre téléphone (même Wi-Fi), puis saisissez le code.";
-"Stored in %@" = "Enregistré dans %@";
 
 /* Settings — sleep timer captions */
 "Playback pauses when the current track ends." = "La lecture se met en pause à la fin du titre en cours.";
@@ -186,6 +186,7 @@
 
 /* AppState — status / errors / list subtitles */
 "Login failed — invalid or expired ARL." = "Échec de la connexion — ARL non valide ou expiré.";
+"Your saved login could not be read: the system's keychain may be locked." = "Impossible de lire votre connexion enregistrée : le trousseau du système est peut-être verrouillé.";
 "OpenDeezer %@ is available." = "OpenDeezer %@ est disponible.";
 "You're up to date." = "Vous êtes à jour.";
 "plan" = "offre";
@@ -201,6 +202,9 @@
 "No Internet Connection" = "Pas de connexion Internet";
 "Check your connection and try again." = "Vérifiez votre connexion et réessayez.";
 "Retry" = "Réessayer";
+"Couldn't play this track" = "Impossible de lire ce titre";
+"Couldn't update the queue" = "Impossible de mettre la file à jour";
+"Couldn't load this list" = "Impossible de charger cette liste";
 
 /* Downloads + preview + free tier */
 "Downloads" = "Téléchargements";
@@ -209,7 +213,6 @@
 "Choose…" = "Choisir…";
 "Choose" = "Choisir";
 "Requires a paid Deezer plan" = "Nécessite un abonnement Deezer payant";
-"Downloading “%@”…" = "Téléchargement de « %@ »…";
 "Saved “%@”" = "« %@ » enregistré";
 "Download failed." = "Échec du téléchargement.";
 "Preview" = "Extrait";
@@ -230,11 +233,17 @@
 "Download playlist" = "Télécharger la playlist";
 "History" = "Historique";
 "Last 30 days" = "30 derniers jours";
+"Last 7 days" = "7 derniers jours";
+"All time" = "Depuis le début";
+"Period" = "Période";
+"Export…" = "Exporter…";
+"Export failed" = "Échec de l'export";
+"Couldn't save to %@" = "Impossible d'enregistrer dans %@";
 "No listening history yet" = "Aucun historique d'écoute pour le moment";
 "Nothing in the queue" = "Aucun titre dans la file d'attente";
 "Offline download failed." = "Échec du téléchargement hors ligne.";
 "On" = "Activé";
-"On-disk cache for streamed audio (0 = off). Applies at next launch." = "Cache sur disque pour l'audio en streaming (0 = désactivé). Prend effet au prochain démarrage.";
+"On-disk cache for streamed audio (0 = off). Applies immediately." = "Cache sur disque pour l'audio en streaming (0 = désactivé). Prend effet immédiatement.";
 "One" = "Un";
 "Play a track and it'll show up here." = "Lancez un titre et il apparaîtra ici.";
 "Play next" = "Lire ensuite";
@@ -243,7 +252,6 @@
 "Recently played" = "Écoutés récemment";
 "Remove from queue" = "Retirer de la file d'attente";
 "Repeat" = "Répéter";
-"Saved %1$d, %2$d failed" = "%1$d enregistrés, %2$d échoués";
 "Saving “%@” for offline…" = "Enregistrement de « %@ » hors ligne…";
 "Start radio" = "Lancer la radio";
 "Stream cache" = "Cache de streaming";
@@ -257,6 +265,18 @@
 "Resume %@" = "Reprendre %@";
 "Couldn't resume" = "Impossible de reprendre";
 "The saved session couldn't be started." = "La session enregistrée n'a pas pu démarrer.";
+"Dismiss" = "Ignorer";
+"Remove from List" = "Retirer de la liste";
+"Keep the files and remove this entry." = "Conserver les fichiers et retirer cette entrée.";
+
+/* Playlist order */
+"Move song" = "Déplacer le morceau";
+"Move song…" = "Déplacer le morceau…";
+"New position" = "Nouvelle position";
+"You can’t move songs in a playlist with repeated tracks." = "Impossible de déplacer un morceau dans une playlist qui contient des doublons.";
+"The playlist changed. Review the order before moving a song." = "La playlist a changé. Vérifiez l’ordre des morceaux avant d’en déplacer un.";
+"You can’t edit this playlist." = "Vous ne pouvez pas modifier cette playlist.";
+"Couldn't delete the saved session" = "Impossible de supprimer la session enregistrée";
 "Who's listening?" = "Qui écoute ?";
 "Kids" = "Enfant";
 "Admin" = "Admin";
@@ -274,5 +294,287 @@
 "%@ stored" = "%@ stockés";
 "Remove" = "Retirer";
 "Clear cache" = "Vider le cache";
+"Clear cache?" = "Vider le cache ?";
+"Cached tracks and offline collections will be deleted for every profile on this Mac." = "Les titres en cache et les collections hors ligne seront supprimés pour tous les profils de ce Mac.";
 "Pairing required" = "Appairage requis";
-"This device requires pairing. This computer cannot enter a pairing code." = "Cet appareil exige un appairage. Cet ordinateur ne peut pas saisir de code d'appairage.";
+
+"Couldn't confirm the change." = "Impossible de confirmer la modification.";
+"No saved albums, artists or playlists." = "Aucun album, artiste ou playlist enregistré.";
+
+/* Playlist settings */
+"Edit Playlist…" = "Modifier la playlist…";
+"Edit Playlist" = "Modifier la playlist";
+"Description" = "Description";
+"Visibility" = "Visibilité";
+"Private" = "Privée";
+"Public" = "Publique";
+"Collaborative" = "Collaborative";
+"Reload" = "Recharger";
+"Couldn’t load playlist settings." = "Impossible de charger les paramètres de la playlist.";
+"Only the owner can edit this playlist." = "Seul le propriétaire peut modifier cette playlist.";
+"This playlist changed. Reload to replace your draft with the latest settings." = "Cette playlist a changé. Rechargez-la pour remplacer votre brouillon par les derniers paramètres.";
+"Check Playlists before trying again. Deezer didn’t confirm the change." = "Deezer n’a pas confirmé le changement. Vérifiez vos playlists avant de réessayer.";
+
+/* Save music and review repeated tracks */
+"Playlist created" = "Playlist créée";
+"Added to playlist" = "Ajout à la playlist effectué";
+"Playlist created. Check its tracks before adding them again." = "Playlist créée. Vérifiez son contenu avant d’ajouter à nouveau les titres.";
+"The selection or playlist changed. Open the picker again." = "La sélection ou la playlist a changé. Rouvrez le sélecteur.";
+"You can’t add tracks to this playlist." = "Vous ne pouvez pas ajouter de titres à cette playlist.";
+"Couldn’t read the complete selection." = "Impossible de lire la sélection en entier.";
+"Save queue as playlist" = "Enregistrer la file d’attente en playlist";
+
+/* Names read by VoiceOver */
+"Pause" = "Pause";
+"Volume" = "Volume";
+"Playback position" = "Position de lecture";
+"%@ of %@" = "%@ sur %@";
+"Account" = "Compte";
+"QR code with the address of the remote" = "Code QR avec l'adresse de la télécommande";
+"Back" = "Retour";
+"Saving…" = "Enregistrement…";
+"Repeated tracks: %d" = "Répétitions : %d";
+"Some tracks are already in the playlist or appear more than once in your selection. Add every occurrence in order?" = "Certains titres figurent déjà dans la playlist ou apparaissent plusieurs fois dans votre sélection. Ajouter toutes les occurrences dans l’ordre ?";
+"Keep repeats" = "Garder les répétitions";
+"Editable playlists" = "Playlists modifiables";
+"Couldn’t load your playlists." = "Impossible de charger vos playlists.";
+"No editable playlists." = "Aucune playlist modifiable.";
+"Add album to playlist…" = "Ajouter l’album à une playlist…";
+"Save queue…" = "Enregistrer la file…";
+
+/* Flow */
+"Flow preferences saved." = "Préférences Flow enregistrées.";
+"Could not confirm the Flow change." = "Modification de Flow non confirmée.";
+"Could not load Flow settings." = "Impossible de charger les réglages de Flow.";
+"This mix has no adjustable groups." = "Ce mix ne propose aucun groupe réglable.";
+"Edited" = "Modifié";
+"Used by Flow" = "Sélection de Flow";
+"Outside this mix" = "Hors de ce mix";
+"Block this track from recommendations?" = "Exclure ce titre des recommandations ?";
+"Reset all group changes for this mix?" = "Réinitialiser tous les groupes de ce mix ?";
+"Allow this track in recommendations again?" = "Autoriser à nouveau ce titre dans les recommandations ?";
+"No mix available" = "Aucun mix disponible";
+"Flow mixes" = "Mix Flow";
+"Flow settings…" = "Réglages de Flow…";
+"New Flow" = "Nouveau Flow";
+"Reset groups" = "Réinitialiser les groupes";
+"Block track" = "Exclure le titre";
+"Allow track" = "Autoriser le titre";
+"Block from recommendations…" = "Exclure des recommandations…";
+"Allow in recommendations…" = "Autoriser dans les recommandations…";
+"The queue changed. Open Flow again." = "La file a changé. Rouvrez Flow.";
+"Play Flow on this Mac to keep the mix going." = "Pour que le mix continue, écoutez Flow sur ce Mac.";
+"Reset groups…" = "Réinitialiser les groupes…";
+
+"This device requires pairing. Turn on the phone remote there and type its 6-digit code:" = "Cet appareil exige un appairage. Activez-y la télécommande du téléphone et saisissez son code à 6 chiffres :";
+"That code was not accepted. Check that the phone remote is on there and type the code it shows now." = "Ce code n'a pas été accepté. Vérifiez que la télécommande du téléphone y est activée et saisissez le code qu'elle affiche maintenant.";
+"Require pairing" = "Exiger l'appairage";
+"Other devices need the 6-digit code from the phone remote before they can control this one. A pairing lasts 12 hours and ends when this app restarts." = "Les autres appareils doivent saisir le code à 6 chiffres de la télécommande du téléphone avant de pouvoir contrôler celui-ci. Un appairage dure 12 heures et prend fin au redémarrage de l'application.";
+"These songs are kept on this device and play without a connection." = "Ces titres sont conservés sur cet appareil et se lisent sans connexion.";
+"Autoplay" = "Lecture automatique";
+"Keep playing similar tracks when the queue ends." = "Continuer avec des titres semblables quand la file se termine.";
+"The queue ended" = "La file est terminée";
+"Play similar tracks?" = "Lire des titres semblables ?";
+"Not now" = "Pas maintenant";
+"Couldn't find similar tracks" = "Aucun titre semblable";
+"Copy link" = "Copier le lien";
+"Share" = "Partager";
+"Link copied" = "Lien copié";
+"That link could not be opened" = "Ce lien n'a pas pu être ouvert";
+
+/* Library files */
+"Library files" = "Fichiers de la bibliothèque";
+"Export liked songs" = "Exporter les titres favoris";
+"Save them as CSV, M3U, or JSON" = "Les enregistrer en CSV, M3U ou JSON";
+"Back up the library" = "Sauvegarder la bibliothèque";
+"Liked songs and playlists in one file" = "Titres favoris et playlists dans un seul fichier";
+"Import a playlist" = "Importer une playlist";
+"Preview the file, then save it" = "Voir le fichier, puis l'enregistrer";
+"Restore a backup" = "Restaurer une sauvegarde";
+"Preview the file, then write it" = "Voir le fichier, puis l'écrire";
+"Export format" = "Format d'export";
+"Matching %1$lld of %2$lld" = "Correspondance %1$lld sur %2$lld";
+"Matched: %lld" = "Correspondances : %lld";
+"Not matched: %lld" = "Sans correspondance : %lld";
+"Playlists: %lld" = "Playlists : %lld";
+"Liked songs: %lld" = "Titres favoris : %lld";
+"%1$@ (%2$lld)" = "%1$@ (%2$lld)";
+"That file could not be read." = "Ce fichier n'a pas pu être lu.";
+"That format is not CSV, M3U, or JSON." = "Ce format n'est pas CSV, M3U ou JSON.";
+"Nothing matched." = "Aucune correspondance.";
+"Not logged in." = "Pas connecté.";
+"The account changed. Nothing more was written." = "Le compte a changé. Rien de plus n'a été écrit.";
+"Canceled." = "Annulé.";
+"That could not be written." = "Écriture impossible.";
+"Nothing is written until you confirm." = "Rien n'est écrit tant que vous ne confirmez pas.";
+"What was already written stays. Retry continues from the item that failed." = "Ce qui est déjà écrit reste. Une nouvelle tentative reprend à l'élément qui a échoué.";
+"Saved the playlist." = "Playlist enregistrée.";
+"Restored liked songs and playlists." = "Titres favoris et playlists restaurés.";
+"Nothing to write." = "Rien à écrire.";
+"Exported %lld liked songs." = "%lld titres favoris exportés.";
+"Backed up liked songs and playlists." = "Bibliothèque sauvegardée.";
+"Restore" = "Restaurer";
+"Writing…" = "Écriture…";
+"Reading the file." = "Lecture du fichier.";
+"Close" = "Fermer";
+"Unknown" = "Inconnu";
+
+/* Offline collections */
+"%@ needed · %@ available" = "%@ requis · %@ disponibles";
+"%d of %d tracks · %@" = "%d sur %d titres · %@";
+"%d rows · %d cached · %d missing" = "%d lignes · %d en cache · %d à récupérer";
+"Another download is running." = "Un autre téléchargement est en cours.";
+"Checking download size…" = "Calcul de la taille…";
+"Could not verify the download size." = "Taille du téléchargement inconnue.";
+"Download cancelled" = "Téléchargement annulé";
+"Download failed. Refresh to retry." = "Échec du téléchargement. Actualisez pour réessayer.";
+"Download finished" = "Téléchargement terminé";
+"Downloading…" = "Téléchargement…";
+"No saved collections" = "Aucune collection enregistrée";
+"Not enough cache space" = "Espace de cache insuffisant";
+"Offline collections" = "Collections hors ligne";
+"Pending" = "En attente";
+"Remove saved list?" = "Retirer cette liste hors ligne ?";
+"Save offline…" = "Enregistrer hors connexion…";
+"Shared tracks stay available." = "Les titres partagés restent disponibles.";
+"Sign in to access saved lists" = "Connectez-vous pour accéder aux listes enregistrées";
+"Skipped: %d" = "Ignorés : %d";
+"This estimate expired. Check again." = "Estimation expirée. Relancez le calcul.";
+"Turn on the stream cache in Settings." = "Activez le cache audio dans les réglages.";
+"Choose Save offline on an album, playlist or Liked Songs." = "Choisissez Enregistrer hors connexion dans un album, une playlist ou vos titres favoris.";
+"Unavailable offline" = "Indisponible hors ligne";
+
+/* Flow recommendations */
+"Allow artist" = "Autoriser l’artiste";
+"Allow this artist in recommendations again?" = "Autoriser à nouveau cet artiste dans les recommandations ?";
+"Block artist" = "Bloquer l’artiste";
+"Block this artist from recommendations?" = "Exclure cet artiste des recommandations ?";
+"Change unconfirmed. Check the list again." = "Modification non confirmée. Revérifiez la liste.";
+"Could not load recommendations." = "Impossible de charger les recommandations.";
+"Excluded artists" = "Artistes exclus";
+"Excluded tracks" = "Titres exclus";
+"Included artists" = "Artistes inclus";
+"Row %d" = "Ligne %d";
+"Tune my recommendations" = "Ajuster mes recommandations";
+"Recommendation settings saved." = "Préférences de recommandation enregistrées.";
+
+/* Deezer account filter */
+"Filter AI-generated content" = "Filtrer les contenus générés par IA";
+"Loading filter setting…" = "Chargement du réglage du filtre…";
+"This filter applies to your Deezer account." = "Ce filtre s’applique à votre compte Deezer.";
+"Deezer returned a different setting. The switch shows the current value." = "Deezer a renvoyé un réglage différent. L’interrupteur indique la valeur actuelle.";
+"Couldn’t load the filter setting." = "Impossible de charger le réglage du filtre.";
+"Deezer rejected this change. Refresh to check the setting." = "Deezer a refusé la modification. Actualisez pour vérifier le réglage.";
+"The change may have gone through. Refresh to check the setting." = "La modification a peut-être été appliquée. Actualisez pour vérifier le réglage.";
+
+// Podcasts
+"My podcasts" = "Mes podcasts";
+"Latest episodes" = "Derniers épisodes";
+"Follow a show to see new episodes on this Mac." = "Suivez une émission pour voir ses nouveaux épisodes sur ce Mac.";
+"Some shows couldn’t load. Refresh to try again." = "Certaines émissions n’ont pas pu être chargées. Actualisez pour réessayer.";
+"No episodes yet" = "Aucun épisode pour le moment";
+"Follow" = "Suivre";
+"Unfollow" = "Ne plus suivre";
+"Played" = "Écouté";
+"Mark as unplayed" = "Marquer comme non écouté";
+"Mark as played" = "Marquer comme écouté";
+"Couldn’t update podcasts" = "Impossible de mettre à jour les podcasts";
+"Back 15 seconds" = "Reculer de 15 secondes";
+"Forward 30 seconds" = "Avancer de 30 secondes";
+
+/* Downloads */
+"Preview only" = "Extrait uniquement";
+"Choose a writable download folder in Settings." = "Choisissez un dossier accessible en écriture dans Réglages.";
+"The profile changed. Sign in again to see downloads." = "Le profil a changé. Reconnectez-vous pour voir les téléchargements.";
+"The queue is full. Remove finished downloads from the list to make space." = "La file est pleine. Retirez les téléchargements terminés pour faire de la place.";
+"Check Downloads before trying again." = "Consultez Téléchargements avant de réessayer.";
+"Refresh to see the latest progress." = "Actualisez pour voir la progression.";
+"Download quality" = "Qualité du téléchargement";
+"Download folder" = "Dossier de téléchargement";
+"Loading…" = "Chargement…";
+"File name" = "Nom du fichier";
+"Artist and title" = "Artiste et titre";
+"Artist / Album / Number and title" = "Artiste / Album / Numéro et titre";
+"Fetch extra tags" = "Charger les métadonnées supplémentaires";
+"Embed lyrics" = "Intégrer les paroles";
+"Replace existing files" = "Remplacer les fichiers existants";
+"Matching files will be overwritten." = "Les fichiers correspondants seront écrasés.";
+"Existing files keep their current quality and tags." = "Les fichiers existants conservent leur qualité et leurs métadonnées.";
+"Track %@" = "Titre %@";
+"No downloads" = "Aucun téléchargement";
+"Choose Download on a track, album or playlist." = "Choisissez Télécharger sur un titre, un album ou une playlist.";
+"%d of %d tracks" = "%d titres sur %d";
+"%d failed" = "Échecs : %d";
+"Show in Finder" = "Afficher dans le Finder";
+"Cancel download" = "Annuler le téléchargement";
+"Playback" = "Lecture";
+"Forward 10 Seconds" = "Avancer de 10 secondes";
+"Back 10 Seconds" = "Reculer de 10 secondes";
+"Increase Volume" = "Augmenter le volume";
+"Decrease Volume" = "Diminuer le volume";
+"Mute" = "Couper le son";
+"Move Up" = "Monter";
+"Move Down" = "Descendre";
+"General" = "Général";
+"Preset" = "Préréglage";
+"Reset" = "Réinitialiser";
+
+/* Albums and songs in detail */
+"EP" = "EP";
+"Single" = "Single";
+"Compilation" = "Compilation";
+"EPs" = "EP";
+"Singles" = "Singles";
+"Compilations" = "Compilations";
+"Go to Album" = "Voir l'album";
+"Song Details" = "Détails du titre";
+"Release date" = "Date de sortie";
+"Track number" = "Numéro de piste";
+"Credits" = "Crédits";
+"Composer" = "Composition";
+"Lyricist" = "Paroles";
+"Producer" = "Production";
+"Lead vocals" = "Chant principal";
+"Mixing" = "Mixage";
+"Mastering" = "Mastering";
+"Couldn't load the details." = "Impossible de charger les détails.";
+"Couldn't open the album" = "Impossible d'ouvrir l'album";
+
+/* Explore */
+"Explore" = "Explorer";
+"Picked by Deezer" = "Choisis par Deezer";
+"Genres" = "Genres";
+"Radios" = "Radios";
+"Nothing to explore right now." = "Rien à explorer pour le moment.";
+"Show All" = "Tout afficher";
+"Recent Searches" = "Recherches récentes";
+"Nothing found." = "Aucun résultat.";
+"Couldn't search." = "Impossible de lancer la recherche.";
+
+/* Settings: listening privacy, pairing */
+"Listening privacy" = "Confidentialité de l’écoute";
+"Private listening" = "Écoute privée";
+"Private listening pauses Last.fm, ListenBrainz and Discord. Local history stays on." = "L’écoute privée suspend le partage avec Last.fm, ListenBrainz et Discord. L’historique local reste actif.";
+"Set up Last.fm in the terminal app first." = "Configurez d'abord Last.fm dans l'application du terminal.";
+"More" = "Plus";
+"Connect" = "Connecter";
+"ListenBrainz user token" = "Jeton d'utilisateur ListenBrainz";
+"Couldn't save this. Check your account and settings." = "Impossible d'enregistrer. Vérifiez votre compte et vos réglages.";
+"Code for other devices: %@" = "Code pour les autres appareils : %@";
+"Find devices" = "Trouver les appareils";
+"With Tailscale, Connect lists the players below instead of searching your network." = "Avec Tailscale, Connect affiche les lecteurs ci-dessous au lieu de chercher sur votre réseau.";
+"On this network" = "Sur ce réseau";
+"Address of a player" = "Adresse d'un lecteur";
+"Add" = "Ajouter";
+"Type the full HTTPS address the player shows." = "Saisissez l'adresse HTTPS complète affichée par le lecteur.";
+"Partly set by environment variables." = "Réglé en partie par des variables d'environnement.";
+"Not reachable" = "Injoignable";
+"Paired" = "Appairé";
+"Asks for a pairing code" = "Demande un code d'appairage";
+"Players in your tailnet" = "Lecteurs de votre tailnet";
+"No players yet. Add one in Settings, under Remote control." = "Aucun lecteur pour l'instant. Ajoutez-en un dans les Paramètres, sous « Contrôle à distance ».";
+"Open pairing on the player and type its 6-digit code:" = "Ouvrez l'appairage sur le lecteur et saisissez son code à 6 chiffres :";
+"That code was not accepted. Open pairing on the player again and type the new code." = "Ce code n'a pas été accepté. Rouvrez l'appairage sur le lecteur et saisissez le nouveau code.";
+"Over Tailscale you control what a player is playing. Choose the songs on the player itself." = "Avec Tailscale, vous contrôlez ce que joue un lecteur. Choisissez les titres sur le lecteur lui-même.";
+"Over Tailscale you control what a player is playing. Its settings decide whether you may also choose the songs." = "Avec Tailscale, vous contrôlez ce que joue un lecteur. Ses paramètres déterminent si vous pouvez aussi choisir les titres.";
+"This player chooses its own songs" = "Ce lecteur choisit lui-même ses titres";

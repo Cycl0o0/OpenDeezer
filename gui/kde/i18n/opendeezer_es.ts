@@ -2,6 +2,37 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es_ES">
 <context>
+    <name>HistoryPeriod</name>
+    <message>
+        <source>Period</source>
+        <translation>Período</translation>
+    </message>
+    <message>
+        <source>Last 7 days</source>
+        <translation>Últimos 7 días</translation>
+    </message>
+    <message>
+        <source>Last 30 days</source>
+        <translation>Últimos 30 días</translation>
+    </message>
+    <message>
+        <source>All time</source>
+        <translation>Todo el historial</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>Exportar…</translation>
+    </message>
+    <message>
+        <source>Export listening history</source>
+        <translation>Exportar el historial de escucha</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Tabla</translation>
+    </message>
+</context>
+<context>
     <name>LoginDialog</name>
     <message>
         <location filename="../src/logindialog.cpp" line="38"/>
@@ -64,6 +95,10 @@
         <translation>Verificando tu cuenta…</translation>
     </message>
     <message>
+        <source>Check your connection and try again.</source>
+        <translation>Comprueba tu conexión e inténtalo de nuevo.</translation>
+    </message>
+    <message>
         <location filename="../src/logindialog.cpp" line="210"/>
         <source>Login failed — the session was invalid or expired. Please try again.</source>
         <translation>Error al iniciar sesión: la sesión no era válida o había caducado. Inténtalo de nuevo.</translation>
@@ -88,6 +123,38 @@
 </context>
 <context>
     <name>MainWindow</name>
+    <message>
+        <source>Some shows couldn’t load. Refresh to try again.</source>
+        <translation>No se pudieron cargar algunos programas. Actualiza para volver a intentarlo.</translation>
+    </message>
+    <message>
+        <source>My podcasts</source>
+        <translation>Mis podcasts</translation>
+    </message>
+    <message>
+        <source>Latest episodes</source>
+        <translation>Últimos episodios</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <translation>Seguir</translation>
+    </message>
+    <message>
+        <source>Mark as played</source>
+        <translation>Marcar como reproducido</translation>
+    </message>
+    <message>
+        <source>Couldn't play this track</source>
+        <translation>No se pudo reproducir esta canción</translation>
+    </message>
+    <message>
+        <source>Couldn't update the queue</source>
+        <translation>No se pudo actualizar la cola</translation>
+    </message>
+    <message>
+        <source>Couldn't load this list</source>
+        <translation>No se pudo cargar esta lista</translation>
+    </message>
     <message>
         <location filename="../src/mainwindow.cpp" line="424"/>
         <source>Terminal</source>
@@ -244,8 +311,8 @@
     </message>
     <message>
         <location filename="../src/mainwindow.cpp" line="990"/>
-        <source>Edit</source>
-        <translation>Editar</translation>
+        <source>&amp;Edit</source>
+        <translation>&amp;Editar</translation>
     </message>
     <message>
         <location filename="../src/mainwindow.cpp" line="1000"/>
@@ -443,11 +510,6 @@
         <translation>Abrir</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1393"/>
-        <source>Rename…</source>
-        <translation>Cambiar nombre…</translation>
-    </message>
-    <message>
         <location filename="../src/mainwindow.cpp" line="1394"/>
         <source>Delete…</source>
         <translation>Eliminar…</translation>
@@ -461,11 +523,6 @@
         <location filename="../src/mainwindow.cpp" line="1416"/>
         <source>Tracks</source>
         <translation>Canciones</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="1423"/>
-        <source>Albums &amp; Playlists</source>
-        <translation>Álbumes y playlists</translation>
     </message>
     <message>
         <location filename="../src/mainwindow.cpp" line="1485"/>
@@ -539,6 +596,10 @@
         <translation>Volumen</translation>
     </message>
     <message>
+        <source>Your saved login could not be read: the system's wallet may be locked.</source>
+        <translation>No se ha podido leer tu sesión guardada: puede que la cartera del sistema esté bloqueada.</translation>
+    </message>
+    <message>
         <location filename="../src/mainwindow.cpp" line="1727"/>
         <source>Session expired — sign in again</source>
         <translation>La sesión ha caducado: vuelve a iniciar sesión</translation>
@@ -609,14 +670,6 @@
             <numerusform>Éxitos: %n canciones</numerusform>
         </translation>
     </message>
-    <message numerus="yes">
-        <location filename="../src/mainwindow.cpp" line="2079"/>
-        <source>%n playlist(s)</source>
-        <translation>
-            <numerusform>%n playlist</numerusform>
-            <numerusform>%n playlists</numerusform>
-        </translation>
-    </message>
     <message>
         <location filename="../src/mainwindow.cpp" line="2130"/>
         <location filename="../src/mainwindow.cpp" line="3093"/>
@@ -677,34 +730,6 @@
         <translation>Error en la descarga sin conexión</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="2381"/>
-        <source>Downloading album…</source>
-        <translation>Descargando álbum…</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2382"/>
-        <source>Downloading playlist…</source>
-        <translation>Descargando lista de reproducción…</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../src/mainwindow.cpp" line="2396"/>
-        <source>Saved %n track(s) to %1</source>
-        <translation>
-            <numerusform>%n pista guardada en %1</numerusform>
-            <numerusform>%n pistas guardadas en %1</numerusform>
-        </translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2399"/>
-        <source>Saved %1, %2 failed</source>
-        <translation>%1 guardadas, %2 fallidas</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2401"/>
-        <source>Downloaded &quot;%1&quot;: %2 saved, %3 failed.</source>
-        <translation>Se descargó &quot;%1&quot;: %2 guardadas, %3 fallidas.</translation>
-    </message>
-    <message>
         <location filename="../src/mainwindow.cpp" line="2435"/>
         <source>Download playlist</source>
         <translation>Descargar lista de reproducción</translation>
@@ -731,30 +756,9 @@
         <translation>Nombre de la playlist:</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="2510"/>
-        <location filename="../src/mainwindow.cpp" line="2579"/>
-        <source>Couldn&apos;t create playlist</source>
-        <translation>No se pudo crear la playlist</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2513"/>
-        <source>Added to new playlist &quot;%1&quot;</source>
-        <translation>Añadido a la nueva playlist «%1»</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2514"/>
-        <source>Created &quot;%1&quot; but couldn&apos;t add the track</source>
-        <translation>Se creó «%1», pero no se pudo añadir la canción</translation>
-    </message>
-    <message>
         <location filename="../src/mainwindow.cpp" line="2530"/>
         <source>Added to &quot;%1&quot;</source>
         <translation>Añadido a «%1»</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2531"/>
-        <source>Couldn&apos;t add to &quot;%1&quot;</source>
-        <translation>No se pudo añadir a «%1»</translation>
     </message>
     <message>
         <location filename="../src/mainwindow.cpp" line="2547"/>
@@ -765,31 +769,6 @@
         <location filename="../src/mainwindow.cpp" line="2550"/>
         <source>Removed from playlist</source>
         <translation>Se quitó de la playlist</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2581"/>
-        <source>Created &quot;%1&quot;</source>
-        <translation>Se creó «%1»</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2593"/>
-        <source>Rename Playlist</source>
-        <translation>Cambiar nombre de la playlist</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2593"/>
-        <source>New name:</source>
-        <translation>Nuevo nombre:</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2603"/>
-        <source>Renamed to &quot;%1&quot;</source>
-        <translation>Se cambió el nombre a «%1»</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2604"/>
-        <source>Couldn&apos;t rename playlist</source>
-        <translation>No se pudo cambiar el nombre de la playlist</translation>
     </message>
     <message>
         <location filename="../src/mainwindow.cpp" line="2614"/>
@@ -848,6 +827,12 @@
         <translation>Quitar de esta playlist</translation>
     </message>
     <message>
+        <location filename="../src/mainwindow.cpp" line="2461"/>
+        <location filename="../src/mainwindow.cpp" line="2484"/>
+        <source>Collaborative</source>
+        <translation>Colaborativa</translation>
+    </message>
+    <message>
         <location filename="../src/mainwindow.cpp" line="2717"/>
         <location filename="../src/mainwindow.cpp" line="2745"/>
         <location filename="../src/mainwindow.cpp" line="2908"/>
@@ -888,11 +873,6 @@
         <location filename="../src/mainwindow.cpp" line="2996"/>
         <source>Top Artists</source>
         <translation>Artistas principales</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="3044"/>
-        <source>Listening time (last 30 days): %1h %2m</source>
-        <translation>Tiempo de escucha (últimos 30 días): %1 h %2 min</translation>
     </message>
     <message numerus="yes">
         <location filename="../src/mainwindow.cpp" line="3059"/>
@@ -1128,22 +1108,9 @@
         <translation>Las descargas requieren un plan de Deezer de pago</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="2280"/>
-        <source>Downloading…</source>
-        <translation>Descargando…</translation>
-    </message>
-    <message>
         <location filename="../src/mainwindow.cpp" line="2290"/>
         <source>Saved to %1</source>
         <translation>Guardado en %1</translation>
-    </message>
-    <message>
-        <location filename="../src/mainwindow.cpp" line="2292"/>
-        <location filename="../src/mainwindow.cpp" line="2294"/>
-        <location filename="../src/mainwindow.cpp" line="2405"/>
-        <location filename="../src/mainwindow.cpp" line="2407"/>
-        <source>Download failed</source>
-        <translation>Error al descargar</translation>
     </message>
     <message>
         <location filename="../src/mainwindow.cpp" line="1509"/>
@@ -1177,6 +1144,10 @@
     <message>
         <source>Couldn&apos;t resume session</source>
         <translation>No se pudo reanudar la sesión</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t delete the saved session</source>
+        <translation>No se pudo eliminar la sesión guardada</translation>
     </message>
     <message>
         <source>Session resumed</source>
@@ -1243,25 +1214,546 @@
         <translation>Se cambió de perfil, pero no se pudo recordar para el próximo inicio.</translation>
     </message>
     <message>
+        <source>Couldn't save to %1</source>
+        <translation>No se pudo guardar en %1</translation>
+    </message>
+    <message>
+        <source>Listening time: %1h %2m</source>
+        <translation>Tiempo de escucha: %1 h %2 min</translation>
+    </message>
+    <message>
         <source>%1 requires pairing</source>
         <translation>%1 requiere emparejamiento</translation>
     </message>
     <message>
-        <source>%1 requires pairing before it can be controlled over the network. Pair it from the terminal client, or turn off strict pairing on that device.</source>
-        <translation>%1 requiere emparejamiento antes de poder controlarlo por la red. Emparéjalo desde el cliente de terminal o desactiva el emparejamiento estricto en ese dispositivo.</translation>
+        <source>Pairing required</source>
+        <translation>Emparejamiento obligatorio</translation>
+    </message>
+    <message>
+        <source>This device requires pairing. Turn on the phone remote there and type its 6-digit code:</source>
+        <translation>Este dispositivo requiere emparejamiento. Activa allí el control desde el teléfono y escribe su código de 6 dígitos:</translation>
+    </message>
+    <message>
+        <source>That code was not accepted. Check that the phone remote is on there and type the code it shows now.</source>
+        <translation>Ese código no fue aceptado. Comprueba que el control desde el teléfono está activado allí y escribe el código que muestra ahora.</translation>
+    </message>
+    <message>
+        <source>These songs are kept on this device and play without a connection.</source>
+        <translation>Estas canciones están guardadas en este dispositivo y se reproducen sin conexión.</translation>
+    </message>
+<message>
+        <source>Copy link</source>
+        <translation>Copiar enlace</translation>
+    </message>
+    <message>
+        <source>Link copied</source>
+        <translation>Enlace copiado</translation>
+    </message>
+    <message>
+        <source>That link could not be opened</source>
+        <translation>No se pudo abrir ese enlace</translation>
+    </message>
+    <message>
+        <source>QR code with the address of the remote</source>
+        <translation>Código QR con la dirección del mando</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>Navigation</source>
+        <translation>Navegación</translation>
+    </message>
+    <message>
+        <source>Explicit</source>
+        <translation>Contenido explícito</translation>
+    </message>
+    <message>
+        <source>Like</source>
+        <translation>Me gusta</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Anterior</translation>
+    </message>
+    <message>
+        <source>Forward 30 seconds</source>
+        <translation>Avanzar 30 segundos</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Reproducir</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausar</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Siguiente</translation>
+    </message>
+    <message>
+        <source>Offline collections</source>
+        <translation>Colecciones sin conexión</translation>
+    </message>
+    <message>
+        <source>Save offline…</source>
+        <translation>Guardar sin conexión…</translation>
+    </message>
+    <message>
+        <source>Playback position</source>
+        <translation>Posición de reproducción</translation>
+    </message>
+    <message>
+        <source>Now playing: %1</source>
+        <translation>Reproduciendo: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Search</source>
+        <translation>&amp;Buscar</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Couldn’t update podcasts</source>
+        <translation>No se pudieron actualizar los podcasts</translation>
+    </message>
+    <message>
+        <source>Unfollow</source>
+        <translation>Dejar de seguir</translation>
+    </message>
+    <message>
+        <source>Mark as unplayed</source>
+        <translation>Marcar como no reproducido</translation>
+    </message>
+    <message>
+        <source>No shows found</source>
+        <translation>No se encontraron programas</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>Reproducido</translation>
+    </message>
+    <message>
+        <source>Resume at %1</source>
+        <translation>Reanudar %1</translation>
+    </message>
+    <message>
+        <source>Back 15 seconds</source>
+        <translation>Retroceder 15 segundos</translation>
+    </message>
+    <message>
+        <source>&amp;Playback</source>
+        <translation>&amp;Reproducción</translation>
+    </message>
+    <message>
+        <source>Forward 10 seconds</source>
+        <translation>Avanzar 10 segundos</translation>
+    </message>
+    <message>
+        <source>Back 10 seconds</source>
+        <translation>Retroceder 10 segundos</translation>
+    </message>
+    <message>
+        <source>Repeat</source>
+        <translation>Repetir</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desactivado</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Todo</translation>
+    </message>
+    <message>
+        <source>One</source>
+        <translation>Una canción</translation>
+    </message>
+    <message>
+        <source>Increase volume</source>
+        <translation>Subir el volumen</translation>
+    </message>
+    <message>
+        <source>Decrease volume</source>
+        <translation>Bajar el volumen</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Silenciar</translation>
+    </message>
+    <message>
+        <source>Go to Album</source>
+        <translation>Ir al álbum</translation>
+    </message>
+    <message>
+        <source>Song Details</source>
+        <translation>Detalles de la canción</translation>
+    </message>
+    <message>
+        <source>Couldn't open the album</source>
+        <translation>No se pudo abrir el álbum</translation>
+    </message>
+    <message>
+        <source>EPs</source>
+        <translation>EP</translation>
+    </message>
+    <message>
+        <source>Singles</source>
+        <translation>Sencillos</translation>
+    </message>
+    <message>
+        <source>Compilations</source>
+        <translation>Recopilatorios</translation>
+    </message>
+    <message>
+        <source>Explore</source>
+        <translation>Explorar</translation>
+    </message>
+    <message>
+        <source>Picked by Deezer</source>
+        <translation>Elegidos por Deezer</translation>
+    </message>
+    <message>
+        <source>Genres</source>
+        <translation>Géneros</translation>
+    </message>
+    <message>
+        <source>Radios</source>
+        <translation>Radios</translation>
+    </message>
+    <message>
+        <source>Couldn't load results</source>
+        <translation>No se pudieron cargar los resultados</translation>
+    </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>Sin resultados.</translation>
+    </message>
+    <message>
+        <source>Recent searches</source>
+        <translation>Búsquedas recientes</translation>
+    </message>
+    <message>
+        <source>Clear recent searches</source>
+        <translation>Borrar las búsquedas recientes</translation>
+    </message>
+    <message>
+        <source>Artists</source>
+        <translation>Artistas</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Biblioteca</translation>
+    </message>
+    <message>
+        <source>Save album</source>
+        <translation>Guardar álbum</translation>
+    </message>
+    <message>
+        <source>Remove album</source>
+        <translation>Quitar álbum</translation>
+    </message>
+    <message>
+        <source>Follow playlist</source>
+        <translation>Seguir playlist</translation>
+    </message>
+    <message>
+        <source>Unfollow playlist</source>
+        <translation>Dejar de seguir la playlist</translation>
+    </message>
+    <message>
+        <source>Follow artist</source>
+        <translation>Seguir artista</translation>
+    </message>
+    <message>
+        <source>Unfollow artist</source>
+        <translation>Dejar de seguir al artista</translation>
+    </message>
+    <message>
+        <source>No items yet</source>
+        <translation>Todavía no hay elementos</translation>
+    </message>
+    <message>
+        <source>Library unavailable</source>
+        <translation>Biblioteca no disponible</translation>
+    </message>
+    <message>
+        <source>Check your library to confirm the change</source>
+        <translation>Revisa tu biblioteca para confirmar el cambio</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1485"/>
+        <source>Edit Playlist…</source>
+        <translation>Editar playlist…</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3272"/>
+        <source>Edit Playlist</source>
+        <translation>Editar playlist</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3291"/>
+        <source>Private</source>
+        <translation>Privada</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3292"/>
+        <source>Public</source>
+        <translation>Pública</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3295"/>
+        <source>Description</source>
+        <translation>Descripción</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3296"/>
+        <source>Visibility</source>
+        <translation>Visibilidad</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3299"/>
+        <source>Create</source>
+        <translation>Crear</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3299"/>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3300"/>
+        <source>Reload</source>
+        <translation>Volver a cargar</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3356"/>
+        <source>Only the owner can edit this playlist.</source>
+        <translation>Solo el propietario puede editar esta playlist.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3361"/>
+        <source>This playlist changed. Reload to replace your draft with the latest settings.</source>
+        <translation>La playlist ha cambiado. Vuelve a cargarla para sustituir tu borrador por los últimos ajustes.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3369"/>
+        <source>Check Playlists before trying again. Deezer didn’t confirm the change.</source>
+        <translation>Deezer no confirmó el cambio. Revisa tus playlists antes de volver a intentarlo.</translation>
+    </message>
+    <message>
+        <source>Repeated tracks: %1. Keep every occurrence in order?</source>
+        <translation>Pistas repetidas: %1. ¿Conservar todas en orden?</translation>
+    </message>
+    <message>
+        <source>Playlist created. Check its tracks before adding them again.</source>
+        <translation>Playlist creada. Revisa las pistas antes de volver a añadirlas.</translation>
+    </message>
+    <message>
+        <source>The selection changed. Open the picker again.</source>
+        <translation>La selección cambió. Vuelve a abrir el selector.</translation>
+    </message>
+    <message>
+        <source>You can’t add tracks to this playlist.</source>
+        <translation>No puedes añadir pistas a esta playlist.</translation>
+    </message>
+    <message>
+        <source>Couldn’t load all the tracks.</source>
+        <translation>No se pudieron cargar todas las pistas.</translation>
+    </message>
+    <message>
+        <source>Keep repeats</source>
+        <translation>Conservar repeticiones</translation>
+    </message>
+    <message>
+        <source>Save queue…</source>
+        <translation>Guardar cola…</translation>
+    </message>
+    <message>
+        <source>Add album to playlist…</source>
+        <translation>Añadir álbum a una playlist…</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3382"/>
+        <source>Couldn’t load playlist settings.</source>
+        <translation>No se pudo cargar la configuración de la playlist.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3407"/>
+        <source>Playlist created</source>
+        <translation>Playlist creada</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3407"/>
+        <source>Playlist saved</source>
+        <translation>Playlist guardada</translation>
+    </message>
+    <message>
+        <source>Downloads</source>
+        <translation>Descargas</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3858"/>
+        <source>Move song…</source>
+        <translation>Mover canción…</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3869"/>
+        <source>New &amp;position:</source>
+        <translation>Nueva &amp;posición:</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3872"/>
+        <source>Playlist preview</source>
+        <translation>Vista previa de la playlist</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3881"/>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3972"/>
+        <source>Song moved</source>
+        <translation>Canción movida</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="4264"/>
+        <source>Moving songs is unavailable because this playlist has repeats.</source>
+        <translation>No se pueden mover canciones porque esta playlist contiene canciones repetidas.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3938"/>
+        <source>Saving…</source>
+        <translation>Guardando…</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="3962"/>
+        <source>Move unconfirmed. Reload the playlist before editing again.</source>
+        <translation>No se confirmó el cambio de posición. Vuelve a cargar la playlist antes de editarla de nuevo.</translation>
+    </message>
+    <message>
+        <source>The queue ended</source>
+        <translation>La cola terminó</translation>
+    </message>
+    <message>
+        <source>Play similar tracks?</source>
+        <translation>¿Reproducir canciones parecidas?</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Ahora no</translation>
+    </message>
+    <message>
+        <source>Couldn't find similar tracks</source>
+        <translation>No se encontraron canciones parecidas</translation>
+    </message>
+    <message>
+        <source>Not reachable</source>
+        <translation>No disponible</translation>
+    </message>
+    <message>
+        <source>Paired</source>
+        <translation>Emparejado</translation>
+    </message>
+    <message>
+        <source>Asks for a pairing code</source>
+        <translation>Pide un código de emparejamiento</translation>
+    </message>
+    <message>
+        <source>Your Tailscale devices could not be searched.</source>
+        <translation>No se pudo buscar en tus dispositivos Tailscale.</translation>
+    </message>
+    <message>
+        <source>Over Tailscale you control what a player is playing. Its settings decide whether you may also choose the songs.</source>
+        <translation>Con Tailscale controlas lo que está sonando en un reproductor. Sus ajustes deciden si también puedes elegir las canciones.</translation>
+    </message>
+    <message>
+        <source>No players yet. Add one in Settings, under Remote control.</source>
+        <translation>Todavía no hay reproductores. Añade uno en Ajustes, en «Control remoto».</translation>
+    </message>
+    <message>
+        <source>This player chooses its own songs</source>
+        <translation>Este reproductor elige sus propias canciones</translation>
+    </message>
+    <message>
+        <source>Open pairing on the player and type its 6-digit code:</source>
+        <translation>Abre el emparejamiento en el reproductor y escribe su código de 6 dígitos:</translation>
+    </message>
+    <message>
+        <source>That code was not accepted. Open pairing on the player again and type the new code.</source>
+        <translation>El código no se aceptó. Vuelve a abrir el emparejamiento en el reproductor y escribe el código nuevo.</translation>
+    </message>
+    <message>
+        <source>Not while this computer is controlled through Tailscale.</source>
+        <translation>No disponible mientras este ordenador se controla por Tailscale.</translation>
     </message>
 </context>
 <context>
     <name>SettingsDialog</name>
     <message>
+        <source>Filter AI-generated content</source>
+        <translation>Filtrar contenido generado por IA</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Loading filter setting…</source>
+        <translation>Cargando el ajuste del filtro…</translation>
+    </message>
+    <message>
+        <source>Saving…</source>
+        <translation>Guardando…</translation>
+    </message>
+    <message>
+        <source>Deezer returned a different setting. The switch shows the current value.</source>
+        <translation>Deezer devolvió un ajuste distinto. El interruptor muestra el valor actual.</translation>
+    </message>
+    <message>
+        <source>This filter applies to your Deezer account.</source>
+        <translation>Este filtro se aplica a tu cuenta de Deezer.</translation>
+    </message>
+    <message>
+        <source>Couldn’t load the filter setting.</source>
+        <translation>No se pudo cargar el ajuste del filtro.</translation>
+    </message>
+    <message>
+        <source>Deezer rejected this change. Refresh to check the setting.</source>
+        <translation>Deezer rechazó el cambio. Pulsa Actualizar para comprobar el ajuste.</translation>
+    </message>
+    <message>
+        <source>The change may have gone through. Refresh to check the setting.</source>
+        <translation>Es posible que se haya aplicado el cambio. Pulsa Actualizar para comprobar el ajuste.</translation>
+    </message>
+    <message>
+        <source>Tune my recommendations</source>
+        <translation>Ajustar mis recomendaciones</translation>
+    </message>
+    <message>
+        <location filename="../src/settingsdialog.cpp" line="189"/>
+        <source>Listening privacy</source>
+        <translation>Privacidad de escucha</translation>
+    </message>
+    <message>
+        <location filename="../src/settingsdialog.cpp" line="191"/>
+        <source>Private listening</source>
+        <translation>Escucha privada</translation>
+    </message>
+    <message>
+        <location filename="../src/settingsdialog.cpp" line="205"/>
+        <source>Private listening pauses both providers and Discord. Local history stays on. Set up providers in the terminal first. Changes apply immediately.</source>
+        <translation>La escucha privada pausa Last.fm, ListenBrainz y Discord. El historial local sigue activo. Configura primero los servicios en el terminal. Los cambios se aplican de inmediato.</translation>
+    </message>
+    <message>
         <location filename="../src/settingsdialog.cpp" line="162"/>
         <source>OpenDeezer Settings</source>
         <translation>Ajustes de OpenDeezer</translation>
-    </message>
-    <message>
-        <location filename="../src/settingsdialog.cpp" line="168"/>
-        <source>Audio</source>
-        <translation>Audio</translation>
     </message>
     <message>
         <location filename="../src/settingsdialog.cpp" line="171"/>
@@ -1377,14 +1869,9 @@
         <translation> MB</translation>
     </message>
     <message>
-        <location filename="../src/settingsdialog.cpp" line="266"/>
-        <source>Stream cache (MB), 0 = off</source>
-        <translation>Caché de transmisión (MB), 0 = desactivado</translation>
-    </message>
-    <message>
         <location filename="../src/settingsdialog.cpp" line="268"/>
-        <source>Caches decoded streams on disk to avoid re-downloading. Takes effect at the next launch.</source>
-        <translation>Almacena en caché las transmisiones decodificadas en el disco para evitar volver a descargarlas. Se aplica en el próximo inicio.</translation>
+        <source>Caches decoded streams on disk to avoid re-downloading. Applies immediately.</source>
+        <translation>Almacena en caché las transmisiones decodificadas en el disco para evitar volver a descargarlas. Se aplica de inmediato.</translation>
     </message>
     <message>
         <location filename="../src/settingsdialog.cpp" line="336"/>
@@ -1406,11 +1893,6 @@
         <location filename="../src/settingsdialog.cpp" line="392"/>
         <source>Preamp</source>
         <translation>Preamplificador</translation>
-    </message>
-    <message>
-        <location filename="../src/settingsdialog.cpp" line="435"/>
-        <source>Behaviour</source>
-        <translation>Comportamiento</translation>
     </message>
     <message>
         <location filename="../src/settingsdialog.cpp" line="437"/>
@@ -1498,11 +1980,6 @@
         <translation>No se pudo buscar actualizaciones: inténtalo más tarde.</translation>
     </message>
     <message>
-        <location filename="../src/settingsdialog.cpp" line="284"/>
-        <source>Downloads</source>
-        <translation>Descargas</translation>
-    </message>
-    <message>
         <location filename="../src/settingsdialog.cpp" line="287"/>
         <source>Default folder</source>
         <translation>Carpeta predeterminada</translation>
@@ -1521,11 +1998,6 @@
         <location filename="../src/settingsdialog.cpp" line="302"/>
         <source>Download folder</source>
         <translation>Carpeta de descargas</translation>
-    </message>
-    <message>
-        <location filename="../src/settingsdialog.cpp" line="311"/>
-        <source>Ads</source>
-        <translation>Anuncios</translation>
     </message>
     <message>
         <location filename="../src/settingsdialog.cpp" line="313"/>
@@ -1570,8 +2042,8 @@
         <translation>Vaciar la caché sin conexión</translation>
     </message>
     <message>
-        <source>Stream cache is off. Set a size above and restart to enable.</source>
-        <translation>La caché de flujo está desactivada. Define un tamaño arriba y reinicia para activarla.</translation>
+        <source>Stream cache is off. Set a size above to enable it.</source>
+        <translation>La caché de flujo está desactivada. Define un tamaño arriba para activarla.</translation>
     </message>
     <message>
         <source>Cache disabled</source>
@@ -1597,8 +2069,1029 @@
         <translation>Canción %1</translation>
     </message>
     <message>
-        <source>Remove all cached offline tracks from disk?</source>
-        <translation>¿Eliminar del disco todas las canciones en caché sin conexión?</translation>
+        <source>Delete cached tracks and offline collections for every profile on this computer?</source>
+        <translation>¿Eliminar las canciones en caché y las colecciones sin conexión de todos los perfiles de este ordenador?</translation>
+    </message>
+    <message>
+        <source>Require pairing</source>
+        <translation>Exigir emparejamiento</translation>
+    </message>
+    <message>
+        <source>Other devices need the 6-digit code from the phone remote before they can control this one. A pairing lasts 12 hours and ends when this app restarts.</source>
+        <translation>Los demás dispositivos necesitan el código de 6 dígitos del control desde el teléfono antes de poder controlar este. Un emparejamiento dura 12 horas y termina cuando la aplicación se reinicia.</translation>
+    </message>
+    <message>
+        <source>Autoplay</source>
+        <translation>Reproducción automática</translation>
+    </message>
+    <message>
+        <source>Keep playing similar tracks when the queue ends.</source>
+        <translation>Seguir con canciones parecidas cuando termine la cola.</translation>
+    </message>
+    <message>
+        <source>%1 Hz</source>
+        <translation>%1 Hz</translation>
+    </message>
+    <message>
+        <source>Categories</source>
+        <translation>Categorías</translation>
+    </message>
+    <message>
+        <source>Playback</source>
+        <translation>Reproducción</translation>
+    </message>
+    <message>
+        <source>Downloads and cache</source>
+        <translation>Descargas y caché</translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>General</translation>
+    </message>
+    <message>
+        <source>%1:</source>
+        <extracomment>A label in front of its field, with the punctuation of the language.</extracomment>
+        <translation>%1:</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Stream cache</source>
+        <translation>Caché de transmisión</translation>
+    </message>
+    <message>
+        <source>Find devices</source>
+        <translation>Buscar dispositivos</translation>
+    </message>
+    <message>
+        <source>On this network</source>
+        <translation>En esta red</translation>
+    </message>
+    <message>
+        <source>With Tailscale, Connect lists the players below instead of searching your network.</source>
+        <translation>Con Tailscale, Connect muestra los reproductores de abajo en lugar de buscar en tu red.</translation>
+    </message>
+    <message>
+        <source>Search my Tailscale devices</source>
+        <translation>Buscar en mis dispositivos Tailscale</translation>
+    </message>
+    <message>
+        <source>Connect also lists the players it finds among them</source>
+        <translation>Connect también muestra los reproductores que encuentra entre ellos</translation>
+    </message>
+    <message>
+        <source>Players in your tailnet</source>
+        <translation>Reproductores de tu tailnet</translation>
+    </message>
+    <message>
+        <source>Address of a player</source>
+        <translation>Dirección de un reproductor</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Añadir</translation>
+    </message>
+    <message>
+        <source>Type the full HTTPS address the player shows.</source>
+        <translation>Escribe la dirección HTTPS completa que muestra el reproductor.</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t save the setting</source>
+        <translation>No se pudo guardar el ajuste</translation>
+    </message>
+    <message>
+        <source>Partly set by environment variables.</source>
+        <translation>Configurado en parte mediante variables de entorno.</translation>
+    </message>
+    <message>
+        <source>Controlled from</source>
+        <translation>Controlado desde</translation>
+    </message>
+    <message>
+        <source>A phone&apos;s browser</source>
+        <translation>El navegador de un teléfono</translation>
+    </message>
+    <message>
+        <source>Other OpenDeezer apps</source>
+        <translation>Otras aplicaciones OpenDeezer</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>Ambos</translation>
+    </message>
+    <message>
+        <source>Lets your other devices control this computer through Tailscale, after a pairing code. The HTTPS certificate puts this computer&apos;s name in public logs.</source>
+        <translation>Permite que tus otros dispositivos controlen este ordenador por Tailscale, tras un código de emparejamiento. El certificado HTTPS publica el nombre de este ordenador en registros públicos.</translation>
+    </message>
+    <message>
+        <source>Pair a device</source>
+        <translation>Emparejar un dispositivo</translation>
+    </message>
+    <message>
+        <source>Disconnect all devices</source>
+        <translation>Desconectar todos los dispositivos</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Reintentar</translation>
+    </message>
+    <message>
+        <source>Every device has to pair again.</source>
+        <translation>Todos los dispositivos deben emparejarse de nuevo.</translation>
+    </message>
+    <message>
+        <source>Paired devices may also</source>
+        <translation>Los dispositivos emparejados también pueden</translation>
+    </message>
+    <message>
+        <source>See and change Up Next</source>
+        <translation>Ver y cambiar «A continuación»</translation>
+    </message>
+    <message>
+        <source>Choose songs</source>
+        <translation>Elegir las canciones</translation>
+    </message>
+    <message>
+        <source>See what you played</source>
+        <translation>Ver lo que has escuchado</translation>
+    </message>
+    <message>
+        <source>From your library or a search. Another OpenDeezer then plays its own queue here, as on your network.</source>
+        <translation>De tu biblioteca o de una búsqueda. Otro OpenDeezer reproduce entonces aquí su propia cola, como en tu red.</translation>
+    </message>
+    <message>
+        <source>Without these they control what is playing. After a change every device has to pair again.</source>
+        <translation>Sin esto, controlan lo que está sonando. Después de un cambio, todos los dispositivos deben emparejarse de nuevo.</translation>
+    </message>
+    <message>
+        <source>Starting. The first certificate can take a minute.</source>
+        <translation>Iniciando. El primer certificado puede tardar un minuto.</translation>
+    </message>
+    <message>
+        <source>Tailscale does not answer. Check that it is running and that you may use it.</source>
+        <translation>Tailscale no responde. Comprueba que esté en marcha y que tengas permiso para usarlo.</translation>
+    </message>
+    <message>
+        <source>This computer is not connected to Tailscale.</source>
+        <translation>Este ordenador no está conectado a Tailscale.</translation>
+    </message>
+    <message>
+        <source>Tailscale gave no HTTPS certificate. Turn on MagicDNS and HTTPS certificates in your tailnet, and allow yourself to get them on this computer.</source>
+        <translation>Tailscale no ha dado un certificado HTTPS. Activa MagicDNS y los certificados HTTPS en tu tailnet y permite que tu usuario los obtenga en este ordenador.</translation>
+    </message>
+    <message>
+        <source>OpenDeezer cannot use the Tailscale network interface.</source>
+        <translation>OpenDeezer no puede usar la interfaz de red de Tailscale.</translation>
+    </message>
+    <message>
+        <source>Tailscale does not say who owns this computer.</source>
+        <translation>Tailscale no indica de quién es este ordenador.</translation>
+    </message>
+    <message>
+        <source>The name, address or owner of this computer in Tailscale has changed.</source>
+        <translation>El nombre, la dirección o el propietario de este ordenador en Tailscale ha cambiado.</translation>
+    </message>
+    <message>
+        <source>First turn off the local network (LAN) and the phone remote above.</source>
+        <translation>Desactiva primero la red local (LAN) y el control desde el móvil, más arriba.</translation>
+    </message>
+    <message>
+        <source>This computer could not be made a player.</source>
+        <translation>No se pudo convertir este ordenador en un reproductor.</translation>
+    </message>
+    <message>
+        <source>Add this address in the other OpenDeezer, choose it in Connect and type the code. It works once, for five minutes.</source>
+        <translation>Añade esta dirección en el otro OpenDeezer, elígela en Connect y escribe el código. Sirve una sola vez, durante cinco minutos.</translation>
+    </message>
+    <message>
+        <source>Open this address on the phone and type the code. It works once, for five minutes.</source>
+        <translation>Abre esta dirección en el teléfono y escribe el código. Sirve una sola vez, durante cinco minutos.</translation>
+    </message>
+    <message>
+        <source>In another OpenDeezer, add the address without /remote.</source>
+        <translation>En otro OpenDeezer, añade la dirección sin /remote.</translation>
+    </message>
+    <message>
+        <source>This code was used or has expired.</source>
+        <translation>Este código ya se usó o ha caducado.</translation>
+    </message>
+    <message>
+        <source>QR code with the address of the remote</source>
+        <translation>Código QR con la dirección del mando</translation>
+    </message>
+    <message>
+        <source>Not while this computer is controlled through Tailscale.</source>
+        <translation>No disponible mientras este ordenador se controla por Tailscale.</translation>
+    </message>
+</context>
+<context>
+    <name>LibraryFiles</name>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Library files</source>
+        <translation>Archivos de la biblioteca</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Export liked songs</source>
+        <translation>Exportar canciones favoritas</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Save them as CSV, M3U, or JSON</source>
+        <translation>Guardarlas como CSV, M3U o JSON</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Back up the library</source>
+        <translation>Respaldar la biblioteca</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Liked songs and playlists in one file</source>
+        <translation>Canciones favoritas y playlists en un archivo</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Import a playlist</source>
+        <translation>Importar una playlist</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Preview the file, then save it</source>
+        <translation>Ver el archivo y luego guardarlo</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Restore a backup</source>
+        <translation>Restaurar una copia</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Preview the file, then write it</source>
+        <translation>Ver el archivo y luego escribirlo</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Export format</source>
+        <translation>Formato de exportación</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>That file could not be read.</source>
+        <translation>No se pudo leer ese archivo.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>That format is not CSV, M3U, or JSON.</source>
+        <translation>Ese formato no es CSV, M3U ni JSON.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Nothing matched.</source>
+        <translation>Nada coincidió.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Not logged in.</source>
+        <translation>Sesión no iniciada.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>The account changed. Nothing more was written.</source>
+        <translation>La cuenta cambió. No se escribió nada más.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Canceled.</source>
+        <translation>Cancelado.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>That could not be written.</source>
+        <translation>No se pudo escribir.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Nothing is written until you confirm.</source>
+        <translation>No se escribe nada hasta que confirmes.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>What was already written stays. Retry continues from the item that failed.</source>
+        <translation>Lo ya escrito permanece. Reintentar sigue desde el elemento que falló.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Saved the playlist.</source>
+        <translation>Playlist guardada.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Restored liked songs and playlists.</source>
+        <translation>Canciones favoritas y playlists restauradas.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Nothing to write.</source>
+        <translation>Nada que escribir.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Exported %1 liked songs.</source>
+        <translation>Se exportaron %1 canciones favoritas.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Backed up liked songs and playlists.</source>
+        <translation>Canciones favoritas y playlists respaldadas.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Restore</source>
+        <translation>Restaurar</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Writing…</source>
+        <translation>Escribiendo…</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Reading the file.</source>
+        <translation>Leyendo el archivo.</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Unknown</source>
+        <translation>Desconocido</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Playlist</source>
+        <translation>Playlist</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Retry</source>
+        <translation>Reintentar</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Matching %1 of %2</source>
+        <translation>Coincidencias: %1 de %2</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Matched: %1</source>
+        <translation>Coinciden: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Not matched: %1</source>
+        <translation>Sin coincidencia: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Playlists: %1</source>
+        <translation>Playlists: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>Liked songs: %1</source>
+        <translation>Canciones favoritas: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/libraryfiles.cpp" line="1"/>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+</context>
+<context>
+    <name>FlowPage</name>
+    <message>
+        <source>Tune my recommendations</source>
+        <translation>Ajustar mis recomendaciones</translation>
+    </message>
+    <message>
+        <source>Allow in recommendations…</source>
+        <translation>Permitir en las recomendaciones…</translation>
+    </message>
+    <message>
+        <source>Allow this track in recommendations again?</source>
+        <translation>¿Volver a permitir esta canción en las recomendaciones?</translation>
+    </message>
+    <message>
+        <source>Block from recommendations…</source>
+        <translation>Excluir de las recomendaciones…</translation>
+    </message>
+    <message>
+        <source>Block this track from recommendations?</source>
+        <translation>¿Excluir esta canción de las recomendaciones?</translation>
+    </message>
+    <message>
+        <source>Could not confirm the Flow change.</source>
+        <translation>No se pudo confirmar el cambio en Flow.</translation>
+    </message>
+    <message>
+        <source>Could not load Flow settings.</source>
+        <translation>No se pudieron cargar los ajustes de Flow.</translation>
+    </message>
+    <message>
+        <source>Edited</source>
+        <translation>Modificado</translation>
+    </message>
+    <message>
+        <source>Flow mixes</source>
+        <translation>Mezclas de Flow</translation>
+    </message>
+    <message>
+        <source>Flow preferences saved.</source>
+        <translation>Preferencias de Flow guardadas.</translation>
+    </message>
+    <message>
+        <source>Flow settings…</source>
+        <translation>Ajustes de Flow…</translation>
+    </message>
+    <message>
+        <source>New Flow</source>
+        <translation>Nuevo Flow</translation>
+    </message>
+    <message>
+        <source>No mix available</source>
+        <translation>No mix available</translation>
+    </message>
+    <message>
+        <source>Outside this mix</source>
+        <translation>Fuera de esta mezcla</translation>
+    </message>
+    <message>
+        <source>Play Flow on this computer to keep the mix going.</source>
+        <translation>Reproduce Flow en este equipo para que la mezcla continúe.</translation>
+    </message>
+    <message>
+        <source>Recommendations…</source>
+        <translation>Recomendaciones…</translation>
+    </message>
+    <message>
+        <source>Reset all group changes for this mix?</source>
+        <translation>¿Restablecer todos los grupos de esta mezcla?</translation>
+    </message>
+    <message>
+        <source>Reset groups…</source>
+        <translation>Restablecer grupos…</translation>
+    </message>
+    <message>
+        <source>The queue changed. Open Flow again.</source>
+        <translation>La cola cambió. Vuelve a abrir Flow.</translation>
+    </message>
+    <message>
+        <source>This mix has no adjustable groups.</source>
+        <translation>Esta mezcla no tiene grupos ajustables.</translation>
+    </message>
+    <message>
+        <source>Used by Flow</source>
+        <translation>Incluidos en Flow</translation>
+    </message>
+</context>
+<context>
+    <name>OfflineShelf</name>
+    <message>
+        <source>%1 needed · %2 available</source>
+        <translation>%1 necesarios · %2 disponibles</translation>
+    </message>
+    <message>
+        <source>%1 of %2 playable</source>
+        <translation>%1 de %2 disponibles</translation>
+    </message>
+    <message>
+        <source>%1 of %2 tracks · %3</source>
+        <translation>%1 de %2 canciones · %3</translation>
+    </message>
+    <message>
+        <source>%1 rows · %2 cached · %3 missing</source>
+        <translation>%1 filas · %2 en caché · %3 pendientes</translation>
+    </message>
+    <message>
+        <source>Another download is running.</source>
+        <translation>Ya hay una descarga en curso.</translation>
+    </message>
+    <message>
+        <source>Artist</source>
+        <translation>Artista</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Checking download size…</source>
+        <translation>Calculando el tamaño…</translation>
+    </message>
+    <message>
+        <source>Could not verify the download size.</source>
+        <translation>No se pudo verificar el tamaño de la descarga.</translation>
+    </message>
+    <message>
+        <source>Download cancelled</source>
+        <translation>Descarga cancelada</translation>
+    </message>
+    <message>
+        <source>Download failed. Refresh to retry.</source>
+        <translation>Falló la descarga. Actualiza para reintentar.</translation>
+    </message>
+    <message>
+        <source>Download finished</source>
+        <translation>Descarga finalizada</translation>
+    </message>
+    <message>
+        <source>Download interrupted. Refresh to retry.</source>
+        <translation>Descarga interrumpida. Actualiza para reintentar.</translation>
+    </message>
+    <message>
+        <source>Downloading…</source>
+        <translation>Descargando…</translation>
+    </message>
+    <message>
+        <source>Enable the stream cache in Settings.</source>
+        <translation>Activa la caché de reproducción en Ajustes.</translation>
+    </message>
+    <message>
+        <source>Liked Songs</source>
+        <translation>Canciones favoritas</translation>
+    </message>
+    <message>
+        <source>No Internet Connection</source>
+        <translation>Sin conexión a Internet</translation>
+    </message>
+    <message>
+        <source>No saved collections</source>
+        <translation>No hay colecciones guardadas</translation>
+    </message>
+    <message>
+        <source>Not enough cache space</source>
+        <translation>Espacio en caché insuficiente</translation>
+    </message>
+    <message>
+        <source>Offline collections</source>
+        <translation>Colecciones sin conexión</translation>
+    </message>
+    <message>
+        <source>Pending</source>
+        <translation>Pendiente</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Reproducir</translation>
+    </message>
+    <message>
+        <source>Play locally to use saved songs.</source>
+        <translation>Reproduce las canciones guardadas en este dispositivo.</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Remove saved list?</source>
+        <translation>¿Quitar la lista guardada?</translation>
+    </message>
+    <message>
+        <source>Review download</source>
+        <translation>Revisar descarga</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <source>Shared tracks stay available.</source>
+        <translation>Las canciones compartidas seguirán disponibles.</translation>
+    </message>
+    <message>
+        <source>Sign in to access saved lists</source>
+        <translation>Inicia sesión para ver las listas guardadas</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <source>Skipped tracks</source>
+        <translation>Canciones omitidas</translation>
+    </message>
+    <message>
+        <source>Skipped: %1</source>
+        <translation>Omitidas: %1</translation>
+    </message>
+    <message>
+        <source>Song</source>
+        <translation>Canción</translation>
+    </message>
+    <message>
+        <source>Songs</source>
+        <translation>Canciones</translation>
+    </message>
+    <message>
+        <source>Storage changed. Select the track again.</source>
+        <translation>Los archivos han cambiado. Vuelve a elegir la canción.</translation>
+    </message>
+    <message>
+        <source>The queue changed. Check again.</source>
+        <translation>La cola ha cambiado. Vuelve a comprobarla.</translation>
+    </message>
+    <message>
+        <source>This estimate expired. Check again.</source>
+        <translation>El cálculo ha caducado. Vuelve a comprobarlo.</translation>
+    </message>
+    <message>
+        <source>Unavailable offline</source>
+        <translation>No disponible sin conexión</translation>
+    </message>
+</context>
+<context>
+    <name>Recommendations</name>
+    <message>
+        <source>Allow artist</source>
+        <translation>Permitir artista</translation>
+    </message>
+    <message>
+        <source>Allow in recommendations…</source>
+        <translation>Permitir en las recomendaciones…</translation>
+    </message>
+    <message>
+        <source>Allow this artist in recommendations again?</source>
+        <translation>¿Volver a permitir a este artista en las recomendaciones?</translation>
+    </message>
+    <message>
+        <source>Allow this track in recommendations again?</source>
+        <translation>¿Volver a permitir esta canción en las recomendaciones?</translation>
+    </message>
+    <message>
+        <source>Allow track</source>
+        <translation>Permitir canción</translation>
+    </message>
+    <message>
+        <source>Block artist</source>
+        <translation>Bloquear artista</translation>
+    </message>
+    <message>
+        <source>Block from recommendations…</source>
+        <translation>Excluir de las recomendaciones…</translation>
+    </message>
+    <message>
+        <source>Block this artist from recommendations?</source>
+        <translation>¿Excluir a este artista de las recomendaciones?</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Change unconfirmed. Check the list again.</source>
+        <translation>Cambio sin confirmar. Vuelve a consultar la lista.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Could not load recommendations.</source>
+        <translation>No se pudieron cargar las recomendaciones.</translation>
+    </message>
+    <message>
+        <source>Excluded artists</source>
+        <translation>Artistas excluidos</translation>
+    </message>
+    <message>
+        <source>Excluded tracks</source>
+        <translation>Canciones excluidas</translation>
+    </message>
+    <message>
+        <source>ID: %1</source>
+        <translation>ID: %1</translation>
+    </message>
+    <message>
+        <source>Included artists</source>
+        <translation>Artistas incluidos</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Cargando…</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Siguiente</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ninguno</translation>
+    </message>
+    <message>
+        <source>Recommendation settings saved.</source>
+        <translation>Preferencias de recomendaciones guardadas.</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Row %1</source>
+        <translation>Fila %1</translation>
+    </message>
+    <message>
+        <source>Saving…</source>
+        <translation>Guardando…</translation>
+    </message>
+    <message>
+        <source>Tune my recommendations</source>
+        <translation>Ajustar mis recomendaciones</translation>
+    </message>
+</context>
+<context>
+    <name>Downloads</name>
+    <message>
+        <source>Downloads</source>
+        <translation>Descargas</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Volver</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Anterior</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Siguiente</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>Abrir carpeta</translation>
+    </message>
+    <message>
+        <source>Cancel download</source>
+        <translation>Cancelar descarga</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Reintentar</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Quitar de la lista</translation>
+    </message>
+    <message>
+        <source>Could not open the folder.</source>
+        <translation>No se pudo abrir la carpeta.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Quality</source>
+        <translation>Calidad</translation>
+    </message>
+    <message>
+        <source>Choose…</source>
+        <translation>Elegir…</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Carpeta</translation>
+    </message>
+    <message>
+        <source>One folder</source>
+        <translation>Una sola carpeta</translation>
+    </message>
+    <message>
+        <source>Artist / Album / Number and title</source>
+        <translation>Artista / Álbum / Número y título</translation>
+    </message>
+    <message>
+        <source>File layout</source>
+        <translation>Organización</translation>
+    </message>
+    <message>
+        <source>Fetch extra tags</source>
+        <translation>Obtener etiquetas adicionales</translation>
+    </message>
+    <message>
+        <source>Embed lyrics</source>
+        <translation>Incrustar letras</translation>
+    </message>
+    <message>
+        <source>Replace existing files</source>
+        <translation>Reemplazar archivos existentes</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Descargar</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Cargando…</translation>
+    </message>
+    <message>
+        <source>Queue full. Dismiss finished downloads.</source>
+        <translation>Cola llena. Quita las descargas terminadas.</translation>
+    </message>
+    <message>
+        <source>Could not start the download.</source>
+        <translation>No se pudo iniciar la descarga.</translation>
+    </message>
+    <message>
+        <source>Check the queue before trying again.</source>
+        <translation>Comprueba la cola antes de reintentar.</translation>
+    </message>
+    <message>
+        <source>Could not read downloads.</source>
+        <translation>No se pudieron consultar las descargas.</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Guardado</translation>
+    </message>
+    <message>
+        <source>Queued</source>
+        <translation>En cola</translation>
+    </message>
+    <message>
+        <source>Downloading…</source>
+        <translation>Descargando…</translation>
+    </message>
+    <message>
+        <source>Canceled</source>
+        <translation>Cancelado</translation>
+    </message>
+    <message>
+        <source>Access denied</source>
+        <translation>Acceso denegado</translation>
+    </message>
+    <message>
+        <source>Preview only</source>
+        <translation>Solo vista previa</translation>
+    </message>
+    <message>
+        <source>Paid plan required</source>
+        <translation>Se requiere un plan de pago</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Error</translation>
+    </message>
+    <message>
+        <source>%1 of %2 saved · %3 failed</source>
+        <translation>%1 de %2 guardados · %3 errores</translation>
+    </message>
+    <message>
+        <source>No downloads</source>
+        <translation>Sin descargas</translation>
+    </message>
+    <message>
+        <source>Select a download to see its songs.</source>
+        <translation>Selecciona una descarga para ver sus canciones.</translation>
+    </message>
+    <message>
+        <source>Song</source>
+        <translation>Canción</translation>
+    </message>
+    <message>
+        <source>Progress</source>
+        <translation>Progreso</translation>
+    </message>
+    <message>
+        <source>Album</source>
+        <translation>Álbum</translation>
+    </message>
+    <message>
+        <source>Playlist</source>
+        <translation>Lista</translation>
+    </message>
+</context>
+<context>
+    <name>AlbumLine</name>
+    <message>
+        <source>MMMM d, yyyy</source>
+        <extracomment>The format of a date such as &quot;March 7, 2001&quot;, for QLocale::toString()</extracomment>
+        <translation>d 'de' MMMM 'de' yyyy</translation>
+    </message>
+    <message>
+        <source>EP</source>
+        <translation>EP</translation>
+    </message>
+    <message>
+        <source>Single</source>
+        <translation>Sencillo</translation>
+    </message>
+    <message>
+        <source>Compilation</source>
+        <translation>Recopilatorio</translation>
+    </message>
+    <message>
+        <source>Album</source>
+        <translation>Álbum</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n track(s)</source>
+        <translation>
+            <numerusform>%n canción</numerusform>
+            <numerusform>%n canciones</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 h %2 min</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+</context>
+<context>
+    <name>SongDetails</name>
+    <message>
+        <source>Song Details</source>
+        <translation>Detalles de la canción</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Cargando…</translation>
+    </message>
+    <message>
+        <source>Couldn't load the details</source>
+        <translation>No se pudieron cargar los detalles</translation>
+    </message>
+    <message>
+        <source>Album</source>
+        <translation>Álbum</translation>
+    </message>
+    <message>
+        <source>Artist</source>
+        <translation>Artista</translation>
+    </message>
+    <message>
+        <source>Release date</source>
+        <translation>Fecha de lanzamiento</translation>
+    </message>
+    <message>
+        <source>Track number</source>
+        <translation>Número de pista</translation>
+    </message>
+    <message>
+        <source>Composer</source>
+        <translation>Composición</translation>
+    </message>
+    <message>
+        <source>Lyricist</source>
+        <translation>Letra</translation>
+    </message>
+    <message>
+        <source>Producer</source>
+        <translation>Producción</translation>
+    </message>
+    <message>
+        <source>Lead vocals</source>
+        <translation>Voz principal</translation>
+    </message>
+    <message>
+        <source>Mixing</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Mastering</source>
+        <translation>Masterización</translation>
+    </message>
+    <message>
+        <source>%1:</source>
+        <translation>%1:</translation>
     </message>
 </context>
 </TS>

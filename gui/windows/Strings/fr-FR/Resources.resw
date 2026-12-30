@@ -67,9 +67,6 @@
   <data name="Nav_Flow" xml:space="preserve">
     <value>Flow</value>
   </data>
-  <data name="Nav_Playlists" xml:space="preserve">
-    <value>Playlists</value>
-  </data>
   <data name="Nav_Charts" xml:space="preserve">
     <value>Charts</value>
   </data>
@@ -112,14 +109,11 @@
   <data name="Btn_OK" xml:space="preserve">
     <value>OK</value>
   </data>
-  <data name="Btn_Save" xml:space="preserve">
-    <value>Enregistrer</value>
-  </data>
   <data name="Btn_Close" xml:space="preserve">
     <value>Fermer</value>
   </data>
-  <data name="Btn_Quit" xml:space="preserve">
-    <value>Quitter</value>
+  <data name="Btn_Dismiss" xml:space="preserve">
+    <value>Ignorer</value>
   </data>
   <data name="Btn_Delete" xml:space="preserve">
     <value>Supprimer</value>
@@ -153,9 +147,6 @@
   </data>
   <data name="Search_TracksHeader" xml:space="preserve">
     <value>Titres</value>
-  </data>
-  <data name="Search_AlbumsPlaylistsHeader" xml:space="preserve">
-    <value>Albums et playlists</value>
   </data>
   <data name="Podcast_SearchPlaceholder" xml:space="preserve">
     <value>Rechercher des podcasts…</value>
@@ -214,11 +205,17 @@
   <data name="Menu_Like" xml:space="preserve">
     <value>J'aime</value>
   </data>
+  <data name="Menu_Unlike" xml:space="preserve">
+    <value>Je n'aime plus</value>
+  </data>
+  <data name="Row_NowPlaying" xml:space="preserve">
+    <value>En lecture</value>
+  </data>
+  <data name="Like_Fail" xml:space="preserve">
+    <value>Impossible de mettre à jour les Titres favoris</value>
+  </data>
   <data name="Menu_AddToPlaylist" xml:space="preserve">
     <value>Ajouter à une playlist…</value>
-  </data>
-  <data name="Menu_Rename" xml:space="preserve">
-    <value>Renommer…</value>
   </data>
   <data name="Menu_Delete" xml:space="preserve">
     <value>Supprimer…</value>
@@ -228,9 +225,6 @@
   </data>
   <data name="Status_LoginFailed" xml:space="preserve">
     <value>Échec de la connexion</value>
-  </data>
-  <data name="Status_CheckingAccount" xml:space="preserve">
-    <value>Vérification du compte…</value>
   </data>
   <data name="Status_NotPlaying" xml:space="preserve">
     <value>Aucune lecture</value>
@@ -328,32 +322,14 @@
   <data name="Dialog_PlaylistNamePlaceholder" xml:space="preserve">
     <value>Nom de la playlist</value>
   </data>
-  <data name="Dialog_RenamePlaylistTitle" xml:space="preserve">
-    <value>Renommer la playlist</value>
-  </data>
   <data name="Dialog_DeletePlaylistTitle" xml:space="preserve">
     <value>Supprimer la playlist</value>
   </data>
   <data name="Dialog_DeletePlaylistBodyFormat" xml:space="preserve">
     <value>Supprimer « {0} » ? Cette action est irréversible.</value>
   </data>
-  <data name="Dialog_CreateFailTitle" xml:space="preserve">
-    <value>Impossible de créer la playlist</value>
-  </data>
-  <data name="Dialog_CreateFailBody" xml:space="preserve">
-    <value>La playlist n'a pas pu être créée.</value>
-  </data>
   <data name="Dialog_AddFailTitle" xml:space="preserve">
     <value>Impossible d'ajouter à la playlist</value>
-  </data>
-  <data name="Dialog_AddFailBody" xml:space="preserve">
-    <value>Le titre n'a pas pu être ajouté.</value>
-  </data>
-  <data name="Dialog_RenameFailTitle" xml:space="preserve">
-    <value>Impossible de renommer</value>
-  </data>
-  <data name="Dialog_RenameFailBody" xml:space="preserve">
-    <value>La playlist n'a pas pu être renommée.</value>
   </data>
   <data name="Dialog_DeleteFailTitle" xml:space="preserve">
     <value>Impossible de supprimer</value>
@@ -379,6 +355,15 @@
   <data name="Action_Retry" xml:space="preserve">
     <value>Réessayer</value>
   </data>
+  <data name="Play_Failed" xml:space="preserve">
+    <value>Impossible de lire ce titre</value>
+  </data>
+  <data name="Load_Failed" xml:space="preserve">
+    <value>Impossible de charger cette liste</value>
+  </data>
+  <data name="Queue_UpdateFailed" xml:space="preserve">
+    <value>Impossible de mettre la file à jour</value>
+  </data>
   <data name="Update_TitleFormat" xml:space="preserve">
     <value>OpenDeezer {0} disponible</value>
   </data>
@@ -390,9 +375,6 @@
   </data>
   <data name="Tray_Quit" xml:space="preserve">
     <value>Quitter</value>
-  </data>
-  <data name="Settings_Title" xml:space="preserve">
-    <value>Paramètres</value>
   </data>
   <data name="Settings_AudioQuality" xml:space="preserve">
     <value>Qualité audio</value>
@@ -439,9 +421,6 @@
   <data name="Settings_Equalizer" xml:space="preserve">
     <value>Égaliseur</value>
   </data>
-  <data name="Settings_EqualizerBtn" xml:space="preserve">
-    <value>Égaliseur…</value>
-  </data>
   <data name="Settings_EqualizerDesc" xml:space="preserve">
     <value>Égaliseur 10 bandes, préampli et audio mono.</value>
   </data>
@@ -474,12 +453,6 @@
   </data>
   <data name="Settings_RemoteDesc" xml:space="preserve">
     <value>Contrôlez la lecture depuis un autre appareil de votre réseau.</value>
-  </data>
-  <data name="Settings_RemoteOn" xml:space="preserve">
-    <value>Contrôle à distance activé</value>
-  </data>
-  <data name="Settings_RemoteOff" xml:space="preserve">
-    <value>Contrôle à distance désactivé</value>
   </data>
   <data name="Settings_RemoteLanOn" xml:space="preserve">
     <value>Accessible sur le réseau local</value>
@@ -610,18 +583,6 @@
   <data name="Btn_Browse" xml:space="preserve">
     <value>Parcourir…</value>
   </data>
-  <data name="Dialog_DownloadDoneTitle" xml:space="preserve">
-    <value>Téléchargement terminé</value>
-  </data>
-  <data name="Dialog_DownloadDoneBodyFormat" xml:space="preserve">
-    <value>Enregistré dans {0}</value>
-  </data>
-  <data name="Dialog_DownloadFailTitle" xml:space="preserve">
-    <value>Échec du téléchargement</value>
-  </data>
-  <data name="Dialog_DownloadFailBody" xml:space="preserve">
-    <value>Impossible de télécharger le titre.</value>
-  </data>
   <data name="Preview_Badge" xml:space="preserve">
     <value>Extrait</value>
   </data>
@@ -656,7 +617,7 @@
     <value>Meilleurs artistes</value>
   </data>
   <data name="Recent_ListenTimeFormat" xml:space="preserve">
-    <value>Temps d'écoute (30 derniers jours) : {0} h {1} min</value>
+    <value>Temps d'écoute : {0} h {1} min</value>
   </data>
   <data name="Recent_Empty" xml:space="preserve">
     <value>Rien pour l'instant. Écoutez de la musique pour créer votre historique.</value>
@@ -676,14 +637,11 @@
   <data name="Status_Downloading" xml:space="preserve">
     <value>Téléchargement…</value>
   </data>
-  <data name="Dialog_DownloadBatchDoneFormat" xml:space="preserve">
-    <value>{0} enregistrés, {1} échoués. Dossier : {2}</value>
-  </data>
   <data name="Settings_StreamCache" xml:space="preserve">
     <value>Cache de streaming</value>
   </data>
   <data name="Settings_StreamCacheDesc" xml:space="preserve">
-    <value>Cache disque pour l'audio diffusé (Mo, 0 = désactivé). Appliqué au prochain démarrage.</value>
+    <value>Cache disque pour l'audio diffusé (Mo, 0 = désactivé). Appliqué immédiatement.</value>
   </data>
   <data name="Tooltip_Queue" xml:space="preserve">
     <value>À suivre</value>
@@ -730,9 +688,6 @@
   <data name="Offline_FailTitle" xml:space="preserve">
     <value>Échec du téléchargement</value>
   </data>
-  <data name="Offline_FailBody" xml:space="preserve">
-    <value>Ce titre n'a pas pu être téléchargé hors ligne.</value>
-  </data>
   <data name="Dialog_ProfilesTitle" xml:space="preserve">
     <value>Qui écoute ?</value>
   </data>
@@ -769,6 +724,9 @@
   <data name="Home_ResumeFormat" xml:space="preserve">
     <value>Reprendre {0}</value>
   </data>
+  <data name="Home_DismissFail" xml:space="preserve">
+    <value>Impossible de supprimer la session enregistrée</value>
+  </data>
   <data name="Dialog_ResumeFailTitle" xml:space="preserve">
     <value>Impossible de reprendre</value>
   </data>
@@ -799,10 +757,833 @@
   <data name="Settings_CacheClear" xml:space="preserve">
     <value>Vider le cache</value>
   </data>
+  <data name="Dialog_ClearCacheTitle" xml:space="preserve">
+    <value>Vider le cache ?</value>
+  </data>
+  <data name="Dialog_ClearCacheBody" xml:space="preserve">
+    <value>Les titres en cache et les collections hors ligne seront supprimés pour tous les profils de cet ordinateur.</value>
+  </data>
   <data name="Dialog_ConnectNeedsPairingTitle" xml:space="preserve">
     <value>Appairage requis</value>
   </data>
   <data name="Dialog_ConnectNeedsPairingBody" xml:space="preserve">
-    <value>Cet appareil exige un appairage. Cet ordinateur ne peut pas saisir de code d'appairage.</value>
+    <value>Cet appareil exige un appairage. Activez-y la télécommande du téléphone et saisissez son code à 6 chiffres :</value>
+  </data>
+  <data name="Dialog_ConnectPairingRejected" xml:space="preserve">
+    <value>Ce code n'a pas été accepté. Vérifiez que la télécommande du téléphone y est activée et saisissez le code qu'elle affiche maintenant.</value>
+  </data>
+  <data name="Settings_RequirePairing" xml:space="preserve">
+    <value>Exiger l'appairage</value>
+  </data>
+  <data name="Settings_RequirePairingDesc" xml:space="preserve">
+    <value>Les autres appareils doivent saisir le code à 6 chiffres de la télécommande du téléphone avant de pouvoir contrôler celui-ci. Un appairage dure 12 heures et prend fin au redémarrage de l'application.</value>
+  </data>
+  <data name="NoInternet_CachedCaption" xml:space="preserve">
+    <value>Ces titres sont conservés sur cet appareil et se lisent sans connexion.</value>
+  </data>
+  <data name="Settings_Autoplay" xml:space="preserve">
+    <value>Lecture automatique</value>
+  </data>
+  <data name="Settings_AutoplaySub" xml:space="preserve">
+    <value>Continuer avec des titres semblables quand la file se termine.</value>
+  </data>
+  <data name="Autoplay_Ended" xml:space="preserve">
+    <value>La file est terminée</value>
+  </data>
+  <data name="Autoplay_Question" xml:space="preserve">
+    <value>Lire des titres semblables ?</value>
+  </data>
+  <data name="Autoplay_NotNow" xml:space="preserve">
+    <value>Pas maintenant</value>
+  </data>
+  <data name="Autoplay_Play" xml:space="preserve">
+    <value>Lecture</value>
+  </data>
+  <data name="Autoplay_None" xml:space="preserve">
+    <value>Aucun titre semblable</value>
+  </data>
+  <data name="Link_Copy" xml:space="preserve">
+    <value>Copier le lien</value>
+  </data>
+  <data name="Link_Copied" xml:space="preserve">
+    <value>Lien copié</value>
+  </data>
+  <data name="Link_OpenFailed" xml:space="preserve">
+    <value>Ce lien n'a pas pu être ouvert</value>
+  </data>
+  <data name="Impex_LibraryFiles" xml:space="preserve">
+    <value>Fichiers de la bibliothèque</value>
+  </data>
+  <data name="Impex_ExportLikes" xml:space="preserve">
+    <value>Exporter les titres favoris</value>
+  </data>
+  <data name="Impex_ExportLikesDesc" xml:space="preserve">
+    <value>Les enregistrer en CSV, M3U ou JSON</value>
+  </data>
+  <data name="Impex_Backup" xml:space="preserve">
+    <value>Sauvegarder la bibliothèque</value>
+  </data>
+  <data name="Impex_BackupDesc" xml:space="preserve">
+    <value>Titres favoris et playlists dans un seul fichier</value>
+  </data>
+  <data name="Impex_Import" xml:space="preserve">
+    <value>Importer une playlist</value>
+  </data>
+  <data name="Impex_ImportDesc" xml:space="preserve">
+    <value>Afficher le fichier, puis l'enregistrer</value>
+  </data>
+  <data name="Impex_Restore" xml:space="preserve">
+    <value>Restaurer une sauvegarde</value>
+  </data>
+  <data name="Impex_RestoreDesc" xml:space="preserve">
+    <value>Afficher le fichier, puis l'écrire</value>
+  </data>
+  <data name="Impex_Format" xml:space="preserve">
+    <value>Format d'export</value>
+  </data>
+  <data name="Impex_Matching" xml:space="preserve">
+    <value>Correspondance : {0} sur {1}</value>
+  </data>
+  <data name="Impex_Matched" xml:space="preserve">
+    <value>Correspondances : {0}</value>
+  </data>
+  <data name="Impex_NotMatched" xml:space="preserve">
+    <value>Sans correspondance : {0}</value>
+  </data>
+  <data name="Impex_Playlists" xml:space="preserve">
+    <value>Playlists : {0}</value>
+  </data>
+  <data name="Impex_LikedSongs" xml:space="preserve">
+    <value>Titres favoris : {0}</value>
+  </data>
+  <data name="Impex_ListTitle" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Impex_BadFile" xml:space="preserve">
+    <value>Ce fichier n'a pas pu être lu.</value>
+  </data>
+  <data name="Impex_BadFormat" xml:space="preserve">
+    <value>Ce format n'est ni CSV, ni M3U, ni JSON.</value>
+  </data>
+  <data name="Impex_NoMatch" xml:space="preserve">
+    <value>Aucune correspondance.</value>
+  </data>
+  <data name="Impex_NotReady" xml:space="preserve">
+    <value>Non connecté.</value>
+  </data>
+  <data name="Impex_Profile" xml:space="preserve">
+    <value>Le compte a changé. Rien de plus n'a été écrit.</value>
+  </data>
+  <data name="Impex_Canceled" xml:space="preserve">
+    <value>Annulé.</value>
+  </data>
+  <data name="Impex_Failed" xml:space="preserve">
+    <value>Impossible d'écrire cela.</value>
+  </data>
+  <data name="Impex_UntilConfirm" xml:space="preserve">
+    <value>Rien n'est écrit tant que vous ne confirmez pas.</value>
+  </data>
+  <data name="Impex_RetryStays" xml:space="preserve">
+    <value>Ce qui a déjà été écrit reste. Réessayer reprend à l'élément qui a échoué.</value>
+  </data>
+  <data name="Impex_Saved" xml:space="preserve">
+    <value>Playlist enregistrée.</value>
+  </data>
+  <data name="Impex_Restored" xml:space="preserve">
+    <value>Titres favoris et playlists restaurés.</value>
+  </data>
+  <data name="Impex_NothingToWrite" xml:space="preserve">
+    <value>Rien à écrire.</value>
+  </data>
+  <data name="Impex_Exported" xml:space="preserve">
+    <value>{0} titres favoris exportés.</value>
+  </data>
+  <data name="Impex_BackedUp" xml:space="preserve">
+    <value>Titres favoris et playlists sauvegardés.</value>
+  </data>
+  <data name="Impex_RestoreAction" xml:space="preserve">
+    <value>Restaurer</value>
+  </data>
+  <data name="Impex_Writing" xml:space="preserve">
+    <value>Écriture…</value>
+  </data>
+  <data name="Impex_Reading" xml:space="preserve">
+    <value>Lecture du fichier.</value>
+  </data>
+  <data name="Impex_Unknown" xml:space="preserve">
+    <value>Inconnu</value>
+  </data>
+  <data name="Impex_Playlist" xml:space="preserve">
+    <value>Playlist</value>
+  </data>
+  <data name="Nav_Library" xml:space="preserve">
+    <value>Bibliothèque</value>
+  </data>
+  <data name="SaveAlbum" xml:space="preserve">
+    <value>Enregistrer l’album</value>
+  </data>
+  <data name="UnsaveAlbum" xml:space="preserve">
+    <value>Retirer l’album de la bibliothèque</value>
+  </data>
+  <data name="FollowArtist" xml:space="preserve">
+    <value>Suivre l’artiste</value>
+  </data>
+  <data name="UnfollowArtist" xml:space="preserve">
+    <value>Ne plus suivre l’artiste</value>
+  </data>
+  <data name="FollowPlaylist" xml:space="preserve">
+    <value>Suivre la playlist</value>
+  </data>
+  <data name="UnfollowPlaylist" xml:space="preserve">
+    <value>Ne plus suivre la playlist</value>
+  </data>
+  <data name="Library_Unconfirmed" xml:space="preserve">
+    <value>La modification n’a pas pu être confirmée. Vérifiez votre bibliothèque avant de réessayer.</value>
+  </data>
+  <data name="Playlist_Edit" xml:space="preserve">
+    <value>Modifier la playlist</value>
+  </data>
+  <data name="Playlist_Description" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="Playlist_Visibility" xml:space="preserve">
+    <value>Visibilité</value>
+  </data>
+  <data name="Playlist_Private" xml:space="preserve">
+    <value>Privée</value>
+  </data>
+  <data name="Playlist_Public" xml:space="preserve">
+    <value>Publique</value>
+  </data>
+  <data name="Playlist_Collaborative" xml:space="preserve">
+    <value>Collaborative</value>
+  </data>
+  <data name="Playlist_Reload" xml:space="preserve">
+    <value>Recharger</value>
+  </data>
+  <data name="Playlist_Saving" xml:space="preserve">
+    <value>Enregistrement…</value>
+  </data>
+  <data name="Playlist_LoadFailed" xml:space="preserve">
+    <value>Impossible de charger les réglages de la playlist. Réessayez.</value>
+  </data>
+  <data name="Playlist_ReadOnly" xml:space="preserve">
+    <value>Seule la personne qui a créé la playlist peut modifier ces réglages.</value>
+  </data>
+  <data name="Playlist_Conflict" xml:space="preserve">
+    <value>La playlist a changé. La recharger remplacera votre brouillon par les derniers réglages.</value>
+  </data>
+  <data name="Playlist_SaveQueue" xml:space="preserve">
+    <value>Enregistrer la file d’attente</value>
+  </data>
+  <data name="Playlist_Album" xml:space="preserve">
+    <value>Ajouter l’album à une playlist</value>
+  </data>
+  <data name="Playlist_Repeats" xml:space="preserve">
+    <value>Titres répétés : {0}. Ajouter tous les titres dans l’ordre, doublons compris ?</value>
+  </data>
+  <data name="Playlist_Keep" xml:space="preserve">
+    <value>Garder les doublons</value>
+  </data>
+  <data name="Playlist_Added" xml:space="preserve">
+    <value>Titres ajoutés.</value>
+  </data>
+  <data name="Playlist_Partial" xml:space="preserve">
+    <value>Playlist créée. Vérifiez son contenu avant d’ajouter à nouveau les titres.</value>
+  </data>
+  <data name="Playlist_SelectionChanged" xml:space="preserve">
+    <value>La playlist a changé. Vérifiez son contenu et choisissez à nouveau.</value>
+  </data>
+  <data name="Playlist_Destinations" xml:space="preserve">
+    <value>Impossible de charger vos playlists. Rouvrez la liste pour réessayer.</value>
+  </data>
+  <data name="Playlist_CannotAdd" xml:space="preserve">
+    <value>Vous ne pouvez pas ajouter de titres à cette playlist.</value>
+  </data>
+  <data name="Mix_Refresh" xml:space="preserve">
+    <value>Ce mix a changé. Ouvrez un nouveau mix pour continuer.</value>
+  </data>
+  <data name="Mix_Review" xml:space="preserve">
+    <value>Voir les groupes</value>
+  </data>
+  <data name="Mix_New" xml:space="preserve">
+    <value>Nouveau Flow</value>
+  </data>
+  <data name="Mix_Loading" xml:space="preserve">
+    <value>Chargement de Flow…</value>
+  </data>
+  <data name="Mix_Failed" xml:space="preserve">
+    <value>Impossible de charger ce mix. Réessayez.</value>
+  </data>
+  <data name="Mix_Local" xml:space="preserve">
+    <value>Utilisez la lecture locale et attendez la fin du changement de titre.</value>
+  </data>
+  <data name="Mix_Considered" xml:space="preserve">
+    <value>Groupes inclus</value>
+  </data>
+  <data name="Mix_Excluded" xml:space="preserve">
+    <value>Groupes exclus</value>
+  </data>
+  <data name="Mix_Reset" xml:space="preserve">
+    <value>Réinitialiser les groupes</value>
+  </data>
+  <data name="Mix_ConfirmReset" xml:space="preserve">
+    <value>Rétablir les groupes d’origine de ce mix ?</value>
+  </data>
+  <data name="Mix_Uncertain" xml:space="preserve">
+    <value>Modification non confirmée. Vérifiez vos recommandations avant de réessayer.</value>
+  </data>
+  <data name="Mix_Ban" xml:space="preserve">
+    <value>Exclure des recommandations</value>
+  </data>
+  <data name="Mix_Allow" xml:space="preserve">
+    <value>Autoriser dans les recommandations</value>
+  </data>
+  <data name="Mix_Saved" xml:space="preserve">
+    <value>Préférence de recommandation enregistrée.</value>
+  </data>
+  <data name="Mix_Edited" xml:space="preserve">
+    <value>Modifié</value>
+  </data>
+  <data name="Mix_Preview" xml:space="preserve">
+    <value>Sélectionnez un titre pour lancer ce mix. Faites un clic droit pour modifier les recommandations.</value>
+  </data>
+  <data name="Tooltip_Seek" xml:space="preserve">
+    <value>Position de lecture</value>
+  </data>
+  <data name="Tooltip_Volume" xml:space="preserve">
+    <value>Volume</value>
+  </data>
+  <data name="Key_Shift" xml:space="preserve">
+    <value>Maj</value>
+  </data>
+  <data name="Key_Space" xml:space="preserve">
+    <value>Espace</value>
+  </data>
+  <data name="Settings_Playback" xml:space="preserve">
+    <value>Lecture</value>
+  </data>
+  <data name="Settings_DownloadsAndCache" xml:space="preserve">
+    <value>Téléchargements et cache</value>
+  </data>
+  <data name="Settings_General" xml:space="preserve">
+    <value>Général</value>
+  </data>
+  <data name="Settings_SleepDesc" xml:space="preserve">
+    <value>Met la lecture en pause après un délai ou à la fin du titre</value>
+  </data>
+  <data name="Settings_SleepLeftFormat" xml:space="preserve">
+    <value>Pause dans {0}</value>
+  </data>
+  <data name="Settings_RemoteLan" xml:space="preserve">
+    <value>Autoriser sur le réseau local (LAN)</value>
+  </data>
+  <data name="Settings_DownloadFolderFail" xml:space="preserve">
+    <value>Impossible d'utiliser ce dossier de téléchargement</value>
+  </data>
+  <data name="EQ_Reset" xml:space="preserve">
+    <value>Réinitialiser</value>
+  </data>
+  <data name="EQ_DbFormat" xml:space="preserve">
+    <value>{0} dB</value>
+  </data>
+  <data name="Tooltip_More" xml:space="preserve">
+    <value>Plus</value>
+  </data>
+  <data name="Period_7Days" xml:space="preserve">
+    <value>7 derniers jours</value>
+  </data>
+  <data name="Period_30Days" xml:space="preserve">
+    <value>30 derniers jours</value>
+  </data>
+  <data name="Period_All" xml:space="preserve">
+    <value>Depuis le début</value>
+  </data>
+  <data name="Period_Name" xml:space="preserve">
+    <value>Période</value>
+  </data>
+  <data name="Btn_Export" xml:space="preserve">
+    <value>Exporter…</value>
+  </data>
+  <data name="Dialog_ExportFailTitle" xml:space="preserve">
+    <value>Échec de l'export</value>
+  </data>
+  <data name="Dialog_ExportFailBody" xml:space="preserve">
+    <value>Impossible d'enregistrer dans {0}</value>
+  </data>
+  <data name="Section_EPs" xml:space="preserve">
+    <value>EP</value>
+  </data>
+  <data name="Section_Singles" xml:space="preserve">
+    <value>Singles</value>
+  </data>
+  <data name="Section_Compilations" xml:space="preserve">
+    <value>Compilations</value>
+  </data>
+  <data name="Menu_GoToAlbum" xml:space="preserve">
+    <value>Voir l'album</value>
+  </data>
+  <data name="Menu_SongDetails" xml:space="preserve">
+    <value>Détails du titre</value>
+  </data>
+  <data name="Album_OpenFail" xml:space="preserve">
+    <value>Impossible d'ouvrir l'album</value>
+  </data>
+  <data name="Release_album" xml:space="preserve">
+    <value>Album</value>
+  </data>
+  <data name="Release_ep" xml:space="preserve">
+    <value>EP</value>
+  </data>
+  <data name="Release_single" xml:space="preserve">
+    <value>Single</value>
+  </data>
+  <data name="Release_compile" xml:space="preserve">
+    <value>Compilation</value>
+  </data>
+  <data name="Length_Minutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="Length_HoursMinutes" xml:space="preserve">
+    <value>{0} h {1} min</value>
+  </data>
+  <data name="Date_Format" xml:space="preserve">
+    <value>d MMMM yyyy</value>
+    <comment>How a date such as "March 7, 2001" is written (.NET date format)</comment>
+  </data>
+  <data name="Details_LoadFail" xml:space="preserve">
+    <value>Impossible de charger les détails</value>
+  </data>
+  <data name="Details_Album" xml:space="preserve">
+    <value>Album</value>
+  </data>
+  <data name="Details_ReleaseDate" xml:space="preserve">
+    <value>Date de sortie</value>
+  </data>
+  <data name="Details_TrackNumber" xml:space="preserve">
+    <value>Numéro de piste</value>
+  </data>
+  <data name="Role_composer" xml:space="preserve">
+    <value>Composition</value>
+  </data>
+  <data name="Role_author" xml:space="preserve">
+    <value>Paroles</value>
+  </data>
+  <data name="Role_producer" xml:space="preserve">
+    <value>Production</value>
+  </data>
+  <data name="Role_vocals" xml:space="preserve">
+    <value>Chant principal</value>
+  </data>
+  <data name="Role_mixing" xml:space="preserve">
+    <value>Mixage</value>
+  </data>
+  <data name="Role_mastering" xml:space="preserve">
+    <value>Mastering</value>
+  </data>
+  <data name="Nav_Explore" xml:space="preserve">
+    <value>Explorer</value>
+  </data>
+  <data name="Explore_Picked" xml:space="preserve">
+    <value>Choisis par Deezer</value>
+  </data>
+  <data name="Explore_Genres" xml:space="preserve">
+    <value>Genres</value>
+  </data>
+  <data name="Explore_Radios" xml:space="preserve">
+    <value>Radios</value>
+  </data>
+  <data name="Results_LoadFail" xml:space="preserve">
+    <value>Impossible de charger les résultats</value>
+  </data>
+  <data name="Search_Nothing" xml:space="preserve">
+    <value>Aucun résultat.</value>
+  </data>
+  <data name="Search_Recent" xml:space="preserve">
+    <value>Recherches récentes</value>
+  </data>
+  <data name="Search_ClearRecent" xml:space="preserve">
+    <value>Effacer les recherches récentes</value>
+  </data>
+  <data name="Search_More" xml:space="preserve">
+    <value>Plus de résultats</value>
+  </data>
+  <data name="Settings_PrivateListening" xml:space="preserve">
+    <value>Écoute privée</value>
+  </data>
+  <data name="Settings_PrivateListeningDesc" xml:space="preserve">
+    <value>L’écoute privée suspend le partage avec Last.fm, ListenBrainz et Discord. L’historique local reste actif.</value>
+  </data>
+  <data name="Settings_ServiceSetUpFormat" xml:space="preserve">
+    <value>Configurez d’abord {0} dans l’application du terminal.</value>
+  </data>
+  <data name="PhoneRemote_ConnectCodeFormat" xml:space="preserve">
+    <value>Code pour les autres appareils : {0}</value>
+  </data>
+  <data name="Btn_Save" xml:space="preserve">
+    <value>Enregistrer</value>
+  </data>
+  <data name="Connect_NotReachable" xml:space="preserve">
+    <value>Injoignable</value>
+  </data>
+  <data name="Connect_Paired" xml:space="preserve">
+    <value>Appairé</value>
+  </data>
+  <data name="Connect_AsksForCode" xml:space="preserve">
+    <value>Demande un code d’appairage</value>
+  </data>
+  <data name="Connect_NoPlayers" xml:space="preserve">
+    <value>Aucun lecteur pour l’instant. Ajoutez-en un dans les Paramètres, sous « Contrôle à distance ».</value>
+  </data>
+  <data name="Connect_OwnMusic" xml:space="preserve">
+    <value>Avec Tailscale, vous contrôlez ce que joue un lecteur. Choisissez les titres sur le lecteur lui-même.</value>
+  </data>
+  <data name="Connect_TailnetNote" xml:space="preserve">
+    <value>Avec Tailscale, vous contrôlez ce que joue un lecteur. Ses paramètres déterminent si vous pouvez aussi choisir les titres.</value>
+  </data>
+  <data name="Dialog_OwnMusicTitle" xml:space="preserve">
+    <value>Ce lecteur choisit lui-même ses titres</value>
+  </data>
+  <data name="Dialog_ConnectPlayerBody" xml:space="preserve">
+    <value>Ouvrez l’appairage sur le lecteur et saisissez son code à 6 chiffres :</value>
+  </data>
+  <data name="Dialog_ConnectPlayerRejected" xml:space="preserve">
+    <value>Ce code n’a pas été accepté. Rouvrez l’appairage sur le lecteur et saisissez le nouveau code.</value>
+  </data>
+  <data name="Settings_FindDevices" xml:space="preserve">
+    <value>Trouver les appareils</value>
+  </data>
+  <data name="Settings_FindOnNetwork" xml:space="preserve">
+    <value>Sur ce réseau</value>
+  </data>
+  <data name="Settings_FindDevicesDesc" xml:space="preserve">
+    <value>Avec Tailscale, Connect affiche les lecteurs ci-dessous au lieu de chercher sur votre réseau.</value>
+  </data>
+  <data name="Settings_TailnetPlayers" xml:space="preserve">
+    <value>Lecteurs de votre tailnet</value>
+  </data>
+  <data name="Settings_PlayerAddress" xml:space="preserve">
+    <value>Adresse d’un lecteur</value>
+  </data>
+  <data name="Settings_PlayerRefused" xml:space="preserve">
+    <value>Saisissez l’adresse HTTPS complète affichée par le lecteur.</value>
+  </data>
+  <data name="Settings_SaveFail" xml:space="preserve">
+    <value>Impossible d’enregistrer le réglage</value>
+  </data>
+  <data name="Settings_TailnetManaged" xml:space="preserve">
+    <value>Réglé en partie par des variables d’environnement.</value>
+  </data>
+  <data name="Saved_Title" xml:space="preserve">
+    <value>Collections hors connexion</value>
+  </data>
+  <data name="Saved_Save" xml:space="preserve">
+    <value>Enregistrer hors connexion…</value>
+  </data>
+  <data name="Saved_Checking" xml:space="preserve">
+    <value>Calcul de la taille du téléchargement…</value>
+  </data>
+  <data name="Saved_Counts" xml:space="preserve">
+    <value>{0} titres · {1} en cache · {2} manquants</value>
+  </data>
+  <data name="Saved_Space" xml:space="preserve">
+    <value>{0} nécessaires · {1} disponibles</value>
+  </data>
+  <data name="Saved_Skipped" xml:space="preserve">
+    <value>Ignorés : {0}</value>
+  </data>
+  <data name="Saved_Progress" xml:space="preserve">
+    <value>{0} titres sur {1} · {2}</value>
+  </data>
+  <data name="Saved_Full" xml:space="preserve">
+    <value>Espace insuffisant dans le cache.</value>
+  </data>
+  <data name="Saved_Pending" xml:space="preserve">
+    <value>{0} · En attente</value>
+  </data>
+  <data name="Saved_Available" xml:space="preserve">
+    <value>{0} titres sur {1} disponibles hors connexion</value>
+  </data>
+  <data name="Saved_Tracks" xml:space="preserve">
+    <value>Titres enregistrés</value>
+  </data>
+  <data name="Saved_Done" xml:space="preserve">
+    <value>Téléchargement terminé</value>
+  </data>
+  <data name="Saved_Cancelled" xml:space="preserve">
+    <value>Téléchargement annulé</value>
+  </data>
+  <data name="Saved_Busy" xml:space="preserve">
+    <value>Un autre téléchargement est en cours. Ouvrez Collections hors connexion pour le gérer.</value>
+  </data>
+  <data name="Saved_Disabled" xml:space="preserve">
+    <value>Activez le cache multimédia dans les paramètres.</value>
+  </data>
+  <data name="Saved_Changed" xml:space="preserve">
+    <value>La liste ou la file a changé. Vérifiez-la et réessayez.</value>
+  </data>
+  <data name="Saved_Local" xml:space="preserve">
+    <value>Revenez à la lecture sur ce PC et attendez la mise à jour de la file.</value>
+  </data>
+  <data name="Saved_Error" xml:space="preserve">
+    <value>Échec de l’opération. Vérifiez la liste enregistrée avant de réessayer.</value>
+  </data>
+  <data name="Saved_Profile" xml:space="preserve">
+    <value>Connectez-vous pour accéder à vos collections enregistrées.</value>
+  </data>
+  <data name="Saved_Empty" xml:space="preserve">
+    <value>Aucune collection. Choisissez Enregistrer hors connexion sur un album, une playlist ou vos titres favoris.</value>
+  </data>
+  <data name="Saved_Forget" xml:space="preserve">
+    <value>Supprimer la copie locale</value>
+  </data>
+  <data name="Saved_RemoveQuestion" xml:space="preserve">
+    <value>Supprimer « {0} » de ce PC ? Les titres partagés restent disponibles.</value>
+  </data>
+  <data name="Saved_Refresh" xml:space="preserve">
+    <value>Actualiser la copie locale…</value>
+  </data>
+  <data name="Saved_Reload" xml:space="preserve">
+    <value>Recharger les collections</value>
+  </data>
+  <data name="Tune_Title" xml:space="preserve">
+    <value>Ajuster mes recommandations</value>
+  </data>
+  <data name="Tune_Included" xml:space="preserve">
+    <value>Artistes inclus</value>
+  </data>
+  <data name="Tune_Artists" xml:space="preserve">
+    <value>Artistes exclus</value>
+  </data>
+  <data name="Tune_Tracks" xml:space="preserve">
+    <value>Titres exclus</value>
+  </data>
+  <data name="Tune_ArtistQuestion" xml:space="preserve">
+    <value>Autoriser à nouveau cet artiste dans les recommandations ?</value>
+  </data>
+  <data name="Tune_TrackQuestion" xml:space="preserve">
+    <value>Autoriser à nouveau ce titre dans les recommandations ?</value>
+  </data>
+  <data name="Tune_BlockQuestion" xml:space="preserve">
+    <value>Exclure cet artiste des recommandations ?</value>
+  </data>
+  <data name="Tune_AllowArtist" xml:space="preserve">
+    <value>Autoriser l’artiste</value>
+  </data>
+  <data name="Tune_AllowTrack" xml:space="preserve">
+    <value>Autoriser le titre</value>
+  </data>
+  <data name="Tune_Block" xml:space="preserve">
+    <value>Bloquer l’artiste</value>
+  </data>
+  <data name="Tune_Empty" xml:space="preserve">
+    <value>Aucun</value>
+  </data>
+  <data name="Tune_Failed" xml:space="preserve">
+    <value>Impossible de charger les recommandations.</value>
+  </data>
+  <data name="Tune_Saved" xml:space="preserve">
+    <value>Préférences de recommandation enregistrées.</value>
+  </data>
+  <data name="Tune_Uncertain" xml:space="preserve">
+    <value>Modification non confirmée. Revérifiez la liste.</value>
+  </data>
+  <data name="Tune_Next" xml:space="preserve">
+    <value>Suivant</value>
+  </data>
+  <data name="Tune_Refresh" xml:space="preserve">
+    <value>Actualiser</value>
+  </data>
+  <data name="Tune_Id" xml:space="preserve">
+    <value>Identifiant : {0}</value>
+  </data>
+  <data name="Tune_Row" xml:space="preserve">
+    <value>Ligne {0}</value>
+  </data>
+  <data name="Tune_Ban" xml:space="preserve">
+    <value>Exclure des recommandations…</value>
+  </data>
+  <data name="Tune_Allow" xml:space="preserve">
+    <value>Autoriser dans les recommandations…</value>
+  </data>
+  <data name="Filter_Title" xml:space="preserve">
+    <value>Filtrer le contenu généré par IA</value>
+  </data>
+  <data name="Filter_Account" xml:space="preserve">
+    <value>La modification s’applique immédiatement à votre compte Deezer.</value>
+  </data>
+  <data name="Filter_Saving" xml:space="preserve">
+    <value>Enregistrement…</value>
+  </data>
+  <data name="Filter_Unavailable" xml:space="preserve">
+    <value>Impossible de charger le réglage.</value>
+  </data>
+  <data name="Filter_Unconfirmed" xml:space="preserve">
+    <value>Deezer n’a pas confirmé la modification. Actualisez pour vérifier le réglage actuel.</value>
+  </data>
+  <data name="Filter_Rejected" xml:space="preserve">
+    <value>Deezer a refusé la modification.</value>
+  </data>
+  <data name="Filter_Different" xml:space="preserve">
+    <value>Deezer a renvoyé une autre valeur. Le bouton affiche la valeur reçue.</value>
+  </data>
+  <data name="Pod_Mine" xml:space="preserve">
+    <value>Mes podcasts</value>
+  </data>
+  <data name="Pod_Latest" xml:space="preserve">
+    <value>Derniers épisodes</value>
+  </data>
+  <data name="Pod_Follow" xml:space="preserve">
+    <value>Suivre</value>
+  </data>
+  <data name="Pod_Unfollow" xml:space="preserve">
+    <value>Ne plus suivre</value>
+  </data>
+  <data name="Pod_Empty" xml:space="preserve">
+    <value>Recherchez une émission et suivez-la pour voir ses épisodes sur ce PC.</value>
+  </data>
+  <data name="Pod_NoShows" xml:space="preserve">
+    <value>Aucune émission trouvée.</value>
+  </data>
+  <data name="Pod_NoEpisodes" xml:space="preserve">
+    <value>Aucun épisode pour le moment.</value>
+  </data>
+  <data name="Pod_Played" xml:space="preserve">
+    <value>Écouté</value>
+  </data>
+  <data name="Pod_PlayedAction" xml:space="preserve">
+    <value>Marquer comme écouté</value>
+  </data>
+  <data name="Pod_UnplayedAction" xml:space="preserve">
+    <value>Marquer comme non écouté</value>
+  </data>
+  <data name="Pod_Partial" xml:space="preserve">
+    <value>Certaines émissions sont indisponibles. Actualisez pour réessayer.</value>
+  </data>
+  <data name="Pod_EditFailed" xml:space="preserve">
+    <value>Modification non confirmée. Actualisez pour vérifier avant de réessayer.</value>
+  </data>
+  <data name="Pod_Back" xml:space="preserve">
+    <value>Reculer de 15 secondes</value>
+  </data>
+  <data name="Pod_Forward" xml:space="preserve">
+    <value>Avancer de 30 secondes</value>
+  </data>
+  <data name="Files_Title" xml:space="preserve">
+    <value>Téléchargements</value>
+  </data>
+  <data name="Files_Group" xml:space="preserve">
+    <value>Dossiers par artiste et album</value>
+  </data>
+  <data name="Files_Tags" xml:space="preserve">
+    <value>Charger les métadonnées supplémentaires</value>
+  </data>
+  <data name="Files_TagHelp" xml:space="preserve">
+    <value>Artiste de l’album, numéro de disque, genre et ISRC si disponibles.</value>
+  </data>
+  <data name="Files_Cancel" xml:space="preserve">
+    <value>Annuler le téléchargement</value>
+  </data>
+  <data name="Files_Check" xml:space="preserve">
+    <value>Consultez Téléchargements avant de réessayer.</value>
+  </data>
+  <data name="Files_Empty" xml:space="preserve">
+    <value>Choisissez Télécharger sur un titre, un album ou une playlist.</value>
+  </data>
+  <data name="Files_Permission" xml:space="preserve">
+    <value>Choisissez un dossier de téléchargement accessible en écriture.</value>
+  </data>
+  <data name="Files_Error" xml:space="preserve">
+    <value>Impossible d’actualiser les téléchargements.</value>
+  </data>
+  <data name="Files_Full" xml:space="preserve">
+    <value>Retirez les téléchargements terminés pour faire de la place.</value>
+  </data>
+  <data name="Files_Canceled" xml:space="preserve">
+    <value>Téléchargement annulé</value>
+  </data>
+  <data name="Files_Done" xml:space="preserve">
+    <value>Téléchargement terminé</value>
+  </data>
+  <data name="Files_Failed" xml:space="preserve">
+    <value>Échec du téléchargement.</value>
+  </data>
+  <data name="Files_Quality" xml:space="preserve">
+    <value>Qualité du téléchargement</value>
+  </data>
+  <data name="Files_Lyrics" xml:space="preserve">
+    <value>Intégrer les paroles</value>
+  </data>
+  <data name="Files_Running" xml:space="preserve">
+    <value>Téléchargement…</value>
+  </data>
+  <data name="Files_Flac" xml:space="preserve">
+    <value>HiFi (FLAC)</value>
+  </data>
+  <data name="Files_High" xml:space="preserve">
+    <value>Élevée (MP3 320)</value>
+  </data>
+  <data name="Files_Next" xml:space="preserve">
+    <value>Page suivante</value>
+  </data>
+  <data name="Files_Normal" xml:space="preserve">
+    <value>Normale (MP3 128)</value>
+  </data>
+  <data name="Files_Keep" xml:space="preserve">
+    <value>Si l’option est désactivée, les fichiers existants conservent leur qualité et leurs tags.</value>
+  </data>
+  <data name="Files_Pending" xml:space="preserve">
+    <value>En attente</value>
+  </data>
+  <data name="Files_Playlist" xml:space="preserve">
+    <value>Playlist</value>
+  </data>
+  <data name="Files_Preview" xml:space="preserve">
+    <value>Extrait uniquement</value>
+  </data>
+  <data name="Files_Previous" xml:space="preserve">
+    <value>Page précédente</value>
+  </data>
+  <data name="Files_Replace" xml:space="preserve">
+    <value>Remplacer les fichiers existants</value>
+  </data>
+  <data name="Files_Changed" xml:space="preserve">
+    <value>Le téléchargement a changé. Vérifiez sa progression.</value>
+  </data>
+  <data name="Files_Track" xml:space="preserve">
+    <value>Titre</value>
+  </data>
+  <data name="Files_Album" xml:space="preserve">
+    <value>Album</value>
+  </data>
+  <data name="Files_Open" xml:space="preserve">
+    <value>Ouvrir le dossier</value>
+  </data>
+  <data name="Files_OpenError" xml:space="preserve">
+    <value>Impossible d’ouvrir le dossier de téléchargement.</value>
+  </data>
+  <data name="Move_Action" xml:space="preserve">
+    <value>Déplacer le morceau…</value>
+  </data>
+  <data name="Move_Title" xml:space="preserve">
+    <value>Déplacer le morceau</value>
+  </data>
+  <data name="Move_Position" xml:space="preserve">
+    <value>Nouvelle position</value>
+  </data>
+  <data name="Move_Preview" xml:space="preserve">
+    <value>Aperçu de la playlist</value>
+  </data>
+  <data name="Move_Row" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Move_Repeated" xml:space="preserve">
+    <value>Un morceau figure plusieurs fois dans cette playlist. Deezer ne précise pas quelle occurrence serait déplacée.</value>
+  </data>
+  <data name="Move_Changed" xml:space="preserve">
+    <value>La playlist a changé après l’enregistrement. Rechargez-la pour vérifier l’ordre actuel.</value>
+  </data>
+  <data name="Move_Unconfirmed" xml:space="preserve">
+    <value>Le déplacement n’a pas pu être confirmé. Rechargez la playlist pour vérifier l’ordre avant de réessayer.</value>
   </data>
 </root>

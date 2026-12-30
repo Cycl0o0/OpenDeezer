@@ -19,18 +19,22 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/autoplay"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/bridge"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/controlhost"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/discord"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/discovery"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
 	odlog "github.com/Cycl0o0/OpenDeezer/v4/internal/log"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/playguard"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/queue"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/version"
@@ -38,9 +42,11 @@ import (
 
 var (
 	servicesOnce sync.Once
-	dp           discord.Presence
-	ctrlSrv      *control.Server
-	coreVersion  = version.Number
+
+	ctrlStopped bool // restart configured control after logout
+	hosts       controlhost.Manager
+	ctrlSrv     *control.Server
+	coreVersion = version.Number
 
 	// ctrlCfg + ctrlSrvUserID remember how ctrlSrv was built so
 	// refreshControlServer can rebuild it around a new client after an account
@@ -50,6 +56,7 @@ var (
 	// same-account re-login must compare equal and stay a no-op.
 	ctrlCfg       control.Config
 	ctrlSrvUserID string
+	phoneOwner    string // protected by lifecycleMu
 
 	// advertiser is the LAN discovery responder for OpenDeezer Connect (nil when
 	// the control server is loopback-only or disabled). It advertises the control
@@ -95,10 +102,7 @@ var (
 )
 
 func setCurrentTrack(t deezer.Track) {
-	curMu.Lock()
-	curTrack = t
-	curKind = "" // a song; episodes go through setCurrentEpisode
-	curMu.Unlock()
+	storeCurrentTrack(t, "") // a song; episodes go through setCurrentEpisode
 	// Every track change (play, auto-advance, gapless promote, async metadata
 	// enrichment, remote sync) is a state change controllers care about.
 	notifyControlState()
@@ -109,11 +113,22 @@ func setCurrentTrack(t deezer.Track) {
 // history recorder stamps Kind="episode". Native history screens then replay the
 // entry through DZPlayEpisode instead of the music-track resolver (DZPlay).
 func setCurrentEpisode(t deezer.Track) {
-	curMu.Lock()
-	curTrack = t
-	curKind = history.KindEpisode
-	curMu.Unlock()
+	storeCurrentTrack(t, history.KindEpisode)
 	notifyControlState()
+}
+
+// storeCurrentTrack records what is playing without telling the controllers. curMu
+// may be taken with mu held (see applyRemoteState), never the other way round.
+func storeCurrentTrack(t deezer.Track, kind string) {
+	curMu.Lock()
+	curTrack, curKind = t, kind
+	curMu.Unlock()
+}
+
+func getCtrlSrv() *control.Server {
+	mu.Lock()
+	defer mu.Unlock()
+	return ctrlSrv
 }
 
 // notifyControlState nudges the control server's SSE event loop to publish a
@@ -121,12 +136,7 @@ func setCurrentEpisode(t deezer.Track) {
 // so this is purely a latency optimization — safe to skip (nil server) and
 // cheap to repeat (notifications are coalesced, the send never blocks).
 func notifyControlState() {
-	mu.Lock()
-	srv := ctrlSrv
-	mu.Unlock()
-	if srv != nil {
-		srv.NotifyStateChanged()
-	}
+	hosts.NotifyStateChanged()
 }
 
 // withPlayerNotify runs a state-mutating player action, then pokes the SSE
@@ -181,15 +191,6 @@ func takePreloadedTrack() (t deezer.Track, armed bool) {
 // player's pending next source is discarded so the stash can't outlive it.
 func clearPreloadedTrack() { setPreloadedTrack(deezer.Track{}) }
 
-// clearEnginePreload discards the player's armed preload AND its stashed
-// identity together, so the two can never disagree. Use it on every path where
-// the upcoming track is no longer determined (queue edits, repeat/shuffle
-// toggles).
-func clearEnginePreload() {
-	withPlayer(func(p *audio.Player) { p.ClearPreload() })
-	clearPreloadedTrack()
-}
-
 // ---- offline media cache (zero-network cached playback + explicit download) ----
 
 // curMediaCache reads the attached on-disk raw-stream cache (nil when disabled).
@@ -199,19 +200,11 @@ func curMediaCache() *mediacache.Cache {
 	return mediaCache
 }
 
-// getCtrlSrv reads the shared control server under mu (nil when disabled), so
-// callers off the UI thread — e.g. the player's onFinish callback — can publish
-// a finished edge without racing the settings-toggle writers of ctrlSrv.
-func getCtrlSrv() *control.Server {
-	mu.Lock()
-	defer mu.Unlock()
-	return ctrlSrv
-}
-
 // pendingMeta stashes the StreamMeta of freshly-resolved encrypted full tracks
-// (keyed by track id), so a following NATURAL finish — by which point the audio
-// layer has teed the whole ciphertext into the media cache — can persist the
-// meta and make the track fully cache-playable (zero network) next time.
+// (keyed by track id). cacheCommitted writes it when the body lands, which is
+// what makes a skipped track playable offline; persistFinishedMeta retries on a
+// natural finish when that write found no body yet. The stash is dropped only
+// once the metadata is actually stored (or when the cache is off).
 // Cache-sourced plans (CDNURL=="") and previews/plain streams are never stashed.
 var (
 	pendingMetaMu sync.Mutex
@@ -220,7 +213,8 @@ var (
 
 // storePendingMeta records the plan's StreamMeta for id when it is a freshly
 // resolved, cacheable stream (encrypted, non-preview, real CDN URL). Called by
-// preparePlan; consumed by persistFinishedMeta on a natural finish.
+// preparePlan; consumed by cacheCommitted when the body lands, or by
+// persistFinishedMeta on a natural finish if the body was not stored yet.
 func storePendingMeta(id string, plan *deezer.StreamPlan) {
 	if plan == nil || id == "" || plan.CDNURL == "" || !plan.Encrypted || plan.Preview {
 		return
@@ -245,8 +239,9 @@ func storePendingMeta(id string, plan *deezer.StreamPlan) {
 
 // persistFinishedMeta writes the stashed StreamMeta for id into the media cache
 // after a natural finish, so PrepareStreamCached later serves the track with no
-// network. No-op when the cache is off or no meta was stashed for id (cached,
-// preview or plain streams). Consumes the pending entry.
+// network. No-op when no meta was stashed for id (cached, preview or plain
+// streams). A cache that is off drops the stash: nothing will store it. A body
+// that is not there yet keeps the stash, so a later commit can still record it.
 func persistFinishedMeta(id string) {
 	t := currentTrack()
 	if id == "" {
@@ -254,19 +249,31 @@ func persistFinishedMeta(id string) {
 	}
 	pendingMetaMu.Lock()
 	m, ok := pendingMeta[id]
-	if ok {
-		delete(pendingMeta, id)
-	}
 	pendingMetaMu.Unlock()
 	if !ok {
 		return
 	}
-	if mc := curMediaCache(); mc != nil {
-		if t.ID == id {
-			m.Title, m.Artist, m.DurationMS = t.Name, t.ArtistLine(), t.DurationMS
-		}
-		_ = mc.PutMeta(id+"."+m.Format, m)
+	mc := curMediaCache()
+	if mc == nil {
+		pendingMetaMu.Lock()
+		delete(pendingMeta, id)
+		pendingMetaMu.Unlock()
+		return
 	}
+	if t.ID == id {
+		m.Title, m.Artist, m.DurationMS = t.Name, t.ArtistLine(), t.DurationMS
+	}
+	// Refused when the audio is not in the cache (the stream was cut and
+	// resumed, or the write failed): the track then keeps resolving online.
+	if err := mc.PutMeta(id+"."+m.Format, m); err != nil {
+		odlog.Info("media cache: %s.%s played but is not kept for offline: %v", id, m.Format, err)
+		return
+	}
+	pendingMetaMu.Lock()
+	if cur, still := pendingMeta[id]; still && cur.Format == m.Format {
+		delete(pendingMeta, id)
+	}
+	pendingMetaMu.Unlock()
 }
 
 // preparePlan resolves a playable stream plan for id, preferring the on-disk
@@ -275,18 +282,13 @@ func persistFinishedMeta(id string) {
 // audio layer serves with zero network. On a cache miss it falls back to the
 // normal PrepareStream network path. Either way it stashes the freshly-resolved
 // plan's meta (encrypted full tracks only) so a following natural finish makes
-// the track cache-playable. Every local play path (DZPlay/DZPreload/
-// enginePlayResolved) goes through here for consistent offline behavior.
+// the track cache-playable. Every local play path (engineStart, preloadTrack)
+// goes through here for consistent offline behavior.
 func preparePlan(c *deezer.Client, id string) (*deezer.StreamPlan, error) {
-	var (
-		plan *deezer.StreamPlan
-		err  error
-	)
-	if mc := curMediaCache(); mc != nil {
-		plan, err = c.PrepareStreamCached(id, mc)
-	} else {
-		plan, err = c.PrepareStream(id)
-	}
+	// PrepareStreamCached resolves through Deezer itself on a miss (or with no
+	// cache), and says so (deezer.ErrNotOffline) when there is no session to ask
+	// with.
+	plan, err := c.PrepareStreamCached(id, curMediaCache())
 	if err != nil {
 		return nil, err
 	}
@@ -294,29 +296,56 @@ func preparePlan(c *deezer.Client, id string) (*deezer.StreamPlan, error) {
 	return plan, nil
 }
 
-// onNaturalFinish is the player's onFinish callback, factored out of DZInit so
-// it is unit-testable. An errored finish (CDN/decode failure, ~0 played) is not
-// a real end: refresh state and return. Otherwise: capture the finishing track
-// id (before any advance moves currentTrack on), record the listen, persist its
-// stream meta into the media cache (offline: PutMeta after the successful first
-// stream), auto-advance the engine queue (or bump the GUI finished-counter so
-// exactly one queue mechanism advances), publish the natural end-of-track edge
-// to /events subscribers, and push a fresh state snapshot.
-func onNaturalFinish() {
-	if erroredFinish() {
-		notifyControlState()
-		return
+// skipOfflineMiss handles a finish whose error is audio.ErrOffline: the plan was
+// cache-only and the audio was gone by the time the player opened it. Nothing is
+// wrong with the network or the account, so the queue must not stall there: it
+// advances as after a track that ended (engine queue, else the GUI's finished
+// counter), while the listen stays unrecorded. The cache has forgotten the track
+// by now, so replaying it resolves online. ended is the play that failed (see
+// playguard.Guard.Playing). Reports whether lastErr was that failure.
+func skipOfflineMiss(ended uint64, lastErr string) bool {
+	if lastErr != audio.ErrOffline.Error() {
+		return false
 	}
-	tid := currentTrack().ID
-	noteTrackFinished()
-	persistFinishedMeta(tid)
-	if !engineAdvanceOnFinish() {
+	odlog.Warn("media cache: track %s is no longer cached, skipping it", currentTrack().ID)
+	advanceOrCount(ended, false)
+	return true
+}
+
+// advanceOrCount moves on after the play numbered ended: through the engine queue
+// when it owns that track, else by bumping the finished counter, which makes the
+// GUI advance its own queue. swapped is as for engineAdvanceOnFinish.
+func advanceOrCount(ended uint64, swapped bool) {
+	if !engineAdvanceOnFinish(ended, swapped) {
 		mu.Lock()
 		finished++
 		mu.Unlock()
 	}
-	if srv := getCtrlSrv(); srv != nil && tid != "" {
-		srv.NotifyFinished(tid)
+}
+
+// onNaturalFinish is the player's onFinish callback, factored out of DZInit so
+// it is unit-testable; f is how the track ended. A failed one (CDN/decode failure,
+// ~0 played) is not a real end: refresh state and return. Otherwise: capture the
+// finishing track id (before any advance moves currentTrack on), record the listen,
+// persist its stream meta into the media cache (offline: PutMeta after the
+// successful first stream), auto-advance the engine queue (or bump the GUI
+// finished-counter so exactly one queue mechanism advances), publish the natural
+// end-of-track edge to /events subscribers, and push a fresh state snapshot.
+func onNaturalFinish(f audio.Finish) {
+	ended := guard.Playing() // before anything else can start
+	if f.Failed() {
+		skipOfflineMiss(ended, f.Err)
+		notifyControlState()
+		return
+	}
+	tid := currentTrack().ID
+	noteTrackFinished(f)
+	if f.Err == "" { // a copy that breaks off is not worth keeping for offline
+		persistFinishedMeta(tid)
+	}
+	advanceOrCount(ended, f.Swapped)
+	if tid != "" {
+		hosts.NotifyFinished(tid)
 	}
 	notifyControlState()
 }
@@ -343,17 +372,46 @@ func tracksFromInsertJSON(js string) []deezer.Track {
 
 // engineQueueInsertNext splices ts (in order) right after the current track,
 // discarding a preloaded next (the upcoming track changed) and bumping the
-// version + notifying so a GUI/controller resyncs. Local-only mutation of
-// engineQ — the GUI Up-Next editor owns this queue.
-func engineQueueInsertNext(ts []deezer.Track) {
+// version + notifying so a GUI/controller resyncs. While a Connect device is
+// routed, each id is inserted on that device (play next) and the last accepted
+// status replaces the snapshot the GUI reads. An empty payload, or a routed
+// insert that lands nothing, returns an error. A later refusal after one id
+// has already landed still returns nil: that prefix is on the device.
+func engineQueueInsertNext(ts []deezer.Track) error {
 	if len(ts) == 0 {
-		return
+		return fmt.Errorf("empty insert")
+	}
+	if rc := routedRemote(); rc != nil {
+		var last control.State
+		applied := false
+		var failed error
+		for _, t := range ts {
+			if t.ID == "" {
+				continue
+			}
+			st, err := rc.QueueAdd(t.ID, true)
+			if err != nil {
+				failed = err
+				break
+			}
+			last = st
+			applied = true
+		}
+		if applied {
+			setRemoteState(rc, last)
+			return nil
+		}
+		if failed == nil {
+			failed = fmt.Errorf("empty insert")
+		}
+		return failed
 	}
 	queueMu.Lock()
 	engineQ.InsertAfterCurrent(ts...)
 	queueMu.Unlock()
 	clearEnginePreload()
 	notifyControlState()
+	return nil
 }
 
 // fetchTrackMeta fills in the full metadata for the current track (title/artist/
@@ -362,16 +420,34 @@ func fetchTrackMeta(c *deezer.Client, id string) {
 	if c == nil || id == "" {
 		return
 	}
-	if t, err := c.Track(id); err == nil && t.ID != "" {
-		// Only keep it if the user hasn't moved on to another track meanwhile.
-		if currentTrack().ID == id {
-			setCurrentTrack(t)
-		}
+	var t deezer.Track
+	if c.LoggedIn() {
+		t, _ = c.Track(id)
+	}
+	if t.ID == "" {
+		// Without Deezer, a track kept offline still has the title and artist
+		// recorded with it.
+		t, _ = deezer.OfflineTrack(id, curMediaCache())
+	}
+	if t.ID != "" && t.Name != "" {
+		enrichCurrentTrack(id, t)
 	}
 }
 
-// startServices starts Discord RP + the control API once, after a successful
-// login. The just-logged-in client is passed in; closures read globals lazily.
+// enrichCurrentTrack replaces the current track by t, the same track with its full
+// metadata, unless the user has moved on from id meanwhile. The media kind stays.
+func enrichCurrentTrack(id string, t deezer.Track) {
+	curMu.Lock()
+	same := curTrack.ID == id
+	if same {
+		curTrack = t
+	}
+	curMu.Unlock()
+	if same {
+		notifyControlState()
+	}
+}
+
 // engineEQ bridges the control API's /eq endpoint to the engine player.
 func engineEQ() *control.EQ {
 	return control.PlayerEQ(func() control.EQController {
@@ -383,55 +459,67 @@ func engineEQ() *control.EQ {
 }
 
 func startServices(c *deezer.Client) {
-	servicesOnce.Do(func() {
-		appID := config.LoadDiscordAppID()
-		dp = discord.New(appID)
-		if appID == "" {
-			odlog.Info("discord: rich presence disabled (no app id; set discord-app-id.txt)")
-		} else {
-			odlog.Info("discord: rich presence enabled (app %s)", appID)
-		}
+	servicesOnce.Do(func() { startControlServer(c) })
+}
 
-		if cfg := config.LoadControl(); cfg.Enabled {
-			id, dev := clientInfo()
-			// Build + Start on a local var, then publish under mu: the exported
-			// control funcs read/write ctrlSrv on the UI thread while this runs on
-			// a DZInit worker, and a reader must never see a not-yet-listening srv.
-			ccfg := control.Config{Addr: cfg.Addr, Token: cfg.Token, SameAccountOnly: cfg.SameAccount, RequirePairing: cfg.RequirePairing}
-			srv := control.New(
-				ccfg,
-				engineState,
-				engineAccount,
-				engineCommands(),
-				c,
-			)
-			// Set identity BEFORE Start so the serving goroutine never races these.
-			srv.SetVersion(coreVersion)
-			srv.SetClientInfo(id, dev)
-			srv.SetEQ(engineEQ())
-			if cfg.SameAccount && cfg.Token == "" {
-				odlog.Warn("control api: LAN-exposed with same-account auth only; the Deezer " +
-					"user id is not a strong secret. Set OPENDEEZER_CONTROL_TOKEN for a real " +
-					"credential on untrusted networks.")
-			}
-			if err := srv.Start(); err != nil {
-				odlog.Warn("control api: %v", err)
-			} else {
-				addr := srv.Addr()
-				mu.Lock()
-				ctrlSrv = srv
-				ctrlCfg, ctrlSrvUserID = ccfg, c.Account().UserID
-				mu.Unlock()
-				odlog.Info("control api on %s", addr)
-				// Advertise on the LAN (OpenDeezer Connect) when bound to a
-				// reachable (non-loopback) address, retaining the responder so a
-				// later rebuild/disable can Close + re-point it. (B10)
-				refreshAdvertiser()
-			}
-		}
+// startControlServer starts the control API around c when the saved settings
+// enable it: at the first login, and at the login that follows a logout. Call it,
+// stopControlServer and refreshControlServer with lifecycleMu held.
+func startControlServer(c *deezer.Client) {
+	cfg := config.LoadControl()
+	if !cfg.Enabled {
+		return
+	}
+	id, dev := clientInfo()
+	// Build + Start on a local var, then publish under mu: the exported
+	// control funcs read/write ctrlSrv on the UI thread while this runs on
+	// a DZInit worker, and a reader must never see a not-yet-listening srv.
+	ccfg := control.Config{Addr: cfg.Addr, Token: cfg.Token, SameAccountOnly: cfg.SameAccount, RequirePairing: cfg.RequirePairing}
+	srv := control.New(
+		ccfg,
+		engineState,
+		engineAccount,
+		engineCommands(),
+		c,
+	)
+	// Set identity BEFORE Start so the serving goroutine never races these.
+	srv.SetVersion(coreVersion)
+	srv.SetClientInfo(id, dev)
+	srv.SetEQ(engineEQ())
+	if cfg.SameAccount && cfg.Token == "" {
+		odlog.Warn("control api: LAN-exposed with same-account auth only; the Deezer " +
+			"user id is not a strong secret. Set OPENDEEZER_CONTROL_TOKEN for a real " +
+			"credential on untrusted networks.")
+	}
+	if err := hosts.StartControl(srv); err != nil {
+		odlog.Warn("control api: %v", err)
+		return
+	}
+	addr := srv.Addr()
+	mu.Lock()
+	ctrlSrv = srv
+	ctrlCfg, ctrlSrvUserID = ccfg, c.Account().UserID
+	mu.Unlock()
+	odlog.Info("control api on %s", addr)
+	// Advertise on the LAN (OpenDeezer Connect) when bound to a
+	// reachable (non-loopback) address, retaining the responder so a
+	// later rebuild/disable can Close + re-point it. (B10)
+	refreshAdvertiser()
+}
 
-		go serviceTicker()
-	})
+// stopControlServer closes the control API and its LAN responder for a logout:
+// a controller holding the access token (or paired earlier) must not go on
+// driving, or reading the library of, a listener who signed out. The next login
+// starts it again from the saved settings (refreshControlServer).
+func stopControlServer() {
+	mu.Lock()
+	ctrlSrv, ctrlSrvUserID = nil, ""
+	ctrlCfg = control.Config{}
+	ctrlStopped = true
+	mu.Unlock()
+	hosts.StopAll()
+	phoneOwner = ""
+	refreshAdvertiser() // server gone: close the responder too
 }
 
 // refreshAdvertiser Closes any existing LAN discovery responder and, when the
@@ -492,23 +580,37 @@ func refreshAdvertiser() {
 // The server rebinds to the same host:port, so the discovery responder started
 // by startServices (which reads identity live via advertInfo and points at that
 // unchanged port) keeps advertising correctly — no re-advertise needed.
+//
+// After a logout there is no server to rebuild: stopControlServer closed it. The
+// first login that follows starts it again, as the very first login did.
 func refreshControlServer(c *deezer.Client) {
+
+	if phone := hosts.Server(controlhost.WebRemote); phone != nil && phoneOwner != c.Account().UserID {
+		hosts.StopPhone()
+		phoneOwner = ""
+	}
 	mu.Lock()
 	srv, cfg := ctrlSrv, ctrlCfg
 	stale := srv != nil && ctrlSrvUserID != c.Account().UserID
+	restart := srv == nil && ctrlStopped
+	ctrlStopped = false
 	mu.Unlock()
+	if restart {
+		startControlServer(c)
+		return
+	}
 	if !stale {
 		return
 	}
 	cfg.Addr = srv.Addr() // keep the actual bound host:port (cfg may have said :0)
-	pairing := srv.PairingActive()
-	srv.Close()
+	hosts.Stop(controlhost.Loopback)
+	hosts.Stop(controlhost.LAN)
 	id, dev := clientInfo()
 	s := control.New(cfg, engineState, engineAccount, engineCommands(), c)
 	s.SetVersion(coreVersion)
 	s.SetClientInfo(id, dev)
 	s.SetEQ(engineEQ())
-	if err := s.Start(); err != nil {
+	if err := hosts.StartControl(s); err != nil {
 		odlog.Warn("control api restart: %v", err)
 		mu.Lock()
 		if ctrlSrv == srv {
@@ -518,11 +620,10 @@ func refreshControlServer(c *deezer.Client) {
 			ctrlSrv, ctrlSrvUserID = nil, ""
 		}
 		mu.Unlock()
+		refreshAdvertiser()
 		return
 	}
-	if pairing {
-		s.EnablePairing() // fresh code; old sessions must not carry across accounts
-	}
+
 	mu.Lock()
 	// Only publish if nobody swapped ctrlSrv out from under us since we captured
 	// srv; otherwise close the server we just started to avoid a leak.
@@ -536,21 +637,7 @@ func refreshControlServer(c *deezer.Client) {
 	}
 }
 
-// serviceTicker pushes Discord presence once a second.
-func serviceTicker() {
-	t := time.NewTicker(time.Second)
-	defer t.Stop()
-	for range t.C {
-		if p := curPlayer(); p != nil {
-			publishDiscord(p)
-		}
-	}
-}
-
-func publishDiscord(p *audio.Player) {
-	if dp == nil {
-		return
-	}
+func desktopPresence(p *audio.Player) discord.State {
 	// When routed to a remote device local playback is stopped, so the local
 	// player would report "stopped" and Update() would clear the presence. Derive
 	// it from the remote snapshot instead (matches the now-playing / lyrics sync
@@ -572,8 +659,7 @@ func publishDiscord(p *audio.Player) {
 		default:
 			ds.Status = "stopped"
 		}
-		dp.Update(ds)
-		return
+		return ds
 	}
 	cur := currentTrack()
 	ds := discord.State{
@@ -588,7 +674,7 @@ func publishDiscord(p *audio.Player) {
 	default:
 		ds.Status = "stopped"
 	}
-	dp.Update(ds)
+	return ds
 }
 
 func engineState() control.State {
@@ -675,10 +761,19 @@ func queueTracksFromJSON(js string) ([]deezer.Track, error) {
 
 // engineQueueSet replaces the engine-side queue with the GUI's tracks (cursor
 // at 0; follow with engineQueueSetIndex to align it with the playing row).
+//
+// The armed preload is judged by engineQueueSetIndex, once the cursor is right
+// again; only an emptied queue, where nothing comes next, drops it here.
 func engineQueueSet(ts []deezer.Track) {
-	queueMu.Lock()
-	engineQ.Set(ts, 0)
-	queueMu.Unlock()
+	guard.ChangeNext(func() {
+		queueMu.Lock()
+		flowSessions.EndQueue()
+		engineQ.Set(ts, 0)
+		queueMu.Unlock()
+		if len(ts) == 0 {
+			dropPreload()
+		}
+	})
 	notifyControlState()
 }
 
@@ -688,14 +783,22 @@ func engineQueueSet(ts []deezer.Track) {
 // later remote Prev jump to a never-played track. Genuine remote jumps go
 // through engineQueueSelect (SetIndex), which does record history.
 func engineQueueSetIndex(i int) {
-	queueMu.Lock()
-	engineQ.AlignIndex(i)
-	queueMu.Unlock()
+	guard.ChangeNext(func() {
+		queueMu.Lock()
+		engineQ.AlignIndex(i)
+		queueMu.Unlock()
+		dropWrongPreload()
+	})
 	notifyControlState()
 }
 
-// engineQueueIndex returns the engine queue cursor (-1 when empty).
+// engineQueueIndex returns the queue cursor (-1 when empty). While a Connect
+// device is routed it is the first row of that device's queue whose id matches
+// the track it reports as current.
 func engineQueueIndex() int {
+	if _, index, _, ok := routedQueueSnapshot(); ok {
+		return index
+	}
 	queueMu.Lock()
 	defer queueMu.Unlock()
 	return engineQ.Index()
@@ -703,16 +806,24 @@ func engineQueueIndex() int {
 
 // engineQueueVersion returns the queue's content-mutation counter (bumped by
 // set/add/remove/move, NOT by cursor moves), so a GUI can poll it cheaply and
-// pull DZQueueJSON only when a remote controller actually edited the queue.
+// pull DZQueueJSON only when the queue actually changed. While routed, the
+// counter is the remote one: it moves when that device's track ids change.
 func engineQueueVersion() uint64 {
+	if _, _, version, ok := routedQueueSnapshot(); ok {
+		return version
+	}
 	queueMu.Lock()
 	defer queueMu.Unlock()
 	return engineQ.Version()
 }
 
-// engineQueueSnapshot returns the engine queue's contents + cursor + version
-// under one lock (backs DZQueueJSON).
+// engineQueueSnapshot returns the queue's contents + cursor + version under one
+// lock (backs DZQueueJSON). While a Connect device is routed, the contents are
+// that device's queue, so a remove or move uses the same indices the peer has.
 func engineQueueSnapshot() (ts []deezer.Track, index int, version uint64) {
+	if ts, index, version, ok := routedQueueSnapshot(); ok {
+		return ts, index, version
+	}
 	queueMu.Lock()
 	defer queueMu.Unlock()
 	return append([]deezer.Track(nil), engineQ.Tracks()...), engineQ.Index(), engineQ.Version()
@@ -799,17 +910,18 @@ func engineAccount() control.Account {
 // remote's queue.
 func engineCommands() control.Commands {
 	return control.Commands{
+		Sender:    releaseSender,
 		PlayPause: func() { withPlayerNotify(func(p *audio.Player) { p.TogglePause() }) },
 		Next:      engineNext,
 		Prev:      enginePrev,
 		// Record the in-progress listen before halting: the next Play sees the
 		// player Stopped and skips recording, so this is the only chance.
-		Stop:         func() { withPlayerNotify(func(p *audio.Player) { noteTrackTransition(p); p.Stop() }) },
-		Restart:      func() { withPlayerNotify(func(p *audio.Player) { p.SeekMS(0) }) },
-		Seek:         func(ms int64) { withPlayerNotify(func(p *audio.Player) { p.SeekMS(ms) }) },
-		SetVolume:    func(v float64) { withPlayerNotify(func(p *audio.Player) { p.SetVolume(v) }) },
-		PlayTrack:    enginePlayTrack,
-		PlayPlaylist: enginePlayPlaylist,
+		Stop:          stopPlayback,
+		Restart:       func() { withPlayerNotify(func(p *audio.Player) { p.SeekMS(0) }) },
+		Seek:          func(ms int64) { withPlayerNotify(func(p *audio.Player) { p.SeekMS(ms) }) },
+		SetVolume:     func(v float64) { withPlayerNotify(func(p *audio.Player) { p.SetVolume(v) }) },
+		StartTrack:    enginePlayTrack,
+		StartPlaylist: enginePlayPlaylist,
 		// CycleRepeat / SetRepeat: record the mode locally only. Repeat is NOT
 		// forwarded to a routed remote — this instance owns the queue and streams
 		// the host one track at a time, so a Repeat-All forwarded to the host would
@@ -856,10 +968,14 @@ func engineCommands() control.Commands {
 			if err != nil {
 				return err
 			}
-			queueMu.Lock()
-			engineQ.Set(ts, index)
-			queueMu.Unlock()
-			clearEnginePreload()
+			guard.ChangeNext(func() {
+				queueMu.Lock()
+				flowSessions.EndQueue()
+				engineQ.Set(ts, index)
+				queueMu.Unlock()
+				queuesReplaced.Add(1)
+				dropPreload()
+			})
 			notifyControlState()
 			return nil
 		},
@@ -889,53 +1005,7 @@ func fetchEpisodeMeta(c *deezer.Client, id string) {
 	if err != nil || ep.ID == "" {
 		return
 	}
-	// Only keep it if the user hasn't moved on to another episode meanwhile.
-	if currentTrack().ID == id {
-		setCurrentEpisode(ep.AsTrack())
-	}
-}
-
-// nextPlaySeq claims a fresh play-sequence token (see playSeq). Every launch of
-// an async auto-advance resolve claims one; a subsequent user play bumps past
-// it so the resolve drops its stale result. (B3)
-func nextPlaySeq() uint64 { return playSeq.Add(1) }
-
-// playSuperseded reports whether a newer play has been issued since seq was
-// claimed, i.e. an in-flight auto-advance resolve should drop its result. (B3)
-func playSuperseded(seq uint64) bool { return playSeq.Load() != seq }
-
-// errPlaySuperseded reports that a newer play claimed playSeq while a guarded
-// engine play was resolving, so its result was dropped. (B3)
-var errPlaySuperseded = errors.New("superseded by a newer play")
-
-// engineStart resolves a stream for t and starts it on the player, recording it
-// as the current track. With guard set it is the ASYNC auto-advance variant: it
-// resolves the stream (a network round-trip) and then, just before starting
-// playback, drops the result if a newer play (a user DZPlay / DZPlayEpisode, or
-// a later auto-advance) bumped playSeq past seq, the value captured at launch.
-// Without the guard a slow auto-advance resolve could clobber the track the
-// user started while it was resolving. (B3) Blocking (network round-trip);
-// callers must be off the realtime audio path.
-func engineStart(c *deezer.Client, p *audio.Player, t deezer.Track, seq uint64, guard bool) error {
-	plan, err := preparePlan(c, t.ID)
-	if guard && playSuperseded(seq) {
-		return errPlaySuperseded // superseded by a newer play while we were resolving
-	}
-	if err != nil {
-		return err
-	}
-	noteTrackTransition(p) // record the outgoing listen before the swap
-	if err := p.Play(plan, t.DurationMS); err != nil {
-		return err
-	}
-	clearPreloadedTrack() // p.Play discarded any pending preload; drop its stash too
-	setCurrentTrack(t)
-	return nil
-}
-
-// enginePlayResolved is the unguarded engineStart, for synchronous plays.
-func enginePlayResolved(c *deezer.Client, p *audio.Player, t deezer.Track) bool {
-	return engineStart(c, p, t, 0, false) == nil
+	enrichCurrentTrack(id, ep.AsTrack())
 }
 
 // maxUnavailableSkips caps how many unplayable tracks in a row one queue move
@@ -945,9 +1015,10 @@ const maxUnavailableSkips = 20
 
 // enginePlaySkipping starts t, the track the engine queue's cursor just moved
 // to, through play. When Deezer can't serve t at all (deezer.IsUnavailable:
-// pulled from the catalogue, no playable replacement, no preview) it moves the
-// cursor on and tries the following track, like the web player does, instead
-// of leaving the queue stopped on it. Any other failure (network, login, a
+// pulled from the catalogue, no playable replacement, no preview), or t is not
+// kept on this device and nobody is logged in to fetch it (deezer.IsNotOffline),
+// it moves the cursor on and tries the following track, like the web player
+// does, instead of leaving the queue stopped on it. Any other failure (network, login, a
 // newer play superseding this one) stops there: the next track would fail the
 // same way, or the user already moved on. Each row is tried at most once per
 // call. Reports whether a track started.
@@ -960,7 +1031,7 @@ func enginePlaySkipping(t deezer.Track, play func(deezer.Track) error) bool {
 		if err == nil {
 			return true
 		}
-		if !deezer.IsUnavailable(err) {
+		if !deezer.IsUnavailable(err) && !deezer.IsNotOffline(err) {
 			return false
 		}
 		odlog.Info("skipping unavailable track %s: %v", t.ID, err)
@@ -984,43 +1055,63 @@ func enginePlaySkipping(t deezer.Track, play func(deezer.Track) error) bool {
 
 // engineLoadAndPlay replaces the engine queue with ts (cursor at start) and
 // plays the current track, so a natural finish auto-advances through the rest.
-func engineLoadAndPlay(c *deezer.Client, p *audio.Player, ts []deezer.Track, start int) bool {
-	queueMu.Lock()
-	engineQ.Set(ts, start)
-	t, ok := engineQ.Current()
-	queueMu.Unlock()
+// The queue stays as it is when something newer than req has taken over.
+func engineLoadAndPlay(req *playguard.Play, c *deezer.Client, p *audio.Player, ts []deezer.Track, start int) error {
+	var t deezer.Track
+	var ok bool
+	if err := req.Do(func() {
+		queueMu.Lock()
+		flowSessions.EndQueue()
+		engineQ.Set(ts, start)
+		t, ok = engineQ.Current()
+		queueMu.Unlock()
+	}); err != nil {
+		return err
+	}
 	notifyControlState() // queue replaced even if the play below fails
 	if !ok {
-		return false
+		return errors.New("nothing to play")
 	}
-	return enginePlayResolved(c, p, t)
+	return engineStart(c, p, t, req)
 }
 
-func enginePlayTrack(id string) {
-	c, p := curClient(), curPlayer()
-	if c == nil || p == nil {
-		return
+// enginePlayTrack backs POST /play/track.
+func enginePlayTrack(id string) error {
+	if rc := routedRemote(); rc != nil {
+		st, err := rc.PlayTrack(id)
+		if err == nil {
+			setRemoteState(rc, st)
+		}
+		return err
 	}
-	t, err := c.Track(id)
-	if err != nil {
-		return
+	c := curClient()
+	if c == nil {
+		return errNotReady
 	}
 	// A single-track "queue": nothing to auto-advance to, but loading it keeps the
 	// engine queue in sync with what's actually playing, so a previously loaded
 	// playlist can't auto-advance after this ad-hoc single track finishes.
-	engineLoadAndPlay(c, p, []deezer.Track{t}, 0)
+	return enginePlayFetched("track", func() ([]deezer.Track, error) {
+		t, err := c.Track(id)
+		return []deezer.Track{t}, err
+	})
 }
 
-func enginePlayPlaylist(id string) {
-	c, p := curClient(), curPlayer()
-	if c == nil || p == nil {
-		return
+// enginePlayPlaylist backs POST /play/playlist: replace the engine queue with the
+// playlist's tracks and play the first.
+func enginePlayPlaylist(id string) error {
+	if rc := routedRemote(); rc != nil {
+		st, err := rc.PlayPlaylist(id)
+		if err == nil {
+			setRemoteState(rc, st)
+		}
+		return err
 	}
-	ts, err := c.PlaylistTracks(id)
-	if err != nil || len(ts) == 0 {
-		return
+	c := curClient()
+	if c == nil {
+		return errNotReady
 	}
-	engineLoadAndPlay(c, p, ts, 0)
+	return enginePlayFetched("playlist", func() ([]deezer.Track, error) { return c.PlaylistTracks(id) })
 }
 
 // engineQueueAdvance advances the engine queue when the track finishedID ends
@@ -1047,25 +1138,28 @@ func engineQueueAdvance(finishedID string) (deezer.Track, bool) {
 // the callback never blocks the manager on the network resolve + Play (which
 // would stall prebuffer promotion + the sleep-timer fade).
 //
-// It returns true only when the engine queue actually drove this finish (the
-// finished track was the engine queue's current track). The onFinish callback
-// uses that to decide whether to also bump the GUI finished-counter, so the
-// engine queue and a native GUI's own queue never both advance on one finish.
-func engineAdvanceOnFinish() bool {
-	// Gapless/crossfade promote: the player swapped the preloaded source in and
-	// kept playing (a real finish passes through Stopped before onFinish fires).
-	if p := curPlayer(); p != nil && p.State() == audio.Playing {
-		return engineSyncOnGaplessPromote()
+// ended is the play that finished (see playguard.Guard.Playing), swapped whether the
+// player has already gone on to the preloaded track (a gapless or crossfaded
+// promote). It returns false only when the GUI has to advance its own queue instead, because the finished
+// track was not the engine queue's current one. The onFinish callback then bumps
+// the GUI finished-counter, so the engine queue and a native GUI's own queue never
+// both advance on one finish. A void finish (Stop was pressed, or a newer play is
+// starting or has started) advances neither.
+func engineAdvanceOnFinish(ended uint64, swapped bool) bool {
+	if swapped {
+		return engineSyncOnGaplessPromote(ended)
 	}
-	next, ok := engineQueueAdvance(currentTrack().ID)
-	if !ok {
-		return false
+	var next deezer.Track
+	req, void := guard.Advance(ended, func() bool {
+		var ok bool
+		next, ok = engineQueueAdvance(currentTrack().ID)
+		return ok
+	})
+	if req == nil {
+		return void || engineMaybeAutoplay(currentTrack().ID, ended)
 	}
-	// Claim a seq for this auto-advance launch; a user DZPlay that races the
-	// async resolve below bumps past it, so the resolver drops the stale result
-	// instead of clobbering the user's track. (B3)
-	seq := nextPlaySeq()
 	go func() {
+		defer req.End()
 		c, p := curClient(), curPlayer()
 		if c == nil || p == nil {
 			return
@@ -1073,51 +1167,229 @@ func engineAdvanceOnFinish() bool {
 		// A track Deezer no longer serves must not stop the queue (#72):
 		// step over it to the next playable one.
 		enginePlaySkipping(next, func(t deezer.Track) error {
-			return engineStart(c, p, t, seq, true)
+			return engineStart(c, p, t, req)
 		})
 	}()
 	return true
 }
 
+// A delayed answer belongs to a particular play and queue. A new play of
+// the same song, even at the same index, must not inherit that answer.
+type autoplayPrompt struct {
+	id             string
+	ended, version uint64
+	index          int
+}
+
+var (
+	autoplayOfferMu sync.Mutex
+	pendingAutoplay autoplayPrompt
+)
+
+func clearAutoplayOffer() {
+	autoplayOfferMu.Lock()
+	pendingAutoplay = autoplayPrompt{}
+	autoplayOfferMu.Unlock()
+}
+
+func currentAutoplayOffer() string {
+	autoplayOfferMu.Lock()
+	defer autoplayOfferMu.Unlock()
+	return pendingAutoplay.id
+}
+
+// takeAutoplayOffer consumes the prompt once. The request belongs to the end
+// of the original play, so answering cannot supersede a later manual pick.
+func takeAutoplayOffer() (string, *playguard.Play) {
+	autoplayOfferMu.Lock()
+	offer := pendingAutoplay
+	pendingAutoplay = autoplayPrompt{}
+	autoplayOfferMu.Unlock()
+	if offer.id == "" || routedRemote() != nil {
+		return "", nil
+	}
+	req, _ := guard.Advance(offer.ended, func() bool {
+		queueMu.Lock()
+		defer queueMu.Unlock()
+		cur, ok := engineQ.Current()
+		return ok && cur.ID == offer.id && engineQ.Version() == offer.version && engineQ.Index() == offer.index
+	})
+	if req == nil {
+		return "", nil
+	}
+	return offer.id, req
+}
+
+// autoplayMiss counts refills that found nothing while the seed was still the
+// current row. Clients toast once per bump. A listener who moved on does not.
+var autoplayMiss atomic.Uint64
+
+func autoplayMissCount() int { return int(autoplayMiss.Load()) }
+
+func noteAutoplayMissIfStill(seedID string, req *playguard.Play) {
+	if seedID == "" || req.Superseded() {
+		return
+	}
+	queueMu.Lock()
+	cur, ok := engineQ.Current()
+	queueMu.Unlock()
+	if ok && cur.ID == seedID {
+		autoplayMiss.Add(1)
+	}
+}
+
+// engineMaybeAutoplay runs when the engine queue did not move on. It refills
+// only when this queue still owns the finished row. Anything else returns
+// false and leaves the rows alone.
+func engineMaybeAutoplay(finishedID string, ended uint64) bool {
+	if p := curPlayer(); p != nil && p.SleepEndOfTrack() {
+		return false
+	}
+	queueMu.Lock()
+	cur, ok := engineQ.Current()
+	rep := engineQ.Repeat()
+	version, index := engineQ.Version(), engineQ.Index()
+	queueMu.Unlock()
+	if !ok || cur.ID == "" || cur.ID != finishedID {
+		return false
+	}
+	enabled, offered := config.LoadAutoplay()
+	action := autoplay.Decide(autoplay.End{
+		Enabled:   enabled,
+		Offered:   offered,
+		Repeat:    rep,
+		Episode:   cur.Kind == "episode",
+		Casting:   routedRemote() != nil,
+		SleepStop: false,
+	})
+	switch action {
+	case autoplay.Refill:
+		clearAutoplayOffer()
+		req, void := guard.Advance(ended, func() bool { return true })
+		if req == nil {
+			return void
+		}
+		go engineRefillFrom(cur, req)
+		return true
+	case autoplay.Offer:
+		guard.AfterEnd(ended, func() {
+			autoplayOfferMu.Lock()
+			pendingAutoplay = autoplayPrompt{cur.ID, ended, version, index}
+			autoplayOfferMu.Unlock()
+		})
+		return false
+	default:
+		return false
+	}
+}
+
+// engineRefillFrom appends a mix seeded by seed and plays the first new row.
+// It drops the result when the listener has moved on, and it does not replace
+// the rows that are already there.
+func engineRefillFrom(seed deezer.Track, req *playguard.Play) {
+	defer req.End()
+	if seed.ID == "" || req.Superseded() {
+		return
+	}
+	c, p := curClient(), curPlayer()
+	if c == nil || p == nil {
+		noteAutoplayMissIfStill(seed.ID, req)
+		return
+	}
+	mix, err := c.TrackMix(seed.ID)
+	if req.Superseded() {
+		return
+	}
+	if err != nil {
+		noteAutoplayMissIfStill(seed.ID, req)
+		return
+	}
+	next, ok := cueFresh(seed.ID, mix, req)
+	if !ok {
+		noteAutoplayMissIfStill(seed.ID, req)
+		return
+	}
+	notifyControlState()
+	enginePlaySkipping(next, func(t deezer.Track) error {
+		return engineStart(c, p, t, req)
+	})
+}
+
+// cueFresh appends mix rows that are not already queued and points the cursor
+// at the first new one, so the previous row stays one step back. It does
+// nothing when seed is no longer the current row.
+func cueFresh(seedID string, mix []deezer.Track, req *playguard.Play) (deezer.Track, bool) {
+	var next deezer.Track
+	var ok bool
+	_ = req.Do(func() {
+		queueMu.Lock()
+		defer queueMu.Unlock()
+		cur, found := engineQ.Current()
+		if !found || cur.ID != seedID {
+			return
+		}
+		fresh := autoplay.Fresh(engineQ.Tracks(), mix)
+		if len(fresh) == 0 {
+			return
+		}
+		engineQ.Append(fresh...)
+		engineQ.SetIndex(engineQ.Len() - len(fresh))
+		next, ok = engineQ.Current()
+	})
+	return next, ok
+}
+
 // engineSyncOnGaplessPromote does the queue + now-playing bookkeeping after
 // the player gaplessly promoted its preloaded source (it is still Playing
 // then). Split from engineAdvanceOnFinish so tests can drive a promote without
-// a live audio device. Returns whether the engine queue owned the finished
-// track (the caller uses that to keep exactly one queue mechanism advancing).
+// a live audio device. Returns what engineAdvanceOnFinish has to: whether the
+// engine queue owned the finished track, or true for a void finish.
 //
-// The preloaded track is always the deterministic linear next, so when the
-// engine queue owned the finished track just walk the cursor + now-playing
-// along with the audio — re-resolving + Play here would kill the promoted
-// stream and restart the track over the network.
-func engineSyncOnGaplessPromote() bool {
+// The stream is already playing, so this only walks the cursor + now-playing
+// along with it — re-resolving + Play here would kill the promoted stream and
+// restart the track over the network.
+func engineSyncOnGaplessPromote(ended uint64) bool {
+	owned := true
+	guard.AfterEnd(ended, func() { owned = syncPromoted() })
+	return owned
+}
+
+// syncPromoted is engineSyncOnGaplessPromote's bookkeeping. Call it inside guard.
+func syncPromoted() bool {
+	// The player just consumed its armed preload: take the stashed identity so a
+	// later finish can't reuse it.
+	promoted, armed := takePreloadedTrack()
 	queueMu.Lock()
 	cur, ok := engineQ.Current()
-	owned := ok && cur.ID != "" && cur.ID == currentTrack().ID && engineQ.AdvanceLinear()
+	owned := ok && cur.ID != "" && cur.ID == currentTrack().ID
 	var next deezer.Track
 	if owned {
+		// The promoted track is the queue's linear next, unless the queue changed
+		// at the very moment of the swap. Follow what is audible either way.
+		if armed {
+			owned = engineQ.AdvanceTo(promoted.ID)
+		} else {
+			owned = engineQ.AdvanceLinear()
+		}
 		next, _ = engineQ.Current()
 	}
 	queueMu.Unlock()
-	// Either way the player just consumed its armed preload: take the stashed
-	// identity so a later finish can't reuse it.
-	promoted, armed := takePreloadedTrack()
-	if !owned {
-		// Engine queue empty or misaligned: the GUI preloaded without mirroring
-		// its queue via DZQueueSet (the shipped apps do exactly this). The
-		// promoted stream can only be the armed preload — p.next is set solely
-		// by DZPreload, which stashes it — so move now-playing onto it.
-		// Otherwise /status would stay on the finished track, whose NEXT finish
-		// would re-record it in history while the promoted track never gets
-		// recorded. The outgoing listen itself was already recorded by
-		// noteTrackFinished (it runs before this in the onFinish callback).
-		if armed {
-			setCurrentTrack(promoted)
-			go fetchTrackMeta(curClient(), promoted.ID) // enrich id+duration, like DZPlay
-		}
-		return false // still not the engine queue's finish; the GUI's own queue advances
+	if owned {
+		setCurrentTrack(next)
+		return true
 	}
-	setCurrentTrack(next)
-	return true
+	// Engine queue empty or misaligned: the GUI preloaded without mirroring its
+	// queue via DZQueueSet. The promoted stream can only be the armed preload —
+	// p.next is set solely by preloadTrack, which stashes it — so move now-playing
+	// onto it. Otherwise /status would stay on the finished track, whose NEXT
+	// finish would re-record it in history while the promoted track never gets
+	// recorded. The outgoing listen itself was already recorded by
+	// noteTrackFinished (it runs before this in the onFinish callback).
+	if armed {
+		setCurrentTrack(promoted)
+		go fetchTrackMeta(curClient(), promoted.ID) // enrich id+duration, like DZPlay
+	}
+	return false // still not the engine queue's finish; the GUI's own queue advances
 }
 
 // engineNext / enginePrev back the control API's /next + /prev. When a remote
@@ -1130,17 +1402,25 @@ func engineNext() {
 		}
 		return
 	}
-	queueMu.Lock()
-	moved := engineQ.Next()
-	t, ok := engineQ.Current()
-	queueMu.Unlock()
-	if !moved || !ok {
+	var t deezer.Track
+	req := beginPlayAt(func() bool {
+		queueMu.Lock()
+		defer queueMu.Unlock()
+		if !engineQ.Next() {
+			return false
+		}
+		var ok bool
+		t, ok = engineQ.Current()
+		return ok
+	})
+	if req == nil {
 		return
 	}
+	defer req.End()
 	if c, p := curClient(), curPlayer(); c != nil && p != nil {
 		// "Next" means the next playable track: step over rows Deezer can't serve.
 		enginePlaySkipping(t, func(t deezer.Track) error {
-			return engineStart(c, p, t, 0, false)
+			return engineStart(c, p, t, req)
 		})
 	}
 }
@@ -1152,15 +1432,23 @@ func enginePrev() {
 		}
 		return
 	}
-	queueMu.Lock()
-	moved := engineQ.Prev()
-	t, ok := engineQ.Current()
-	queueMu.Unlock()
-	if !moved || !ok {
+	var t deezer.Track
+	req := beginPlayAt(func() bool {
+		queueMu.Lock()
+		defer queueMu.Unlock()
+		if !engineQ.Prev() {
+			return false
+		}
+		var ok bool
+		t, ok = engineQ.Current()
+		return ok
+	})
+	if req == nil {
 		return
 	}
+	defer req.End()
 	if c, p := curClient(), curPlayer(); c != nil && p != nil {
-		enginePlayResolved(c, p, t)
+		_ = engineStart(c, p, t, req)
 	}
 }
 
@@ -1241,12 +1529,18 @@ func engineQueueJump(index int) error {
 	if c == nil || p == nil {
 		return errNotReady
 	}
-	t, err := engineQueueSelect(index)
-	if err != nil {
+	var t deezer.Track
+	var err error
+	req := beginPlayAt(func() bool {
+		t, err = engineQueueSelect(index)
+		return err == nil
+	})
+	if req == nil {
 		return err
 	}
-	if !enginePlayResolved(c, p, t) {
-		return fmt.Errorf("could not start track %s", t.ID)
+	defer req.End()
+	if err := engineStart(c, p, t, req); !started(err) {
+		return fmt.Errorf("could not start track %s: %w", t.ID, err)
 	}
 	return nil
 }
@@ -1304,8 +1598,13 @@ func engineQueueMove(from, to int) error {
 }
 
 // enginePlayFetched loads a fetched track list into the engine queue and plays
-// the first track (shared tail of PlayAlbum / PlayMixTrack / PlayMixArtist).
-func enginePlayFetched(what string, ts []deezer.Track, err error) error {
+// the first track (shared body of the /play/* commands). The
+// request counts from before the fetch, so that a Stop or another pick made while
+// the list loads wins.
+func enginePlayFetched(what string, fetch func() ([]deezer.Track, error)) error {
+	req := beginPlay()
+	defer req.End()
+	ts, err := fetch()
 	if err != nil {
 		return err
 	}
@@ -1316,8 +1615,8 @@ func enginePlayFetched(what string, ts []deezer.Track, err error) error {
 	if c == nil || p == nil {
 		return errNotReady
 	}
-	if !engineLoadAndPlay(c, p, ts, 0) {
-		return fmt.Errorf("could not start %s playback", what)
+	if err := engineLoadAndPlay(req, c, p, ts, 0); !started(err) {
+		return fmt.Errorf("could not start %s playback: %w", what, err)
 	}
 	return nil
 }
@@ -1336,8 +1635,7 @@ func enginePlayAlbum(id string) error {
 	if c == nil {
 		return errNotReady
 	}
-	ts, err := c.AlbumTracks(id)
-	return enginePlayFetched("album", ts, err)
+	return enginePlayFetched("album", func() ([]deezer.Track, error) { return c.AlbumTracks(id) })
 }
 
 // enginePlayMixTrack backs POST /play/mix/track ("song radio", seed kept as
@@ -1354,8 +1652,7 @@ func enginePlayMixTrack(id string) error {
 	if c == nil {
 		return errNotReady
 	}
-	ts, err := c.TrackMix(id)
-	return enginePlayFetched("mix", ts, err)
+	return enginePlayFetched("mix", func() ([]deezer.Track, error) { return c.TrackMix(id) })
 }
 
 // enginePlayMixArtist backs POST /play/mix/artist ("artist radio").
@@ -1371,8 +1668,7 @@ func enginePlayMixArtist(id string) error {
 	if c == nil {
 		return errNotReady
 	}
-	ts, err := c.ArtistMix(id)
-	return enginePlayFetched("mix", ts, err)
+	return enginePlayFetched("mix", func() ([]deezer.Track, error) { return c.ArtistMix(id) })
 }
 
 // engineHistoryRecent backs GET /history/recent with the machine-local
@@ -1555,69 +1851,12 @@ func recordTransition(state audio.State, positionMS int64) {
 	}
 }
 
-// erroredFinishMaxMS bounds how much audio can have played for a finish to be
-// treated as an error (CDN/decode failure) rather than a listen. A track that
-// dies near its start played ~0; a failure well into the track is a real
-// (partial) listen and is recorded normally.
-const erroredFinishMaxMS = 1000
-
-// isErroredFinish is the pure predicate behind erroredFinish (testable without
-// a live audio device): the just-finished track carried an error (the player is
-// Errored, or LastError is non-empty because internal/audio stored the source's
-// download/decode error) AND almost no audio played. (B4)
-//
-// A still-Playing state is never an errored finish: that is a gapless/crossfade
-// promote (the next track is already playing successfully). manage() copies the
-// OUTGOING track's error into LastError even on a promote, so without this guard
-// a promote following an early-errored track would be misclassified and its
-// now-playing/queue bookkeeping skipped.
-func isErroredFinish(state audio.State, lastErr string, positionMS int64) bool {
-	if state == audio.Playing {
-		return false
-	}
-	errored := state == audio.Errored || lastErr != ""
-	return errored && positionMS < erroredFinishMaxMS
-}
-
-// erroredFinish reports whether the finish now firing is a CDN/decode failure
-// rather than a natural end, reading the live player. False when no player. (B4)
-func erroredFinish() bool {
-	p := curPlayer()
-	if p == nil {
-		return false
-	}
-	return isErroredFinish(p.State(), p.LastError(), p.PositionMS())
-}
-
-// noteTrackFinished records the track that just ended naturally. It runs from
-// the player's onFinish callback (the manage goroutine): for a real finish the
-// player retains the end position; for a gapless/crossfade promote the player
-// is already Playing the NEXT track, so the outgoing one played its full
-// duration.
-func noteTrackFinished() {
-	var state audio.State
-	var lastErr string
-	var posMS int64
-	havePlayer := false
-	if p := curPlayer(); p != nil {
-		state, lastErr, posMS, havePlayer = p.State(), p.LastError(), p.PositionMS(), true
-	}
+// noteTrackFinished records the track that just ended by itself, as far as it was
+// played: one that broke off halfway is half a listen, and one that failed at its
+// start none at all (listenEntry drops anything under a second). It runs from the
+// player's onFinish callback, before the bookkeeping of a promote moves the current
+// track on.
+func noteTrackFinished(f audio.Finish) {
 	prev, kind := currentTrackSnapshot()
-	recordFinished(prev, kind, state, lastErr, posMS, havePlayer)
-}
-
-// recordFinished is noteTrackFinished's pure core (testable without a live audio
-// device). It drops an errored finish (a CDN/decode failure with ~0 played is
-// not a real listen, B4) and otherwise records the outgoing listen using the
-// track duration — or the player's actual end position when it retained one (a
-// real finish, not a gapless promote where the player is already Playing next).
-func recordFinished(prev deezer.Track, kind string, state audio.State, lastErr string, positionMS int64, havePlayer bool) {
-	if havePlayer && isErroredFinish(state, lastErr, positionMS) {
-		return
-	}
-	playedMS := prev.DurationMS
-	if havePlayer && state != audio.Playing && positionMS > 0 {
-		playedMS = positionMS
-	}
-	recordListen(prev, kind, playedMS)
+	recordListen(prev, kind, f.PlayedMS)
 }

@@ -1,0 +1,14 @@
+---
+// A block of code in a display window, with its copy key. `what` completes the
+// key's accessible name: "Copy <what>".
+interface Props {
+  id: string;
+  code: string;
+  what: string;
+}
+const { id, code, what } = Astro.props;
+---
+<div class="display code">
+  <pre id={id}><code>{code}</code></pre>
+  <button class="copy" type="button" data-copy={id} aria-label={`Copy ${what}`}>Copy</button>
+</div>

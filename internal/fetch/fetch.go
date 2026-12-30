@@ -73,6 +73,30 @@ func IsLocalHost(host string) bool {
 		ip.IsMulticast() || ip.IsUnspecified()
 }
 
+// PublicImageURL returns raw if it is an https URL whose host is not a literal
+// local address, else "". Artwork URLs that come from another device go through
+// it, because frontends hand them straight to an image loader.
+func PublicImageURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Hostname() == "" || IsLocalHost(u.Hostname()) {
+		return ""
+	}
+	// Shared address space includes direct Tailscale IPv4 addresses. Reject
+	// non-canonical numeric hosts too: browsers can interpret 127.1 as loopback.
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if ip := net.ParseIP(host); ip != nil {
+		if v4 := ip.To4(); v4 != nil && v4[0] == 100 && v4[1]&0xc0 == 64 {
+			return ""
+		}
+	} else {
+		last := host[strings.LastIndexByte(host, '.')+1:]
+		if strings.Trim(last, "0123456789") == "" || strings.HasPrefix(last, "0x") {
+			return ""
+		}
+	}
+	return raw
+}
+
 // PublicRedirect is an http.Client CheckRedirect for untrusted URLs: it caps the
 // chain, keeps it on http(s), and refuses a hop to a local address.
 func PublicRedirect(req *http.Request, via []*http.Request) error {

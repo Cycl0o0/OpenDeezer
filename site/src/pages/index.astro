@@ -9,7 +9,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const stages = [
   {
     name: 'Stream',
-    text: 'Your app asks Deezer for the track with your own session, the way Deezer’s web player does. Your ARL is sent to Deezer and nowhere else.',
+    text: 'Your app asks Deezer for the track with your own session, the way Deezer’s web player does. Your ARL, the session cookie that signs you in, is sent to Deezer and nowhere else.',
     detail: 'MP3 128 · MP3 320 · FLAC',
     measure: true,
   },
@@ -27,6 +27,55 @@ const stages = [
     name: 'Output',
     text: 'Out through your speakers or headphones, or handed to another OpenDeezer device on your network.',
     detail: 'Your output device · Connect',
+  },
+];
+
+// What a listener can do, checked against each client. Whatever a client lacks
+// goes in the note under the plate.
+const controls = [
+  {
+    name: 'Find music',
+    items: [
+      ['Search', 'tracks, artists, albums, playlists and podcasts'],
+      ['Explore', 'genres, radios and albums picked by Deezer'],
+      ['Flow', 'Deezer’s endless mix, made for you'],
+      ['Charts and artist pages', 'top tracks and albums'],
+      ['Mixes', 'started from a track or an artist'],
+      ['Podcasts', 'find a show, play its episodes'],
+    ],
+  },
+  {
+    name: 'Listen',
+    items: [
+      ['Lyrics', 'in time with the song when Deezer has the timing'],
+      ['Gapless and crossfade', 'one track runs into the next'],
+      ['ReplayGain', 'evens out the loudness'],
+      ['Equalizer', 'ten bands, with presets'],
+      ['Sleep timer', 'after a while, or at the end of the track'],
+      ['System controls', 'media keys, and the lock screen on phones'],
+    ],
+  },
+  {
+    name: 'Queue',
+    items: [
+      ['Up Next', 'add, reorder, remove, jump to a track'],
+      ['Resume', 'the queue, song and position you left'],
+    ],
+  },
+  {
+    name: 'Your library',
+    items: [
+      ['Likes and playlists', 'make, rename and fill your own'],
+      ['Family profiles', 'switch between the members of your plan'],
+      ['Listening history', 'kept on your device, one per profile'],
+    ],
+  },
+  {
+    name: 'Without a network',
+    items: [
+      ['Offline songs', 'kept in the app, for paid plans'],
+      ['Downloads', 'MP3 or FLAC files, for paid plans'],
+    ],
   },
 ];
 
@@ -59,7 +108,7 @@ const faq = [
   },
   {
     q: 'Can I download tracks?',
-    a: 'With a paid plan, yes: the current or selected track saves as a decrypted MP3 or FLAC into a folder you choose, on every client. Free accounts have no full-length source to save, so downloads are off. Keep what you save for personal use.',
+    a: 'With a paid plan, yes: every client can save music as decrypted MP3 or FLAC files. A free account plays full tracks but can’t download them; OpenDeezer keeps downloads to paid plans. Keep what you save for personal use.',
   },
   {
     q: 'Which languages does it speak?',
@@ -73,7 +122,7 @@ const faq = [
 ---
 <Base
   title="OpenDeezer: an open-source Deezer client for every device"
-  description="An open-source Deezer client with a native app for the terminal, macOS, Linux, GNOME, KDE, Windows, Android, Android TV and iPhone. Sign in with your own Deezer account, free or paid. Not affiliated with Deezer."
+  description="An open-source Deezer client with a native app for the terminal, macOS, Linux, GNOME, KDE, Windows, Android, Android TV, iPhone and iPad. Sign in with your own Deezer account, free or paid. Not affiliated with Deezer."
   current="home"
 >
   <div slot="faceplate" class="wrap hero">
@@ -102,6 +151,32 @@ const faq = [
         </li>
       ))}
     </ol>
+  </section>
+
+  <section class="stage" id="controls" aria-labelledby="controls-h">
+    <div class="stage-head">
+      <h2 class="engraved section-legend" id="controls-h">Know the controls</h2>
+      <p>
+        What you can do once you are signed in. The clients share one engine, so they share most of
+        this too; the exceptions are listed below.
+      </p>
+    </div>
+    <div class="controls">
+      {controls.map((row) => (
+        <div class="control-row">
+          <h3 class="control-name">{row.name}</h3>
+          <ul>
+            {row.items.map(([name, detail]) => <li><strong>{name}:</strong> {detail}</li>)}
+          </ul>
+        </div>
+      ))}
+    </div>
+    <p class="aside">
+      Offline songs also play when the app starts without a network. The terminal client keeps a
+      song once it has played to its end, if its stream cache is on. Android TV has no lyrics,
+      crossfade, Explore or album details. You can choose the output device on Linux and Windows;
+      elsewhere the sound follows the system.
+    </p>
   </section>
 
   <section class="stage" id="account" aria-labelledby="account-h">
@@ -254,8 +329,8 @@ const faq = [
             <span class="model-line">{pm.os}</span>
           </div>
           <div class="display cmd">
-            <pre id={`pm-${pm.name.toLowerCase()}`} set:html={words(pm.command)} />
-            <button class="copy" type="button" data-copy={`pm-${pm.name.toLowerCase()}`}>Copy</button>
+            <pre id={`pm-${pm.name.toLowerCase()}`} data-shell={pm.os === 'Windows' ? 'windows' : undefined} set:html={words(pm.command)} />
+            <button class="copy" type="button" data-copy={`pm-${pm.name.toLowerCase()}`} aria-label={`Copy the ${pm.name} command`}>Copy</button>
           </div>
         </li>
       ))}
@@ -274,7 +349,7 @@ const faq = [
       </div>
       <div class="display cmd">
         <pre id="go-get" set:html={words('go get github.com/Cycl0o0/OpenDeezer/v4')} />
-        <button class="copy" type="button" data-copy="go-get">Copy</button>
+        <button class="copy" type="button" data-copy="go-get" aria-label="Copy the Go command">Copy</button>
       </div>
     </div>
   </section>
@@ -330,6 +405,11 @@ const faq = [
     border: 2px solid var(--ink);
     box-shadow: 0 1px 0 oklch(1 0 0 / 0.5);
   }
+  /* A phone needs the width more than the trace. */
+  @media (max-width: 560px) {
+    .trace { border-left: 0; padding-left: 0; }
+    .trace .section-legend::before { display: none; }
+  }
 
   /* Follow the signal: four stages on one engraved line. */
   .path {
@@ -366,6 +446,22 @@ const faq = [
   .path-stage .path-detail { color: var(--ink); font-size: var(--step--1); font-weight: 600; }
   .path-detail code { font-size: 0.76rem; font-weight: 400; }
 
+  /* Know the controls: engraved rows, a name and what sits beside it. */
+  .controls { border-top: 2px solid var(--ink); }
+  .control-row {
+    display: grid;
+    grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr);
+    gap: 0.75rem 1.5rem;
+    align-items: baseline;
+    padding-block: 1.25rem;
+    border-bottom: 1px solid oklch(0 0 0 / 0.18);
+  }
+  .control-name { font-size: var(--step-1); font-variation-settings: 'wdth' 112; font-weight: 680; }
+  .control-row ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 2rem; }
+  .control-row li { color: var(--ink-2); }
+  .controls + .aside { max-width: var(--read); }
+  .control-row strong { color: var(--ink); font-weight: 650; }
+
   /* Keep it yours: a status display, one readout per standing fact. */
   .status { margin: 0; padding: 0.4rem clamp(1.25rem, 0.8rem + 1.5vw, 2rem); }
   .status-row {
@@ -399,6 +495,11 @@ const faq = [
     text-transform: uppercase;
     color: var(--panel-ink-2);
     padding-top: 0;
+  }
+  @media (max-width: 560px) {
+    .plans th, .plans td { padding-right: 0.6rem; }
+    .plans thead th { letter-spacing: 0.04em; }
+    .plans tr > :last-child { padding-right: 0; }
   }
   .plans tbody th { font-weight: 650; color: var(--panel-ink); }
   .plans td { color: var(--panel-ink); }
@@ -476,6 +577,16 @@ const faq = [
     font-weight: 600;
   }
   .faq-item summary::-webkit-details-marker { display: none; }
+  .faq-item summary::after {
+    content: '+';
+    content: '+' / '';
+    margin-left: auto;
+    font-weight: 400;
+    font-size: var(--step-2);
+    line-height: 1;
+    color: var(--ink-2);
+  }
+  .faq-item[open] summary::after { content: '\2212'; content: '\2212' / ''; }
   .faq-item[open] summary .lamp { background: var(--lamp); box-shadow: inset 0 -1px 1px oklch(0 0 0 / 0.35), 0 1px 0 oklch(1 0 0 / 0.5); }
   .faq-item p { padding: 0 0 1.4rem calc(9px + 0.9rem); max-width: var(--read); color: var(--ink-2); }
 
@@ -483,7 +594,7 @@ const faq = [
     .path { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 2rem; }
     .path-stage:nth-child(3) { padding-left: 0; border-left: 0; }
     .path-stage:nth-child(3)::before { left: 0; }
-    .plate { grid-template-columns: 1fr; }
+    .plate { grid-template-columns: minmax(0, 1fr); }
     .output { grid-template-columns: auto minmax(0, 1fr); }
     .output p { grid-column: 2; }
   }
@@ -491,16 +602,19 @@ const faq = [
     .plate-table { overflow: visible; }
     .clients { min-width: 0; }
     .clients thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .clients tr { display: grid; grid-template-columns: 2rem 1fr; gap: 0.35rem 0.75rem; padding-block: 1rem; border-bottom: 1px solid oklch(0 0 0 / 0.18); }
+    .clients tr { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0.35rem 0.75rem; padding-block: 1rem; border-bottom: 1px solid oklch(0 0 0 / 0.18); }
     .clients th, .clients td { display: block; padding: 0; border: 0; }
+    .run li { white-space: normal; }
     .clients .in { grid-row: span 4; padding-top: 0.25rem; }
     .clients .dl { width: auto; padding-top: 0.35rem; }
     .dl-list { flex-direction: row; flex-wrap: wrap; gap: 0.35rem 1rem; }
     .status-row { grid-template-columns: 1fr; }
+    .control-row { grid-template-columns: minmax(0, 1fr); }
     .managers { grid-template-columns: 1fr; }
     .build-on { grid-template-columns: 1fr; }
   }
   @media (max-width: 560px) {
+    .control-row ul { grid-template-columns: minmax(0, 1fr); }
     .path { grid-template-columns: 1fr; border-top: 0; border-left: 2px solid var(--ink); }
     .path-stage, .path-stage + .path-stage { padding: 0 0 0 1.5rem; border-left: 0; }
     .path-stage::before, .path-stage + .path-stage::before { left: -7px; top: 0.35rem; }

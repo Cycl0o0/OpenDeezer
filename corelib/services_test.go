@@ -12,10 +12,13 @@ import (
 	"time"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/controlhost"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/mediacache"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/playguard"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/queue"
 )
 
@@ -26,6 +29,7 @@ func clearRoutedRemote() {
 	remoteCli = nil
 	remoteSt = control.State{}
 	remoteAddr = ""
+	remoteQueueVer = 0
 	mu.Unlock()
 }
 
@@ -127,6 +131,7 @@ func TestEngineQueueAdvanceIgnoresAdHocTrack(t *testing.T) {
 // resetEngineQueue restores the engine queue to its pristine (unsynced) state
 // so tests can't leak queue contents / repeat / shuffle into each other.
 func resetEngineQueue() {
+	guard = playguard.New() // or a Stop in one test would void the finishes of the next
 	queueMu.Lock()
 	engineQ.Set(nil, 0)
 	engineQ.SetRepeat(queue.RepeatOff)
@@ -271,7 +276,7 @@ func TestRefreshControlServerSwapsStaleClient(t *testing.T) {
 		control.Config{Addr: "127.0.0.1:0"},
 		engineState, engineAccount, engineCommands(), old,
 	)
-	if err := srv.Start(); err != nil {
+	if err := hosts.StartControl(srv); err != nil {
 		t.Fatalf("start control server: %v", err)
 	}
 	waitServing(t, srv.Addr()) // so refreshControlServer's Close reclaims the port
@@ -281,7 +286,7 @@ func TestRefreshControlServerSwapsStaleClient(t *testing.T) {
 		ctrlSrv, ctrlSrvUserID = nil, ""
 		mu.Unlock()
 		if s != nil {
-			s.Close()
+			hosts.Stop(controlhost.Loopback)
 		}
 	}()
 
@@ -509,7 +514,7 @@ func TestPlayCommandsRequireEngine(t *testing.T) {
 // TestEnginePlayFetchedRejectsEmpty proves an album/mix that resolves to zero
 // tracks errors instead of clearing the queue and "succeeding" silently.
 func TestEnginePlayFetchedRejectsEmpty(t *testing.T) {
-	if err := enginePlayFetched("album", nil, nil); err == nil {
+	if err := enginePlayFetched("album", func() ([]deezer.Track, error) { return nil, nil }); err == nil {
 		t.Fatal("empty track list must error")
 	}
 }
@@ -671,8 +676,8 @@ func TestGaplessPromoteUnsyncedQueueUsesArmedPreload(t *testing.T) {
 
 	// A drains; the player promotes B and keeps playing. The onFinish callback
 	// records A (noteTrackFinished), then runs the promote bookkeeping.
-	noteTrackFinished()
-	if engineSyncOnGaplessPromote() {
+	noteTrackFinished(audio.Finish{PlayedMS: 3000, Swapped: true})
+	if engineSyncOnGaplessPromote(guard.Playing()) {
 		t.Fatal("an unsynced engine queue must not own the finish (the GUI's own queue advances)")
 	}
 	if got := currentTrack().ID; got != "B" {
@@ -688,7 +693,7 @@ func TestGaplessPromoteUnsyncedQueueUsesArmedPreload(t *testing.T) {
 	}
 
 	// B finishes naturally later: its own listen is recorded — NOT A again.
-	noteTrackFinished()
+	noteTrackFinished(audio.Finish{PlayedMS: 4000})
 
 	entries := waitHistory(t, 2)
 	ids := make([]string, len(entries))
@@ -716,7 +721,7 @@ func TestGaplessPromoteSyncedQueueStillWalks(t *testing.T) {
 	setCurrentTrack(a)
 	setPreloadedTrack(b)
 
-	if !engineSyncOnGaplessPromote() {
+	if !engineSyncOnGaplessPromote(guard.Playing()) {
 		t.Fatal("a synced+aligned engine queue must own the promote")
 	}
 	if got := currentTrack().ID; got != "B" {
@@ -755,7 +760,7 @@ func TestRepeatShuffleToggleClearsArmedPreload(t *testing.T) {
 
 	// With the preload cleared, a subsequent finish cannot promote the stale
 	// next: now-playing stays put and the finish is not engine-owned.
-	if engineSyncOnGaplessPromote() {
+	if engineSyncOnGaplessPromote(guard.Playing()) {
 		t.Fatal("a cleared preload must not make the finish engine-owned")
 	}
 	if got := currentTrack().ID; got != "A" {
@@ -883,77 +888,155 @@ func TestRepeatNotForwardedToRoutedRemote(t *testing.T) {
 	}
 }
 
-// TestAutoAdvanceBumpsPlaySeqAndGuardDropsStale proves B3: engineAdvanceOnFinish
-// claims a play-seq for its async launch, and a later user play bumps past it so
-// the in-flight resolve is recognised as superseded (and dropped) instead of
-// clobbering the user's track.
-func TestAutoAdvanceBumpsPlaySeqAndGuardDropsStale(t *testing.T) {
+func TestAutoplayAtOwnedEndKeepsRowsUntilAnswered(t *testing.T) {
+	resetEngineQueue()
 	t.Cleanup(resetEngineQueue)
-	t.Cleanup(func() { setCurrentTrack(deezer.Track{}) })
+	t.Cleanup(func() { setCurrentTrack(deezer.Track{}); clearAutoplayOffer() })
+	config.SetBaseDir(t.TempDir())
+	t.Cleanup(func() { config.SetBaseDir("") })
+	clearRoutedRemote()
 
 	queueMu.Lock()
-	engineQ.Set([]deezer.Track{{ID: "1"}, {ID: "2"}}, 0)
+	engineQ.Set([]deezer.Track{{ID: "seed", Name: "Seed"}}, 0)
+	engineQ.SetRepeat(queue.RepeatOff)
+	engineQ.SetShuffle(false)
 	queueMu.Unlock()
-	setCurrentTrack(deezer.Track{ID: "1"})
+	setCurrentTrack(deezer.Track{ID: "seed", Name: "Seed"})
 
-	before := playSeq.Load()
-	// No live client/player in tests: the async launch's goroutine no-ops, but
-	// engineAdvanceOnFinish still advances the queue and bumps playSeq.
-	if !engineAdvanceOnFinish() {
-		t.Fatal("auto-advance should own the finish of the queue's current track")
+	if engineAdvanceOnFinish(guard.Playing(), false) {
+		t.Fatal("an owned end with autoplay off must not take the finish")
 	}
-	seqAtLaunch := playSeq.Load()
-	if seqAtLaunch == before {
-		t.Fatal("engineAdvanceOnFinish must bump playSeq for its async launch (B3)")
+	if got := currentAutoplayOffer(); got != "seed" {
+		t.Fatalf("offer = %q, want seed", got)
 	}
-	if playSuperseded(seqAtLaunch) {
-		t.Fatal("a resolve must not be superseded before any newer play")
+	queueMu.Lock()
+	n := engineQ.Len()
+	queueMu.Unlock()
+	if n != 1 {
+		t.Fatalf("queue len = %d, want the original row kept", n)
 	}
-	// A user DZPlay/DZPlayEpisode bumps playSeq: the in-flight resolve is stale.
-	playSeq.Add(1)
-	if !playSuperseded(seqAtLaunch) {
-		t.Fatal("a newer play must supersede the stale auto-advance resolve (B3)")
+
+	// Answering the same prompt again cannot start another refill.
+	id, offer := takeAutoplayOffer()
+	if offer == nil || id != "seed" {
+		t.Fatal("current queue lost its offer")
+	}
+	offer.End()
+	if _, repeated := takeAutoplayOffer(); repeated != nil {
+		repeated.End()
+		t.Fatal("answered the same prompt twice")
+	}
+
+	// Replacing the list with the same seed cannot revive a previous offer.
+	engineAdvanceOnFinish(guard.Playing(), false)
+	engineQueueSet([]deezer.Track{{ID: "seed"}})
+	if _, req := takeAutoplayOffer(); req != nil {
+		req.End()
+		t.Fatal("an offer for a replaced queue took over the new list")
+	}
+
+	// A finish this queue does not own must not ask, and must not wipe the row.
+	clearAutoplayOffer()
+	setCurrentTrack(deezer.Track{ID: "other"})
+	if engineAdvanceOnFinish(guard.Playing(), false) {
+		t.Fatal("a different track must not be owned by this queue")
+	}
+	if got := currentAutoplayOffer(); got != "" {
+		t.Fatalf("unowned finish set an offer %q", got)
+	}
+
+	if err := config.SaveAutoplay(true); err != nil {
+		t.Fatal(err)
+	}
+	setCurrentTrack(deezer.Track{ID: "seed", Name: "Seed"})
+	before := guard.Begin()
+	before.End()
+	if !engineAdvanceOnFinish(guard.Playing(), false) {
+		t.Fatal("an owned end with autoplay on must take the finish")
+	}
+	if !before.Superseded() {
+		t.Fatal("the refill must claim a play sequence")
+	}
+	if got := currentAutoplayOffer(); got != "" {
+		t.Fatalf("a refill must not also ask, offer %q", got)
+	}
+	// No client is logged in, so the fetch returns without appending.
+	time.Sleep(30 * time.Millisecond)
+	queueMu.Lock()
+	n = engineQ.Len()
+	queueMu.Unlock()
+	if n != 1 {
+		t.Fatalf("a missed mix changed the queue to %d rows", n)
+	}
+	missBefore := autoplayMissCount()
+	engineRefillFrom(deezer.Track{ID: "seed", Name: "Seed"}, guard.Begin())
+	if autoplayMissCount() <= missBefore {
+		t.Fatal("a missed mix must be visible to the client")
+	}
+
+	stale := guard.Begin()
+	req := guard.Begin()
+	defer req.End()
+	if _, ok := cueFresh("seed", []deezer.Track{{ID: "stale"}}, stale); ok {
+		t.Fatal("superseded refill changed the queue")
+	}
+	next, ok := cueFresh("seed", []deezer.Track{
+		{ID: "seed"},
+		{ID: "ep", Kind: "episode"},
+		{ID: "new", Name: "New"},
+	}, req)
+	if !ok || next.ID != "new" {
+		t.Fatalf("cue = %+v ok %v, want new", next, ok)
+	}
+	queueMu.Lock()
+	got := make([]string, 0, engineQ.Len())
+	for _, tr := range engineQ.Tracks() {
+		got = append(got, tr.ID)
+	}
+	idx := engineQ.Index()
+	queueMu.Unlock()
+	if len(got) != 2 || got[0] != "seed" || got[1] != "new" || idx != 1 {
+		t.Fatalf("queue after cue = %v index %d, want [seed new] at 1", got, idx)
 	}
 }
 
-// TestErroredFinishNotRecorded proves B4: a finish that carries a player error
-// with ~0 played (a CDN/decode failure) is neither logged as a listen nor
-// auto-advanced, while a clean finish (and an error deep into the track) records.
-func TestErroredFinishNotRecorded(t *testing.T) {
-	t.Cleanup(func() { setCurrentTrack(deezer.Track{}) })
-	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
-
-	// The predicate: error + ~0 played => errored finish.
-	if !isErroredFinish(audio.Errored, "", 0) {
-		t.Fatal("Errored state with ~0 played is an errored finish")
-	}
-	if !isErroredFinish(audio.Stopped, "CDN 403", 0) {
-		t.Fatal("a non-empty LastError with ~0 played is an errored finish")
-	}
-	if isErroredFinish(audio.Stopped, "CDN 403", 120000) {
-		t.Fatal("an error deep into the track is a real partial listen, not an errored finish")
-	}
-	if isErroredFinish(audio.Playing, "", 0) {
-		t.Fatal("a Playing gapless promote is never an errored finish")
-	}
-	if isErroredFinish(audio.Stopped, "", 200000) {
-		t.Fatal("a clean finish (no error) is not an errored finish")
-	}
-
-	prev := deezer.Track{ID: "E", Name: "Failed", DurationMS: 200000}
-	setCurrentTrack(prev)
-
-	// An errored finish records nothing (recordFinished returns before spawning
-	// the async write, so an immediate read is authoritative).
-	recordFinished(prev, "", audio.Errored, "decode failed", 0, true)
-	if got, _ := historyStore().Recent(10); len(got) != 0 {
-		t.Fatalf("errored finish was recorded: %+v", got)
-	}
-
-	// A clean finish IS recorded.
-	recordFinished(prev, "", audio.Stopped, "", 0, true)
-	if entries := waitHistory(t, 1); entries[0].TrackID != "E" {
-		t.Fatalf("clean finish recorded %q, want E", entries[0].TrackID)
+// TestFinishCountsWhatWasPlayed: what the history gets, and whether the queue moves
+// on, for each way a track can end.
+func TestFinishCountsWhatWasPlayed(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		f     audio.Finish
+		sec   int64 // listened to, 0 for no entry
+		index int   // of the queue afterwards
+	}{
+		{"played to its end", audio.Finish{PlayedMS: 200000, Swapped: true}, 200, 1},
+		{"broke off after a minute", audio.Finish{Err: "bad frame", PlayedMS: 60000, Swapped: true}, 60, 1},
+		// The promoted track is at 0 ms by now. That used to pass for a failed start.
+		{"broke off at once, the next one plays", audio.Finish{Err: "bad frame", PlayedMS: 400, Swapped: true}, 0, 1},
+		{"a preview of a longer track", audio.Finish{PlayedMS: 30000, Swapped: true}, 30, 1},
+		{"never started", audio.Finish{Err: "CDN returned 403"}, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, log := useSlowEngine(t)
+			setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+			ts := []deezer.Track{{ID: "1", DurationMS: 200000}, {ID: "2", DurationMS: 200000}}
+			if err := engineLoadAndPlay(guard.Begin(), curClient(), curPlayer(), ts, 0); err != nil {
+				t.Fatal(err)
+			}
+			setPreloadedTrack(ts[1])
+			onNaturalFinish(tc.f)
+			if got := engineQueueIndex(); got != tc.index || currentTrack().ID != ts[tc.index].ID {
+				t.Errorf("queue at %d, playing %q, want row %d", got, currentTrack().ID, tc.index)
+			}
+			if tc.sec > 0 {
+				if e := waitHistory(t, 1)[0]; e.TrackID != "1" || e.DurationPlayedSec != tc.sec {
+					t.Errorf("history has %q for %d s, want 1 for %d s", e.TrackID, e.DurationPlayedSec, tc.sec)
+				}
+			} else if es, _ := historyStore().Recent(5); len(es) != 0 { // decided before any write
+				t.Errorf("recorded %+v, want nothing", es)
+			}
+			log.want(t, "1")
+		})
 	}
 }
 
@@ -1063,7 +1146,7 @@ func TestOnNaturalFinishNotifiesControlServer(t *testing.T) {
 	queueMu.Unlock()
 
 	srv := control.New(control.Config{Addr: "127.0.0.1:0"}, engineState, engineAccount, engineCommands(), deezer.New("arl"))
-	if err := srv.Start(); err != nil {
+	if err := hosts.StartControl(srv); err != nil {
 		t.Fatalf("start control server: %v", err)
 	}
 	waitServing(t, srv.Addr())
@@ -1076,7 +1159,7 @@ func TestOnNaturalFinishNotifiesControlServer(t *testing.T) {
 		ctrlSrv, ctrlSrvUserID = nil, ""
 		mu.Unlock()
 		if s != nil {
-			s.Close()
+			hosts.Stop(controlhost.Loopback)
 		}
 	})
 
@@ -1123,7 +1206,7 @@ func TestOnNaturalFinishNotifiesControlServer(t *testing.T) {
 	mu.Unlock()
 	setCurrentTrack(deezer.Track{ID: "t1", DurationMS: 200000})
 
-	onNaturalFinish()
+	onNaturalFinish(audio.Finish{PlayedMS: 200000})
 
 	select {
 	case id := <-gotFinished:
@@ -1140,6 +1223,7 @@ func TestOnNaturalFinishNotifiesControlServer(t *testing.T) {
 	if after != before+1 {
 		t.Fatalf("GUI finished-counter: %d -> %d, want +1 (unsynced queue)", before, after)
 	}
+	waitHistory(t, 1) // still being written, into a folder that goes with the test
 }
 
 // TestTracksFromInsertJSONAcceptsObjectOrArray proves DZQueueInsertNext's
@@ -1173,8 +1257,13 @@ func TestQueueEditExportsMutateEngineQueue(t *testing.T) {
 	engineQueueSet([]deezer.Track{{ID: "1"}, {ID: "2"}, {ID: "3"}}) // cursor 0
 	v0 := engineQueueVersion()
 
+	if err := engineQueueInsertNext(nil); err == nil {
+		t.Fatal("empty insert-next must fail")
+	}
 	// Insert-next (via the export's decoder): array order preserved after cursor.
-	engineQueueInsertNext(tracksFromInsertJSON(`[{"id":"X"},{"id":"Y"}]`))
+	if err := engineQueueInsertNext(tracksFromInsertJSON(`[{"id":"X"},{"id":"Y"}]`)); err != nil {
+		t.Fatalf("insert-next: %v", err)
+	}
 	ids := func() []string {
 		ts, _, _ := engineQueueSnapshot()
 		out := make([]string, len(ts))
@@ -1217,6 +1306,53 @@ func TestQueueEditExportsMutateEngineQueue(t *testing.T) {
 	}
 }
 
+// TestRoutedQueueSnapshotIsThePeer proves that while a device is connected the
+// snapshot, cursor and version are the peer's, not the controller's private
+// list. A cursor-only status does not bump the version; a new id sequence does.
+func TestRoutedQueueSnapshotIsThePeer(t *testing.T) {
+	t.Cleanup(resetEngineQueue)
+	t.Cleanup(clearRoutedRemote)
+	engineQueueSet([]deezer.Track{{ID: "local"}})
+
+	mu.Lock()
+	remoteCli = control.NewClient("http://127.0.0.1:1", "", "")
+	remoteQueueVer = 4
+	remoteSt = control.State{
+		Track: &control.Track{ID: "b", Title: "Bee"},
+		Queue: []control.Track{{ID: "a", Title: "Ay"}, {ID: "b", Title: "Bee"}},
+	}
+	mu.Unlock()
+
+	ts, idx, ver := engineQueueSnapshot()
+	if ver != 4 || idx != 1 || len(ts) != 2 || ts[0].ID != "a" || ts[1].Name != "Bee" {
+		t.Fatalf("routed snapshot = idx %d ver %d tracks %+v", idx, ver, ts)
+	}
+	if engineQueueIndex() != 1 || engineQueueVersion() != 4 {
+		t.Fatalf("index/version = %d/%d", engineQueueIndex(), engineQueueVersion())
+	}
+
+	mu.Lock()
+	assignRemoteState(control.State{
+		Track: &control.Track{ID: "a", Title: "Ay"},
+		Queue: []control.Track{{ID: "a", Title: "Ay"}, {ID: "b", Title: "Bee"}},
+	})
+	mu.Unlock()
+	if _, i, v := engineQueueSnapshot(); v != 4 || i != 0 {
+		t.Fatalf("cursor-only change: index %d version %d, want 0 and 4", i, v)
+	}
+
+	mu.Lock()
+	assignRemoteState(control.State{
+		Track: &control.Track{ID: "c", Title: "Cee"},
+		Queue: []control.Track{{ID: "c", Title: "Cee"}},
+	})
+	mu.Unlock()
+	ts, idx, ver = engineQueueSnapshot()
+	if ver != 5 || idx != 0 || len(ts) != 1 || ts[0].ID != "c" {
+		t.Fatalf("after id change = idx %d ver %d tracks %+v", idx, ver, ts)
+	}
+}
+
 // TestPreparePlanPrefersCache proves the offline cached-plan preference: with a
 // media cache holding a track's meta, preparePlan returns a zero-network,
 // cache-sourced plan (CDNURL==""); a cache miss falls back to the network
@@ -1227,6 +1363,9 @@ func TestPreparePlanPrefersCache(t *testing.T) {
 	mc, err := mediacache.New(t.TempDir(), 8<<20)
 	if err != nil {
 		t.Fatalf("mediacache.New: %v", err)
+	}
+	if err := mc.Fill("cached1.MP3_128", strings.NewReader("ciphertext")); err != nil {
+		t.Fatalf("Fill: %v", err)
 	}
 	if err := mc.PutMeta("cached1.MP3_128", mediacache.StreamMeta{Format: "MP3_128", Encrypted: true, GainDB: -3}); err != nil {
 		t.Fatalf("PutMeta: %v", err)
@@ -1256,9 +1395,9 @@ func TestPreparePlanPrefersCache(t *testing.T) {
 		t.Fatal("preparePlan stashed pending meta for an already-cached plan")
 	}
 
-	// Cache miss on an un-logged-in client falls back to the network path.
-	if _, err := preparePlan(c, "missing2"); err == nil {
-		t.Fatal("preparePlan on a cache miss (not logged in) must error via PrepareStream")
+	// A miss on a client that never logged in is "not kept offline".
+	if _, err := preparePlan(c, "missing2"); !deezer.IsNotOffline(err) {
+		t.Fatalf("preparePlan on a cache miss (not logged in) = %v, want ErrNotOffline", err)
 	}
 }
 
@@ -1295,6 +1434,19 @@ func TestStoreAndPersistPendingMeta(t *testing.T) {
 		t.Fatalf("pending stash = full:%v preview:%v cached:%v replaced:%v, want full only", hasFull, hasPrev, hasCch, hasOld)
 	}
 
+	// The audio never reached the cache (the stream was cut and resumed, which
+	// is never stored): the track must not be marked as cached, or every later
+	// play would fail as offline.
+	persistFinishedMeta("full1")
+	if m, ok := mc.GetMeta("full1.MP3_320"); ok {
+		t.Fatalf("metadata %+v was saved for a track whose audio is not cached", m)
+	}
+
+	// With the audio stored, the same finish makes it playable offline.
+	if err := mc.Fill("full1.MP3_320", strings.NewReader("ciphertext")); err != nil {
+		t.Fatalf("Fill: %v", err)
+	}
+	storePendingMeta("full1", &deezer.StreamPlan{CDNURL: "http://cdn/x", TrackID: "full1", Format: "MP3_320", GainDB: -2, Encrypted: true})
 	persistFinishedMeta("full1")
 	m, ok := mc.GetMetaForTrack("full1")
 	if !ok || m.Format != "MP3_320" || !m.Encrypted {
@@ -1306,6 +1458,49 @@ func TestStoreAndPersistPendingMeta(t *testing.T) {
 	pendingMetaMu.Unlock()
 	if still {
 		t.Fatal("persistFinishedMeta did not consume the pending entry")
+	}
+}
+
+// TestOfflineFinishIsSkippable: a finish that failed because the cached audio
+// was gone moves the queue on (here the GUI's finished counter, as no engine
+// queue owns the track). Any other failure still stops it: the next track would
+// fail the same way.
+func TestOfflineFinishIsSkippable(t *testing.T) {
+	t.Cleanup(resetEngineQueue)
+	t.Cleanup(func() { setCurrentTrack(deezer.Track{}) })
+	resetEngineQueue()
+	setCurrentTrack(deezer.Track{ID: "404"})
+	count := func() int { mu.Lock(); defer mu.Unlock(); return finished }
+
+	before := count()
+	for _, msg := range []string{"", "CDN returned 403 Forbidden", "dial tcp: no route to host", "offline"} {
+		if skipOfflineMiss(guard.Playing(), msg) {
+			t.Errorf("skipOfflineMiss(%q) = true, want false", msg)
+		}
+	}
+	if got := count(); got != before {
+		t.Fatalf("finished counter moved from %d to %d on unrelated errors", before, got)
+	}
+	if !skipOfflineMiss(guard.Playing(), audio.ErrOffline.Error()) {
+		t.Fatal("skipOfflineMiss(ErrOffline) = false")
+	}
+	if got := count(); got != before+1 {
+		t.Fatalf("finished counter = %d after an offline miss, want %d", got, before+1)
+	}
+
+	// When the engine queue owns the track, its cursor moves instead.
+	queueMu.Lock()
+	engineQ.Set([]deezer.Track{{ID: "404"}, {ID: "405"}}, 0)
+	queueMu.Unlock()
+	before = count()
+	if !skipOfflineMiss(guard.Playing(), audio.ErrOffline.Error()) {
+		t.Fatal("skipOfflineMiss(ErrOffline) = false")
+	}
+	queueMu.Lock()
+	cur, _ := engineQ.Current()
+	queueMu.Unlock()
+	if cur.ID != "405" || count() != before {
+		t.Fatalf("engine queue at %q, finished counter %d -> %d; want the cursor on 405 and the counter untouched", cur.ID, before, count())
 	}
 }
 
@@ -1382,6 +1577,22 @@ func TestEnginePlaySkippingStepsOverUnavailable(t *testing.T) {
 		t.Fatalf("tried %v, want each of the 3 rows once", tried)
 	}
 
+	// Offline start: a row that is not on disk is stepped over like a dead one,
+	// so the cached songs around it keep playing.
+	tried = nil
+	mixed, _ := queueTracksFromJSON(`[{"id":"x"},{"id":"kept"}]`)
+	engineQueueSet(mixed)
+	engineSetRepeat("off")
+	if !enginePlaySkipping(mixed[0], func(t deezer.Track) error {
+		tried = append(tried, t.ID)
+		if t.ID == "x" {
+			return fmt.Errorf("%w (track x)", deezer.ErrNotOffline)
+		}
+		return nil
+	}) || strings.Join(tried, ",") != "x,kept" {
+		t.Fatalf("offline queue: tried %v, want x then kept", tried)
+	}
+
 	// A network failure is not the track's fault: no skip.
 	tried = nil
 	off, _ := queueTracksFromJSON(`[{"id":"offline"},{"id":"d"}]`)
@@ -1391,5 +1602,48 @@ func TestEnginePlaySkippingStepsOverUnavailable(t *testing.T) {
 	}
 	if got := strings.Join(tried, ","); got != "offline" || engineQueueIndex() != 0 {
 		t.Fatalf("network failure: tried %s, cursor %d; want offline only, cursor 0", got, engineQueueIndex())
+	}
+}
+
+func TestDesktopPhoneKeepsLocalBind(t *testing.T) {
+	mu.Lock()
+	previous := client
+	client = deezer.New("test")
+	mu.Unlock()
+	t.Cleanup(func() {
+		setPhoneEnabled(false)
+		hosts.Stop(controlhost.Loopback)
+		mu.Lock()
+		client = previous
+		mu.Unlock()
+	})
+	local := control.New(control.Config{Addr: "127.0.0.1:0", Token: "loopback-secret"}, engineState, engineAccount, engineCommands(), curClient())
+	if err := hosts.StartControl(local); err != nil {
+		t.Fatal(err)
+	}
+	setPhoneEnabled(true)
+	phone := hosts.Server(controlhost.WebRemote)
+	if phone == nil || phone.PairingCode() == "" {
+		t.Fatal("phone code unavailable")
+	}
+	addr := fmt.Sprintf("http://127.0.0.1:%d", webRemotePort(phone))
+	browser := control.NewClient(addr, "loopback-secret", "")
+	if _, err := browser.Status(); err == nil {
+		t.Fatal("phone accepted MCP credentials")
+	}
+	token, err := browser.Pair(phone.PairingCode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	browser.SetSession(token, nil)
+	if _, err := browser.Status(); err != nil {
+		t.Fatal(err)
+	}
+	setPhoneEnabled(false)
+	if _, err := browser.Status(); err == nil {
+		t.Fatal("phone still reachable")
+	}
+	if _, err := control.NewClient("http://"+local.Addr(), "loopback-secret", "").Status(); err != nil {
+		t.Fatal(err)
 	}
 }

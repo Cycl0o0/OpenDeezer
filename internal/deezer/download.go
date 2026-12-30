@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -50,6 +51,17 @@ type DownloadProgress struct {
 
 // DownloadOptions tunes batch downloads. All fields are optional.
 type DownloadOptions struct {
+	// FetchMetadata requests additional album and recording details for tags.
+	FetchMetadata bool
+	// IncludeLyrics embeds available lyrics. Neither option is needed for playback.
+	IncludeLyrics bool
+	// Quality overrides playback for this export only. Nil inherits playback.
+	Quality *int
+	// Pattern uses slash-separated components, e.g. "{artist}/{album}/{number} {title}".
+	// A track ID and the resolved extension are appended automatically.
+	Pattern string
+	// SkipExisting preserves files even if they appear during transfer.
+	// Saving new files in this mode requires hard link support.
 	SkipExisting bool
 	// Progress is invoked after each track (success, skip, or error). Safe to be nil.
 	Progress func(DownloadProgress)
@@ -69,6 +81,11 @@ type DownloadOptions struct {
 	// *StreamPlan for filename/ext/preview decisions without calling
 	// c.PrepareStream (no network in tests).
 	planResolver planResolverFunc
+
+	// Batch positions, including repeated songs, identify queue rows.
+	started     func(int)
+	transferred func(int, int64, int64)
+	finished    func(int, string, error)
 }
 
 // trackDownloadFunc is the signature for the injectable per-track saver used
@@ -95,7 +112,9 @@ const downloadUserAgent = userAgent
 // TLS-handshake timeouts guard connection setup (ResponseHeaderTimeout does NOT
 // cover setup — it only starts once the request is written), ResponseHeaderTimeout
 // guards the initial response, and IdleConnTimeout bounds reused connections.
-// Bodies can be arbitrarily long, so total cancellation is left to the context.
+// Bodies can be arbitrarily long, so they have no total limit: openDownloadStream
+// gives up on one that delivers nothing for downloadIdleTimeout, and artwork has
+// artworkTimeout.
 var downloadClient = &http.Client{
 	CheckRedirect: fetch.PublicRedirect,
 	Transport: &http.Transport{
@@ -121,6 +140,38 @@ const (
 	minResumeProgress  = 64 * 1024
 )
 
+// downloadIdleTimeout is how long a transfer may deliver nothing before it counts as
+// dropped. A variable for the tests.
+var downloadIdleTimeout = 30 * time.Second
+
+// errDownloadStalled is the read error of a body that was given up on because of
+// downloadIdleTimeout. Like any other dropped connection it is resumed.
+var errDownloadStalled = errors.New("download: the server stopped sending data")
+
+// writeError is a failure of the writer a download goes to, as opposed to one of the
+// transfer. It is final: the writer may have kept part of what it was given, so the
+// same bytes can't be sent again.
+type writeError struct{ err error }
+
+func (e *writeError) Error() string { return e.err.Error() }
+func (e *writeError) Unwrap() error { return e.err }
+
+// writeAll writes b to w. An error, and a write that took less than all of b, is a
+// *writeError.
+func writeAll(w io.Writer, b []byte) error {
+	if len(b) == 0 {
+		return nil // the decryptor is still waiting for a whole chunk
+	}
+	n, err := w.Write(b)
+	if err == nil && n < len(b) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		return &writeError{err}
+	}
+	return nil
+}
+
 // DownloadTrack fetches and decrypts a Deezer stream to w. plan must come from
 // [Client.PrepareStream] (tracks) or [Client.PodcastEpisodeStream] (episodes,
 // which are unencrypted). The bytes written form a valid MP3 or FLAC file.
@@ -136,7 +187,8 @@ func DownloadTrack(plan *StreamPlan, w io.Writer) error {
 // calls plan.Refresh on 403/410 to obtain a fresh URL (validating that the
 // refreshed plan describes the identical stream), and verifies that the final
 // received byte count matches the declared Content-Length (rejecting short
-// files so callers can redownload).
+// files so callers can redownload). A transfer that delivers nothing for 30 seconds
+// is resumed like a dropped one. An error of w ends the download.
 func DownloadTrackContext(ctx context.Context, plan *StreamPlan, w io.Writer) error {
 	_, _, err := downloadToWriter(ctx, plan, w)
 	return err
@@ -146,6 +198,10 @@ func DownloadTrackContext(ctx context.Context, plan *StreamPlan, w io.Writer) er
 // Save* paths (via saveTrack). It returns bytes written to w, the last-seen
 // content length (for the short-file check), and error.
 func downloadToWriter(ctx context.Context, plan *StreamPlan, w io.Writer) (written, contentLen int64, err error) {
+	return transferAudio(ctx, plan, w, nil)
+}
+
+func transferAudio(ctx context.Context, plan *StreamPlan, w io.Writer, progress func(int64, int64)) (written, contentLen int64, err error) {
 	if plan == nil || plan.CDNURL == "" {
 		return 0, 0, fmt.Errorf("download: empty stream plan")
 	}
@@ -176,6 +232,9 @@ func downloadToWriter(ctx context.Context, plan *StreamPlan, w io.Writer) (writt
 		startOff := consumed
 		resp, oerr := openDownloadStream(ctx, url, consumed, validator)
 		if oerr != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return consumed, lastCL, cerr
+			}
 			attempts++
 			if attempts > maxResumeAttempts {
 				return consumed, lastCL, classifyNet(oerr)
@@ -234,9 +293,20 @@ func downloadToWriter(ctx context.Context, plan *StreamPlan, w io.Writer) (writt
 			skip = consumed
 		}
 
-		completed, rerr := pumpDownloadBody(resp.Body, buf, &plain, dec, w, &consumed, skip)
+		dst := w
+		if progress != nil {
+			dst = &transferWriter{w, consumed, lastCL, progress}
+		}
+		completed, rerr := pumpDownloadBody(resp.Body, buf, &plain, dec, dst, &consumed, skip)
 		resp.Body.Close()
 
+		if cerr := ctx.Err(); cerr != nil {
+			return consumed, lastCL, cerr
+		}
+		var werr *writeError
+		if errors.As(rerr, &werr) {
+			return consumed, lastCL, werr.err
+		}
 		if lastCL > 0 && consumed < lastCL {
 			if rerr == io.EOF || rerr == io.ErrUnexpectedEOF || completed {
 				// Server ended the body (EOF or short-CL) under the declared length:
@@ -247,9 +317,6 @@ func downloadToWriter(ctx context.Context, plan *StreamPlan, w io.Writer) (writt
 		}
 		if completed || rerr == io.EOF {
 			return consumed, lastCL, nil
-		}
-		if cerr := ctx.Err(); cerr != nil {
-			return consumed, lastCL, cerr
 		}
 
 		// Torn mid-body: allow retry budget reset only on meaningful progress.
@@ -268,10 +335,13 @@ func downloadToWriter(ctx context.Context, plan *StreamPlan, w io.Writer) (writt
 }
 
 // openDownloadStream issues the (possibly ranged) CDN GET. Mirrors the
-// Range + If-Range logic from the audio player.
+// Range + If-Range logic from the audio player. The body returned fails with
+// errDownloadStalled when it delivers nothing for downloadIdleTimeout.
 func openDownloadStream(ctx context.Context, url string, offset int64, validator string) (*http.Response, error) {
+	ctx, cancel := context.WithCancel(ctx)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 	req.Header.Set("User-Agent", downloadUserAgent)
@@ -283,14 +353,44 @@ func openDownloadStream(ctx context.Context, url string, offset int64, validator
 	}
 	resp, err := downloadClient.Do(req)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
+	resp.Body = &idleBody{ReadCloser: resp.Body, cancel: cancel}
 	return resp, nil
+}
+
+// idleBody is a response body whose reads each have downloadIdleTimeout to deliver
+// something. Only cancelling the request unblocks a read, hence cancel.
+type idleBody struct {
+	io.ReadCloser
+	cancel  context.CancelFunc
+	stalled atomic.Bool
+}
+
+func (b *idleBody) Read(p []byte) (int, error) {
+	// Armed for this read only: the time the writer takes is not the server's.
+	t := time.AfterFunc(downloadIdleTimeout, func() {
+		b.stalled.Store(true)
+		b.cancel()
+	})
+	n, err := b.ReadCloser.Read(p)
+	t.Stop()
+	if err != nil && err != io.EOF && b.stalled.Load() {
+		err = errDownloadStalled
+	}
+	return n, err
+}
+
+func (b *idleBody) Close() error {
+	b.cancel()
+	return b.ReadCloser.Close()
 }
 
 // pumpDownloadBody feeds one response body (after skip) into w, advancing the
 // decryptor (if any) and consumed count. On clean EOF it flushes Finish for
-// encrypted streams. Returns completed=true only for io.EOF.
+// encrypted streams. Returns completed=true only for io.EOF. A failure of w is a
+// *writeError, so that the caller can tell it from one of the transfer.
 func pumpDownloadBody(body io.Reader, buf []byte, plain *[]byte, dec *StripeDecryptor, w io.Writer, consumed *int64, skip int64) (completed bool, err error) {
 	for {
 		n, rerr := body.Read(buf)
@@ -307,12 +407,12 @@ func pumpDownloadBody(body io.Reader, buf []byte, plain *[]byte, dec *StripeDecr
 			if len(b) > 0 {
 				if dec != nil {
 					*plain = dec.Feed(b, (*plain)[:0])
-					if _, werr := w.Write(*plain); werr != nil {
+					if werr := writeAll(w, *plain); werr != nil {
 						return false, werr
 					}
 					*consumed = dec.Consumed()
 				} else {
-					if _, werr := w.Write(b); werr != nil {
+					if werr := writeAll(w, b); werr != nil {
 						return false, werr
 					}
 					*consumed += int64(len(b))
@@ -323,10 +423,8 @@ func pumpDownloadBody(body io.Reader, buf []byte, plain *[]byte, dec *StripeDecr
 			if rerr == io.EOF {
 				if dec != nil {
 					*plain = dec.Finish((*plain)[:0])
-					if len(*plain) > 0 {
-						if _, werr := w.Write(*plain); werr != nil {
-							return false, werr
-						}
+					if werr := writeAll(w, *plain); werr != nil {
+						return false, werr
 					}
 				}
 				return true, nil
@@ -416,17 +514,54 @@ func responseValidator(resp *http.Response) string {
 // Tagging failure is non-fatal: a warning is logged and the raw audio file is
 // returned untouched.
 func (c *Client) SaveTrack(ctx context.Context, trackID, dir string) (string, error) {
+	return c.SaveTrackWithOptions(ctx, trackID, dir, DownloadOptions{})
+}
+
+// SaveTrackWithOptions applies the same quality, naming and skip rules as a batch.
+func (c *Client) SaveTrackWithOptions(ctx context.Context, trackID, dir string, opts DownloadOptions) (result string, resultErr error) {
+	var t Track
+	if opts.Progress != nil {
+		defer func() {
+			opts.Progress(DownloadProgress{Index: 1, Total: 1, TrackID: trackID, Title: t.Name, Err: resultErr})
+		}()
+	}
+	if err := opts.validate(); err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if !c.LoggedIn() {
 		return "", fmt.Errorf("not logged in")
 	}
 	if !c.Account().Premium {
 		return "", ErrPremiumRequired
 	}
-	t, err := c.Track(trackID)
+	var err error
+	t, err = c.Track(trackID)
 	if err != nil {
 		return "", err
 	}
-	return c.saveTrack(ctx, t, dir, nil, nil)
+	plan, err := c.exportResolver(opts)(t.ID)
+	if err != nil {
+		return "", err
+	}
+	if plan.Preview {
+		return "", ErrPreviewOnly
+	}
+	if dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return "", folderErr(dir, err)
+		}
+	}
+	path, err := exportPath(dir, opts.Pattern, t, plan)
+	if err != nil {
+		return "", err
+	}
+	if opts.SkipExisting && existingAudio(path) {
+		return path, nil
+	}
+	return c.writeTrackProgress(ctx, t, path, plan, opts, nil)
 }
 
 // saveTrack performs the download + tagging for a Track value we already have
@@ -434,6 +569,9 @@ func (c *Client) SaveTrack(ctx context.Context, trackID, dir string) (string, er
 // and the batch methods. plan may be the already-resolved stream plan (batch
 // code resolves one per track for the skip-existing check); nil resolves here.
 func (c *Client) saveTrack(ctx context.Context, t Track, dir string, plan *StreamPlan, fetch ArtworkFetcher) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if plan == nil {
 		var err error
 		plan, err = c.PrepareStream(t.ID)
@@ -445,29 +583,32 @@ func (c *Client) saveTrack(ctx context.Context, t Track, dir string, plan *Strea
 		return "", ErrPreviewOnly
 	}
 
-	ext := "mp3"
-	if strings.Contains(strings.ToUpper(plan.Format), "FLAC") {
-		ext = "flac"
-	}
-	name := trackFileName(t, ext)
 	if dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0755); err != nil {
 			return "", folderErr(dir, err)
 		}
 	}
-	path := filepath.Join(dir, name)
+	path, err := exportPath(dir, "", t, plan)
+	if err != nil {
+		return "", err
+	}
+	return c.writeTrackProgress(ctx, t, path, plan, DownloadOptions{ArtworkFetcher: fetch}, nil)
+}
 
+func existingAudio(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func (c *Client) writeTrackProgress(ctx context.Context, t Track, path string, plan *StreamPlan, opts DownloadOptions, progress func(int64, int64)) (string, error) {
 	// Use a unique temp (os.CreateTemp with O_EXCL) so that two concurrent
 	// downloads of the identical track cannot both write to the same .part and
 	// corrupt it. The temp lives in the target dir so the final rename is
 	// atomic on the same filesystem. On any error only this job's temp is
 	// removed. SkipExisting checks (by callers) continue to use the final name.
-	targetDir := dir
-	if targetDir == "" {
-		targetDir = "."
-	}
-	stem := strings.TrimSuffix(name, "."+ext)
-	pattern := stem + "-*.part"
+	targetDir := filepath.Dir(path)
+	ext := filepath.Ext(path)
+	pattern := strings.TrimSuffix(filepath.Base(path), ext) + "-*" + ext + ".part"
 	var f *os.File
 	var err error
 	if testCreateTemp != nil {
@@ -479,7 +620,7 @@ func (c *Client) saveTrack(ctx context.Context, t Track, dir string, plan *Strea
 		return "", folderErr(targetDir, err)
 	}
 	tmp := f.Name()
-	written, cl, derr := downloadToWriter(ctx, plan, f)
+	written, cl, derr := transferAudio(ctx, plan, f, progress)
 	if derr != nil {
 		_ = f.Close()
 		_ = os.Remove(tmp)
@@ -503,9 +644,33 @@ func (c *Client) saveTrack(ctx context.Context, t Track, dir string, plan *Strea
 
 	// Best-effort tagging, applied to the temp file before it becomes visible
 	// under the final name. Never fails the download.
-	au := upgradeArtworkURL(t.ArtworkURL)
-	if tagErr := tagFile(ctx, tmp, t, au, t.TrackNumber, t.Year, fetch); tagErr != nil {
+	// A replacement can have a different recording code and lyrics. Keep
+	// the requested name and location, but look up the recording we received.
+	if plan.TrackID != "" {
+		t.ID = plan.TrackID
+	}
+	tags := c.exportTags(ctx, t, opts)
+	if err := ctx.Err(); err != nil {
+		_ = os.Remove(tmp)
+		return "", err
+	}
+	au := upgradeArtworkURL(tags.ArtworkURL)
+	if tagErr := tagFile(ctx, tmp, tags, au, opts.ArtworkFetcher); tagErr != nil {
 		odlog.Warn("download: tagging %s failed (non-fatal, file left as raw audio): %v", path, tagErr)
+	}
+	if err := ctx.Err(); err != nil {
+		_ = os.Remove(tmp)
+		return "", err
+	}
+	if opts.SkipExisting {
+		// Another worker can finish the same song while we fetch tags.
+		// Publish only if the destination is still free, in one operation.
+		err := os.Link(tmp, path)
+		_ = os.Remove(tmp)
+		if err != nil && (!errors.Is(err, os.ErrExist) || !existingAudio(path)) {
+			return "", err
+		}
+		return path, nil
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
@@ -526,8 +691,11 @@ func (c *Client) saveTrack(ctx context.Context, t Track, dir string, plan *Strea
 // resulting name is always valid UTF-8 even when the descriptive part is very
 // long or contains multi-byte runes.
 func trackFileName(t Track, ext string) string {
-	desc := t.Name + " - " + t.ArtistLine()
-	suffix := " [" + t.ID + "]"
+	return exportFilename(t.Name+" - "+t.ArtistLine(), t.ID, ext)
+}
+
+func exportFilename(desc, id, ext string) string {
+	suffix := " [" + sanitizeFilename(id) + "]"
 	room := 180 - len(suffix)
 	if room < 0 {
 		room = 0
@@ -587,6 +755,9 @@ func sanitizeFilename(s string) string {
 // successfully saved paths are still returned. Cancelling ctx stops the batch
 // between tracks and returns the paths saved so far alongside the ctx error.
 func (c *Client) SaveAlbum(ctx context.Context, albumID, dir string, opts DownloadOptions) ([]string, error) {
+	if err := opts.validate(); err != nil {
+		return nil, err
+	}
 	if !c.LoggedIn() {
 		return nil, fmt.Errorf("not logged in")
 	}
@@ -597,16 +768,46 @@ func (c *Client) SaveAlbum(ctx context.Context, albumID, dir string, opts Downlo
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	tracks, err := c.AlbumTracks(albumID)
+	tracks, err := c.exportAlbumTracks(ctx, albumID, opts, false)
 	if err != nil {
 		return nil, err
 	}
 	return c.saveBatch(ctx, tracks, dir, opts)
 }
 
+func (c *Client) exportAlbumTracks(ctx context.Context, albumID string, opts DownloadOptions, strict bool) ([]Track, error) {
+	tracks, err := c.albumTracks(albumID, strict)
+	if err != nil {
+		return nil, err
+	}
+	// Album listings can omit the album object on every row.
+	if strings.Contains(opts.Pattern, "{album}") && len(tracks) > 0 {
+		name := tracks[0].AlbumName
+		if name == "" {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			detail, err := c.Track(tracks[0].ID)
+			if err != nil {
+				return nil, err
+			}
+			name = detail.AlbumName
+		}
+		for i := range tracks {
+			if tracks[i].AlbumName == "" {
+				tracks[i].AlbumName = name
+			}
+		}
+	}
+	return tracks, nil
+}
+
 // SavePlaylist downloads every track in the playlist (via PlaylistTracks) to
 // files inside dir. Same semantics as SaveAlbum.
 func (c *Client) SavePlaylist(ctx context.Context, playlistID, dir string, opts DownloadOptions) ([]string, error) {
+	if err := opts.validate(); err != nil {
+		return nil, err
+	}
 	if !c.LoggedIn() {
 		return nil, fmt.Errorf("not logged in")
 	}
@@ -619,7 +820,7 @@ func (c *Client) SavePlaylist(ctx context.Context, playlistID, dir string, opts 
 	}
 	// Strict listing: unlike the browse-oriented PlaylistTracks, a mid-fetch
 	// page error must fail the download rather than silently truncate it.
-	tracks, err := c.playlistTracksStrict(playlistID)
+	tracks, err := c.PlaylistTracksStrict(playlistID)
 	if err != nil {
 		return nil, err
 	}
@@ -633,22 +834,16 @@ func folderErr(dir string, err error) error {
 }
 
 func (c *Client) saveBatch(ctx context.Context, tracks []Track, dir string, opts DownloadOptions) ([]string, error) {
+	if err := opts.validate(); err != nil {
+		return nil, err
+	}
 	if dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, folderErr(dir, err)
 		}
 	}
 
-	saver := opts.trackSaver
-	if saver == nil {
-		saver = c.saveTrack
-	}
-	fetch := opts.ArtworkFetcher
-
-	getPlan := opts.planResolver
-	if getPlan == nil {
-		getPlan = c.PrepareStream
-	}
+	getPlan := c.exportResolver(opts)
 
 	conc := opts.Concurrency
 	if conc <= 0 {
@@ -686,97 +881,30 @@ func (c *Client) saveBatch(ctx context.Context, tracks []Track, dir string, opts
 		go func() {
 			defer wg.Done()
 			for j := range jobs {
-				// Pre-check cancellation (between "tracks").
-				if cerr := ctx.Err(); cerr != nil {
-					prog := DownloadProgress{
-						Index:   j.idx + 1,
-						Total:   n,
-						TrackID: j.tr.ID,
-						Title:   j.tr.Name,
-						Err:     cerr,
-					}
-					if opts.Progress != nil {
-						opts.Progress(prog)
-					}
-					mu.Lock()
+				tr := j.tr
+				if opts.started != nil && ctx.Err() == nil {
+					opts.started(j.idx)
+				}
+				var report func(int64, int64)
+				if opts.transferred != nil {
+					report = func(done, total int64) { opts.transferred(j.idx, done, total) }
+				}
+				path, err := c.saveBatchRow(ctx, tr, dir, getPlan, opts, report)
+				mu.Lock()
+				if err != nil {
 					if firstErr == nil {
-						firstErr = cerr
+						firstErr = err
 					}
 					hadErr = true
-					mu.Unlock()
-					continue
-				}
-
-				prog := DownloadProgress{
-					Index:   j.idx + 1,
-					Total:   n,
-					TrackID: j.tr.ID,
-					Title:   j.tr.Name,
-				}
-
-				plan, perr := getPlan(j.tr.ID)
-				if perr != nil {
-					prog.Err = perr
-					if opts.Progress != nil {
-						opts.Progress(prog)
-					}
-					mu.Lock()
-					if firstErr == nil {
-						firstErr = perr
-					}
-					hadErr = true
-					mu.Unlock()
-					continue
-				}
-				if plan.Preview {
-					prog.Err = ErrPreviewOnly
-					if opts.Progress != nil {
-						opts.Progress(prog)
-					}
-					mu.Lock()
-					if firstErr == nil {
-						firstErr = ErrPreviewOnly
-					}
-					hadErr = true
-					mu.Unlock()
-					continue
-				}
-
-				ext := "mp3"
-				if strings.Contains(strings.ToUpper(plan.Format), "FLAC") {
-					ext = "flac"
-				}
-				name := trackFileName(j.tr, ext)
-				path := filepath.Join(dir, name)
-
-				if opts.SkipExisting {
-					if _, err := os.Stat(path); err == nil {
-						mu.Lock()
-						saved = append(saved, path)
-						mu.Unlock()
-						if opts.Progress != nil {
-							opts.Progress(prog)
-						}
-						continue
-					}
-				}
-
-				pth, derr := saver(ctx, j.tr, dir, plan, fetch)
-				if derr != nil {
-					prog.Err = derr
-					mu.Lock()
-					if firstErr == nil {
-						firstErr = derr
-					}
-					hadErr = true
-					mu.Unlock()
 				} else {
-					mu.Lock()
-					saved = append(saved, pth)
-					mu.Unlock()
+					saved = append(saved, path)
+				}
+				mu.Unlock()
+				if opts.finished != nil {
+					opts.finished(j.idx, path, err)
 				}
 				if opts.Progress != nil {
-					opts.Progress(prog)
+					opts.Progress(DownloadProgress{Index: j.idx + 1, Total: n, TrackID: tr.ID, Title: tr.Name, Err: err})
 				}
 			}
 		}()
@@ -793,6 +921,45 @@ func (c *Client) saveBatch(ctx context.Context, tracks []Track, dir string, opts
 		return saved, fmt.Errorf("%w: %w (%d failed, %d saved)", ErrPartialDownload, firstErr, n-len(saved), len(saved))
 	}
 	return saved, nil
+}
+
+// transferWriter starts at the accepted resume offset. Replay bytes discarded
+// by pumpDownloadBody never advance the displayed position.
+type transferWriter struct {
+	io.Writer
+	done, total int64
+	report      func(int64, int64)
+}
+
+func (w *transferWriter) Write(b []byte) (int, error) {
+	n, err := w.Writer.Write(b)
+	w.done += int64(n)
+	w.report(w.done, w.total)
+	return n, err
+}
+
+func (c *Client) saveBatchRow(ctx context.Context, t Track, dir string, resolve planResolverFunc, opts DownloadOptions, report func(int64, int64)) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	plan, err := resolve(t.ID)
+	if err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if plan.Preview {
+		return "", ErrPreviewOnly
+	}
+	path, err := exportPath(dir, opts.Pattern, t, plan)
+	if err != nil || (opts.SkipExisting && existingAudio(path)) {
+		return path, err
+	}
+	if opts.trackSaver != nil {
+		return opts.trackSaver(ctx, t, dir, plan, opts.ArtworkFetcher)
+	}
+	return c.writeTrackProgress(ctx, t, path, plan, opts, report)
 }
 
 // ErrPartialDownload is returned (wrapped) by SaveAlbum/SavePlaylist when one

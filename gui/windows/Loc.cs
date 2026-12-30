@@ -11,7 +11,7 @@
 // The active language is chosen by the user (Settings > Language) and persisted in
 // settings.json. An empty tag ("") means "follow the Windows display language".
 // SetLanguage() is called once at startup (MainWindow ctor) BEFORE the UI is built,
-// so every literal picks up the right language; changing it later needs a restart
+// so every literal picks up the right language; a change in Settings is only saved,
 // because the already-built code-behind tree does not re-text itself.
 
 using System;
@@ -26,6 +26,7 @@ internal static class Loc
     private static readonly ResourceManager _rm = new();
     private static ResourceContext _ctx = _rm.CreateResourceContext();
 
+    internal static string Tag { get; private set; } = ""; // the language the UI is in
     private static string _base = "en";       // base language subtag for plural / RTL rules
     private static CultureInfo _culture = CultureInfo.InvariantCulture; // number formatting
     private static bool _rtl;
@@ -48,6 +49,7 @@ internal static class Loc
     // never linger. Also derives the base subtag, formatting culture and RTL flag.
     internal static void SetLanguage(string tag)
     {
+        Tag = tag;
         _ctx = _rm.CreateResourceContext();
         string resolved;
         if (!string.IsNullOrEmpty(tag))
@@ -80,6 +82,9 @@ internal static class Loc
 
     internal static bool IsRtl => _rtl;
 
+    // The language of the texts: English where there is no Strings folder for the user's.
+    internal static string Language => _base is "ar" or "es" or "fr" or "hi" or "ru" or "zh" ? _base : "en";
+
     // Fully qualified so the enum reference cannot bind to this same-named property.
     internal static Microsoft.UI.Xaml.FlowDirection FlowDirection =>
         _rtl ? Microsoft.UI.Xaml.FlowDirection.RightToLeft : Microsoft.UI.Xaml.FlowDirection.LeftToRight;
@@ -95,6 +100,20 @@ internal static class Loc
         }
         catch { }
         return key;
+    }
+
+    // The same in another language ("" = the one of Windows) than the UI's.
+    internal static string In(string tag, string key)
+    {
+        try
+        {
+            var ctx = _rm.CreateResourceContext();
+            if (tag != "") ctx.QualifierValues["Language"] = tag;
+            var c = _rm.MainResourceMap.TryGetValue("Resources/" + key, ctx);
+            if (c != null) return c.ValueAsString;
+        }
+        catch { }
+        return S(key);
     }
 
     // Positional {0}/{1}/... substitution, formatted in the active culture.
@@ -121,6 +140,20 @@ internal static class Loc
         try { num = n.ToString("N0", _culture); } catch { num = n.ToString(CultureInfo.InvariantCulture); }
         try { return string.Format(_culture, fmt, num); }
         catch { return num; }
+    }
+
+    // "2001-03-07" the way the language writes dates. Deezer's are Gregorian, also where
+    // Windows uses another calendar.
+    internal static string Date(string day)
+    {
+        if (!DateTime.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) return day;
+        try
+        {
+            var c = (CultureInfo)_culture.Clone();
+            c.DateTimeFormat.Calendar = new GregorianCalendar();
+            return d.ToString(S("Date_Format"), c);
+        }
+        catch { return day; }
     }
 
     // CLDR cardinal plural category (returns a key suffix: One/Two/Few/Many/Other/Zero).

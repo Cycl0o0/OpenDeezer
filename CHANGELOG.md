@@ -6,6 +6,191 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.1.0]
+
+### Added
+- **Home made for you, and Explore.** Home shows the sections Deezer puts together for
+  you, and a song under "Mixes inspired by…" starts its mix. Explore has genres, radios
+  and picked albums. In the terminal client they are two pages. Android TV has neither.
+- **Flow mixes.** Look at a named mix before you play it, while the current music goes on.
+  Once started, Flow adds songs to Up Next as it runs low, without repeats. You can review
+  or reset what a mix is made of.
+- **Tune my recommendations.** Block an artist or a song, see what is blocked and allow it
+  again. A switch in Settings turns Deezer's filter for AI-generated content on or off for
+  your account.
+- **Your whole library.** Saved albums, followed artists and playlists have their own
+  lists in every app. Save or follow from the search results too, and undo it the same
+  way.
+- **Create and edit playlists** with a title, a description and private, public or
+  collaborative visibility. New playlists start private, and only the owner can rename or
+  delete one. If somebody changed the playlist meanwhile, the app says so before it saves.
+- **Add more than one song at a time:** save Up Next as a playlist, or add a whole album
+  to one. Songs that are already there are shown first, and you decide.
+- **Move a song in a playlist.** Choose the new place, look at the result, then save. It
+  works in playlists you can edit with up to 40 different songs.
+- **Follow podcasts.** The latest episodes of your shows are in one list, the unplayed
+  ones first. An episode goes on where you stopped, can be marked played or unplayed, and
+  skips 15 seconds back or 30 forward. Follows are kept on this device for each profile.
+- **Offline collections.** Save an album, a playlist or Liked Songs to play without a
+  connection. The space it needs and the songs that can't be saved are shown first, and
+  you can cancel, refresh or remove it later. Each profile has its own.
+- **Songs on this device play without a connection at the start.** The app used to stop at
+  the "No Internet" page. The page now lists what can be played, and the terminal client
+  has a Cached tracks page that also removes them.
+- **File downloads with choices and a list.** Pick the quality, folders, file names, tags
+  and lyrics for a song, an album or a playlist. Downloads shows the progress of each
+  song, and lets you cancel or try the failed ones again.
+- **Wi-Fi and mobile data on phones and tablets.** Each has its own streaming quality, and
+  downloads can wait for Wi-Fi. On mobile data the app shows the size of a collection and
+  asks first.
+- **Search finds podcasts,** shows everything of one type when you ask, and keeps your
+  last 20 searches on this device until you clear them. On the desktop, results come while
+  you type. Android TV keeps its simpler search.
+- **Album and song details:** type, date, length and label of an album, every release of
+  an artist by type, and the date, track number and credits of a song. Not on Android TV.
+- **Deezer links.** Paste one into Search to open it, and copy one from the menu of a
+  song, album, artist, playlist, show or episode. On Android, other apps can hand their
+  links to OpenDeezer once you turn that on in Settings.
+- **Export and back up.** Save Liked Songs, or Liked Songs and playlists, to a file.
+  Importing or restoring shows what the file holds and writes only after you agree. Not on
+  Android TV.
+- **Listening history by period:** the last 7 days, 30 days or all time, saved as a CSV
+  table or as JSON if you like. The terminal client saves CSV, and Android TV shows 30
+  days.
+- **Similar tracks when the queue ends.** You are asked once, and it stays off until you
+  say yes.
+- **Last.fm and ListenBrainz.** Send what you listen to, to one or both. Both are off by
+  default. Last.fm needs your own API key: phones, tablets and Android TV connect in
+  Settings under Listening privacy, computers with `opendeezer -lastfm login`.
+  ListenBrainz needs your user token. **Private listening**, a switch in Settings or
+  `opendeezer --private-listening`, pauses both and Discord. The README explains the
+  setup.
+- **Type a pairing code in every app.** They ask for the 6-digit code of a device that
+  needs one. Before, only the terminal client could. Settings also has a Require pairing
+  switch, which is off by default.
+- **Control players in your Tailscale network.** Add a player's HTTPS address in Connect
+  and type its pairing code. On Linux, the terminal client and the GNOME and KDE apps can
+  be such a player. Paired devices control what is playing. Three switches, all off by
+  default, let them change Up Next, choose from your library or see your history.
+- **Android Auto:** Liked Songs, playlists, Flow, the last songs and the songs on the
+  phone on the car's screen, and music by voice. If you did not install the app from the
+  Play Store, turn on "Unknown sources" in Android Auto's developer settings first.
+- **Android phones and tablets:** a widget and a Quick Settings tile with the current song
+  and its controls, a bar with Home, Search and Library, and a visible More button on
+  every song.
+- **iPhone and iPad:** the volume in Now Playing is the one of the device's own buttons,
+  and an AirPlay button sends the sound elsewhere. The iPad has a sidebar and a Now
+  Playing with the lyrics or Up Next beside it. A keyboard controls playback on both.
+- **Keys on the desktop** for playback, volume, like and lyrics, and an Up Next you can
+  play, move and clean up without the mouse. macOS and KDE list them in the Playback menu,
+  GNOME under Ctrl+?, Windows in the tooltips.
+- **Song lists show what is playing and what you like** on Windows, GNOME, KDE and
+  Android. On Windows, KDE and Android, a line of the lyrics plays from there. In every
+  app, Home can dismiss the offer to resume a saved queue.
+- **Terminal client:** a page for settings and the equalizer (`,`), and commands for the
+  shell: `opendeezer search`, `play` and `download`, `-export-likes`, `-backup` and
+  `-restore`.
+- **Web remote and MCP server** can list your saved albums, followed artists and liked
+  songs. The MCP server can control an HTTPS player that you listed and paired.
+- **Go SDK:** library, playlists, song moves, file downloads with tags, and control of a
+  device over HTTPS only (`connect.NewSecureClient`). A host can say why a track did not
+  play (`Commands.StartTrack`) and stay out of the network search
+  (`HostConfig.NoAdvertise`).
+
+### Changed
+- **The apps follow the system's light or dark theme** and its high contrast. The terminal
+  client's themes adapt to a light or dark terminal, and it no longer relies on color or
+  emoji. Android TV stays dark.
+- **Your login is kept in the Keychain** on macOS, the Credential Manager on Windows and
+  the keyring on Linux, no longer in a file. An existing login moves there by itself.
+  Without a keyring it stays in a file that only you can read.
+- **One login for the Mac app and the terminal client.** Signing out on the Mac signs both
+  out. The terminal client now asks for a login when there is none or it has expired.
+- **Settings on the desktop** are split into pages, and every change applies at once. The
+  equalizer shows its values and has a Reset button. On iOS each band has a slider of full
+  width.
+- **Back goes to the page you came from** on the desktop and in the terminal client.
+  Albums, playlists, artists and podcasts open as pages.
+- **Desktop windows:** in a narrow one, the player bar on macOS, Windows and KDE
+  rearranges itself instead of cutting off its buttons or titles. On macOS, Up Next and
+  the lyrics open beside the page instead of over it, and the app needs less of the
+  processor while a song plays.
+- **Podcast episodes don't start while you cast.** They played on this device next to the
+  music of the other one. Disconnect first.
+- **A song that breaks off within its first second** stops the queue, unless the next one
+  is ready. It used to be skipped without a word.
+- **Control API:** a player carries out 32 commands at once and answers 503 to more.
+
+### Fixed
+- **The last thing you ask for is what happens.** A song or a radio that was slow to load
+  could replace what you picked after it, start again after Stop, or play on after you
+  switched profile.
+- **After a change to Up Next, the right song follows.** A song that is queued twice keeps
+  its place, a list that can't be read no longer empties the queue, and moving a song
+  while paused no longer restarts the current one on Android. On GNOME, looking at another
+  list no longer replaces the queue.
+- **Another account or Family profile starts clean.** The previous listener's pages,
+  searches, likes and queue leave the screen, and the system's media controls forget their
+  song. Likes and playlist changes no longer end up in the main profile when the login has
+  run out, and a device you cast to is let go. The stream cache stays shared: see "Know
+  before you update".
+- **Signing out** on Android and iOS keeps the place where you left off, and no longer
+  waits for downloads or is undone by a login still running. On macOS, Switch account no
+  longer signs back into the same account.
+- **Casting and remote control:** a song started by a remote control plays on the device
+  you cast to, moving to another device stops the first, and two devices that pick each
+  other no longer block each other. Up Next shows and changes the songs of the device that
+  plays. A remote control is told when a song could not be played.
+- **Long podcast episodes keep all their audio.** The download could overwrite a part that
+  had not been played yet.
+- **Long podcast episodes no longer pile up on the disk.** An episode that was open when
+  the app closed left a file in the temporary folder. The app now removes old ones when it
+  starts.
+- **Songs kept on the device:** two apps open at once no longer delete each other's, a
+  song whose audio is missing plays from the network, and Android says why one can't be
+  kept.
+- **File downloads** that stall go on after 30 seconds, a full disk is reported, and FLAC
+  files get FLAC tags.
+- **The listening history counts what you heard.** A song that broke off, or a 30-second
+  preview, could be recorded in full.
+- **Playlist exports** stop with an error when songs are missing, and a wrong `-format` no
+  longer empties the file. An error page from Deezer is no longer taken for a saved
+  change.
+- **No internet or an expired login** is named as what it is, and Retry works again. A new
+  login typed without a connection is kept for the next try.
+- **Screen readers can name the controls** in every app, with the value of a slider and
+  whether Like, Shuffle and Repeat are on. The keyboard reaches more of the desktop apps.
+- **Languages:** texts that stayed in English are translated, and in Arabic the playback
+  controls keep their direction.
+- **Windows:** closing the window hides it only when the tray icon is there to bring it
+  back.
+
+### Know before you update
+- **The stream cache is shared by everyone who uses this computer or device.** Its list of
+  songs, with titles and artists, is visible to every account and Family profile, also
+  without a connection. Removing a song there removes it for all. The cache is off until
+  you give it a size.
+- **Clear cache also deletes the offline collections of every profile.** Otherwise a
+  collection is seen only by the profile that saved it. Every app now asks first and says
+  so. macOS and Windows used to clear without a question.
+- **Offline, nobody is signed in.** Resume, search, the library and the lyrics wait for
+  the connection, and nothing is added to the listening history.
+- **A pairing lasts 12 hours** and ends when the player restarts. The code works once and
+  expires after 5 minutes.
+- **Not tested before this release:**
+  - Nobody has run the Windows app of this version before its release. It has only been
+    compiled.
+  - Android Auto is new and has not been tested on a phone or in a car.
+  - Remote control through Tailscale has not been tested between two networks.
+  - File downloads and moving a song in a playlist have not been tested with a real
+    account.
+
+### Security
+- A paired phone stops receiving what you play as soon as you unpair it, its session runs
+  out or another listener takes over. It kept the connection it had.
+- Error messages sent to a remote control no longer contain the access token of your
+  Deezer session.
+
 ## [4.0.0]
 
 ### Added

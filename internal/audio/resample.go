@@ -19,8 +19,8 @@ type resampleStream struct {
 	in     []byte  // buffered source PCM (interleaved s16 stereo)
 	inBase int64   // source-frame index of in[0]
 	pos    float64 // source-frame position (absolute) of the next output frame
-	srcEOF bool
-	rbuf   []byte // scratch for reading from src
+	srcErr error   // why src has nothing more to give: io.EOF or a decoder error
+	rbuf   []byte  // scratch for reading from src
 }
 
 func newResampleStream(src pcmStream, srcRate int) *resampleStream {
@@ -29,7 +29,7 @@ func newResampleStream(src pcmStream, srcRate int) *resampleStream {
 
 // fill pulls one chunk from the source into the buffer.
 func (rs *resampleStream) fill() {
-	if rs.srcEOF {
+	if rs.srcErr != nil {
 		return
 	}
 	if rs.rbuf == nil {
@@ -41,9 +41,7 @@ func (rs *resampleStream) fill() {
 		// alignment is handled by the readers (a trailing partial frame just waits
 		// for the next fill).
 	}
-	if err != nil {
-		rs.srcEOF = true
-	}
+	rs.srcErr = err
 }
 
 // compactTo drops buffered frames before absolute index idx (bounding memory).
@@ -62,7 +60,7 @@ func (rs *resampleStream) compactTo(idx int64) {
 // frameAt returns the interleaved s16 source frame at absolute index idx,
 // reading more from the source as needed.
 func (rs *resampleStream) frameAt(idx int64) (l, r int16, ok bool) {
-	for idx >= rs.inBase+int64(len(rs.in)/frameBytes) && !rs.srcEOF {
+	for idx >= rs.inBase+int64(len(rs.in)/frameBytes) && rs.srcErr == nil {
 		rs.fill()
 	}
 	rel := idx - rs.inBase
@@ -85,7 +83,7 @@ func (rs *resampleStream) Read(p []byte) (int, error) {
 			if n > 0 {
 				return n, nil
 			}
-			return 0, io.EOF
+			return 0, rs.srcErr
 		}
 		l1, r1, ok := rs.frameAt(i0 + 1)
 		if !ok {
@@ -121,6 +119,6 @@ func (rs *resampleStream) Seek(off int64, whence int) (int64, error) {
 	rs.in = rs.in[:0]
 	rs.inBase = srcFrame
 	rs.pos = float64(srcFrame)
-	rs.srcEOF = false
+	rs.srcErr = nil
 	return off, nil
 }

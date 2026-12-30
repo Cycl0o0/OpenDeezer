@@ -22,6 +22,9 @@ type Track struct {
 	AlbumName  string   `json:"albumName"`
 	ArtworkURL string   `json:"artworkUrl"`
 	Explicit   bool     `json:"explicit"`
+	// Kind is "episode" for a podcast row and empty for a song. It sits at the
+	// end and is omitted when empty so existing song JSON stays byte-stable.
+	Kind string `json:"kind,omitempty"`
 }
 
 // Album is an album on the native JSON wire.
@@ -33,12 +36,22 @@ type Album struct {
 }
 
 // Playlist is a playlist on the native JSON wire.
+//
+// OwnerID, Collaborative and CanEdit are left out when empty or false, so a
+// playlist that has none of them keeps the shape clients have always read.
 type Playlist struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	Owner      string `json:"owner"`
 	TrackCount int    `json:"trackCount"`
 	ArtworkURL string `json:"artworkUrl"`
+	// OwnerID is the Deezer user id of the playlist's creator.
+	OwnerID string `json:"ownerId,omitempty"`
+	// Collaborative is true when Deezer lets other accounts contribute.
+	Collaborative bool `json:"collaborative,omitempty"`
+	// CanEdit is true when the signed-in profile may add or remove tracks. Only
+	// FromPlaylistFor and FromPlaylistsFor set it.
+	CanEdit bool `json:"canEdit,omitempty"`
 }
 
 // ArtistInfo is an artist search result or profile on the native JSON wire.
@@ -101,6 +114,7 @@ func FromTrack(track deezer.Track) Track {
 		AlbumName:  track.AlbumName,
 		ArtworkURL: track.ArtworkURL,
 		Explicit:   track.Explicit,
+		Kind:       track.Kind,
 	}
 }
 
@@ -140,6 +154,9 @@ func FromPlaylist(playlist deezer.Playlist) Playlist {
 		Owner:      playlist.Owner,
 		TrackCount: playlist.TrackCount,
 		ArtworkURL: playlist.ArtworkURL,
+
+		OwnerID:       playlist.OwnerID,
+		Collaborative: playlist.Collaborative,
 	}
 }
 
@@ -148,6 +165,24 @@ func FromPlaylists(playlists []deezer.Playlist) []Playlist {
 	out := make([]Playlist, len(playlists))
 	for i, playlist := range playlists {
 		out[i] = FromPlaylist(playlist)
+	}
+	return out
+}
+
+// FromPlaylistFor is FromPlaylist with CanEdit worked out for the Deezer user
+// userID (see deezer.Playlist.EditableBy).
+func FromPlaylistFor(playlist deezer.Playlist, userID string) Playlist {
+	out := FromPlaylist(playlist)
+	out.CanEdit = playlist.EditableBy(userID)
+	return out
+}
+
+// FromPlaylistsFor is FromPlaylists with CanEdit worked out for the Deezer user
+// userID.
+func FromPlaylistsFor(playlists []deezer.Playlist, userID string) []Playlist {
+	out := make([]Playlist, len(playlists))
+	for i, playlist := range playlists {
+		out[i] = FromPlaylistFor(playlist, userID)
 	}
 	return out
 }
@@ -224,6 +259,7 @@ func ToTrack(w Track) deezer.Track {
 	t := deezer.Track{
 		ID: w.ID, Name: w.Name, DurationMS: w.DurationMS,
 		AlbumName: w.AlbumName, ArtworkURL: w.ArtworkURL, Explicit: w.Explicit,
+		Kind: w.Kind,
 	}
 	for _, a := range w.Artists {
 		t.Artists = append(t.Artists, deezer.Artist{ID: a.ID, Name: a.Name})

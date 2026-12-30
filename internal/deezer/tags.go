@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/bogem/id3v2/v2"
 	"github.com/go-flac/flacpicture"
@@ -40,10 +41,16 @@ func upgradeArtworkURL(u string) string {
 	return u
 }
 
+// artworkTimeout bounds the download of one cover. The track is saved without it
+// rather than held up. A variable for the tests.
+var artworkTimeout = 30 * time.Second
+
 func defaultArtworkFetcher(ctx context.Context, url string) ([]byte, error) {
 	if url == "" {
 		return nil, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, artworkTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -64,7 +71,7 @@ func defaultArtworkFetcher(ctx context.Context, url string) ([]byte, error) {
 // file. On any error the audio bytes are left untouched (no partial tag
 // overwrite that would corrupt playback) and the error is returned for the
 // caller to log as non-fatal.
-func tagFile(ctx context.Context, path string, t Track, artworkURL string, trackNumber int, date string, fetch ArtworkFetcher) error {
+func tagFile(ctx context.Context, path string, t fileTags, artworkURL string, fetch ArtworkFetcher) error {
 	if fetch == nil {
 		fetch = defaultArtworkFetcher
 	}
@@ -82,12 +89,12 @@ func tagFile(ctx context.Context, path string, t Track, artworkURL string, track
 	// underneath the .part suffix.
 	lower := strings.ToLower(strings.TrimSuffix(path, ".part"))
 	if strings.HasSuffix(lower, ".flac") {
-		return tagFLAC(path, t, art, trackNumber, date)
+		return tagFLAC(path, t, art)
 	}
-	return tagMP3(path, t, art, trackNumber, date)
+	return tagMP3(path, t, art)
 }
 
-func tagMP3(path string, t Track, art []byte, trackNumber int, date string) (err error) {
+func tagMP3(path string, t fileTags, art []byte) (err error) {
 	tag, err := id3v2.Open(path, id3v2.Options{Parse: false})
 	if err != nil {
 		return fmt.Errorf("id3v2 open: %w", err)
@@ -105,12 +112,21 @@ func tagMP3(path string, t Track, art []byte, trackNumber int, date string) (err
 	tag.SetTitle(t.Name)
 	tag.SetArtist(t.ArtistLine())
 	tag.SetAlbum(t.AlbumName)
-	if date != "" {
-		tag.SetYear(date)
+	for _, field := range t.fields() {
+		if field.value == "" {
+			continue
+		}
+		tag.AddTextFrame(field.id, id3v2.EncodingUTF8, field.value)
 	}
-	if trackNumber > 0 {
+	if t.lyrics != "" {
+		tag.AddUnsynchronisedLyricsFrame(id3v2.UnsynchronisedLyricsFrame{Encoding: id3v2.EncodingUTF8, Language: "und", Lyrics: t.lyrics})
+	}
+	if t.Year != "" {
+		tag.SetYear(t.Year)
+	}
+	if t.TrackNumber > 0 {
 		id := tag.CommonID("Track number/Position in set")
-		tag.AddTextFrame(id, id3v2.EncodingUTF8, fmt.Sprintf("%d", trackNumber))
+		tag.AddTextFrame(id, id3v2.EncodingUTF8, fmt.Sprintf("%d", t.TrackNumber))
 	}
 	if len(art) > 0 {
 		pic := id3v2.PictureFrame{
@@ -128,7 +144,7 @@ func tagMP3(path string, t Track, art []byte, trackNumber int, date string) (err
 	return nil
 }
 
-func tagFLAC(path string, t Track, art []byte, trackNumber int, date string) error {
+func tagFLAC(path string, t fileTags, art []byte) error {
 	f, err := flac.ParseFile(path)
 	if err != nil {
 		return fmt.Errorf("flac parse: %w", err)
@@ -159,11 +175,20 @@ func tagFLAC(path string, t Track, art []byte, trackNumber int, date string) err
 	add(flacvorbis.FIELD_TITLE, t.Name)
 	add(flacvorbis.FIELD_ARTIST, t.ArtistLine())
 	add(flacvorbis.FIELD_ALBUM, t.AlbumName)
-	if trackNumber > 0 {
-		add(flacvorbis.FIELD_TRACKNUMBER, fmt.Sprintf("%d", trackNumber))
+	for _, field := range t.fields() {
+		if field.value == "" {
+			continue
+		}
+		add(field.key, field.value)
 	}
-	if date != "" {
-		add(flacvorbis.FIELD_DATE, date)
+	if t.lyrics != "" {
+		add("LYRICS", t.lyrics)
+	}
+	if t.TrackNumber > 0 {
+		add(flacvorbis.FIELD_TRACKNUMBER, fmt.Sprintf("%d", t.TrackNumber))
+	}
+	if t.Year != "" {
+		add(flacvorbis.FIELD_DATE, t.Year)
 	}
 	if addErr != nil {
 		return fmt.Errorf("flac vorbis comment: %w", addErr)
