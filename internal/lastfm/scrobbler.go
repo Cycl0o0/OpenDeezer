@@ -235,7 +235,7 @@ func (s *Scrobbler) run() {
 }
 
 // flush saves the queue and sends it batch by batch. It reports false when a
-// batch failed in a way worth retrying later.
+// batch failed in a way worth retrying later, or the queue could not be saved.
 func (s *Scrobbler) flush() bool {
 	for {
 		if !s.sameOwner() {
@@ -245,10 +245,10 @@ func (s *Scrobbler) flush() bool {
 		s.mu.Lock()
 		n := min(len(s.pending), MaxBatch)
 		batch := append([]Scrobble(nil), s.pending[:n]...)
-		refused := s.refused
+		refused, saved := s.refused, !s.dirty
 		s.mu.Unlock()
 		if n == 0 || refused {
-			return true
+			return saved
 		}
 		select {
 		case <-s.stop:
@@ -318,7 +318,7 @@ func (s *Scrobbler) persist() {
 	if err := saveQueue(s.session, snapshot); err != nil {
 		odlog.Debug("lastfm: saving the queue: %v", err)
 		s.mu.Lock()
-		s.dirty = true // try again with the next change
+		s.dirty = true // try again with the next change, or in a while; see flush
 		s.mu.Unlock()
 	}
 }

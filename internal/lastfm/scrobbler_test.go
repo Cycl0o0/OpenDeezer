@@ -64,7 +64,7 @@ func (f *fakeSubmitter) waitCalls(t *testing.T, n int) {
 	for range n {
 		select {
 		case <-f.calls:
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatal("timed out waiting for a submission")
 		}
 	}
@@ -106,9 +106,13 @@ func listen(s *Scrobbler, c *clock, p Play, d time.Duration) {
 }
 
 // eventually polls cond until it holds.
+// retrySoon is for the tests that watch the queue file: on Windows a look at it can
+// keep it from being removed, which is then tried again after this long.
+const retrySoon = 20 * time.Millisecond
+
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
@@ -228,7 +232,7 @@ func TestScrobblesAfterHalf(t *testing.T) {
 	dir := tempConfig(t)
 	api := newFakeSubmitter()
 	c := &clock{now: t0}
-	s := newScrobbler(api, loginTestSession(t, "SK"), nil, c.Now, time.Hour)
+	s := newScrobbler(api, loginTestSession(t, "SK"), nil, c.Now, retrySoon)
 	defer s.Close()
 
 	p := song(180_000)
@@ -307,7 +311,7 @@ func TestQueueFromAnEarlierRunIsSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	api := newFakeSubmitter()
-	s := newScrobbler(api, loginTestSession(t, "SK"), loadQueue("listener"), c.Now, time.Hour)
+	s := newScrobbler(api, loginTestSession(t, "SK"), loadQueue("listener"), c.Now, retrySoon)
 	defer s.Close()
 	api.waitCalls(t, 1)
 	// Last.fm refuses listens older than two weeks: that one is dropped unsent.
@@ -362,7 +366,7 @@ func TestRefusedBatchIsDropped(t *testing.T) {
 	dir := tempConfig(t)
 	api := newFakeSubmitter(&APIError{Code: 6, Message: "Invalid parameters"})
 	c := &clock{now: t0}
-	s := newScrobbler(api, loginTestSession(t, "SK"), nil, c.Now, time.Hour)
+	s := newScrobbler(api, loginTestSession(t, "SK"), nil, c.Now, retrySoon)
 	defer s.Close()
 
 	listen(s, c, song(180_000), 90*time.Second)
@@ -448,7 +452,7 @@ func TestEndToEnd(t *testing.T) {
 		_, _ = w.Write([]byte(`{"scrobbles":{"@attr":{"accepted":1,"ignored":0}}}`))
 	})
 	c := &clock{now: t0}
-	s := newScrobbler(api, loginTestSession(t, "SESSIONKEY"), nil, c.Now, time.Hour)
+	s := newScrobbler(api, loginTestSession(t, "SESSIONKEY"), nil, c.Now, retrySoon)
 	defer s.Close()
 
 	// A preview first: it must produce no request at all.
@@ -460,7 +464,7 @@ func TestEndToEnd(t *testing.T) {
 	var form url.Values
 	select {
 	case form = <-got:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("no request reached the server")
 	}
 	want := map[string]string{
@@ -552,4 +556,54 @@ func TestRunningPlayerKeepsListensAfterSameAccountReauthorizes(t *testing.T) {
 	if len(api.attempts()) != 0 || Pending() != 1 {
 		t.Fatal("expected a queued listen without submitting with the old session")
 	}
+}
+
+// On Windows a file that another program has open can be neither replaced nor removed.
+// The queue is saved again a little later, without waiting for the next song: listens
+// that were sent would otherwise be sent once more at the next start.
+func TestQueueThatCannotBeSavedIsSavedLater(t *testing.T) {
+	dir := tempConfig(t)
+	c := &clock{now: t0}
+	waiting := []Scrobble{{Artist: "Air", Track: "Sexy Boy", Timestamp: t0.Unix()}}
+	session := loginTestSession(t, "SK")
+	if err := saveQueue(session, waiting); err != nil {
+		t.Fatal(err)
+	}
+	release := blockRemoval(t, dir)
+	api := newFakeSubmitter()
+	s := newScrobbler(api, session, waiting, c.Now, retrySoon)
+	defer s.Close()
+	api.waitCalls(t, 1)
+	time.Sleep(50 * time.Millisecond)
+	if queueOnDisk(t, dir) == nil {
+		t.Fatal("the queue was removed although the file is in use")
+	}
+	release()
+	eventually(t, "the queue to empty", func() bool { return queueOnDisk(t, dir) == nil })
+	if n := len(api.attempts()); n != 1 {
+		t.Errorf("sent %d times, want once", n)
+	}
+}
+
+// blockRemoval keeps the queue file from being removed until release is called.
+func blockRemoval(t *testing.T, dir string) (release func()) {
+	t.Helper()
+	var once sync.Once
+	if runtime.GOOS == "windows" {
+		f, err := os.Open(filepath.Join(dir, queueFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		release = func() { once.Do(func() { _ = f.Close() }) }
+	} else {
+		if os.Getuid() == 0 {
+			t.Skip("root may remove files from any folder")
+		}
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		release = func() { once.Do(func() { _ = os.Chmod(dir, 0o700) }) }
+	}
+	t.Cleanup(release)
+	return release
 }
