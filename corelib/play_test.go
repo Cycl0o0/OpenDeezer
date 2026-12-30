@@ -225,7 +225,7 @@ func TestLateListIsDropped(t *testing.T) {
 	setQueue(t, 0, "5", "6")
 	fetching, release := make(chan struct{}), make(chan struct{})
 	done := run(func() error {
-		return enginePlayFetched("album", func() ([]deezer.Track, error) {
+		return enginePlayFetched(listenerStays(), "album", func() ([]deezer.Track, error) {
 			close(fetching)
 			<-release
 			return tracks("1", "2"), nil
@@ -305,7 +305,7 @@ func TestLatePreload(t *testing.T) {
 		{"another track queued next", func(*testing.T) { _ = engineQueueInsertNext(tracks("3")) }, false},
 		{"a track queued at the end", func(*testing.T) { engineQueueInsert(deezer.Track{ID: "3"}, false) }, true},
 		{"it was removed", func(t *testing.T) {
-			if err := engineQueueRemove(1); err != nil {
+			if err := engineQueueRemove(listenerStays(), 1); err != nil {
 				t.Fatal(err)
 			}
 		}, false},

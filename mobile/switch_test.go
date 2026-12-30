@@ -2,8 +2,12 @@ package odmobile
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +17,7 @@ import (
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/controlhost"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/playguard"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/recent"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
 )
@@ -71,7 +76,7 @@ var (
 
 func playing(ts []deezer.Track, index int) {
 	queueMu.Lock()
-	engineQ.Set(ts, index)
+	engineQ.Set(slices.Clone(ts), index)
 	queueMu.Unlock()
 	setCurrentTrack(ts[index])
 }
@@ -596,4 +601,187 @@ func TestQueuedWorkStaysWithItsListener(t *testing.T) {
 	if SaveProfileFor("") || AddRecentSearchFor("", "x") || ClearRecentSearchesFor("") || RecentSearchesFor("") != none {
 		t.Error("something is kept for nobody")
 	}
+}
+
+// A song asked for by a phone is looked up while the listener changes. It is not put
+// into the next one's queue.
+func TestQueueAddAcrossASwitch(t *testing.T) {
+	twoListeners(t)
+	add := func() (*heldTrack, <-chan error) {
+		h := &heldTrack{asked: make(chan struct{}), release: make(chan struct{})}
+		var once sync.Once
+		hook := func() { once.Do(func() { close(h.asked); <-h.release }) }
+		onTrack.Store(&hook)
+		done := run(func() error { return engineQueueAdd(listenerStays(), "55", true) })
+		h.waitAsked(t)
+		return h, done
+	}
+	t.Cleanup(func() { onTrack.Store(nil) })
+
+	h, done := add()
+	close(h.release)
+	if err := wait(t, done); err != nil {
+		t.Fatal(err)
+	}
+	wantQueue(t, "nobody left", []deezer.Track{{ID: "1"}, {ID: "2"}, {ID: "55"}})
+
+	h, done = add()
+	if _, err := switchProfile("101"); err != nil {
+		t.Fatal(err)
+	}
+	playing(kidTracks, 0)
+	close(h.release)
+	if err := wait(t, done); err != errOtherListener {
+		t.Errorf("another profile: %v", err)
+	}
+	wantQueue(t, "another profile", kidTracks)
+
+	h, done = add()
+	adoptClient(fakeMobileClient(t, "200"))
+	playing(parentTracks, 1)
+	close(h.release)
+	if err := wait(t, done); err != errOtherListener {
+		t.Errorf("another account: %v", err)
+	}
+	wantQueue(t, "another account", parentTracks)
+}
+
+// A command of a phone waits for the guard while a switch empties the queue. It is not
+// carried out for the next listener.
+func TestCommandWaitsForASwitch(t *testing.T) {
+	found := func() {}
+	onTrack.Store(&found)
+	t.Cleanup(func() { onTrack.Store(nil) })
+	for name, ask := range map[string]func(control.Commands) error{
+		"a queue":      func(c control.Commands) error { return c.SetQueue(`[{"id":"55"}]`, 0) },
+		"a song":       func(c control.Commands) error { return c.StartTrack("55") },
+		"an album":     func(c control.Commands) error { return c.PlayAlbum("3") },
+		"another song": func(c control.Commands) error { return c.QueueAdd("55", true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _, _ := twoListeners(t)
+			cmds := engineCommands().ForListener()
+			entering, release := make(chan struct{}), make(chan struct{})
+			switched := run(func() error {
+				return c.SwitchProfileIn("101", func(_, _ string, enter func()) error {
+					replaceListener(func() { close(entering); <-release; enter() })
+					return nil
+				})
+			})
+			select {
+			case <-entering:
+			case err := <-switched:
+				t.Fatalf("no switch: %v", err)
+			}
+			done := run(func() error { return ask(cmds) })
+			waitForGuard(t)
+			close(release)
+			if err := wait(t, switched); err != nil {
+				t.Fatal(err)
+			}
+			if err := wait(t, done); err != errOtherListener {
+				t.Errorf("the phone hears %v", err)
+			}
+			wantQueue(t, "after the switch", nil)
+		})
+	}
+}
+
+// The profile changes at the last moment: the server has let the phone in, and the command
+// has not begun. Nothing of the next listener's changes.
+func TestCommandBeginsAfterASwitch(t *testing.T) {
+	useSlowEngine(t) // for its player
+	found := func() {}
+	onTrack.Store(&found)
+	t.Cleanup(func() { onTrack.Store(nil); hosts.Stop(controlhost.WebRemote) })
+	var next *playguard.Play // what the next listener has asked for
+	state := func() string {
+		queueMu.Lock()
+		defer queueMu.Unlock()
+		ids := ""
+		for _, t := range engineQ.Tracks() {
+			ids += t.ID + " "
+		}
+		return fmt.Sprint(ids, "at ", engineQ.Index(), ", repeat ", engineQ.Repeat(), ", shuffle ", engineQ.Shuffle(),
+			", now ", currentTrack().ID, ", superseded ", next.Superseded(), ", sleep ", player.SleepActive())
+	}
+	for _, path := range []string{
+		"/queue/add?id=55&next=1", "/queue/set", "/queue/jump?i=0", "/queue/remove?i=0", "/queue/move?from=0&to=2",
+		"/play/track?id=55", "/play/playlist?id=3", "/play/album?id=3", "/play/mix/track?id=55", "/play/mix/artist?id=3",
+		"/next", "/prev", "/repeat?mode=all", "/repeat", "/shuffle?on=1", "/shuffle", "/stop", "/sleep?minutes=5",
+	} {
+		c, _, _ := twoListeners(t)
+		before, ran := "", make(chan error, 1)
+		cmds := engineCommands()
+		bind := cmds.ForListener
+		cmds.ForListener = func() control.Commands {
+			return around(bind(), func(run func()) {
+				if _, err := switchProfile("101"); err != nil {
+					t.Error(err)
+				}
+				playing(kidTracks, 1)
+				next = guard.Begin()
+				before = state()
+				run()
+				ran <- nil
+			})
+		}
+		srv := control.New(control.Config{Addr: "127.0.0.1:0", WebRemote: true}, engineState, engineAccount, cmds, c)
+		if err := hosts.Start(controlhost.WebRemote, srv); err != nil {
+			t.Fatal(err)
+		}
+		token, err := control.NewClient("http://"+srv.Addr(), "", "").Pair(srv.EnablePairing())
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequest("POST", "http://"+srv.Addr()+path, strings.NewReader(`{"tracks":[{"id":"55"}],"index":0}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-OpenDeezer-Session", token)
+		if resp, err := http.DefaultClient.Do(req); err == nil { // the switch may also end the connection
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusUnauthorized {
+				t.Errorf("%s: the phone hears %s", path, resp.Status)
+			}
+		}
+		if err := wait(t, ran); err != nil {
+			t.Error(err)
+		}
+		next.End()
+		if after := state(); after != before {
+			t.Errorf("%s: %q became %q", path, before, after)
+		}
+	}
+}
+
+// around returns cmds, all but Sender, each run by do.
+func around(cmds control.Commands, do func(run func())) control.Commands {
+	v := reflect.ValueOf(&cmds).Elem()
+	for i := range v.NumField() {
+		f := v.Field(i)
+		if f.IsNil() || v.Type().Field(i).Name == "Sender" {
+			continue
+		}
+		command := reflect.ValueOf(f.Interface())
+		f.Set(reflect.MakeFunc(f.Type(), func(args []reflect.Value) (results []reflect.Value) {
+			do(func() { results = command.Call(args) })
+			return results
+		}))
+	}
+	return cmds
+}
+
+// waitForGuard waits until a command has got as far as the lock of guard.
+func waitForGuard(t *testing.T) {
+	t.Helper()
+	buf := make([]byte, 1<<20)
+	for range 3000 {
+		stacks := string(buf[:runtime.Stack(buf, true)])
+		if strings.Contains(stacks, "(*Guard).ChangeNextIf(") || strings.Contains(stacks, "(*Guard).BeginWith(") {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("no command waits for the guard")
 }

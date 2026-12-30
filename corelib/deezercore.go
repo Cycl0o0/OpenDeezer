@@ -1742,7 +1742,7 @@ func DZQueueJSON() *C.char {
 //
 //export DZQueueRemove
 func DZQueueRemove(i C.int) C.int {
-	if engineQueueRemove(int(i)) != nil {
+	if engineQueueRemove(listenerStays(), int(i)) != nil {
 		return 0
 	}
 	return 1
@@ -1756,7 +1756,7 @@ func DZQueueRemove(i C.int) C.int {
 //
 //export DZQueueMove
 func DZQueueMove(from, to C.int) C.int {
-	if engineQueueMove(int(from), int(to)) != nil {
+	if engineQueueMove(listenerStays(), int(from), int(to)) != nil {
 		return 0
 	}
 	return 1
@@ -1784,7 +1784,7 @@ func DZQueueInsertNext(js *C.char) C.int {
 //
 //export DZQueueAdd
 func DZQueueAdd(id *C.char, next C.int) C.int {
-	if engineQueueAdd(C.GoString(id), next != 0) != nil {
+	if engineQueueAdd(listenerStays(), C.GoString(id), next != 0) != nil {
 		return 0
 	}
 	return 1
@@ -1795,13 +1795,46 @@ func DZQueueAdd(id *C.char, next C.int) C.int {
 //
 //export DZQueueJump
 func DZQueueJump(i C.int) C.int {
-	if engineQueueJump(int(i)) != nil {
+	if engineQueueJump(listenerStays(), int(i)) != nil {
 		return 0
 	}
 	return 1
 }
 
 // ---- offline download (cache a full track's ciphertext for zero-network play) ----
+
+// saves is the context of the songs being saved offline, which replaceListener ends.
+// Guarded by mu; nil until the first save of a listener.
+var (
+	saves    context.Context
+	endSaves context.CancelFunc
+)
+
+var errSaveStopped = errors.New("stopped because the listener changed")
+
+// offlineSave returns the client and the context of what it saves as one. Both are nil
+// when nobody is logged in.
+func offlineSave() (*deezer.Client, context.Context) {
+	mu.Lock()
+	defer mu.Unlock()
+	if client == nil {
+		return nil, nil
+	}
+	if saves == nil {
+		saves, endSaves = context.WithCancel(context.Background())
+	}
+	return client, saves
+}
+
+// stopSaves ends what the last listener is still saving offline.
+func stopSaves() {
+	mu.Lock()
+	defer mu.Unlock()
+	if saves != nil {
+		endSaves()
+		saves, endSaves = nil, nil
+	}
+}
 
 // DZDownloadForOffline pre-fetches trackID's raw (still-encrypted) ciphertext
 // into the on-disk media cache and persists its stream meta, so a later DZPlay
@@ -1818,33 +1851,40 @@ func DZQueueJump(i C.int) C.int {
 // usually because it is playing), "too_large" (it can never fit the cache
 // budget), "full" (the tracks already kept offline leave no room for it) and
 // "not_cacheable" (preview, unencrypted or replaced track). Any other error
-// (network, login) has the message alone.
+// (network, login) has the message alone. A profile switch or a sign-out ends the
+// save, and nothing of an unfinished one stays.
 //
 //export DZDownloadForOffline
 func DZDownloadForOffline(trackID *C.char) *C.char {
-	id := C.GoString(trackID)
+	return jsonStr(downloadForOffline(C.GoString(trackID)))
+}
+
+func downloadForOffline(id string) (map[string]string, error) {
 	if id == "" {
-		return jsonStr(nil, errors.New("empty track id"))
+		return nil, errors.New("empty track id")
 	}
 	mc := curMediaCache()
 	if mc == nil {
 		// Not recorded as the last cache error: it would hide the reason the
 		// cache is off, when there is one.
-		return jsonStr(offlineFailure(errCacheOff), nil)
+		return offlineFailure(errCacheOff), nil
 	}
-	c := curClient()
+	c, ctx := offlineSave()
 	if c == nil {
-		return jsonStr(nil, errNotReady)
+		return nil, errNotReady
 	}
-	key, fetched, err := c.CacheTrack(id, mc)
+	key, fetched, err := c.CacheTrackContext(ctx, id, mc)
+	if err != nil && ctx.Err() != nil && offlineCode(err) == "" {
+		return offlineFailure(errSaveStopped), nil // the cache is not to blame
+	}
 	if err != nil {
 		odlog.Warn("offline download of %s: %v", id, err)
 		noteCacheError(err)
-		return jsonStr(offlineFailure(err), nil)
+		return offlineFailure(err), nil
 	}
 	status := "cached"
 	if fetched {
 		status = "downloaded"
 	}
-	return jsonStr(map[string]string{"status": status, "key": key}, nil)
+	return map[string]string{"status": status, "key": key}, nil
 }

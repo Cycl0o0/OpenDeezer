@@ -315,24 +315,37 @@ func TestGatewayErrorSurvivesFailedStatus(t *testing.T) {
 	}
 }
 
+// Deezer refuses an old token in two ways. An edit is sent again after those alone,
+// not when an error only mentions a token: it may have been carried out.
 func TestLibraryEditRetriesTokenErrorOnce(t *testing.T) {
-	c := New("dummy")
-	loggedInPremium(c)
-	edits := 0
-	c.SetTransport(rtFunc(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Query().Get("method") == "deezer.getUserData" {
-			return loginResponseForTest(), nil
+	for answer, want := range map[string]int{
+		`{"VALID_TOKEN_REQUIRED":"expired"}`:                    2,
+		`{"GATEWAY_ERROR":"invalid api token"}`:                 2,
+		`{"GATEWAY_ERROR":"Invalid API\u0020token"}`:            2,
+		`{"GATEWAY_ERROR":"no playlist \"invalid api token\""}`: 1,
+		`{"DATA_ERROR":"invalid api token"}`:                    1,
+		`{"DATA_ERROR":"unable to add TOKEN to the playlist"}`:  1,
+		`["invalid api token"]`:                                 1,
+		`["TOKEN"]`:                                             1,
+	} {
+		c := New("dummy")
+		loggedInPremium(c)
+		edits := 0
+		c.SetTransport(rtFunc(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Query().Get("method") == "deezer.getUserData" {
+				return loginResponseForTest(), nil
+			}
+			edits++
+			if edits == 1 {
+				resp := jsonResponse([]byte(`{"error":` + answer + `}`))
+				resp.StatusCode = http.StatusUnauthorized
+				return resp, nil
+			}
+			return jsonResponse([]byte(`{"error":[],"results":true}`)), nil
+		}))
+		if err := c.RenamePlaylist("42", "New"); (err == nil) != (want == 2) || edits != want {
+			t.Errorf("%s: %d edits, want %d; err = %v", answer, edits, want, err)
 		}
-		edits++
-		if edits == 1 {
-			resp := jsonResponse([]byte(`{"error":{"VALID_TOKEN_REQUIRED":"expired"}}`))
-			resp.StatusCode = http.StatusUnauthorized
-			return resp, nil
-		}
-		return jsonResponse([]byte(`{"error":[],"results":true}`)), nil
-	}))
-	if err := c.RenamePlaylist("42", "New"); err != nil || edits != 2 {
-		t.Fatalf("edits = %d, err = %v", edits, err)
 	}
 }
 

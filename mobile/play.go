@@ -250,8 +250,10 @@ func queueRefuses(id string, replaced uint64) bool {
 }
 
 // stopPlayback stops the local player and cancels whatever was about to start.
-func stopPlayback() {
-	guard.Halt(func() {
+func stopPlayback() { stopPlaybackIf(always) }
+
+func stopPlaybackIf(stays func() bool) {
+	guard.HaltIf(stays, func() {
 		if p := curPlayer(); p != nil {
 			// Record the in-progress listen before halting: the next Play sees the
 			// player Stopped and skips recording, so this is the only chance.

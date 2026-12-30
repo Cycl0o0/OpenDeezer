@@ -433,7 +433,7 @@ func TestEngineQueueJumpRequiresEngine(t *testing.T) {
 	t.Cleanup(resetEngineQueue)
 
 	engineQueueSet([]deezer.Track{{ID: "a"}, {ID: "b"}})
-	if err := engineQueueJump(1); err == nil {
+	if err := engineQueueJump(listenerStays(), 1); err == nil {
 		t.Fatal("QueueJump without a logged-in engine must error")
 	}
 	if engineQueueIndex() != 0 {
@@ -449,13 +449,13 @@ func TestEngineQueueRemoveGuards(t *testing.T) {
 	engineQueueSet([]deezer.Track{{ID: "a"}, {ID: "b"}, {ID: "c"}})
 	engineQueueSetIndex(1)
 
-	if err := engineQueueRemove(1); err == nil {
+	if err := engineQueueRemove(listenerStays(), 1); err == nil {
 		t.Fatal("removing the playing row must be rejected")
 	}
-	if err := engineQueueRemove(3); err == nil {
+	if err := engineQueueRemove(listenerStays(), 3); err == nil {
 		t.Fatal("out-of-range remove must error")
 	}
-	if err := engineQueueRemove(2); err != nil {
+	if err := engineQueueRemove(listenerStays(), 2); err != nil {
 		t.Fatalf("valid remove failed: %v", err)
 	}
 	st := engineState()
@@ -474,7 +474,7 @@ func TestEngineQueueMoveFollowsCursor(t *testing.T) {
 
 	engineQueueSet([]deezer.Track{{ID: "a"}, {ID: "b"}, {ID: "c"}}) // playing "a" (cursor 0)
 
-	if err := engineQueueMove(2, 0); err != nil {
+	if err := engineQueueMove(listenerStays(), 2, 0); err != nil {
 		t.Fatalf("move failed: %v", err)
 	}
 	st := engineState()
@@ -485,10 +485,10 @@ func TestEngineQueueMoveFollowsCursor(t *testing.T) {
 	if engineQueueIndex() != 1 {
 		t.Fatalf("cursor = %d, want 1 (still on the playing track)", engineQueueIndex())
 	}
-	if err := engineQueueMove(0, 0); err != nil {
+	if err := engineQueueMove(listenerStays(), 0, 0); err != nil {
 		t.Fatalf("from == to must be a no-op success, got %v", err)
 	}
-	if err := engineQueueMove(0, 9); err == nil {
+	if err := engineQueueMove(listenerStays(), 0, 9); err == nil {
 		t.Fatal("out-of-range move must error")
 	}
 }
@@ -497,16 +497,16 @@ func TestEngineQueueMoveFollowsCursor(t *testing.T) {
 // error before login instead of panicking or silently doing nothing (the
 // control server maps it to 409 for the remote).
 func TestPlayCommandsRequireEngine(t *testing.T) {
-	if err := enginePlayAlbum("123"); err == nil {
+	if err := enginePlayAlbum(listenerStays(), "123"); err == nil {
 		t.Fatal("PlayAlbum without a client must error")
 	}
-	if err := enginePlayMixTrack("123"); err == nil {
+	if err := enginePlayMixTrack(listenerStays(), "123"); err == nil {
 		t.Fatal("PlayMixTrack without a client must error")
 	}
-	if err := enginePlayMixArtist("123"); err == nil {
+	if err := enginePlayMixArtist(listenerStays(), "123"); err == nil {
 		t.Fatal("PlayMixArtist without a client must error")
 	}
-	if err := engineQueueAdd("123", true); err == nil {
+	if err := engineQueueAdd(listenerStays(), "123", true); err == nil {
 		t.Fatal("QueueAdd without a client must error")
 	}
 }
@@ -514,7 +514,7 @@ func TestPlayCommandsRequireEngine(t *testing.T) {
 // TestEnginePlayFetchedRejectsEmpty proves an album/mix that resolves to zero
 // tracks errors instead of clearing the queue and "succeeding" silently.
 func TestEnginePlayFetchedRejectsEmpty(t *testing.T) {
-	if err := enginePlayFetched("album", func() ([]deezer.Track, error) { return nil, nil }); err == nil {
+	if err := enginePlayFetched(listenerStays(), "album", func() ([]deezer.Track, error) { return nil, nil }); err == nil {
 		t.Fatal("empty track list must error")
 	}
 }
@@ -1280,19 +1280,19 @@ func TestQueueEditExportsMutateEngineQueue(t *testing.T) {
 	}
 
 	// Remove guards the playing row (index 0), removes a non-playing row.
-	if err := engineQueueRemove(0); err == nil {
+	if err := engineQueueRemove(listenerStays(), 0); err == nil {
 		t.Fatal("removing the playing row must error")
 	}
-	if err := engineQueueRemove(1); err != nil { // drop "X"
-		t.Fatalf("engineQueueRemove(1): %v", err)
+	if err := engineQueueRemove(listenerStays(), 1); err != nil { // drop "X"
+		t.Fatalf("engineQueueRemove(listenerStays(), 1): %v", err)
 	}
 	if got, want := ids(), []string{"1", "Y", "2", "3"}; strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("after remove = %v, want %v", got, want)
 	}
 
 	// Move reorders without changing what's audible (cursor stays on "1").
-	if err := engineQueueMove(3, 0); err != nil {
-		t.Fatalf("engineQueueMove(3,0): %v", err)
+	if err := engineQueueMove(listenerStays(), 3, 0); err != nil {
+		t.Fatalf("engineQueueMove(listenerStays(), 3,0): %v", err)
 	}
 	if got, want := ids(), []string{"3", "1", "Y", "2"}; strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("after move = %v, want %v", got, want)

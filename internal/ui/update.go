@@ -1155,6 +1155,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case controlMsg:
+		return m.handleControl(msg)
+
 	case controlQueueEditMsg:
 		return m.handleControlQueueEdit(msg)
 

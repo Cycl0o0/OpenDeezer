@@ -8,6 +8,7 @@ import (
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/history"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/session"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -28,6 +29,27 @@ type controlQueueEditMsg struct {
 // update loop to apply a queue edit (the loop normally answers within a tick).
 const controlReplyTimeout = 5 * time.Second
 
+// controlMsg is a message of the control API with the listener it was sent for. It may
+// wait while the loop changes to the next one, who must not get it: the phone that
+// asked was paired with the last.
+type controlMsg struct {
+	owner session.Owner
+	msg   tea.Msg
+}
+
+var errOtherListener = errors.New("another listener is logged in")
+
+// handleControl applies msg if its listener is still the one in use.
+func (m *Model) handleControl(msg controlMsg) (tea.Model, tea.Cmd) {
+	if session.OwnerOf(m.client) == msg.owner {
+		return m.Update(msg.msg)
+	}
+	if edit, ok := msg.msg.(controlQueueEditMsg); ok {
+		edit.reply <- errOtherListener
+	}
+	return m, nil
+}
+
 // buildControlCommands assembles the control-API callback set shared by the
 // main control server and the web-remote server. Thread-safety contract:
 //
@@ -40,10 +62,22 @@ const controlReplyTimeout = 5 * time.Second
 //     Search/Playlists from handlers) — and only the resulting track list is
 //     handed to the update loop;
 //   - HistoryRecent reads the history store directly: the store is internally
-//     locked (one writer + concurrent readers by design).
-func buildControlCommands(send func(tea.Msg), client *deezer.Client, hist *history.Store) control.Commands {
-	queueEdit := func(msg controlQueueEditMsg, reply chan error) error {
-		send(msg)
+//     locked (one writer + concurrent readers by design);
+//   - every message carries the listener it is for (see controlMsg): the one in use
+//     before the server let the command in, or else at its start, before a lookup.
+func buildControlCommands(deliver func(tea.Msg), client *deezer.Client, hist *history.Store) control.Commands {
+	cmds := controlCommandsFor(func() session.Owner { return session.OwnerOf(client) }, deliver, client, hist)
+	cmds.ForListener = func() control.Commands {
+		owner := session.OwnerOf(client)
+		return controlCommandsFor(func() session.Owner { return owner }, deliver, client, hist)
+	}
+	return cmds
+}
+
+func controlCommandsFor(listener func() session.Owner, deliver func(tea.Msg), client *deezer.Client, hist *history.Store) control.Commands {
+	send := func(msg tea.Msg) { deliver(controlMsg{listener(), msg}) }
+	queueEdit := func(owner session.Owner, msg controlQueueEditMsg, reply chan error) error {
+		deliver(controlMsg{owner, msg})
 		select {
 		case err := <-reply:
 			return err
@@ -53,12 +87,13 @@ func buildControlCommands(send func(tea.Msg), client *deezer.Client, hist *histo
 	}
 	edit := func(kind string, i, j int) error {
 		reply := make(chan error, 1)
-		return queueEdit(controlQueueEditMsg{kind: kind, i: i, j: j, reply: reply}, reply)
+		return queueEdit(listener(), controlQueueEditMsg{kind: kind, i: i, j: j, reply: reply}, reply)
 	}
 	playNow := func(fetch func() ([]deezer.Track, error)) error {
 		if client == nil {
 			return errors.New("not available")
 		}
+		owner := listener()
 		ts, err := fetch()
 		if err != nil {
 			return err
@@ -66,7 +101,10 @@ func buildControlCommands(send func(tea.Msg), client *deezer.Client, hist *histo
 		if len(ts) == 0 {
 			return errors.New("no tracks found")
 		}
-		send(playNowMsg{tracks: ts})
+		if session.OwnerOf(client) != owner {
+			return errOtherListener // the loop would drop it without a word
+		}
+		deliver(controlMsg{owner, playNowMsg{tracks: ts}})
 		return nil
 	}
 	return control.Commands{
@@ -95,12 +133,13 @@ func buildControlCommands(send func(tea.Msg), client *deezer.Client, hist *histo
 			if client == nil {
 				return errors.New("not available")
 			}
+			owner := listener()
 			t, err := client.Track(id)
 			if err != nil {
 				return err
 			}
 			reply := make(chan error, 1)
-			return queueEdit(controlQueueEditMsg{kind: "add", track: t, next: next, reply: reply}, reply)
+			return queueEdit(owner, controlQueueEditMsg{kind: "add", track: t, next: next, reply: reply}, reply)
 		},
 		QueueJump:   func(i int) error { return edit("jump", i, 0) },
 		QueueRemove: func(i int) error { return edit("remove", i, 0) },

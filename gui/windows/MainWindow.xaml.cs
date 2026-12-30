@@ -5295,7 +5295,7 @@ public sealed partial class MainWindow : Window
     private async void ShowAbout()
     {
         var sp = new StackPanel { Spacing = 8 };
-        sp.Children.Add(new TextBlock { Text = "OpenDeezer 4.1.0", FontSize = 22, FontWeight = FontWeights.SemiBold, Style = Themed("AccentText") }); // brand + version: not localized
+        sp.Children.Add(new TextBlock { Text = "OpenDeezer 4.1.1", FontSize = 22, FontWeight = FontWeights.SemiBold, Style = Themed("AccentText") }); // brand + version: not localized
         sp.Children.Add(new TextBlock { Text = Loc.S("About_Tagline"), TextWrapping = TextWrapping.Wrap });
         sp.Children.Add(new TextBlock
         {

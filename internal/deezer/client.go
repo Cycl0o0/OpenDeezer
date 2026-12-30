@@ -687,6 +687,24 @@ func gwError(body []byte) (string, error) {
 	return s, nil
 }
 
+// staleToken tells whether the gateway refused the API token, so that nothing was done
+// and the call can be repeated after a new login. It says so in two ways. The second
+// has a name that also stands for other errors, so its whole text has to match.
+func staleToken(detail string) bool {
+	var names map[string]json.RawMessage
+	if json.Unmarshal([]byte(detail), &names) != nil {
+		return false // a list, or only words
+	}
+	if names["VALID_TOKEN_REQUIRED"] != nil {
+		return true
+	}
+	var message string
+	raw := names["GATEWAY_ERROR"]
+	return raw != nil && json.Unmarshal(raw, &message) == nil && strings.EqualFold(message, staleTokenText)
+}
+
+const staleTokenText = "invalid api token"
+
 // jsonEsc renders s as a JSON string literal so caller-supplied ids can never
 // break out of a gw body built with Sprintf (quotes/backslashes get escaped).
 func jsonEsc(s string) string {
@@ -708,7 +726,7 @@ func (c *Client) gwFor(s session, method, jsonBody string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if gwErr != "" && strings.Contains(gwErr, "TOKEN") {
+	if gwErr != "" && staleToken(gwErr) {
 		// Stale token: re-login once and retry.
 		if s, err = c.renew(s); err != nil {
 			return nil, fmt.Errorf("re-login: %w", err)
@@ -749,10 +767,32 @@ func (c *Client) restGetIn(path, lang string) ([]byte, error) {
 	return c.restGetWith(context.Background(), path, lang)
 }
 
+// searchError is a failed search without the words searched for, which cause has.
+type searchError struct {
+	text  string
+	cause error
+}
+
+func (e *searchError) Error() string { return e.text }
+func (e *searchError) Unwrap() error { return e.cause }
+
 func (c *Client) restGetWith(ctx context.Context, path, lang string) ([]byte, error) {
+	// What somebody searched for stays out of errors, which apps show and logs keep.
+	// The network's error names the whole address, and Deezer's can repeat the words.
+	route, _, _ := strings.Cut(path, "?")
+	search := route == "/search" || strings.HasPrefix(route, "/search/")
+	private := func(what string, err error) error {
+		if !search {
+			return err
+		}
+		if IsNoNetwork(err) {
+			what = ErrNoNetwork.Error()
+		}
+		return &searchError{"deezer rest " + route + ": " + what, err}
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.getRestURL()+path, nil)
 	if err != nil {
-		return nil, err
+		return nil, private("invalid request", err)
 	}
 	req.Header.Set("User-Agent", userAgent)
 	if lang != "" {
@@ -760,15 +800,15 @@ func (c *Client) restGetWith(ctx context.Context, path, lang string) ([]byte, er
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, classifyNet(err)
+		return nil, private("request failed", classifyNet(err))
 	}
 	defer resp.Body.Close()
 	b, err := fetch.ReadAll(resp.Body, maxResponseBytes)
 	if err != nil {
-		return nil, err
+		return nil, private("reading the answer failed", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("deezer rest %s: HTTP %d", path, resp.StatusCode)
+		return nil, fmt.Errorf("deezer rest %s: HTTP %d", route, resp.StatusCode)
 	}
 	var env struct {
 		Error *struct {
@@ -783,7 +823,13 @@ func (c *Client) restGetWith(ctx context.Context, path, lang string) ([]byte, er
 		if msg == "" {
 			msg = env.Error.Type
 		}
-		err := fmt.Errorf("deezer rest %s: %s (code %d)", path, msg, env.Error.Code)
+		if search {
+			msg = "refused"
+			if env.Error.Code == quotaCode {
+				msg = "Quota limit exceeded"
+			}
+		}
+		err := fmt.Errorf("deezer rest %s: %s (code %d)", route, msg, env.Error.Code)
 		if env.Error.Code == quotaCode {
 			err = fmt.Errorf("%w: %w", errQuota, err)
 		}

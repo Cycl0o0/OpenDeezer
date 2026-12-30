@@ -1523,14 +1523,14 @@ func engineQueueSnapshot() (ts []deezer.Track, index int, version uint64) {
 // to that device. The signature stays void so existing binds keep compiling;
 // a refused edit leaves the row, and the next QueueJSON shows it.
 func QueueRemove(index int) {
-	_ = engineQueueRemove(index)
+	_ = engineQueueRemove(listenerStays(), index)
 }
 
 // QueueMove reorders the engine queue (from -> to). Cursor/history follow.
 // While routed the edit is forwarded. from==to is a success; an out-of-range
 // index is refused and the snapshot is unchanged.
 func QueueMove(from, to int) {
-	_ = engineQueueMove(from, to)
+	_ = engineQueueMove(listenerStays(), from, to)
 }
 
 // QueueInsertNext inserts the track described by trackJSON (wire shape, same
@@ -2004,7 +2004,9 @@ func engineLoadAndPlay(req *playguard.Play, c *deezer.Client, p *audio.Player, t
 // a Connect device they forward to it; otherwise they move the synced engine
 // queue (no-op while it is empty) and play the new current track locally. The
 // app can resync its own cursor afterwards via QueueIndex.
-func engineNext() {
+func engineNext() { engineNextIf(always) }
+
+func engineNextIf(stays func() bool) {
 	if rc := routedRemote(); rc != nil {
 		if st, err := rc.Next(); err == nil {
 			setRemoteState(rc, st)
@@ -2013,6 +2015,9 @@ func engineNext() {
 	}
 	var t deezer.Track
 	req := beginPlayAt(func() bool {
+		if !stays() {
+			return false
+		}
 		queueMu.Lock()
 		defer queueMu.Unlock()
 		if !engineQ.Next() {
@@ -2031,7 +2036,9 @@ func engineNext() {
 	}
 }
 
-func enginePrev() {
+func enginePrev() { enginePrevIf(always) }
+
+func enginePrevIf(stays func() bool) {
 	if rc := routedRemote(); rc != nil {
 		if st, err := rc.Prev(); err == nil {
 			setRemoteState(rc, st)
@@ -2040,6 +2047,9 @@ func enginePrev() {
 	}
 	var t deezer.Track
 	req := beginPlayAt(func() bool {
+		if !stays() {
+			return false
+		}
 		queueMu.Lock()
 		defer queueMu.Unlock()
 		if !engineQ.Prev() {
@@ -2059,19 +2069,39 @@ func enginePrev() {
 }
 
 func engineCommands() control.Commands {
+	cmds := engineCommandsWhile(always)
+	cmds.ForListener = func() control.Commands { return engineCommandsWhile(listenerStays()) }
+	return cmds
+}
+
+// engineCommandsWhile returns the commands of the control API, which change nothing once
+// stays reports that somebody else listens. What changes the queue or starts a song runs
+// it in one step with the change (see listenerStays).
+func engineCommandsWhile(stays func() bool) control.Commands {
+	when := func(fn func()) func() {
+		return func() {
+			if stays() {
+				fn()
+			}
+		}
+	}
+	player := func(fn func(*audio.Player)) { when(func() { withPlayerNotify(fn) })() }
 	return control.Commands{
-		Sender:    releaseSender,
-		PlayPause: func() { withPlayerNotify(func(p *audio.Player) { p.TogglePause() }) },
-		Next:      engineNext,
-		Prev:      enginePrev,
+		Sender:    func(ip string) { when(func() { releaseSender(ip) })() },
+		PlayPause: func() { player(func(p *audio.Player) { p.TogglePause() }) },
+		Next:      func() { engineNextIf(stays) },
+		Prev:      func() { enginePrevIf(stays) },
 		// Both the cycle/toggle (legacy, no param) and set (explicit mode/on) verbs
 		// are wired so /repeat and /shuffle work either way. Repeat derives from the
 		// engine queue and is never forwarded to a routed remote (B2); shuffle
 		// forwards.
-		CycleRepeat:   engineCycleRepeat,
-		ToggleShuffle: engineToggleShuffle,
-		SetRepeat:     func(mode string) { engineSetRepeat(mode) },
+		CycleRepeat:   when(engineCycleRepeat),
+		ToggleShuffle: when(engineToggleShuffle),
+		SetRepeat:     func(mode string) { when(func() { engineSetRepeat(mode) })() },
 		SetShuffle: func(on bool) {
+			if !stays() {
+				return
+			}
 			engineSetShuffle(on)
 			if rc := routedRemote(); rc != nil {
 				if st, err := rc.SetShuffle(on); err == nil {
@@ -2079,46 +2109,55 @@ func engineCommands() control.Commands {
 				}
 			}
 		},
-		Stop:          stopPlayback,
-		Restart:       func() { withPlayerNotify(func(p *audio.Player) { p.SeekMS(0) }) },
-		Seek:          func(ms int64) { withPlayerNotify(func(p *audio.Player) { p.SeekMS(ms) }) },
-		SetVolume:     func(v float64) { withPlayerNotify(func(p *audio.Player) { p.SetVolume(v) }) },
-		StartTrack:    enginePlayTrack,
-		StartPlaylist: enginePlayPlaylist,
+		Stop:          func() { stopPlaybackIf(stays) },
+		Restart:       func() { player(func(p *audio.Player) { p.SeekMS(0) }) },
+		Seek:          func(ms int64) { player(func(p *audio.Player) { p.SeekMS(ms) }) },
+		SetVolume:     func(v float64) { player(func(p *audio.Player) { p.SetVolume(v) }) },
+		StartTrack:    func(id string) error { return enginePlayTrack(stays, id) },
+		StartPlaylist: func(id string) error { return enginePlayPlaylist(stays, id) },
 		// Phase 4 Connect v2: SetQueue lets a remote controller atomically
 		// replace the host queue (and point the cursor). We parse the app's
 		// wire JSON and Set on engineQ (mirrors SetQueueJSON but honors the
 		// index the host supplied).
 		SetQueue: func(tracksJSON string, index int) error {
+			changed := false
 			ts, err := queueTracksFromJSON(tracksJSON)
 			if err != nil {
 				return err
 			}
-			guard.ChangeNext(func() {
+			guard.ChangeNextIf(func() bool {
+				if !stays() {
+					return false
+				}
 				queueMu.Lock()
 				flowSessions.EndQueue()
 				engineQ.Set(ts, index)
 				queueMu.Unlock()
 				queuesReplaced.Add(1)
 				dropPreload() // upcoming track may have changed
+				changed = true
+				return true
 			})
+			if !changed {
+				return errOtherListener
+			}
 			notifyControlState()
 			return nil
 		},
-		QueueAdd:      engineQueueAdd,
-		QueueJump:     engineQueueJump,
-		QueueRemove:   engineQueueRemove,
-		QueueMove:     engineQueueMove,
-		PlayAlbum:     enginePlayAlbum,
-		PlayMixTrack:  enginePlayMixTrack,
-		PlayMixArtist: enginePlayMixArtist,
+		QueueAdd:      func(id string, next bool) error { return engineQueueAdd(stays, id, next) },
+		QueueJump:     func(index int) error { return engineQueueJump(stays, index) },
+		QueueRemove:   func(index int) error { return engineQueueRemove(stays, index) },
+		QueueMove:     func(from, to int) error { return engineQueueMove(stays, from, to) },
+		PlayAlbum:     func(id string) error { return enginePlayAlbum(stays, id) },
+		PlayMixTrack:  func(id string) error { return enginePlayMixTrack(stays, id) },
+		PlayMixArtist: func(id string) error { return enginePlayMixArtist(stays, id) },
 		HistoryRecent: engineHistoryRecent,
 		SetSleepTimer: func(minutes int, eot bool) {
-			withPlayerNotify(func(p *audio.Player) {
+			player(func(p *audio.Player) {
 				p.SetSleepTimer(time.Duration(minutes)*time.Minute, eot)
 			})
 		},
-		CancelSleepTimer: func() { withPlayerNotify(func(p *audio.Player) { p.CancelSleepTimer() }) },
+		CancelSleepTimer: func() { player(func(p *audio.Player) { p.CancelSleepTimer() }) },
 	}
 }
 
@@ -2135,21 +2174,37 @@ func engineCommands() control.Commands {
 // after the current track (next=true) or append it to the end. A preloaded
 // next stream is discarded — the upcoming track may have changed.
 func engineQueueInsert(t deezer.Track, next bool) {
-	queueMu.Lock()
-	if next {
-		engineQ.InsertAfterCurrent(t)
-	} else {
-		engineQ.Append(t)
+	engineQueueInsertIf(always, t, next)
+}
+
+// engineQueueInsertIf is engineQueueInsert in one step with the check of still. It
+// reports whether t was inserted.
+func engineQueueInsertIf(still func() bool, t deezer.Track, next bool) (inserted bool) {
+	guard.ChangeNextIf(func() bool {
+		if !still() {
+			return false
+		}
+		queueMu.Lock()
+		if next {
+			engineQ.InsertAfterCurrent(t)
+		} else {
+			engineQ.Append(t)
+		}
+		queueMu.Unlock()
+		dropPreload()
+		inserted = true
+		return true
+	})
+	if inserted {
+		notifyControlState()
 	}
-	queueMu.Unlock()
-	clearEnginePreload()
-	notifyControlState()
+	return inserted
 }
 
 // engineQueueAdd backs POST /queue/add: resolve full track metadata (so
 // /status shows title/artist/duration, and end-of-track detection works), then
 // insert or append it.
-func engineQueueAdd(id string, next bool) error {
+func engineQueueAdd(stays func() bool, id string, next bool) error {
 	if rc := routedRemote(); rc != nil {
 		st, err := rc.QueueAdd(id, next)
 		if err == nil {
@@ -2168,7 +2223,10 @@ func engineQueueAdd(id string, next bool) error {
 	if t.ID == "" {
 		return fmt.Errorf("track %s not found", id)
 	}
-	engineQueueInsert(t, next)
+	// Whoever asked may have left during the lookup: the queue is the next listener's.
+	if !engineQueueInsertIf(stays, t, next) {
+		return errOtherListener
+	}
 	return nil
 }
 
@@ -2189,7 +2247,7 @@ func engineQueueSelect(index int) (deezer.Track, error) {
 // engineQueueJump backs POST /queue/jump: move the cursor to index and play
 // that row through the normal engine play path. The app resyncs its own cursor
 // via QueueIndex, exactly as after a remote /next|/prev.
-func engineQueueJump(index int) error {
+func engineQueueJump(stays func() bool, index int) error {
 	if rc := routedRemote(); rc != nil {
 		st, err := rc.QueueJump(index)
 		if err == nil {
@@ -2204,7 +2262,9 @@ func engineQueueJump(index int) error {
 	var t deezer.Track
 	var err error
 	req := beginPlayAt(func() bool {
-		t, err = engineQueueSelect(index)
+		if err = errOtherListener; stays() {
+			t, err = engineQueueSelect(index)
+		}
 		return err == nil
 	})
 	if req == nil {
@@ -2220,7 +2280,7 @@ func engineQueueJump(index int) error {
 // engineQueueRemove backs POST /queue/remove. The playing row can't be removed
 // (same guard as the TUI): the audio would keep playing a track that no longer
 // exists in the queue, desyncing every controller.
-func engineQueueRemove(index int) error {
+func engineQueueRemove(stays func() bool, index int) error {
 	if rc := routedRemote(); rc != nil {
 		st, err := rc.QueueRemove(index)
 		if err == nil {
@@ -2228,26 +2288,37 @@ func engineQueueRemove(index int) error {
 		}
 		return err
 	}
-	queueMu.Lock()
-	if index < 0 || index >= engineQ.Len() {
+	err := errOtherListener
+	guard.ChangeNextIf(func() bool {
+		if !stays() {
+			return false
+		}
+		queueMu.Lock()
+		switch n := engineQ.Len(); {
+		case index < 0 || index >= n:
+			err = fmt.Errorf("index %d out of range (queue has %d tracks)", index, n)
+		case index == engineQ.Index():
+			err = fmt.Errorf("cannot remove the playing track")
+		default:
+			engineQ.Remove(index)
+			err = nil
+		}
 		queueMu.Unlock()
-		return fmt.Errorf("index %d out of range (queue has %d tracks)", index, engineQ.Len())
+		if err == nil {
+			dropPreload()
+		}
+		return err == nil
+	})
+	if err == nil {
+		notifyControlState()
 	}
-	if index == engineQ.Index() {
-		queueMu.Unlock()
-		return fmt.Errorf("cannot remove the playing track")
-	}
-	engineQ.Remove(index)
-	queueMu.Unlock()
-	clearEnginePreload()
-	notifyControlState()
-	return nil
+	return err
 }
 
 // engineQueueMove backs POST /queue/move; the cursor, history and shuffle
 // cycle all follow the moved tracks (queue.Move), so reordering never changes
 // what's audible. from == to is a no-op success.
-func engineQueueMove(from, to int) error {
+func engineQueueMove(stays func() bool, from, to int) error {
 	if rc := routedRemote(); rc != nil {
 		st, err := rc.QueueMove(from, to)
 		if err == nil {
@@ -2255,26 +2326,38 @@ func engineQueueMove(from, to int) error {
 		}
 		return err
 	}
-	queueMu.Lock()
-	if n := engineQ.Len(); from < 0 || from >= n || to < 0 || to >= n {
+	err, moved := errOtherListener, false
+	guard.ChangeNextIf(func() bool {
+		if !stays() {
+			return false
+		}
+		queueMu.Lock()
+		if n := engineQ.Len(); from < 0 || from >= n || to < 0 || to >= n {
+			err = fmt.Errorf("from/to out of range (queue has %d tracks)", n)
+		} else {
+			moved, err = from != to && engineQ.Move(from, to), nil
+		}
 		queueMu.Unlock()
-		return fmt.Errorf("from/to out of range (queue has %d tracks)", n)
-	}
-	moved := from != to && engineQ.Move(from, to)
-	queueMu.Unlock()
+		if moved {
+			dropPreload()
+		}
+		return moved
+	})
 	if moved {
-		clearEnginePreload()
 		notifyControlState()
 	}
-	return nil
+	return err
 }
 
 // enginePlayFetched loads a fetched track list into the engine queue and plays
 // the first track (shared body of PlayAlbum / PlayPlaylist / PlayMixTrack /
 // PlayMixArtist). The request counts from before the fetch, so that a Stop or
 // another pick made while the list loads wins.
-func enginePlayFetched(what string, fetch func() ([]deezer.Track, error)) error {
-	req := beginPlay()
+func enginePlayFetched(stays func() bool, what string, fetch func() ([]deezer.Track, error)) error {
+	req := beginPlayAt(stays)
+	if req == nil {
+		return errOtherListener
+	}
 	defer req.End()
 	ts, err := fetch()
 	if err != nil {
@@ -2294,11 +2377,14 @@ func enginePlayFetched(what string, fetch func() ([]deezer.Track, error)) error 
 }
 
 // enginePlayTrack backs POST /play/track.
-func enginePlayTrack(id string) error {
+func enginePlayTrack(stays func() bool, id string) error {
 	// Fetch the real duration first: playing with 0 leaves /status durationMs at 0,
 	// and controllers' end-of-track detectors require DurationMS > 0, so auto-advance
 	// would stall after the first track. The request counts from before that lookup.
-	req := beginPlay()
+	req := beginPlayAt(stays)
+	if req == nil {
+		return errOtherListener
+	}
 	defer req.End()
 	var durationMS int64
 	if c := curClient(); c != nil {
@@ -2314,7 +2400,7 @@ func enginePlayTrack(id string) error {
 
 // enginePlayAlbum backs POST /play/album: replace the engine queue with the
 // album's tracks and play the first.
-func enginePlayAlbum(id string) error {
+func enginePlayAlbum(stays func() bool, id string) error {
 	if rc := routedRemote(); rc != nil {
 		st, err := rc.PlayAlbum(id)
 		if err == nil {
@@ -2326,12 +2412,12 @@ func enginePlayAlbum(id string) error {
 	if c == nil {
 		return fmt.Errorf("not logged in")
 	}
-	return enginePlayFetched("album", func() ([]deezer.Track, error) { return c.AlbumTracks(id) })
+	return enginePlayFetched(stays, "album", func() ([]deezer.Track, error) { return c.AlbumTracks(id) })
 }
 
 // enginePlayPlaylist backs POST /play/playlist: replace the engine queue with the
 // playlist's tracks and play the first.
-func enginePlayPlaylist(id string) error {
+func enginePlayPlaylist(stays func() bool, id string) error {
 	if rc := routedRemote(); rc != nil {
 		st, err := rc.PlayPlaylist(id)
 		if err == nil {
@@ -2343,12 +2429,12 @@ func enginePlayPlaylist(id string) error {
 	if c == nil {
 		return fmt.Errorf("not logged in")
 	}
-	return enginePlayFetched("playlist", func() ([]deezer.Track, error) { return c.PlaylistTracks(id) })
+	return enginePlayFetched(stays, "playlist", func() ([]deezer.Track, error) { return c.PlaylistTracks(id) })
 }
 
 // enginePlayMixTrack backs POST /play/mix/track ("song radio", seed kept as
 // the first entry).
-func enginePlayMixTrack(id string) error {
+func enginePlayMixTrack(stays func() bool, id string) error {
 	if rc := routedRemote(); rc != nil {
 		st, err := rc.PlayMixTrack(id)
 		if err == nil {
@@ -2360,11 +2446,11 @@ func enginePlayMixTrack(id string) error {
 	if c == nil {
 		return fmt.Errorf("not logged in")
 	}
-	return enginePlayFetched("mix", func() ([]deezer.Track, error) { return c.TrackMix(id) })
+	return enginePlayFetched(stays, "mix", func() ([]deezer.Track, error) { return c.TrackMix(id) })
 }
 
 // enginePlayMixArtist backs POST /play/mix/artist ("artist radio").
-func enginePlayMixArtist(id string) error {
+func enginePlayMixArtist(stays func() bool, id string) error {
 	if rc := routedRemote(); rc != nil {
 		st, err := rc.PlayMixArtist(id)
 		if err == nil {
@@ -2376,7 +2462,7 @@ func enginePlayMixArtist(id string) error {
 	if c == nil {
 		return fmt.Errorf("not logged in")
 	}
-	return enginePlayFetched("mix", func() ([]deezer.Track, error) { return c.ArtistMix(id) })
+	return enginePlayFetched(stays, "mix", func() ([]deezer.Track, error) { return c.ArtistMix(id) })
 }
 
 // engineHistoryRecent backs GET /history/recent with the machine-local

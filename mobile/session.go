@@ -33,6 +33,18 @@ func ownerIf(key string) (session.Owner, bool) {
 	return owner, true
 }
 
+// listenerStays returns a check that the listener of this moment is still the one in
+// use. A switch empties the queue with the lock of guard held, so whoever changes it for
+// a phone runs the check under that lock too: the phone was paired with this listener.
+func listenerStays() func() bool {
+	c := curClient()
+	owner := session.OwnerOf(c)
+	return func() bool { return curClient() == c && session.OwnerOf(c) == owner }
+}
+
+// always is listenerStays for whoever listens by then: this device's own controls.
+func always() bool { return true }
+
 // clearSessionFor deletes the saved session of the listener with this key, or
 // nothing when somebody else is logged in.
 func clearSessionFor(key string) error {

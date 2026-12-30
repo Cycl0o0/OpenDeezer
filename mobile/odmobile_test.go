@@ -290,7 +290,7 @@ func TestEngineQueueJumpRequiresEngine(t *testing.T) {
 	if err := SetQueueJSON(`[{"id":"a"},{"id":"b"}]`); err != nil {
 		t.Fatalf("SetQueueJSON: %v", err)
 	}
-	if err := engineQueueJump(1); err == nil {
+	if err := engineQueueJump(listenerStays(), 1); err == nil {
 		t.Fatal("QueueJump without a logged-in engine must error")
 	}
 	if QueueIndex() != 0 {
@@ -308,13 +308,13 @@ func TestEngineQueueRemoveGuards(t *testing.T) {
 	}
 	SetQueueIndex(1)
 
-	if err := engineQueueRemove(1); err == nil {
+	if err := engineQueueRemove(listenerStays(), 1); err == nil {
 		t.Fatal("removing the playing row must be rejected")
 	}
-	if err := engineQueueRemove(3); err == nil {
+	if err := engineQueueRemove(listenerStays(), 3); err == nil {
 		t.Fatal("out-of-range remove must error")
 	}
-	if err := engineQueueRemove(2); err != nil {
+	if err := engineQueueRemove(listenerStays(), 2); err != nil {
 		t.Fatalf("valid remove failed: %v", err)
 	}
 	st := engineState()
@@ -335,7 +335,7 @@ func TestEngineQueueMoveFollowsCursor(t *testing.T) {
 		t.Fatalf("SetQueueJSON: %v", err)
 	}
 
-	if err := engineQueueMove(2, 0); err != nil {
+	if err := engineQueueMove(listenerStays(), 2, 0); err != nil {
 		t.Fatalf("move failed: %v", err)
 	}
 	st := engineState()
@@ -346,10 +346,10 @@ func TestEngineQueueMoveFollowsCursor(t *testing.T) {
 	if QueueIndex() != 1 {
 		t.Fatalf("cursor = %d, want 1 (still on the playing track)", QueueIndex())
 	}
-	if err := engineQueueMove(0, 0); err != nil {
+	if err := engineQueueMove(listenerStays(), 0, 0); err != nil {
 		t.Fatalf("from == to must be a no-op success, got %v", err)
 	}
-	if err := engineQueueMove(0, 9); err == nil {
+	if err := engineQueueMove(listenerStays(), 0, 9); err == nil {
 		t.Fatal("out-of-range move must error")
 	}
 }
@@ -358,16 +358,16 @@ func TestEngineQueueMoveFollowsCursor(t *testing.T) {
 // error before Init instead of panicking or silently doing nothing (the
 // control server maps it to 409 for the remote).
 func TestPlayCommandsRequireEngine(t *testing.T) {
-	if err := enginePlayAlbum("123"); err == nil {
+	if err := enginePlayAlbum(listenerStays(), "123"); err == nil {
 		t.Fatal("PlayAlbum without a client must error")
 	}
-	if err := enginePlayMixTrack("123"); err == nil {
+	if err := enginePlayMixTrack(listenerStays(), "123"); err == nil {
 		t.Fatal("PlayMixTrack without a client must error")
 	}
-	if err := enginePlayMixArtist("123"); err == nil {
+	if err := enginePlayMixArtist(listenerStays(), "123"); err == nil {
 		t.Fatal("PlayMixArtist without a client must error")
 	}
-	if err := engineQueueAdd("123", true); err == nil {
+	if err := engineQueueAdd(listenerStays(), "123", true); err == nil {
 		t.Fatal("QueueAdd without a client must error")
 	}
 }
@@ -375,7 +375,7 @@ func TestPlayCommandsRequireEngine(t *testing.T) {
 // TestEnginePlayFetchedRejectsEmpty proves an album/mix that resolves to zero
 // tracks errors instead of clearing the queue and "succeeding" silently.
 func TestEnginePlayFetchedRejectsEmpty(t *testing.T) {
-	if err := enginePlayFetched("album", func() ([]deezer.Track, error) { return nil, nil }); err == nil {
+	if err := enginePlayFetched(listenerStays(), "album", func() ([]deezer.Track, error) { return nil, nil }); err == nil {
 		t.Fatal("empty track list must error")
 	}
 }
@@ -467,7 +467,7 @@ func TestRoutedQueueJSONIsThePeer(t *testing.T) {
 // returns valid JSON (newest first) from the history store, and [] — not
 // null — for an empty log.
 func TestEngineHistoryRecentReturnsJSON(t *testing.T) {
-	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+	useHistory(t)
 
 	raw, err := engineHistoryRecent(10)
 	if err != nil {
@@ -507,7 +507,7 @@ func TestEngineHistoryRecentReturnsJSON(t *testing.T) {
 // HistoryRecentJSON wire the apps parse.
 func TestEpisodeListenRecordsKind(t *testing.T) {
 	t.Cleanup(func() { setCurrentTrack(deezer.Track{}) })
-	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+	useHistory(t)
 
 	setCurrentEpisode(deezer.Track{ID: "ep1", Name: "Episode", DurationMS: 600000})
 	recordTransition(audio.Playing, 120000)
@@ -576,6 +576,15 @@ func TestListenEntry(t *testing.T) {
 	}
 }
 
+// useHistory gives a test a history of its own. The plays of later tests go to the
+// usual one again: written here, they would bring the removed folder back.
+func useHistory(t *testing.T) {
+	t.Helper()
+	old := historyStore()
+	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+	t.Cleanup(func() { setHistoryStore(old) })
+}
+
 // waitHistory polls the history store until it holds at least n entries and
 // returns them newest-first. recordListen appends on its own goroutine, so
 // tests must wait rather than read immediately after the recording call.
@@ -604,7 +613,7 @@ func TestGaplessPromoteUnsyncedQueueUsesArmedPreload(t *testing.T) {
 	resetEngineQueue() // this test depends on an EMPTY (unsynced) engine queue
 	t.Cleanup(resetEngineQueue)
 	t.Cleanup(func() { clearPreloadedTrack(); setCurrentTrack(deezer.Track{}) })
-	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+	useHistory(t)
 
 	a := deezer.Track{ID: "A", Name: "First", DurationMS: 3000}
 	b := deezer.Track{ID: "B", Name: "Second", DurationMS: 4000}
@@ -703,7 +712,7 @@ func TestRepeatShuffleToggleClearsArmedPreload(t *testing.T) {
 // already Stopped then — record nothing.
 func TestStopRecordsOutgoingListenOnce(t *testing.T) {
 	t.Cleanup(func() { setCurrentTrack(deezer.Track{}) })
-	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+	useHistory(t)
 
 	setCurrentTrack(deezer.Track{ID: "77", Name: "Stopped Song", DurationMS: 240000})
 
@@ -992,7 +1001,7 @@ func TestFinishCountsWhatWasPlayed(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, log := useSlowEngine(t)
-			setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+			useHistory(t)
 			ts := []deezer.Track{{ID: "1", DurationMS: 200000}, {ID: "2", DurationMS: 200000}}
 			if err := engineLoadAndPlay(guard.Begin(), curClient(), curPlayer(), ts, 0); err != nil {
 				t.Fatal(err)
@@ -1271,7 +1280,7 @@ func TestPlayPlaylistNeedsLogin(t *testing.T) {
 	client = nil
 	mu.Unlock()
 	t.Cleanup(func() { mu.Lock(); client = old; mu.Unlock() })
-	if err := enginePlayPlaylist("1"); err == nil {
+	if err := enginePlayPlaylist(listenerStays(), "1"); err == nil {
 		t.Fatal("playing a playlist while logged out must report an error")
 	}
 }

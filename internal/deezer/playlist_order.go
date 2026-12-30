@@ -105,7 +105,8 @@ func orderTokenRejected(body []byte, detail string) bool {
 		Error   map[string]string `json:"error"`
 		Results json.RawMessage   `json:"results"`
 	}
-	if json.Unmarshal(body, &reply) != nil || len(reply.Error) != 1 || reply.Error["VALID_TOKEN_REQUIRED"] == "" {
+	if json.Unmarshal(body, &reply) != nil || len(reply.Error) != 1 ||
+		reply.Error["VALID_TOKEN_REQUIRED"] == "" && !strings.EqualFold(reply.Error["GATEWAY_ERROR"], staleTokenText) {
 		return false
 	}
 	switch string(reply.Results) {

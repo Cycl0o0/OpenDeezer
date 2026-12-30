@@ -35,7 +35,7 @@ func TestPlaylistAdditionJSON(t *testing.T) {
 			switch r.URL.Path {
 			case "/album/87/tracks":
 				body = `{"total":2,"data":[{"id":10},{"id":11}]}`
-			case "/login/renew":
+			case "/login/arl":
 				body = `{"jwt":"synthetic"}`
 			case "/api":
 				body = `{"data":{"createPlaylist":{"playlist":{"id":"43","title":"Saved","description":"","isPrivate":true,"isCollaborative":false}}}}`

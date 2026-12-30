@@ -9,4 +9,4 @@
 package version
 
 // Number is the current release, without a leading "v".
-const Number = "4.1.0"
+const Number = "4.1.1"

@@ -6,6 +6,41 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.1.1]
+
+### Fixed
+- **The filter for AI-generated content, Tune my recommendations, the Flow settings, a
+  playlist's visibility and the lists of saved albums, followed artists and playlists
+  load again.** In 4.1.0 they failed: the app asked Deezer for their access in a way
+  Deezer refuses.
+- **After a long pause the app works on.** Deezer has two ways to say that a login has to
+  be renewed, and the app knew only one. With the other, requests failed with "Invalid API
+  token" until the next start. A change to your library or a playlist is also no longer
+  sent twice because an error happens to mention a token.
+- **On the desktop, a song being saved offline stops** when you switch profile, sign in to
+  another account or sign out. It went on downloading.
+- **On the desktop, a device you pick keeps its repeat setting** when you switch profile
+  before it has answered. Repeat was turned off there, although nothing was connected.
+- **Last.fm on Windows:** songs that were already sent could be sent again after a crash,
+  if another program had the list of waiting songs open. The app now tries again to clear
+  that list.
+
+### Know before you update
+- **Not tested before this release,** as with 4.1.0:
+  - Nobody has run the Windows app of this version. It has only been compiled.
+  - Android Auto has not been tested on a phone or in a car.
+  - Remote control through Tailscale has not been tested between two networks.
+  - File downloads and moving a song in a playlist have not been tested with a real
+    account.
+
+### Security
+- **A paired phone stays with the listener who let it in.** When you switched account or
+  Family profile at the same moment, it could still get one answer about what the next
+  listener plays, searched for or heard. A song or a queue it had just sent could land in
+  their Up Next.
+- When a search fails, the error message and the log no longer contain what you searched
+  for.
+
 ## [4.1.0]
 
 ### Added

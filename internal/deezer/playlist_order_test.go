@@ -37,6 +37,8 @@ func TestPlaylistMove(t *testing.T) {
 		{"failed read", ok, "", ErrPlaylistUnconfirmed},
 		{"token plus result", `{"error":{"VALID_TOKEN_REQUIRED":"expired"},"results":true}`, final, ErrPlaylistUnconfirmed},
 		{"refresh", stale, final, nil},
+		{"refresh, other words", `{"error":{"GATEWAY_ERROR":"invalid api token"},"results":{}}`, final, nil},
+		{"other gateway error", `{"error":{"GATEWAY_ERROR":"api token"},"results":{}}`, final, ErrPlaylistUnconfirmed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writes, reads := 0, 0
@@ -47,7 +49,7 @@ func TestPlaylistMove(t *testing.T) {
 					return []byte(strings.Replace(string(gwPlaylistPage("900", "1", `"42"`)), `"NB_SONG":50`, `"NB_SONG":3`, 1)), nil
 				case "playlist.getSongs":
 					reads++
-					if writes == 0 || tc.name == "refresh" && writes == 1 {
+					if writes == 0 || strings.HasPrefix(tc.name, "refresh") && writes == 1 {
 						return []byte(initial), nil
 					}
 					return []byte(tc.readback), nil
@@ -56,7 +58,7 @@ func TestPlaylistMove(t *testing.T) {
 					if body != `{"playlist_id":"900","position":"0","order":["11","12","10"]}` {
 						t.Fatal(body)
 					}
-					if tc.name == "refresh" {
+					if strings.HasPrefix(tc.name, "refresh") {
 						if writes == 2 {
 							return []byte(ok), nil
 						}
@@ -91,7 +93,7 @@ func TestPlaylistMove(t *testing.T) {
 			}
 			observed, err := c.PlaylistEditor().MoveTrack("900", before, 0, 2, nil)
 			attempts := 1
-			if tc.name == "refresh" {
+			if strings.HasPrefix(tc.name, "refresh") {
 				attempts++
 			}
 			if !errors.Is(err, tc.want) || writes != attempts || reads != attempts+1 || countCalls(*calls, "deezer.pagePlaylist") != reads {

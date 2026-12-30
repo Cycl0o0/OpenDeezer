@@ -3,10 +3,12 @@ package ui
 import (
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"sync/atomic"
 	"testing"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
+	"github.com/Cycl0o0/OpenDeezer/v4/internal/config"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/control"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/queue"
@@ -32,7 +34,7 @@ func ctrlPublishModel() *Model {
 func TestBuildControlCommandsWiresSetVariants(t *testing.T) {
 	var got []controlCmdMsg
 	send := func(msg tea.Msg) {
-		if c, ok := msg.(controlCmdMsg); ok {
+		if c, ok := msg.(controlMsg).msg.(controlCmdMsg); ok {
 			got = append(got, c)
 		}
 	}
@@ -197,6 +199,118 @@ func TestControlCommandsRunHere(t *testing.T) {
 			}
 			if m.remote == nil || m.screen != screenRemoteCtl {
 				t.Error("the remote screen was closed")
+			}
+		})
+	}
+}
+
+// A phone asks for something, and the profile changes before the player has it: before the
+// command begins, while Deezer looks something up, or while the loop is busy. The next
+// listener's queue stays as it is.
+func TestControlBeginsAfterASwitch(t *testing.T) { testControlAcrossASwitch(t, "begin") }
+
+func TestControlLookupAcrossASwitch(t *testing.T) { testControlAcrossASwitch(t, "lookup") }
+
+func TestControlDeliveryAcrossASwitch(t *testing.T) { testControlAcrossASwitch(t, "delivery") }
+
+func testControlAcrossASwitch(t *testing.T, during string) {
+	inLookup := during == "lookup"
+	config.SetBaseDir(t.TempDir())
+	t.Cleanup(func() { config.SetBaseDir("") })
+	type request struct {
+		name    string
+		looksUp bool // asks Deezer first
+		waits   bool // for the answer of the loop
+		do      func(control.Commands) error
+	}
+	simple := func(fn func(control.Commands)) func(control.Commands) error {
+		return func(c control.Commands) error { fn(c); return nil }
+	}
+	for _, r := range []request{
+		{"add a song", true, true, func(c control.Commands) error { return c.QueueAdd("7", true) }},
+		{"play an album", true, false, func(c control.Commands) error { return c.PlayAlbum("3") }},
+		{"play a song", false, false, simple(func(c control.Commands) { c.PlayTrack("7") })},
+		{"jump", false, true, func(c control.Commands) error { return c.QueueJump(0) }},
+		{"remove", false, true, func(c control.Commands) error { return c.QueueRemove(0) }},
+		{"move", false, true, func(c control.Commands) error { return c.QueueMove(0, 2) }},
+		{"next", false, false, simple(func(c control.Commands) { c.Next() })},
+		{"repeat", false, false, simple(func(c control.Commands) { c.SetRepeat("all") })},
+	} {
+		if inLookup && !r.looksUp {
+			continue
+		}
+		t.Run(r.name, func(t *testing.T) {
+			var client *deezer.Client
+			m := ctrlPublishModel()
+			leave := func() {}
+			client = fakeFamilyClient(t, "100", func(_, method, _ string) string {
+				switch method {
+				case "song.getData":
+					if inLookup {
+						leave()
+					}
+					return `{"error":[],"results":{"SNG_ID":"7","SNG_TITLE":"Late"}}`
+				case "": // the album, over REST
+					if inLookup {
+						leave()
+					}
+					return `{"data":[{"id":7,"title":"Late"}],"total":1}`
+				}
+				return ""
+			})
+			m.client = client
+			m.q.Set(testTracks(3), 1)
+			m.publishControl()
+			before := *m.ctrlState.Load()
+			run := func(msg tea.Msg) { // what a command asks for in turn counts too
+				for msg != nil {
+					_, cmd := m.Update(msg)
+					msg = nil
+					if cmd != nil {
+						msg = cmd()
+					}
+				}
+			}
+			cmds := buildControlCommands(func(msg tea.Msg) {
+				if during == "delivery" {
+					leave()
+				}
+				run(msg)
+			}, client, nil)
+
+			if err := r.do(cmds); err != nil {
+				t.Fatalf("nobody left: %v", err)
+			}
+			m.publishControl()
+			if reflect.DeepEqual(before, *m.ctrlState.Load()) {
+				t.Fatal("nobody left, and nothing changed")
+			}
+
+			next := testTracks(4)[1:]
+			leave = func() {
+				if err := client.SwitchProfile("1001"); err != nil {
+					t.Error(err)
+				}
+				_, _ = m.Update(profileSwitchedMsg{profile: deezer.Profile{UserID: "1001", Name: "Junior"}})
+				if m.q.Len() != 0 {
+					t.Error("the queue is not empty after the switch")
+				}
+				m.q.Set(next, 1)
+				m.q.SetRepeat(queue.RepeatOff)
+				m.publishControl()
+				before = *m.ctrlState.Load()
+			}
+			if during == "begin" {
+				cmds = cmds.ForListener()
+				leave()
+			}
+			err := r.do(cmds)
+			m.publishControl()
+			if after := *m.ctrlState.Load(); !reflect.DeepEqual(before, after) {
+				t.Errorf("the next listener's player changed:\n%+v\n%+v", before, after)
+			}
+			if (inLookup || r.waits) && err == nil {
+				t.Error("the phone hears that it was done")
 			}
 		})
 	}

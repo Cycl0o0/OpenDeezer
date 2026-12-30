@@ -144,7 +144,7 @@ func (c *Client) CacheTrackContext(ctx context.Context, trackID string, mc *medi
 	if err := ctx.Err(); err != nil {
 		return "", false, err
 	}
-	if ctx.Done() != nil {
+	if ctx.Done() != nil && c.LoggedIn() { // else PrepareStream says that nobody is
 		c, err = c.DownloadClient(ctx)
 		if err != nil {
 			return "", false, err
