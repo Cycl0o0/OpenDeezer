@@ -51,6 +51,8 @@ final class PlaylistSongs: ObservableObject {
     private var editable: () -> Bool = { false }
     // A best-effort browse may be partial. It is not approval for replacement.
     private var complete = false
+    /// A song is in the list twice. Kept, since every row asks.
+    private var twice = false
     /// How many songs the list has, from Deezer or from an edit it has confirmed since.
     private var count: Int?
     // Distinguish cancellation before the worker started from a lost reply.
@@ -59,12 +61,10 @@ final class PlaylistSongs: ObservableObject {
     var canEdit: Bool { !busy && !reading && draft == nil && current() && editable() }
 
     var supportsOrder: Bool {
-        complete && (2...40).contains(rows.count) && canEdit
+        complete && rows.count > 1 && canEdit
     }
 
-    var repeated: Bool {
-        supportsOrder && Set(rows.map(\.track.id)).count != rows.count
-    }
+    var repeated: Bool { supportsOrder && twice }
 
     func close() {
         leave()
@@ -138,6 +138,7 @@ final class PlaylistSongs: ObservableObject {
 
     private func install(_ tracks: [Track], count: Int) {
         rows = tracks.map { PlaylistSong(track: $0) }
+        twice = Set(tracks.map(\.id)).count != tracks.count
         complete = tracks.count == count && tracks.allSatisfy { song in
             guard !song.isEpisode, let number = UInt64(song.id) else { return false }
             return number > 0 && String(number) == song.id
@@ -227,7 +228,9 @@ final class PlaylistSongs: ObservableObject {
                 notice = "You can’t edit this playlist."
             case "repeated":
                 notice = "You can’t move songs in a playlist with repeated tracks."
-            case "changed", "limit", "ok":
+            case "differs" where fresh != nil, "ok" where fresh != nil:
+                notice = "The order on Deezer may differ from the one you chose. This is the order there now."
+            case "changed", "limit":
                 notice = "The playlist changed. Review the order before moving a song."
             default:
                 notice = "Check Playlists before trying again. Deezer didn’t confirm the change."
@@ -242,11 +245,21 @@ struct PlaylistMoveSheet: View {
     let move: PlaylistMove
     @ObservedObject var songs: PlaylistSongs
     @State private var destination: Int
+    @State private var typed: String
 
     init(move: PlaylistMove, songs: PlaylistSongs) {
         self.move = move
         self.songs = songs
         _destination = State(initialValue: move.from)
+        _typed = State(initialValue: (move.from + 1).formatted(.number.grouping(.never)))
+    }
+
+    // The place somebody typed, in the digits of any keyboard.
+    private func place(_ text: String) -> Int? {
+        let digits = text.filter { !$0.isWhitespace }.map(\.wholeNumberValue)
+        guard (1...9).contains(digits.count), !digits.contains(nil) else { return nil }
+        let place = digits.reduce(0) { $0 * 10 + ($1 ?? 0) } - 1
+        return move.rows.indices.contains(place) ? place : nil
     }
 
     var body: some View {
@@ -262,15 +275,20 @@ struct PlaylistMoveSheet: View {
                     HStack {
                         Text("New position")
                         Spacer()
-                        Picker("New position", selection: $destination) {
-                            ForEach(move.rows.indices, id: \.self) { i in
-                                Text((i + 1).formatted()).tag(i)
+                        TextField("New position", text: $typed)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                            .frame(minWidth: 44, maxWidth: 80, minHeight: 44)
+                            .onChange(of: typed) { _, text in
+                                if let place = place(text) { destination = place }
                             }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .accessibilityLabel("New position")
-                        .frame(minHeight: 44)
+                        Stepper("New position", value: $destination, in: 0...(move.rows.count - 1))
+                            .labelsHidden()
+                            .accessibilityValue((destination + 1).formatted())
+                    }
+                    .onChange(of: destination) { _, to in
+                        if place(typed) != to { typed = (to + 1).formatted(.number.grouping(.never)) }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -320,7 +338,7 @@ struct PlaylistMoveSheet: View {
                     } else {
                         Button("Save", systemImage: "checkmark") { songs.save(move, to: destination) }
                             .labelStyle(.iconOnly)
-                            .disabled(destination == move.from)
+                            .disabled(destination == move.from || place(typed) != destination)
                     }
                 }
             }

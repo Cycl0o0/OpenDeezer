@@ -247,6 +247,47 @@
         }
       }
     },
+    "The order on Deezer may differ from the one you chose. This is the order there now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قد يختلف الترتيب على Deezer عن الترتيب الذي اخترته. هذا هو الترتيب الحالي."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El orden en Deezer puede no ser el que elegiste. Este es el orden actual."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’ordre sur Deezer peut différer de celui que vous avez choisi. Voici l’ordre actuel."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deezer पर क्रम आपके चुने हुए क्रम से अलग हो सकता है। अभी वहाँ यही क्रम है।"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порядок в Deezer может отличаться от выбранного вами. Сейчас он такой."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deezer 上的顺序可能与你选择的不同。这是目前的顺序。"
+          }
+        }
+      }
+    },
     "You can’t edit this playlist.": {
       "extractionState": "manual",
       "localizations": {
