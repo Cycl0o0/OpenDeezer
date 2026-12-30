@@ -204,13 +204,17 @@ func TestControlCommandsRunHere(t *testing.T) {
 	}
 }
 
-// A phone asks for something, and the profile changes before the player has it: while
-// Deezer looks it up, or while the loop is busy. The next listener's queue stays as it is.
-func TestControlLookupAcrossASwitch(t *testing.T) { testControlAcrossASwitch(t, true) }
+// A phone asks for something, and the profile changes before the player has it: before the
+// command begins, while Deezer looks something up, or while the loop is busy. The next
+// listener's queue stays as it is.
+func TestControlBeginsAfterASwitch(t *testing.T) { testControlAcrossASwitch(t, "begin") }
 
-func TestControlDeliveryAcrossASwitch(t *testing.T) { testControlAcrossASwitch(t, false) }
+func TestControlLookupAcrossASwitch(t *testing.T) { testControlAcrossASwitch(t, "lookup") }
 
-func testControlAcrossASwitch(t *testing.T, inLookup bool) {
+func TestControlDeliveryAcrossASwitch(t *testing.T) { testControlAcrossASwitch(t, "delivery") }
+
+func testControlAcrossASwitch(t *testing.T, during string) {
+	inLookup := during == "lookup"
 	config.SetBaseDir(t.TempDir())
 	t.Cleanup(func() { config.SetBaseDir("") })
 	type request struct {
@@ -268,7 +272,7 @@ func testControlAcrossASwitch(t *testing.T, inLookup bool) {
 				}
 			}
 			cmds := buildControlCommands(func(msg tea.Msg) {
-				if !inLookup {
+				if during == "delivery" {
 					leave()
 				}
 				run(msg)
@@ -295,6 +299,10 @@ func testControlAcrossASwitch(t *testing.T, inLookup bool) {
 				m.q.SetRepeat(queue.RepeatOff)
 				m.publishControl()
 				before = *m.ctrlState.Load()
+			}
+			if during == "begin" {
+				cmds = cmds.ForListener()
+				leave()
 			}
 			err := r.do(cmds)
 			m.publishControl()

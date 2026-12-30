@@ -270,7 +270,7 @@ func TestLateListIsDropped(t *testing.T) {
 	setQueue(t, 0, "5", "6")
 	fetching, release := make(chan struct{}), make(chan struct{})
 	done := run(func() error {
-		return enginePlayFetched("album", func() ([]deezer.Track, error) {
+		return enginePlayFetched(listenerStays(), "album", func() ([]deezer.Track, error) {
 			close(fetching)
 			<-release
 			return tracks("1", "2"), nil

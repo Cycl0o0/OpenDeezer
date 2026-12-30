@@ -63,10 +63,19 @@ func (m *Model) handleControl(msg controlMsg) (tea.Model, tea.Cmd) {
 //     handed to the update loop;
 //   - HistoryRecent reads the history store directly: the store is internally
 //     locked (one writer + concurrent readers by design);
-//   - every message carries the listener it is for (see controlMsg), as of the start
-//     of the command: before a lookup, not after it.
+//   - every message carries the listener it is for (see controlMsg): the one in use
+//     before the server let the command in, or else at its start, before a lookup.
 func buildControlCommands(deliver func(tea.Msg), client *deezer.Client, hist *history.Store) control.Commands {
-	send := func(msg tea.Msg) { deliver(controlMsg{session.OwnerOf(client), msg}) }
+	cmds := controlCommandsFor(func() session.Owner { return session.OwnerOf(client) }, deliver, client, hist)
+	cmds.ForListener = func() control.Commands {
+		owner := session.OwnerOf(client)
+		return controlCommandsFor(func() session.Owner { return owner }, deliver, client, hist)
+	}
+	return cmds
+}
+
+func controlCommandsFor(listener func() session.Owner, deliver func(tea.Msg), client *deezer.Client, hist *history.Store) control.Commands {
+	send := func(msg tea.Msg) { deliver(controlMsg{listener(), msg}) }
 	queueEdit := func(owner session.Owner, msg controlQueueEditMsg, reply chan error) error {
 		deliver(controlMsg{owner, msg})
 		select {
@@ -78,13 +87,13 @@ func buildControlCommands(deliver func(tea.Msg), client *deezer.Client, hist *hi
 	}
 	edit := func(kind string, i, j int) error {
 		reply := make(chan error, 1)
-		return queueEdit(session.OwnerOf(client), controlQueueEditMsg{kind: kind, i: i, j: j, reply: reply}, reply)
+		return queueEdit(listener(), controlQueueEditMsg{kind: kind, i: i, j: j, reply: reply}, reply)
 	}
 	playNow := func(fetch func() ([]deezer.Track, error)) error {
 		if client == nil {
 			return errors.New("not available")
 		}
-		owner := session.OwnerOf(client)
+		owner := listener()
 		ts, err := fetch()
 		if err != nil {
 			return err
@@ -124,7 +133,7 @@ func buildControlCommands(deliver func(tea.Msg), client *deezer.Client, hist *hi
 			if client == nil {
 				return errors.New("not available")
 			}
-			owner := session.OwnerOf(client)
+			owner := listener()
 			t, err := client.Track(id)
 			if err != nil {
 				return err

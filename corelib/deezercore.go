@@ -1742,7 +1742,7 @@ func DZQueueJSON() *C.char {
 //
 //export DZQueueRemove
 func DZQueueRemove(i C.int) C.int {
-	if engineQueueRemove(int(i)) != nil {
+	if engineQueueRemove(listenerStays(), int(i)) != nil {
 		return 0
 	}
 	return 1
@@ -1756,7 +1756,7 @@ func DZQueueRemove(i C.int) C.int {
 //
 //export DZQueueMove
 func DZQueueMove(from, to C.int) C.int {
-	if engineQueueMove(int(from), int(to)) != nil {
+	if engineQueueMove(listenerStays(), int(from), int(to)) != nil {
 		return 0
 	}
 	return 1
@@ -1784,7 +1784,7 @@ func DZQueueInsertNext(js *C.char) C.int {
 //
 //export DZQueueAdd
 func DZQueueAdd(id *C.char, next C.int) C.int {
-	if engineQueueAdd(C.GoString(id), next != 0) != nil {
+	if engineQueueAdd(listenerStays(), C.GoString(id), next != 0) != nil {
 		return 0
 	}
 	return 1
@@ -1795,7 +1795,7 @@ func DZQueueAdd(id *C.char, next C.int) C.int {
 //
 //export DZQueueJump
 func DZQueueJump(i C.int) C.int {
-	if engineQueueJump(int(i)) != nil {
+	if engineQueueJump(listenerStays(), int(i)) != nil {
 		return 0
 	}
 	return 1

@@ -42,6 +42,9 @@ func listenerStays() func() bool {
 	return func() bool { return curClient() == c && session.OwnerOf(c) == owner }
 }
 
+// always is listenerStays for whoever listens by then: this device's own controls.
+func always() bool { return true }
+
 // clearSessionFor deletes the saved session of the listener with this key, or
 // nothing when somebody else is logged in.
 func clearSessionFor(key string) error {

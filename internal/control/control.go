@@ -160,6 +160,11 @@ type Commands struct {
 	// the IP address it comes from. The web remote's commands are left out. A host
 	// that passes its commands on to another device needs it: see [AtHost].
 	Sender func(ip string)
+
+	// ForListener, when set, returns these commands for whoever listens now: once
+	// somebody else does, they change nothing. The server takes them before it checks a
+	// request, so a command let in for one listener never runs for the next.
+	ForListener func() Commands
 }
 
 // AtHost reports whether a control address (host:port) is on the machine with this
@@ -742,11 +747,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/search", s.get(s.handleSearch, true))
 	mux.HandleFunc("/history/recent", s.get(s.handleHistoryRecent, true))
 	// POST, authenticated, CSRF-guarded: mutations.
-	mux.HandleFunc("/playpause", s.post(s.act(func() { call(s.cmds.PlayPause) })))
-	mux.HandleFunc("/next", s.post(s.act(func() { call(s.cmds.Next) })))
-	mux.HandleFunc("/prev", s.post(s.act(func() { call(s.cmds.Prev) })))
-	mux.HandleFunc("/stop", s.post(s.act(func() { call(s.cmds.Stop) })))
-	mux.HandleFunc("/restart", s.post(s.act(func() { call(s.cmds.Restart) })))
+	mux.HandleFunc("/playpause", s.post(s.act(func(c Commands) func() { return c.PlayPause })))
+	mux.HandleFunc("/next", s.post(s.act(func(c Commands) func() { return c.Next })))
+	mux.HandleFunc("/prev", s.post(s.act(func(c Commands) func() { return c.Prev })))
+	mux.HandleFunc("/stop", s.post(s.act(func(c Commands) func() { return c.Stop })))
+	mux.HandleFunc("/restart", s.post(s.act(func(c Commands) func() { return c.Restart })))
 	mux.HandleFunc("/repeat", s.post(s.handleRepeat))
 	mux.HandleFunc("/shuffle", s.post(s.handleShuffle))
 	mux.HandleFunc("/seek", s.post(s.handleSeek))
@@ -812,17 +817,37 @@ func (s *Server) get(h http.HandlerFunc, authed bool) http.HandlerFunc {
 // a command round and round, and each waits for the next one's answer. The timeout of
 // the first request does not end that: every hop is a new request. The limit does.
 func (s *Server) post(h http.HandlerFunc) http.HandlerFunc {
-	return s.requireMethod(http.MethodPost, s.noBrowser(s.answer(func(w http.ResponseWriter, r *http.Request) {
+	run := s.answer(func(w http.ResponseWriter, r *http.Request) {
 		defer s.running.Add(-1)
 		if s.running.Add(1) > maxRunningCommands {
 			writeJSONError(w, http.StatusServiceUnavailable, "too many commands at once")
 			return
 		}
-		if s.cmds.Sender != nil && r.Header.Get("Origin") == "" {
-			s.cmds.Sender(pairSourceIP(r.RemoteAddr))
+		if cmds := s.commands(r); cmds.Sender != nil && r.Header.Get("Origin") == "" {
+			cmds.Sender(pairSourceIP(r.RemoteAddr))
+			if why := s.refusal(r); why != "" { // it can take long enough for a switch
+				writeJSONError(w, http.StatusUnauthorized, why)
+				return
+			}
 		}
 		h(w, r)
-	})))
+	})
+	return s.requireMethod(http.MethodPost, s.noBrowser(func(w http.ResponseWriter, r *http.Request) {
+		if s.cmds.ForListener != nil {
+			r = r.WithContext(context.WithValue(r.Context(), commandsKey{}, s.cmds.ForListener()))
+		}
+		run(w, r)
+	}))
+}
+
+type commandsKey struct{}
+
+// commands returns the commands for the listener r was let in by.
+func (s *Server) commands(r *http.Request) Commands {
+	if cmds, ok := r.Context().Value(commandsKey{}).(Commands); ok {
+		return cmds
+	}
+	return s.cmds
 }
 
 // NotifyStateChanged asks the event loop to publish a fresh snapshot. Calls are
@@ -1528,9 +1553,9 @@ var errStreamEnded = errors.New("event stream no longer admitted")
 // so the snapshot returned here reflects state as of the request — it may not yet
 // show the just-issued change (it lands within one tick). Clients that need the
 // post-command state should poll GET /status.
-func (s *Server) act(fn func()) http.HandlerFunc {
+func (s *Server) act(command func(Commands) func()) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		fn()
+		call(command(s.commands(r)))
 		writeJSON(w, s.visibleState())
 	}
 }
@@ -1784,27 +1809,29 @@ func (s *Server) handleEQSet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSeek(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	raw, present, valid := singleQueryValue(r.URL.Query(), "ms")
 	ms, err := strconv.ParseInt(raw, 10, 64)
 	if !present || !valid || err != nil || ms < 0 {
 		writeJSONError(w, http.StatusBadRequest, "ms must be a non-negative integer")
 		return
 	}
-	if s.cmds.Seek != nil {
-		s.cmds.Seek(ms)
+	if cmds.Seek != nil {
+		cmds.Seek(ms)
 	}
 	writeJSON(w, s.visibleState())
 }
 
 func (s *Server) handleVolume(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	raw, present, valid := singleQueryValue(r.URL.Query(), "v")
 	v, err := strconv.ParseFloat(raw, 64)
 	if !present || !valid || err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 1 {
 		writeJSONError(w, http.StatusBadRequest, "v must be a finite number between 0 and 1")
 		return
 	}
-	if s.cmds.SetVolume != nil {
-		s.cmds.SetVolume(v)
+	if cmds.SetVolume != nil {
+		cmds.SetVolume(v)
 	}
 	writeJSON(w, s.visibleState())
 }
@@ -1856,6 +1883,7 @@ func (s *Server) handleHistoryRecent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleQueueAdd(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	id, valid := strictPositiveID(r.URL.Query(), "id")
 	if !valid {
 		writeJSONError(w, http.StatusBadRequest, "id must be a non-zero decimal integer")
@@ -1866,11 +1894,11 @@ func (s *Server) handleQueueAdd(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "next must be 0 or 1")
 		return
 	}
-	if s.cmds.QueueAdd == nil {
+	if cmds.QueueAdd == nil {
 		writeJSONError(w, http.StatusNotImplemented, "not available")
 		return
 	}
-	if err := s.cmds.QueueAdd(id, rawNext == "1"); err != nil {
+	if err := cmds.QueueAdd(id, rawNext == "1"); err != nil {
 		writeJSONError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -1882,6 +1910,7 @@ func (s *Server) handleQueueAdd(w http.ResponseWriter, r *http.Request) {
 // body is {"tracks":[bridge.Track...],"index":N}; an empty queue uses index
 // -1. Only a non-empty track id is required, matching the native queue bridge.
 func (s *Server) handleQueueSet(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	r.Body = http.MaxBytesReader(w, r.Body, maxQueueSetRequestBytes)
 	var request queueSetRequest
 	decoder := json.NewDecoder(r.Body)
@@ -1933,7 +1962,7 @@ func (s *Server) handleQueueSet(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "index must identify a track, or be -1 for an empty queue")
 		return
 	}
-	if s.cmds.SetQueue == nil {
+	if cmds.SetQueue == nil {
 		writeJSONError(w, http.StatusNotImplemented, "not available")
 		return
 	}
@@ -1942,7 +1971,7 @@ func (s *Server) handleQueueSet(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, why)
 		return
 	}
-	if err := s.cmds.SetQueue(string(rawTracks), index); err != nil {
+	if err := cmds.SetQueue(string(rawTracks), index); err != nil {
 		writeJSONError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -1951,16 +1980,17 @@ func (s *Server) handleQueueSet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleQueueJump(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	index, valid := strictNonNegativeInt(r.URL.Query(), "i")
 	if !valid {
 		writeJSONError(w, http.StatusBadRequest, "i must be a non-negative integer")
 		return
 	}
-	if s.cmds.QueueJump == nil {
+	if cmds.QueueJump == nil {
 		writeJSONError(w, http.StatusNotImplemented, "not available")
 		return
 	}
-	if err := s.cmds.QueueJump(index); err != nil {
+	if err := cmds.QueueJump(index); err != nil {
 		writeJSONError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -1969,16 +1999,17 @@ func (s *Server) handleQueueJump(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleQueueRemove(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	index, valid := strictNonNegativeInt(r.URL.Query(), "i")
 	if !valid {
 		writeJSONError(w, http.StatusBadRequest, "i must be a non-negative integer")
 		return
 	}
-	if s.cmds.QueueRemove == nil {
+	if cmds.QueueRemove == nil {
 		writeJSONError(w, http.StatusNotImplemented, "not available")
 		return
 	}
-	if err := s.cmds.QueueRemove(index); err != nil {
+	if err := cmds.QueueRemove(index); err != nil {
 		writeJSONError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -1987,17 +2018,18 @@ func (s *Server) handleQueueRemove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleQueueMove(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	from, fromValid := strictNonNegativeInt(r.URL.Query(), "from")
 	to, toValid := strictNonNegativeInt(r.URL.Query(), "to")
 	if !fromValid || !toValid {
 		writeJSONError(w, http.StatusBadRequest, "from and to must be non-negative integers")
 		return
 	}
-	if s.cmds.QueueMove == nil {
+	if cmds.QueueMove == nil {
 		writeJSONError(w, http.StatusNotImplemented, "not available")
 		return
 	}
-	if err := s.cmds.QueueMove(from, to); err != nil {
+	if err := cmds.QueueMove(from, to); err != nil {
 		writeJSONError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -2006,11 +2038,13 @@ func (s *Server) handleQueueMove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePlayTrack(w http.ResponseWriter, r *http.Request) {
-	s.handlePlay(w, r, s.cmds.StartTrack, s.cmds.PlayTrack)
+	cmds := s.commands(r)
+	s.handlePlay(w, r, cmds.StartTrack, cmds.PlayTrack)
 }
 
 func (s *Server) handlePlayPlaylist(w http.ResponseWriter, r *http.Request) {
-	s.handlePlay(w, r, s.cmds.StartPlaylist, s.cmds.PlayPlaylist)
+	cmds := s.commands(r)
+	s.handlePlay(w, r, cmds.StartPlaylist, cmds.PlayPlaylist)
 }
 
 // handlePlay runs start, or play for a host that only has that.
@@ -2037,21 +2071,25 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request, start func(s
 }
 
 func (s *Server) handlePlayAlbum(w http.ResponseWriter, r *http.Request) {
-	s.handleOptionalIDCommand(w, r, s.cmds.PlayAlbum)
+	cmds := s.commands(r)
+	s.handleOptionalIDCommand(w, r, cmds.PlayAlbum)
 }
 
 func (s *Server) handlePlayMixTrack(w http.ResponseWriter, r *http.Request) {
-	s.handleOptionalIDCommand(w, r, s.cmds.PlayMixTrack)
+	cmds := s.commands(r)
+	s.handleOptionalIDCommand(w, r, cmds.PlayMixTrack)
 }
 
 func (s *Server) handlePlayMixArtist(w http.ResponseWriter, r *http.Request) {
-	s.handleOptionalIDCommand(w, r, s.cmds.PlayMixArtist)
+	cmds := s.commands(r)
+	s.handleOptionalIDCommand(w, r, cmds.PlayMixArtist)
 }
 
 // handlePlayLink plays a track, album, or playlist named by a Deezer link.
 // An artist, show, or episode resolves and does not start playback: those
 // open in the app that has the link. The error body is a stable code.
 func (s *Server) handlePlayLink(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	raw := strings.TrimSpace(r.URL.Query().Get("url"))
 	if raw == "" {
 		writeJSONError(w, http.StatusBadRequest, "url required")
@@ -2069,26 +2107,26 @@ func (s *Server) handlePlayLink(w http.ResponseWriter, r *http.Request) {
 	}
 	switch link.Kind {
 	case "track":
-		if s.cmds.PlayTrack == nil {
+		if cmds.PlayTrack == nil {
 			writeJSONError(w, http.StatusNotImplemented, "not available")
 			return
 		}
-		s.cmds.PlayTrack(link.ID)
+		cmds.PlayTrack(link.ID)
 	case "album":
-		if s.cmds.PlayAlbum == nil {
+		if cmds.PlayAlbum == nil {
 			writeJSONError(w, http.StatusNotImplemented, "not available")
 			return
 		}
-		if err := s.cmds.PlayAlbum(link.ID); err != nil {
+		if err := cmds.PlayAlbum(link.ID); err != nil {
 			writeJSONError(w, http.StatusConflict, err.Error())
 			return
 		}
 	case "playlist":
-		if s.cmds.PlayPlaylist == nil {
+		if cmds.PlayPlaylist == nil {
 			writeJSONError(w, http.StatusNotImplemented, "not available")
 			return
 		}
-		s.cmds.PlayPlaylist(link.ID)
+		cmds.PlayPlaylist(link.ID)
 	}
 	s.NotifyStateChanged()
 	writeJSON(w, s.status())
@@ -2115,6 +2153,7 @@ func (s *Server) handleOptionalIDCommand(w http.ResponseWriter, r *http.Request,
 // handleSleep handles POST /sleep. ?minutes=N arms a duration timer; ?eot=1 arms
 // an end-of-track timer; ?minutes=0 (or ?cancel=1) disarms it.
 func (s *Server) handleSleep(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	q := r.URL.Query()
 	cancel, cancelPresent, err := optionalStrictBool(q, "cancel")
 	if err != nil {
@@ -2142,8 +2181,8 @@ func (s *Server) handleSleep(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if cancelPresent && cancel {
-		if s.cmds.CancelSleepTimer != nil {
-			s.cmds.CancelSleepTimer()
+		if cmds.CancelSleepTimer != nil {
+			cmds.CancelSleepTimer()
 		}
 		writeJSON(w, s.visibleState())
 		return
@@ -2151,14 +2190,14 @@ func (s *Server) handleSleep(w http.ResponseWriter, r *http.Request) {
 	// Preserve the documented legacy cancellation forms: no parameters and
 	// minutes=0. Any non-zero duration has already been validated as 1..1440.
 	if !eot && (!minutesPresent || minutes == 0) {
-		if s.cmds.CancelSleepTimer != nil {
-			s.cmds.CancelSleepTimer()
+		if cmds.CancelSleepTimer != nil {
+			cmds.CancelSleepTimer()
 		}
 		writeJSON(w, s.visibleState())
 		return
 	}
-	if s.cmds.SetSleepTimer != nil {
-		s.cmds.SetSleepTimer(minutes, eot)
+	if cmds.SetSleepTimer != nil {
+		cmds.SetSleepTimer(minutes, eot)
 	}
 	writeJSON(w, s.visibleState())
 }
@@ -2167,27 +2206,28 @@ func (s *Server) handleSleep(w http.ResponseWriter, r *http.Request) {
 // callback; with no param it prefers the legacy cycle callback. Hosts that only
 // implement the other variant still receive a derived command.
 func (s *Server) handleRepeat(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	mode, present, valid := singleQueryValue(r.URL.Query(), "mode")
 	if present {
 		if !valid || (mode != "off" && mode != "all" && mode != "one") {
 			writeJSONError(w, http.StatusBadRequest, "mode must be one of off, all, one")
 			return
 		}
-		if s.cmds.SetRepeat != nil {
-			s.cmds.SetRepeat(mode)
-		} else if s.cmds.CycleRepeat != nil {
+		if cmds.SetRepeat != nil {
+			cmds.SetRepeat(mode)
+		} else if cmds.CycleRepeat != nil {
 			cycles := repeatCyclesTo(s.status().Repeat, mode)
 			for range cycles {
-				s.cmds.CycleRepeat()
+				cmds.CycleRepeat()
 			}
 		} else {
 			writeJSONError(w, http.StatusNotImplemented, "repeat not supported")
 			return
 		}
-	} else if s.cmds.CycleRepeat != nil {
-		s.cmds.CycleRepeat()
-	} else if s.cmds.SetRepeat != nil {
-		s.cmds.SetRepeat(nextRepeatMode(s.status().Repeat))
+	} else if cmds.CycleRepeat != nil {
+		cmds.CycleRepeat()
+	} else if cmds.SetRepeat != nil {
+		cmds.SetRepeat(nextRepeatMode(s.status().Repeat))
 	} else {
 		writeJSONError(w, http.StatusNotImplemented, "repeat not supported")
 		return
@@ -2238,6 +2278,7 @@ func repeatCyclesTo(current, target string) int {
 // callback; with no param it prefers the legacy toggle callback. Hosts that only
 // implement the other variant still receive a derived command.
 func (s *Server) handleShuffle(w http.ResponseWriter, r *http.Request) {
+	cmds := s.commands(r)
 	raw, present, valid := singleQueryValue(r.URL.Query(), "on")
 	if present {
 		if !valid {
@@ -2249,20 +2290,20 @@ func (s *Server) handleShuffle(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "on must be one of true, false, 1, 0")
 			return
 		}
-		if s.cmds.SetShuffle != nil {
-			s.cmds.SetShuffle(on)
-		} else if s.cmds.ToggleShuffle != nil {
+		if cmds.SetShuffle != nil {
+			cmds.SetShuffle(on)
+		} else if cmds.ToggleShuffle != nil {
 			if s.status().Shuffle != on {
-				s.cmds.ToggleShuffle()
+				cmds.ToggleShuffle()
 			}
 		} else {
 			writeJSONError(w, http.StatusNotImplemented, "shuffle not supported")
 			return
 		}
-	} else if s.cmds.ToggleShuffle != nil {
-		s.cmds.ToggleShuffle()
-	} else if s.cmds.SetShuffle != nil {
-		s.cmds.SetShuffle(!s.status().Shuffle)
+	} else if cmds.ToggleShuffle != nil {
+		cmds.ToggleShuffle()
+	} else if cmds.SetShuffle != nil {
+		cmds.SetShuffle(!s.status().Shuffle)
 	} else {
 		writeJSONError(w, http.StatusNotImplemented, "shuffle not supported")
 		return
