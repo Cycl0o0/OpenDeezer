@@ -6,6 +6,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- **Move a song in a playlist of any length.** It stopped at 40 songs. For a place far
+  away, type its number on macOS, iPhone, GNOME and KDE, pick it from the list on Windows,
+  use the slider and the arrows on Android and Android TV, or Page Up, Page Down, Home and
+  End in the terminal client. After a move the app reads the whole playlist again. If
+  Deezer then has another order than the one you chose, the app shows that order and says
+  so. A playlist that holds a song twice still can't be changed this way.
+
+### Know before you update
+- **Moving a song in a long playlist has not been tested with a real account.** It sends
+  what Deezer's own web player sends, and that was only recorded with lists of up to 160
+  songs.
+
 ## [4.1.1]
 
 ### Fixed
