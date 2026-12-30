@@ -458,6 +458,8 @@
  "seek −10s / +10s": "seek −10s / +10s",
  "set": "set",
  "sleep timer (off → 15/30/45/60m → end of track)": "sleep timer (off → 15/30/45/60m → end of track)",
+ "Podcast speed: %s": "Podcast speed: %s",
+ "cycle the speed of podcast episodes (0.5× to 2×)": "cycle the speed of podcast episodes (0.5× to 2×)",
  "space play · n/p · z shuf:%s · r rep:%s · +/- %d%% · m radio · / search · ^f filter · l lyrics · u queue · h qual · ? help · q quit": "space play · n/p · z shuf:%s · r rep:%s · +/- %d%% · m radio · / search · ^f filter · l lyrics · u queue · h qual · ? help · q quit",
  "space play/pause · n next · p prev · s stop · ←/→ seek ±10s · +/- volume": "space play/pause · n next · p prev · s stop · ←/→ seek ±10s · +/- volume",
  "start radio from the selected track / artist": "start radio from the selected track / artist",

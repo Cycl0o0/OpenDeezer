@@ -101,6 +101,8 @@ Android TV has no Explore, no lyrics and no podcasts in search.
   and **Clear**. It surfaces as sheets on macOS/iOS, a dock on KDE, a sidebar on
   GNOME, a flyout on Windows, phone/TV screens on Android, and the TUI queue view.
 - **Gapless** transitions, **crossfade**, **ReplayGain** loudness normalization.
+- **Playback speed** for podcast episodes, from 0.5× to 2×. The voice keeps its pitch, and
+  the app remembers the speed. Music always plays at its own speed.
 - **Sleep timer** — pause after 15/30/45/60 min or at the end of the current
   track, with a smooth fade-out (on every client + the web remote).
 - **Output-device selection** on Linux and Windows. On macOS, iOS and Android the
@@ -258,7 +260,7 @@ Progress goes to stderr. Completed and reused paths go to stdout in source order
 | s | stop | | t | cycle theme |
 | T | sleep timer | | D | choose download options for a track, album or playlist (paid plans) |
 | , | settings and equalizer | | X / del | remove track from your playlist |
-| i | about | | | |
+| i | about | | S | speed of podcast episodes |
 | ? | help | | q | quit |
 
 Home screen entries: Liked Songs · My Playlists · Saved albums · Followed artists ·

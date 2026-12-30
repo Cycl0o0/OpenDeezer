@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/Cycl0o0/OpenDeezer/v4/internal/audio"
@@ -356,11 +357,23 @@ func (m *Model) footerHelp(shuffle, repeat string, volume int) string {
 	}
 }
 
+// times is the text after the progress bar. An episode that plays faster or slower
+// has its speed there too.
+func (m *Model) times() string {
+	s := fmtMS(m.player.PositionMS()) + " / " + fmtMS(m.player.DurationMS())
+	if v := m.player.Speed(); v != 1 {
+		s += " · " + speedText(v)
+	}
+	return s
+}
+
+func speedText(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) + "×" }
+
 func (m *Model) progressBar() string {
 	pos := m.player.PositionMS()
 	dur := m.player.DurationMS()
 	width := max(1, m.width)
-	times := fmt.Sprintf("%s / %s", fmtMS(pos), fmtMS(dur))
+	times := m.times()
 	timesWidth := lipgloss.Width(times)
 	if timesWidth >= width {
 		return lipgloss.NewStyle().MaxWidth(width).Render(times)
@@ -556,6 +569,7 @@ func (m *Model) helpView(rows int) string {
 		{"t", "cycle theme"},
 		{",", "settings and equalizer"},
 		{"T", "sleep timer (off → 15/30/45/60m → end of track)"},
+		{"S", "cycle the speed of podcast episodes (0.5× to 2×)"},
 		{"s", "stop"},
 		{"i", "about / credits (u there: check for updates)"},
 		{"U", "open update · X dismisses the notice first"},

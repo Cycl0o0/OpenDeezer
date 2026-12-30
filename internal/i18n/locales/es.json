@@ -458,6 +458,8 @@
  "seek −10s / +10s": "avanzar −10s / +10s",
  "set": "definido",
  "sleep timer (off → 15/30/45/60m → end of track)": "temporizador de sueño (no → 15/30/45/60m → fin de la canción)",
+ "Podcast speed: %s": "Velocidad de los podcasts: %s",
+ "cycle the speed of podcast episodes (0.5× to 2×)": "cambiar la velocidad de los episodios de podcast (0.5× a 2×)",
  "space play · n/p · z shuf:%s · r rep:%s · +/- %d%% · m radio · / search · ^f filter · l lyrics · u queue · h qual · ? help · q quit": "space reproducir · n/p · z alea:%s · r rep:%s · +/- %d%% · m radio · / buscar · ^f filtrar · l letra · u cola · h calidad · ? ayuda · q salir",
  "space play/pause · n next · p prev · s stop · ←/→ seek ±10s · +/- volume": "space reproducir/pausar · n siguiente · p anterior · s detener · ←/→ ±10s · +/- volumen",
  "start radio from the selected track / artist": "iniciar una radio con la canción o el artista seleccionado",

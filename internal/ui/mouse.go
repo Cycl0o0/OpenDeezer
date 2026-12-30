@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"fmt"
-
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -99,8 +97,7 @@ func (m *Model) clickSeek(x int) tea.Cmd {
 		return nil
 	}
 	// Mirror progressBar's layout: the bar spans the row up to the time display.
-	times := fmt.Sprintf("%s / %s", fmtMS(m.player.PositionMS()), fmtMS(dur))
-	barWidth := max(1, m.width) - lipgloss.Width(times) - 1
+	barWidth := max(1, m.width) - lipgloss.Width(m.times()) - 1
 	if barWidth <= 0 || x < 0 || x >= barWidth {
 		return nil // click on the times text or off the bar — ignore
 	}

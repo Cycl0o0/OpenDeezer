@@ -458,6 +458,8 @@
  "seek −10s / +10s": "перемотка −10с / +10с",
  "set": "задан",
  "sleep timer (off → 15/30/45/60m → end of track)": "таймер сна (выкл → 15/30/45/60м → конец трека)",
+ "Podcast speed: %s": "Скорость подкастов: %s",
+ "cycle the speed of podcast episodes (0.5× to 2×)": "сменить скорость выпусков подкастов (0.5× – 2×)",
  "space play · n/p · z shuf:%s · r rep:%s · +/- %d%% · m radio · / search · ^f filter · l lyrics · u queue · h qual · ? help · q quit": "space воспр · n/p · z переме:%s · r повтор:%s · +/- %d%% · m радио · / поиск · ^f фильтр · l текст · u очередь · h качество · ? справка · q выход",
  "space play/pause · n next · p prev · s stop · ←/→ seek ±10s · +/- volume": "space воспр/пауза · n далее · p назад · s стоп · ←/→ ±10с · +/- громкость",
  "start radio from the selected track / artist": "запустить радио по выбранному треку / исполнителю",

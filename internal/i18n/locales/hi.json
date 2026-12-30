@@ -458,6 +458,8 @@
  "seek −10s / +10s": "−10से / +10से सीक",
  "set": "सेट है",
  "sleep timer (off → 15/30/45/60m → end of track)": "स्लीप टाइमर (बंद → 15/30/45/60मि → ट्रैक का अंत)",
+ "Podcast speed: %s": "पॉडकास्ट की गति: %s",
+ "cycle the speed of podcast episodes (0.5× to 2×)": "पॉडकास्ट एपिसोड की गति बदलें (0.5× से 2×)",
  "space play · n/p · z shuf:%s · r rep:%s · +/- %d%% · m radio · / search · ^f filter · l lyrics · u queue · h qual · ? help · q quit": "space चलाएँ · n/p · z शफ़ल:%s · r दोहराएँ:%s · +/- %d%% · m रेडियो · / खोजें · ^f फ़िल्टर · l बोल · u क्यू · h गुणवत्ता · ? सहायता · q बाहर",
  "space play/pause · n next · p prev · s stop · ←/→ seek ±10s · +/- volume": "space चलाएँ/पॉज़ · n अगला · p पिछला · s रोकें · ←/→ ±10से · +/- वॉल्यूम",
  "start radio from the selected track / artist": "चुने गए ट्रैक / कलाकार से रेडियो शुरू करें",

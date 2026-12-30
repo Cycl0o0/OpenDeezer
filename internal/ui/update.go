@@ -1765,6 +1765,21 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.status = i18n.Tf("Crossfade %ds", next/1000)
 		}
 		return m, nil
+	case "S":
+		// The next speed for podcast episodes; after the fastest comes the slowest.
+		speeds := audio.EpisodeSpeeds()
+		next := speeds[0]
+		for _, v := range speeds {
+			if v > m.player.EpisodeSpeed() {
+				next = v
+				break
+			}
+		}
+		m.player.SetEpisodeSpeed(next)
+		m.status = i18n.Tf("Podcast speed: %s", speedText(next))
+		m.publishMedia()
+		m.publishControl()
+		return m, nil
 	case "ctrl+g":
 		on := !m.player.Gapless()
 		m.player.SetGapless(on)
