@@ -1,6 +1,6 @@
 # OpenDeezer Privacy Policy
 
-Effective date: December 27, 2026
+Effective date: December 30, 2026
 
 This policy applies to OpenDeezer applications and command-line tools published
 from the official OpenDeezer repository. OpenDeezer is an independent,
