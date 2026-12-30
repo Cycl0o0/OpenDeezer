@@ -467,7 +467,7 @@ func TestRoutedQueueJSONIsThePeer(t *testing.T) {
 // returns valid JSON (newest first) from the history store, and [] — not
 // null — for an empty log.
 func TestEngineHistoryRecentReturnsJSON(t *testing.T) {
-	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+	useHistory(t)
 
 	raw, err := engineHistoryRecent(10)
 	if err != nil {
@@ -507,7 +507,7 @@ func TestEngineHistoryRecentReturnsJSON(t *testing.T) {
 // HistoryRecentJSON wire the apps parse.
 func TestEpisodeListenRecordsKind(t *testing.T) {
 	t.Cleanup(func() { setCurrentTrack(deezer.Track{}) })
-	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+	useHistory(t)
 
 	setCurrentEpisode(deezer.Track{ID: "ep1", Name: "Episode", DurationMS: 600000})
 	recordTransition(audio.Playing, 120000)
@@ -576,6 +576,15 @@ func TestListenEntry(t *testing.T) {
 	}
 }
 
+// useHistory gives a test a history of its own. The plays of later tests go to the
+// usual one again: written here, they would bring the removed folder back.
+func useHistory(t *testing.T) {
+	t.Helper()
+	old := historyStore()
+	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+	t.Cleanup(func() { setHistoryStore(old) })
+}
+
 // waitHistory polls the history store until it holds at least n entries and
 // returns them newest-first. recordListen appends on its own goroutine, so
 // tests must wait rather than read immediately after the recording call.
@@ -604,7 +613,7 @@ func TestGaplessPromoteUnsyncedQueueUsesArmedPreload(t *testing.T) {
 	resetEngineQueue() // this test depends on an EMPTY (unsynced) engine queue
 	t.Cleanup(resetEngineQueue)
 	t.Cleanup(func() { clearPreloadedTrack(); setCurrentTrack(deezer.Track{}) })
-	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+	useHistory(t)
 
 	a := deezer.Track{ID: "A", Name: "First", DurationMS: 3000}
 	b := deezer.Track{ID: "B", Name: "Second", DurationMS: 4000}
@@ -703,7 +712,7 @@ func TestRepeatShuffleToggleClearsArmedPreload(t *testing.T) {
 // already Stopped then — record nothing.
 func TestStopRecordsOutgoingListenOnce(t *testing.T) {
 	t.Cleanup(func() { setCurrentTrack(deezer.Track{}) })
-	setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+	useHistory(t)
 
 	setCurrentTrack(deezer.Track{ID: "77", Name: "Stopped Song", DurationMS: 240000})
 
@@ -992,7 +1001,7 @@ func TestFinishCountsWhatWasPlayed(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, log := useSlowEngine(t)
-			setHistoryStore(history.New(filepath.Join(t.TempDir(), "history.jsonl")))
+			useHistory(t)
 			ts := []deezer.Track{{ID: "1", DurationMS: 200000}, {ID: "2", DurationMS: 200000}}
 			if err := engineLoadAndPlay(guard.Begin(), curClient(), curPlayer(), ts, 0); err != nil {
 				t.Fatal(err)
