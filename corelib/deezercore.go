@@ -345,6 +345,7 @@ func DZPodcastLibraryJSON(listener, request *C.char) *C.char {
 // DZPlaylistFormJSON reads or saves playlist settings for the initiating listener.
 // Move one track with action "move", id, tracks (complete displayed IDs), from
 // and to (zero-based). Reload after every answer. Never replay a lost reply.
+// Status "differs" means that Deezer accepted the move and shows another order.
 // The caller owns the returned JSON string and releases it with DZFree.
 //
 //export DZPlaylistFormJSON

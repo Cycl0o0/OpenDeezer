@@ -31,7 +31,7 @@ func TestPlaylistMove(t *testing.T) {
 		{"missing envelope", `{"results":true}`, final, ErrPlaylistUnconfirmed},
 		{"negative", `{"error":[],"results":false}`, initial, ErrPlaylistUnconfirmed},
 		{"token in text", `{"error":{"OTHER":"TOKEN"},"results":true}`, final, ErrPlaylistUnconfirmed},
-		{"conflict", ok, initial, ErrPlaylistChanged},
+		{"conflict", ok, initial, ErrPlaylistOrderDiffers},
 		{"permission", `{"error":{"PERMISSION_DENIED":"denied"}}`, initial, ErrPlaylistReadOnly},
 		{"partial after", ok, string(gwTracksPage(10, 2)), ErrPlaylistUnconfirmed},
 		{"failed read", ok, "", ErrPlaylistUnconfirmed},
@@ -96,7 +96,12 @@ func TestPlaylistMove(t *testing.T) {
 			if strings.HasPrefix(tc.name, "refresh") {
 				attempts++
 			}
-			if !errors.Is(err, tc.want) || writes != attempts || reads != attempts+1 || countCalls(*calls, "deezer.pagePlaylist") != reads {
+			wantReads := attempts + 1
+			if tc.name == "partial after" {
+				wantReads++ // asks for the row that is missing
+			}
+			if !errors.Is(err, tc.want) || errors.Is(err, ErrPlaylistOrderDiffers) != (tc.name == "conflict") ||
+				writes != attempts || reads != wantReads || countCalls(*calls, "deezer.pagePlaylist") != attempts+1 {
 				t.Fatalf("err %v writes %d reads %d calls %v", err, writes, reads, *calls)
 			}
 			if tc.readback == final && !slices.Equal(observed, after) || tc.readback == initial && !slices.Equal(observed, before) {
@@ -173,7 +178,7 @@ func TestPlaylistMoveGuards(t *testing.T) {
 			case "bad id":
 				ids[2] = "-1"
 			case "oversize":
-				for i := 13; i <= 50; i++ {
+				for i := 13; i <= PlaylistMoveLimit+10; i++ {
 					ids = append(ids, fmt.Sprint(i))
 				}
 			case "no move":
@@ -186,6 +191,9 @@ func TestPlaylistMoveGuards(t *testing.T) {
 				t.Fatal("accepted invalid move")
 			}
 			if name == "token race" && (writes != 1 || !errors.Is(err, ErrPlaylistChanged)) {
+				t.Fatal(err, *calls)
+			}
+			if name == "oversize" && (!errors.Is(err, ErrPlaylistOrderLimit) || len(*calls) != 0) {
 				t.Fatal(err, *calls)
 			}
 			if name == "repeated selection" && (!errors.Is(err, ErrPlaylistDuplicates) || len(*calls) != 0) {
@@ -230,5 +238,114 @@ func TestPlaylistMoveFullPage(t *testing.T) {
 	actual, err := c.PlaylistEditor().MoveTrack("900", ids, 0, 39, nil)
 	if err != nil || !written || !slices.Equal(actual, expected) {
 		t.Fatal(actual, err)
+	}
+}
+
+// longPlaylist is a playlist at Deezer, as recorded: a list sent for a move takes the
+// place of as many songs at the beginning.
+type longPlaylist struct {
+	ids    []string
+	sent   []int // the lengths of the lists
+	answer int   // rows in one answer, 0 for all
+	spoil  func(ids []string)
+}
+
+func (p *longPlaylist) client(t *testing.T) *Client {
+	t.Helper()
+	c, _ := collabClient(t, "42", func(method, body string) ([]byte, error) {
+		switch method {
+		case "deezer.pagePlaylist":
+			return []byte(strings.Replace(string(gwPlaylistPage("900", "1", `"42"`)), `"NB_SONG":50`, fmt.Sprintf(`"NB_SONG":%d`, len(p.ids)), 1)), nil
+		case "playlist.getSongs":
+			var ask struct{ Start, Nb int }
+			if err := json.Unmarshal([]byte(body), &ask); err != nil {
+				t.Fatal(err)
+			}
+			if p.answer > 0 {
+				ask.Nb = min(ask.Nb, p.answer)
+			}
+			rows := []map[string]string{}
+			for _, id := range p.ids[ask.Start:min(len(p.ids), ask.Start+ask.Nb)] {
+				rows = append(rows, map[string]string{"SNG_ID": id})
+			}
+			return json.Marshal(map[string]any{"error": []string{}, "results": map[string]any{"data": rows, "total": len(p.ids)}})
+		case "playlist.updateOrder":
+			var cmd map[string]any
+			if err := json.Unmarshal([]byte(body), &cmd); err != nil {
+				t.Fatal(err)
+			}
+			list, _ := cmd["order"].([]any)
+			order := make([]string, len(list))
+			for i, id := range list {
+				order[i], _ = id.(string)
+			}
+			if len(cmd) != 3 || cmd["position"] != "0" || cmd["playlist_id"] != "900" || len(order) > len(p.ids) ||
+				!slices.Equal(slices.Sorted(slices.Values(order)), slices.Sorted(slices.Values(p.ids[:len(order)]))) {
+				t.Fatalf("not the beginning of the playlist: %s", body)
+			}
+			p.sent = append(p.sent, len(order))
+			copy(p.ids, order)
+			if p.spoil != nil {
+				p.spoil(p.ids)
+			}
+			return []byte(`{"error":[],"results":true}`), nil
+		}
+		t.Fatal(method)
+		return nil, nil
+	})
+	c.rootID = "40"
+	return c
+}
+
+func numbered(n int) []string {
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = fmt.Sprint(i + 1)
+	}
+	return ids
+}
+
+// A song goes anywhere in a playlist of any length. What is sent is what the web player
+// sends: whole pages of 40 from the first song on, or the whole playlist.
+func TestPlaylistMoveLong(t *testing.T) {
+	for _, tc := range []struct{ songs, from, to, sent int }{
+		{2, 0, 1, 2}, {40, 0, 39, 40}, {41, 0, 39, 40}, {41, 40, 0, 41},
+		{206, 0, 6, 40}, {206, 67, 1, 80}, {206, 1, 79, 80}, {206, 1, 80, 120}, {206, 159, 1, 160}, {206, 205, 0, 206}, {206, 0, 205, 206},
+		{2000, 3, 1999, 2000}, {2000, 1200, 1100, 1240}, {PlaylistMoveLimit, PlaylistMoveLimit - 1, 0, PlaylistMoveLimit},
+	} {
+		for _, answer := range []int{0, 200} {
+			name := fmt.Sprintf("%d of %d to %d, %d a time", tc.from, tc.songs, tc.to, answer)
+			p := &longPlaylist{ids: numbered(tc.songs), answer: answer}
+			before := numbered(tc.songs)
+			want := slices.Insert(slices.Delete(numbered(tc.songs), tc.from, tc.from+1), tc.to, before[tc.from])
+			got, err := p.client(t).PlaylistEditor().MoveTrack("900", before, tc.from, tc.to, nil)
+			if err != nil || !slices.Equal(got, want) || !slices.Equal(p.ids, want) {
+				t.Errorf("%s: %v", name, err)
+			}
+			if !slices.Equal(p.sent, []int{tc.sent}) {
+				t.Errorf("%s: sent lists of %v, want %d", name, p.sent, tc.sent)
+			}
+		}
+	}
+}
+
+// Deezer says yes and has another order afterwards. The caller hears that and gets the
+// order as it is.
+func TestPlaylistMoveElsewhere(t *testing.T) {
+	for name, spoil := range map[string]func([]string){
+		"in the list":    func(ids []string) { ids[2], ids[3] = ids[3], ids[2] },
+		"after the list": func(ids []string) { ids[150], ids[151] = ids[151], ids[150] },
+		"not moved":      func(ids []string) { copy(ids, numbered(len(ids))) },
+	} {
+		p := &longPlaylist{ids: numbered(206), spoil: spoil}
+		got, err := p.client(t).PlaylistEditor().MoveTrack("900", numbered(206), 0, 6, nil)
+		if !errors.Is(err, ErrPlaylistOrderDiffers) || !slices.Equal(got, p.ids) || len(p.sent) != 1 {
+			t.Errorf("%s: %v, %d writes, %v", name, err, len(p.sent), got)
+		}
+	}
+	// A song twice, anywhere in it: nothing is sent.
+	p := &longPlaylist{ids: append(numbered(205), "7")}
+	if _, err := p.client(t).PlaylistEditor().MoveTrack("900", slices.Clone(p.ids), 0, 1, nil); !errors.Is(err, ErrPlaylistDuplicates) || len(p.sent) != 0 {
+		t.Errorf("a song twice: %v, %v", err, p.sent)
 	}
 }

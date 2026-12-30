@@ -48,11 +48,16 @@ var ErrAIContentUnknown = internaldeezer.ErrAIContentUnknown
 // PlaylistEditor is bound to the profile active when the form opened.
 type PlaylistEditor = internaldeezer.PlaylistEditor
 
-// PlaylistMoveLimit caps single-track moves in a playlist of distinct songs.
+// PlaylistMoveLimit is the longest playlist the client reads. A song can be moved in
+// any playlist of distinct songs up to that.
 const PlaylistMoveLimit = internaldeezer.PlaylistMoveLimit
 
-// ErrPlaylistOrderLimit means the playlist is too long to reorder.
+// ErrPlaylistOrderLimit means the playlist is too long to be read as a whole.
 var ErrPlaylistOrderLimit = internaldeezer.ErrPlaylistOrderLimit
+
+// ErrPlaylistOrderDiffers means that Deezer accepted a move and then showed another
+// order than the one sent. It is an ErrPlaylistChanged.
+var ErrPlaylistOrderDiffers = internaldeezer.ErrPlaylistOrderDiffers
 
 // PlaylistAddition holds one reviewed, ordered set of tracks for a specific playlist.
 type PlaylistAddition = internaldeezer.PlaylistAddition

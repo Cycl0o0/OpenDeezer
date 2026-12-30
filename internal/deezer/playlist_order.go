@@ -3,18 +3,35 @@ package deezer
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 )
 
-// PlaylistMoveLimit bounds a full replacement to one playlist browse page.
-const PlaylistMoveLimit = 40
+// PlaylistMoveLimit is the longest playlist this client reads, see maxTracks. The
+// move has no limit of its own.
+const PlaylistMoveLimit = maxTracks
 
-// ErrPlaylistOrderLimit means the playlist is too long to reorder safely.
+// ErrPlaylistOrderLimit means the playlist is too long to be read as a whole.
 var ErrPlaylistOrderLimit = errors.New("playlist exceeds the move limit")
 
+// ErrPlaylistOrderDiffers means that Deezer accepted a move and then showed another
+// order than the one sent. It is an ErrPlaylistChanged.
+var ErrPlaylistOrderDiffers = fmt.Errorf("the order on Deezer may differ: %w", ErrPlaylistChanged)
+
+const (
+	// orderPage is how many songs the web player loads at a time. The list it sends
+	// for a move is all it has loaded: whole pages, or the whole playlist.
+	orderPage = 40
+	// orderRows is what the web player asks for to read a whole playlist. Rows from
+	// one answer belong together, those of several may not.
+	orderRows = 10000
+)
+
 // MoveTrack moves one row between distinct zero-based positions in the complete
-// displayed order. active, when supplied, also checks the host's client slot.
+// displayed order. Deezer is sent the beginning of the playlist, up to and past both
+// positions. The songs after it keep their places, which is checked by reading the
+// playlist again. active, when supplied, also checks the host's client slot.
 // The result is the server order, including on an unconfirmed write when known.
 // Reload on failure. Never automatically resubmit an unconfirmed move.
 func (e PlaylistEditor) MoveTrack(id string, displayed []string, from, to int, active func() bool) ([]string, error) {
@@ -55,7 +72,7 @@ func (e PlaylistEditor) MoveTrack(id string, displayed []string, from, to int, a
 			Playlist string   `json:"playlist_id"`
 			Position string   `json:"position"`
 			Order    []string `json:"order"`
-		}{id, "0", order})
+		}{id, "0", order[:min(len(order), (max(from, to)/orderPage+1)*orderPage)]})
 		if err != nil {
 			return nil, err
 		}
@@ -90,7 +107,7 @@ func (e PlaylistEditor) MoveTrack(id string, displayed []string, from, to int, a
 			return actual, ErrPlaylistUnconfirmed
 		}
 		if !slices.Equal(actual, order) {
-			return actual, ErrPlaylistChanged
+			return actual, ErrPlaylistOrderDiffers
 		}
 		return actual, nil
 	}
@@ -132,27 +149,28 @@ func (e PlaylistEditor) readOrder(id string, checkRights bool) ([]string, error)
 	if p.TrackCount > PlaylistMoveLimit {
 		return nil, ErrPlaylistOrderLimit
 	}
-	s, err = e.listener.snapshot()
-	if err != nil {
-		return nil, err
-	}
-	total := -1
-	tracks, err := c.readTrackPage(s, "playlist.getSongs", `"playlist_id":`+jsonEsc(id), 0, PlaylistMoveLimit, &total)
-	if !e.listener.Current() {
-		return nil, errListenerChanged
-	}
-	if err != nil {
-		return nil, err
-	}
-	if len(tracks) != p.TrackCount || total >= 0 && total != len(tracks) {
-		return nil, ErrPlaylistChanged
-	}
-	ids := make([]string, len(tracks))
-	for i, t := range tracks {
-		if !libraryID(t.ID) {
-			return nil, ErrPlaylistUnconfirmed
+	ids := make([]string, 0, p.TrackCount)
+	for total := -1; len(ids) < p.TrackCount; {
+		s, err = e.listener.snapshot()
+		if err != nil {
+			return nil, err
 		}
-		ids[i] = t.ID
+		tracks, err := c.readTrackPage(s, "playlist.getSongs", `"playlist_id":`+jsonEsc(id), len(ids), orderRows, &total)
+		if !e.listener.Current() {
+			return nil, errListenerChanged
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(tracks) == 0 || len(ids)+len(tracks) > p.TrackCount || total >= 0 && total != p.TrackCount {
+			return nil, ErrPlaylistChanged
+		}
+		for _, t := range tracks {
+			if !libraryID(t.ID) {
+				return nil, ErrPlaylistUnconfirmed
+			}
+			ids = append(ids, t.ID)
+		}
 	}
 	if repeatedTracks(nil, ids) > 0 {
 		return nil, ErrPlaylistDuplicates

@@ -650,7 +650,8 @@ func PodcastLibraryJSON(listener, request string) string {
 //
 // Move one track with action "move", id, tracks (complete displayed IDs), from
 // and to (zero-based). Reload after every answer. Never replay a lost reply.
-// A repeated result blocks the move and limit means more than 40 tracks.
+// A repeated result blocks the move and limit means more tracks than can be read.
+// Differs means that Deezer accepted the move and shows another order.
 // The optional order contains the server IDs. Only ok confirms the move.
 func PlaylistFormJSON(listener, request string) string {
 	return jstr(nativelibrary.PlaylistForm(curClient, listener, request), nil)

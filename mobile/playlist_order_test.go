@@ -20,7 +20,7 @@ func TestPlaylistMoveJSON(t *testing.T) {
 	t.Cleanup(func() { mu.Lock(); client = old; mu.Unlock() })
 	listener := LibraryListener()
 	writes := 0
-	replace := false
+	replace, stuck := false, false
 	c.SetTransport(mobileRTFunc(func(r *http.Request) (*http.Response, error) {
 		var body string
 		switch r.URL.Query().Get("method") {
@@ -28,7 +28,7 @@ func TestPlaylistMoveJSON(t *testing.T) {
 			body = `{"error":[],"results":{"DATA":{"PLAYLIST_ID":"900","NB_SONG":2,"STATUS":1,"PARENT_USER_ID":"500"}}}`
 		case "playlist.getSongs":
 			body = `{"error":[],"results":{"data":[{"SNG_ID":"10"},{"SNG_ID":"11"}]}}`
-			if writes > 0 {
+			if writes > 0 && !stuck {
 				body = `{"error":[],"results":{"data":[{"SNG_ID":"11"},{"SNG_ID":"10"}]}}`
 			}
 			if replace {
@@ -63,6 +63,9 @@ func TestPlaylistMoveJSON(t *testing.T) {
 	call(strings.Replace(move, `"to":1`, `"to":null`, 1), "invalid")
 	call(strings.Replace(move, `"11"`, `"10"`, 1), "repeated")
 	call(strings.Replace(move, `"from":0`, `"token":"x","from":0`, 1), "invalid")
+	stuck = true
+	call(move, "differs")
+	writes, stuck = 0, false
 	call(move, "ok")
 	call(move, "changed")
 	replace = true
