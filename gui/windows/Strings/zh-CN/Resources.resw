@@ -1123,6 +1123,9 @@
   <data name="Menu_GoToAlbum" xml:space="preserve">
     <value>查看专辑</value>
   </data>
+  <data name="Menu_GoToArtist" xml:space="preserve">
+    <value>查看艺人</value>
+  </data>
   <data name="Menu_SongDetails" xml:space="preserve">
     <value>歌曲详情</value>
   </data>

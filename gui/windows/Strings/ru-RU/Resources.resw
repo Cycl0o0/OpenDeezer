@@ -1159,6 +1159,9 @@
   <data name="Menu_GoToAlbum" xml:space="preserve">
     <value>Перейти к альбому</value>
   </data>
+  <data name="Menu_GoToArtist" xml:space="preserve">
+    <value>Перейти к исполнителю</value>
+  </data>
   <data name="Menu_SongDetails" xml:space="preserve">
     <value>Сведения о треке</value>
   </data>

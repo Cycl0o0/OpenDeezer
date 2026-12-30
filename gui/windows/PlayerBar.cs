@@ -65,7 +65,7 @@ public sealed partial class MainWindow
         Add(_downloadBtn, OnDownloadCurrentOffline);
         Add(_lyricsBtn, (_, _) => ShowLyrics());
         Add(_artistBtn, OnArtist);
-        AddNowPlayingItems(menu);
+        AddNowPlayingItems(menu, toArtist: false);
         _moreBtn = BarButton("\uE712", Loc.S("Tooltip_More"));
         _moreBtn.Flyout = menu;
 

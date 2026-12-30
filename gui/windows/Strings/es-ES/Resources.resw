@@ -1123,6 +1123,9 @@
   <data name="Menu_GoToAlbum" xml:space="preserve">
     <value>Ir al álbum</value>
   </data>
+  <data name="Menu_GoToArtist" xml:space="preserve">
+    <value>Ir al artista</value>
+  </data>
   <data name="Menu_SongDetails" xml:space="preserve">
     <value>Detalles de la canción</value>
   </data>

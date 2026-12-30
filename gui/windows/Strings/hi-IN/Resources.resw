@@ -1123,6 +1123,9 @@
   <data name="Menu_GoToAlbum" xml:space="preserve">
     <value>एल्बम पर जाएँ</value>
   </data>
+  <data name="Menu_GoToArtist" xml:space="preserve">
+    <value>कलाकार पर जाएँ</value>
+  </data>
   <data name="Menu_SongDetails" xml:space="preserve">
     <value>गाने का विवरण</value>
   </data>

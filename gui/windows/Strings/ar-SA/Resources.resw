@@ -1195,6 +1195,9 @@
   <data name="Menu_GoToAlbum" xml:space="preserve">
     <value>الانتقال إلى الألبوم</value>
   </data>
+  <data name="Menu_GoToArtist" xml:space="preserve">
+    <value>الانتقال إلى الفنان</value>
+  </data>
   <data name="Menu_SongDetails" xml:space="preserve">
     <value>تفاصيل الأغنية</value>
   </data>
