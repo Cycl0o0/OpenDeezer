@@ -1,12 +1,14 @@
 package fr.cyclooo.opendeezer
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -34,13 +36,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key as pressed
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -163,6 +173,23 @@ internal fun playlistMoveAction(
                         }
                         // In a long playlist the slider goes near the place and the arrows to it.
                         val ticks = if (last > 40) Color.Transparent else Color.Unspecified
+                        // The slider does not listen to keys, and a television has nothing else.
+                        val onward = if (LocalLayoutDirection.current == LayoutDirection.Ltr) Key.DirectionRight else Key.DirectionLeft
+                        var focused by remember { mutableStateOf(false) }
+                        val keys = Modifier
+                            .onFocusChanged { focused = it.isFocused }
+                            .background(
+                                if (focused) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent,
+                                RoundedCornerShape(8.dp),
+                            )
+                            .onKeyEvent { event ->
+                                if (event.pressed != Key.DirectionLeft && event.pressed != Key.DirectionRight) return@onKeyEvent false
+                                if (event.type == KeyEventType.KeyDown && !saving) {
+                                    val step = PlaylistMove.step(event.nativeKeyEvent.repeatCount, last)
+                                    destination = (destination + if (event.pressed == onward) step else -step).coerceIn(0, last)
+                                }
+                                true
+                            }
                         Slider(
                             value = destination.toFloat(),
                             onValueChange = { destination = kotlin.math.round(it).toInt().coerceIn(0, last) },
@@ -170,7 +197,7 @@ internal fun playlistMoveAction(
                             steps = if (last > 200) 0 else last - 1,
                             colors = SliderDefaults.colors(activeTickColor = ticks, inactiveTickColor = ticks),
                             enabled = !saving,
-                            modifier = Modifier.focusRequester(focus),
+                            modifier = (if (tv) keys else Modifier).focusRequester(focus),
                         )
                         LaunchedEffect(move) { if (tv) focus.requestFocus() }
                         move.preview(destination).forEachIndexed { index, track ->

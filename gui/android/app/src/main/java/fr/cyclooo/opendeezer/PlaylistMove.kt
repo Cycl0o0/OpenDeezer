@@ -67,5 +67,12 @@ internal class PlaylistMove(
             !it.isEpisode && it.id.toULongOrNull()?.let { n -> n > 0uL && n.toString() == it.id } == true
         }
         fun repeated(rows: List<Track>) = rows.distinctBy { it.id }.size != rows.size
+
+        // How many places one key press goes: more when the key is held, with the length.
+        fun step(repeats: Int, last: Int): Int = when {
+            repeats < 10 -> 1
+            repeats < 40 -> 5
+            else -> maxOf(5, last / 100)
+        }
     }
 }

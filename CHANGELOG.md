@@ -30,7 +30,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - **On Android TV the remote reaches the buttons on a song.** In 4.1.1, nothing you pressed
   got to "Download", "Add to playlist", "Move song" or "Remove from playlist" in the list
-  of an album or a playlist.
+  of an album or a playlist. In "Move song", Left and Right now move the slider, faster
+  when you hold them.
 - **On Android TV the side menu shows where you are at once.** In 4.1.1, Left went to the
   menu, but no entry was marked until you had pressed OK.
 - **On Android TV the remote no longer gets lost behind an open album, artist or playlist,**
