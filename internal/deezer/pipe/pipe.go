@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -14,7 +15,10 @@ import (
 )
 
 const (
-	authURL = "https://auth.deezer.com/login/renew"
+	// login/arl takes the session cookie. login/renew, which the web player calls,
+	// answers 400 to that cookie alone, with or without this query: a browser also
+	// sends a refresh cookie. The query is the web player's.
+	authURL = "https://auth.deezer.com/login/arl?jo=p&rto=c&i=c"
 	apiURL  = "https://pipe.deezer.com/api"
 )
 
@@ -40,7 +44,7 @@ func Renew(ctx context.Context, hc *http.Client, cookie string) (string, error) 
 	var reply struct {
 		JWT string `json:"jwt"`
 	}
-	if err := post(ctx, hc, authURL, []byte("null"), "Cookie", cookie, 64<<10, &reply); err != nil {
+	if err := post(ctx, hc, authURL, nil, "Cookie", cookie, 64<<10, &reply); err != nil {
 		return "", err
 	}
 	if reply.JWT == "" || strings.ContainsAny(reply.JWT, " \r\n\t") {
@@ -84,11 +88,18 @@ func Do(ctx context.Context, hc *http.Client, jwt string, op Request, out any) e
 // Server text, response bodies and transport errors may contain account data.
 // Surface only the failure category, except for caller cancellation.
 func post(ctx context.Context, httpClient *http.Client, url string, body []byte, header, value string, limit int64, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	// The exchange has no body, as in the web player.
+	var content io.Reader
+	if body != nil {
+		content = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, content)
 	if err != nil {
 		return ErrUnavailable
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set(header, value)
 	hc := *httpClient
 	hc.Jar = nil

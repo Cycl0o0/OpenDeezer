@@ -81,7 +81,7 @@ func TestFollowOperationsAndAcknowledgements(t *testing.T) {
 		switch r.URL.Host {
 		case "auth.deezer.com":
 			authCalls++
-			if r.URL.Path != "/login/renew" || r.Header.Get("Authorization") != "" || !strings.Contains(r.Header.Get("Cookie"), "sid=1") {
+			if r.URL.Path != "/login/arl" || r.Header.Get("Authorization") != "" || !strings.Contains(r.Header.Get("Cookie"), "sid=1") {
 				t.Fatal("wrong renew endpoint or missing Family cookie")
 			}
 			return jsonResponse([]byte(`{"jwt":"test-only","unknown":true}`)), nil

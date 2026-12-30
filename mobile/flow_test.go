@@ -46,7 +46,7 @@ func mobileMix(t *testing.T) *flowFixture {
 				return nil, fmt.Errorf("unexpected radio request")
 			}
 			body = f.radio(args["tuner"])
-		case r.URL.Path == "/login/renew":
+		case r.URL.Path == "/login/arl":
 			body = `{"jwt":"synthetic"}`
 		case r.URL.Path == "/api":
 			var op struct {

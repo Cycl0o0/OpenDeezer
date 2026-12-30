@@ -6,6 +6,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **The filter for AI-generated content, Tune my recommendations, the Flow settings, a
+  playlist's visibility and the lists of saved albums, followed artists and playlists
+  load again.** In 4.1.0 they failed: the app asked Deezer for their
+  access in a way Deezer refuses.
+
 ## [4.1.0]
 
 ### Added

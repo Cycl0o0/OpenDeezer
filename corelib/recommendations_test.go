@@ -21,7 +21,7 @@ func TestDesktopReviewExpiresOnReplacement(t *testing.T) {
 	c.SetTransport(coreRTFunc(func(r *http.Request) (*http.Response, error) {
 		var body string
 		switch r.URL.Path {
-		case "/login/renew":
+		case "/login/arl":
 			body = `{"jwt":"synthetic"}`
 		case "/api":
 			var op struct{ OperationName string }
