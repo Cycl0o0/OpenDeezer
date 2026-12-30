@@ -3165,7 +3165,7 @@ bool editableOrder(const QString &id, const QByteArray &browse, const QJsonObjec
     const auto rows = list.value("tracks").toArray();
     if (metadata.contains("error") || !matchingPlaylist(list, id) || data.value("id").toString() != id ||
         !data.value("canEdit").toBool() || data.value("trackCount").toInt(-1) != rows.size() ||
-        rows.size() < 2 || rows.size() > 40)
+        rows.size() < 2)
         return false;
     for (const auto &value : rows) {
         const auto row = value.toObject();
@@ -3184,6 +3184,20 @@ bool repeatedSongs(const QVector<Track> &tracks) {
         seen.insert(t.id);
     }
     return false;
+}
+
+// The move was accepted and the playlist, read twice since, has another order.
+bool otherOrder(const QString &id, const QJsonObject &reply, const QByteArray &browse) {
+    const auto list = QJsonDocument::fromJson(browse).object();
+    const auto order = reply.value("order").toArray(), rows = list.value("tracks").toArray();
+    if (reply.contains("error") || reply.value("status").toString() != "differs" || order.isEmpty() ||
+        !matchingPlaylist(list, id) || rows.size() != order.size())
+        return false;
+    for (int i = 0; i < rows.size(); ++i) {
+        const auto song = rows.at(i).toObject();
+        if (song.value("id") != order.at(i) || song.contains("kind")) return false;
+    }
+    return true;
 }
 
 bool verifiedMove(const QString &id, const QJsonArray &expected,
@@ -3877,7 +3891,7 @@ void MainWindow::previewPlaylistMove(int row) {
     const auto songs = m_tableTracks;
     const int count = int(songs.size());
     if (!current() || m_playlistForm || !m_canMove || !m_currentPlaylistCanEdit ||
-        owner.isEmpty() || id.isEmpty() || row < 0 || row >= count || count < 2 || count > 40 ||
+        owner.isEmpty() || id.isEmpty() || row < 0 || row >= count || count < 2 ||
         repeatedSongs(songs)) return;
 
     PlaylistSettingsDialog dialog(this);
@@ -3982,6 +3996,14 @@ void MainWindow::previewPlaylistMove(int row) {
     *approval = false;
     if (result != QDialog::Accepted || !dialog.saving || !watcher.isFinished() || !current()) return;
     const auto answer = watcher.result();
+    if (otherOrder(id, answer.reply, answer.rows)) {
+        // Deezer said yes and has another order. It is the one to go on from.
+        m_tableTracks = parseTracks(answer.rows);
+        fillTrackTable(m_trackTable, m_tableTracks);
+        m_canMove = true;
+        statusBar()->showMessage(tr("The order on Deezer may differ from the one you chose. This is the order there now."));
+        return;
+    }
     if (!verifiedMove(id, expected, answer.reply, answer.rows)) {
         // Keep the displayed snapshot and require a new read. Never retry a write.
         retirePlaylistOrder();
@@ -4287,8 +4309,7 @@ void MainWindow::installTrackMenu(QTableWidget *table, QVector<Track> *src) {
                 const auto epoch = m_orderEpoch;
                 QAction *move = nullptr;
                 if (table == m_trackTable && m_canMove && m_currentPlaylistCanEdit &&
-                    !m_currentPlaylistId.isEmpty() && !m_playlistForm && m_tableTracks.size() >= 2 &&
-                    m_tableTracks.size() <= 40) {
+                    !m_currentPlaylistId.isEmpty() && !m_playlistForm && m_tableTracks.size() >= 2) {
                     if (repeatedSongs(m_tableTracks)) {
                         menu.addAction(tr("Moving songs is unavailable because this playlist has repeats."))->setEnabled(false);
                     } else {

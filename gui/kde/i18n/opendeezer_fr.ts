@@ -1637,6 +1637,10 @@
         <translation>Déplacement non confirmé. Rechargez la playlist avant de la modifier à nouveau.</translation>
     </message>
     <message>
+        <source>The order on Deezer may differ from the one you chose. This is the order there now.</source>
+        <translation>L’ordre sur Deezer peut différer de celui que vous avez choisi. Voici l’ordre actuel.</translation>
+    </message>
+    <message>
         <source>The queue ended</source>
         <translation>La file est terminée</translation>
     </message>

@@ -1637,6 +1637,10 @@
         <translation>No se confirmó el cambio de posición. Vuelve a cargar la playlist antes de editarla de nuevo.</translation>
     </message>
     <message>
+        <source>The order on Deezer may differ from the one you chose. This is the order there now.</source>
+        <translation>El orden en Deezer puede no ser el que elegiste. Este es el orden actual.</translation>
+    </message>
+    <message>
         <source>The queue ended</source>
         <translation>La cola terminó</translation>
     </message>

@@ -1628,6 +1628,10 @@
         <translation>未能确认移动结果。请重新加载歌单后再编辑。</translation>
     </message>
     <message>
+        <source>The order on Deezer may differ from the one you chose. This is the order there now.</source>
+        <translation>Deezer 上的顺序可能与你选择的不同。这是目前的顺序。</translation>
+    </message>
+    <message>
         <source>The queue ended</source>
         <translation>队列已结束</translation>
     </message>

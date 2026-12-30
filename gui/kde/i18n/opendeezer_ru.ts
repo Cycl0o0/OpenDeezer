@@ -1646,6 +1646,10 @@
         <translation>Перемещение не подтверждено. Обновите плейлист перед следующей правкой.</translation>
     </message>
     <message>
+        <source>The order on Deezer may differ from the one you chose. This is the order there now.</source>
+        <translation>Порядок в Deezer может отличаться от выбранного вами. Сейчас он такой.</translation>
+    </message>
+    <message>
         <source>The queue ended</source>
         <translation>Очередь закончилась</translation>
     </message>

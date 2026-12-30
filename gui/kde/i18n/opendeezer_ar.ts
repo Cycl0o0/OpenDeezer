@@ -1673,6 +1673,10 @@
         <translation>لم يتم تأكيد النقل. أعِد تحميل قائمة التشغيل قبل تعديلها مجددًا.</translation>
     </message>
     <message>
+        <source>The order on Deezer may differ from the one you chose. This is the order there now.</source>
+        <translation>قد يختلف الترتيب على Deezer عن الترتيب الذي اخترته. هذا هو الترتيب الحالي.</translation>
+    </message>
+    <message>
         <source>The queue ended</source>
         <translation>انتهت قائمة الانتظار</translation>
     </message>
